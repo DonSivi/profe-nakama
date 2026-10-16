@@ -1,0 +1,728 @@
+"""Slide engine of profe-nakama decks (python-pptx + reviewed OOXML). Generic: it holds no design of its own.
+
+Each job's design system (chosen in the Claude Design proposal, skills/nami/references/propuesta-diseno.md) is set
+once with `usar_diseno(...)`: palette, fonts, background, accent, photo frame, images and their alt texts. The job's
+slide builders then compose every slide for its idea with these primitives:
+- shapes and lines: box, arrow, group, style, fill_xml/line_xml/effects_xml, linear;
+- text that measures and fits with the deck's real fonts: R, P, body, text, measure, lines_of, t_w, balanced_lines;
+- photos cropped to their frame, or a labelled replaceable frame when there is no image: photo, pending_frame;
+- Deck and Sl: a slide, its title (auto-fit), and its build steps in reading order (click / then);
+- motion: Sl.finalize groups every shape into steps (none left unanimated) and writes the transition and the timing
+  XML: automatic steps first, then one click per group, each element on its own («after previous»), never «with previous».
+
+Canvas: 1280x720 design px (1 px = 9525 EMU = 0.75 pt).
+Effects per step: Sl.click(..., kind="fade"|"zoom"|"float-up"|"wipe-left"). Without an explicit kind, the effect is
+inferred from the shape name (effect_kind), kept for older builders.
+"""
+import io
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from lxml import etree
+from PIL import Image
+from pptx import Presentation
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.oxml.ns import qn
+from pptx.util import Emu
+
+import pptx_checks as chk
+
+PX = 9525
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+
+# ------------------------------------------------------------------ design system of the job
+class Diseno:
+    """The job's design tokens. Neutral defaults; a job sets its own with usar_diseno()."""
+
+    def __init__(self):
+        self.titulo, self.titulo_negrita = "Arial", "Arial"       # font roles (typefaces as the deck names them)
+        self.texto, self.texto_negrita = "Arial", "Arial"
+        self.tinta, self.tinta_suave = "111111", "333333"            # main and body text colours
+        self.acento = "444444"                                      # glow, arrows, frame dashes
+        self.sombra = "141618"                                      # shadow colour
+        self.fondo = "FFFFFF"                                       # slide background (fill spec)
+        self.marco_foto = "222222"                                  # photo bezel fill (fill spec)
+        self.claro = "F2F3F5"                                       # text on dark frames
+        self.imagenes = Path(".")                                   # folder of <key>.jpg photos
+        self.alt = {}                                               # key -> alt text
+        self.pendientes = {}                                        # key -> description of a suggested image
+        self.corregir_color = None                                  # optional fn(PIL image) -> image (e.g. cool balance)
+        self.marco_pendiente = None                                 # optional fn(sl, parent, key, x, y, w, h, desc)
+
+
+D = Diseno()
+
+
+def usar_diseno(fuentes_dir=None, **tokens):
+    """Set the job's design: any Diseno field (titulo, texto, tinta, acento, fondo, marco_foto, imagenes, alt…).
+    fuentes_dir: the job's font files, used to measure text exactly as PowerPoint will draw it."""
+    for k, v in tokens.items():
+        if not hasattr(D, k):
+            raise ValueError(f"campo de diseño desconocido: {k}")
+        setattr(D, k, Path(v) if k == "imagenes" else v)
+    if fuentes_dir:
+        chk.usar_fuentes(fuentes_dir)
+    return D
+
+
+def E(px):
+    return Emu(int(round(px * PX)))
+
+
+# ------------------------------------------------------------------ XML helpers
+def _clr(hex_, alpha=1.0):
+    a = "" if alpha >= 1 else f'<a:alpha val="{int(alpha * 100000)}"/>'
+    return f'<a:srgbClr val="{hex_}">{a}</a:srgbClr>'
+
+
+def fill_xml(spec):
+    if spec is None:
+        return f'<a:noFill xmlns:a="{A_NS}"/>'
+    if isinstance(spec, str):
+        spec = ("s", spec)
+    kind = spec[0]
+    if kind == "s":
+        alpha = spec[2] if len(spec) > 2 else 1.0
+        return f'<a:solidFill xmlns:a="{A_NS}">{_clr(spec[1], alpha)}</a:solidFill>'
+    if kind == "l":
+        stops = "".join(f'<a:gs pos="{int(p * 1000)}">{_clr(h, a)}</a:gs>' for p, h, a in spec[2])
+        return (f'<a:gradFill xmlns:a="{A_NS}" rotWithShape="1"><a:gsLst>{stops}</a:gsLst>'
+                f'<a:lin ang="{int(spec[1] * 60000)}" scaled="0"/></a:gradFill>')
+    if kind == "r":
+        stops = "".join(f'<a:gs pos="{int(p * 1000)}">{_clr(h, a)}</a:gs>' for p, h, a in spec[1])
+        l, t, r, b = spec[2] if len(spec) > 2 else (50000, 50000, 50000, 50000)
+        return (f'<a:gradFill xmlns:a="{A_NS}" rotWithShape="1"><a:gsLst>{stops}</a:gsLst>'
+                f'<a:path path="circle"><a:fillToRect l="{l}" t="{t}" r="{r}" b="{b}"/></a:path></a:gradFill>')
+    if kind == "p":
+        return (f'<a:pattFill xmlns:a="{A_NS}" prst="{spec[1]}"><a:fgClr>{_clr(spec[2])}</a:fgClr>'
+                f'<a:bgClr>{_clr(spec[3])}</a:bgClr></a:pattFill>')
+    raise ValueError(spec)
+
+
+def line_xml(spec, head=False):
+    if spec is None:
+        return f'<a:ln xmlns:a="{A_NS}"><a:noFill/></a:ln>'
+    hex_, w_px = spec[0], spec[1]
+    dash = f'<a:prstDash val="{spec[2]}"/>' if len(spec) > 2 and spec[2] else ""
+    tail = '<a:tailEnd type="triangle" w="med" len="med"/>' if head else ""
+    return (f'<a:ln xmlns:a="{A_NS}" w="{int(w_px * PX)}" cap="rnd"><a:solidFill>{_clr(hex_)}</a:solidFill>'
+            f'{dash}<a:round/>{tail}</a:ln>')
+
+
+def effects_xml(shadow=None, glow=None):
+    parts = []
+    if glow:
+        parts.append(f'<a:glow rad="{int(glow[0] * PX)}">{_clr(D.acento, glow[1])}</a:glow>')
+    if shadow == "card":
+        parts.append(f'<a:outerShdw blurRad="{int(24 * PX)}" dist="{int(12 * PX)}" dir="5400000" algn="t" '
+                     f'rotWithShape="0">{_clr(D.sombra, 0.30)}</a:outerShdw>')
+    elif shadow == "device":
+        parts.append(f'<a:outerShdw blurRad="{int(44 * PX)}" dist="{int(26 * PX)}" dir="5400000" algn="t" '
+                     f'rotWithShape="0">{_clr(D.sombra, 0.38)}</a:outerShdw>')
+    elif shadow == "soft":
+        parts.append(f'<a:outerShdw blurRad="{int(14 * PX)}" dist="{int(6 * PX)}" dir="5400000" algn="t" '
+                     f'rotWithShape="0">{_clr(D.sombra, 0.22)}</a:outerShdw>')
+    if not parts:
+        return None
+    return f'<a:effectLst xmlns:a="{A_NS}">{"".join(parts)}</a:effectLst>'
+
+
+def style(shape, fill=None, line=None, shadow=None, glow=None, head=False):
+    sp = shape._element
+    spPr = sp.find(qn("p:spPr"))
+    for tag in ("a:noFill", "a:solidFill", "a:gradFill", "a:pattFill", "a:blipFill", "a:grpFill", "a:ln", "a:effectLst"):
+        for el in spPr.findall(qn(tag)):
+            spPr.remove(el)
+    anchor = spPr.find(qn("a:prstGeom"))
+    for xml in (fill_xml(fill), line_xml(line, head), effects_xml(shadow, glow)):
+        if xml is None:
+            continue
+        el = etree.fromstring(xml)
+        anchor.addnext(el)
+        anchor = el
+    st = sp.find(qn("p:style"))
+    if st is not None:
+        sp.remove(st)
+
+
+def linear(angle_css, stops):
+    return ("l", (angle_css - 90) % 360, stops)
+
+
+def glow_fill(alpha, color=None):
+    c = color or D.acento
+    return ("r", [(0, c, alpha), (66, c, 0), (100, c, 0)])
+
+
+SHAPES = {"rect": MSO_SHAPE.RECTANGLE, "round": MSO_SHAPE.ROUNDED_RECTANGLE, "ellipse": MSO_SHAPE.OVAL,
+          "dome": MSO_SHAPE.ROUND_2_SAME_RECTANGLE, "chevron": MSO_SHAPE.CHEVRON, "arc": MSO_SHAPE.ARC,
+          "hex": MSO_SHAPE.HEXAGON, "tri": MSO_SHAPE.ISOSCELES_TRIANGLE, "cloud": MSO_SHAPE.CLOUD,
+          "diamond": MSO_SHAPE.DIAMOND, "cycle": MSO_SHAPE.CIRCULAR_ARROW}
+
+
+def box(shapes, x, y, w, h, kind="rect", r=None, fill=None, line=None, shadow=None, glow=None, name="Forma", adj=None):
+    shp = shapes.add_shape(SHAPES[kind], E(x), E(y), E(w), E(h))
+    shp.name = name
+    if kind == "round":
+        shp.adjustments[0] = min(0.5, (r if r is not None else 12) / float(min(w, h)))
+    elif kind == "dome":
+        shp.adjustments[0] = min(0.5, r[0] / float(min(w, h)))
+        shp.adjustments[1] = min(0.5, r[1] / float(min(w, h)))
+    elif adj:
+        for i, v in enumerate(adj):
+            shp.adjustments[i] = v
+    style(shp, fill, line, shadow, glow)
+    return shp
+
+
+def arrow(shapes, x1, y1, x2, y2, color=None, w=4, head=True, dash=None, name="~Flecha"):
+    c = shapes.add_connector(MSO_CONNECTOR.STRAIGHT, E(x1), E(y1), E(x2), E(y2))
+    c.name = name
+    sp = c._element
+    spPr = sp.find(qn("p:spPr"))
+    for el in spPr.findall(qn("a:ln")):
+        spPr.remove(el)
+    spPr.append(etree.fromstring(line_xml((color or D.acento, w, dash), head)))
+    st = sp.find(qn("p:style"))
+    if st is not None:
+        sp.remove(st)
+    return c
+
+
+# ------------------------------------------------------------------ text
+def R(text, size, face=None, bold=False, color=None):
+    """A run: (text, size pt, typeface, bold, colour). Bold body/title text uses the bold role of the design."""
+    face = face or D.texto
+    if bold and face == D.texto:
+        face = D.texto_negrita
+    if bold and face == D.titulo:
+        face = D.titulo_negrita
+    return (text, size, face, bold, color or D.tinta_suave)
+
+
+def P(runs, align="l", pitch=None, after=0, before=0):
+    if isinstance(runs, tuple):
+        runs = [runs]
+    return {"runs": runs, "align": align, "pitch": pitch, "after": after, "before": before}
+
+
+def _pitch(par):
+    if par["pitch"]:
+        return par["pitch"]
+    size = max(r[1] for r in par["runs"])
+    return size * (1.22 if par["runs"][0][2] in (D.titulo, D.titulo_negrita) else 1.4)
+
+
+def _rr(run):
+    t, s, f, b, _c = run
+    return (t, s, f, b)
+
+
+def measure(paras, width_px):
+    total = 0.0
+    for par in paras:
+        lines = chk.wrap_count([_rr(r) for r in par["runs"]], width_px * 0.75)
+        total += lines * _pitch(par) + par["after"] + par["before"]
+    return total / 0.75
+
+
+def lines_of(paras, width_px):
+    return sum(chk.wrap_count([_rr(r) for r in par["runs"]], width_px * 0.75) for par in paras)
+
+
+def t_w(run):
+    """Ancho de una línea (px) del texto de un run."""
+    return chk.line_width_pt([_rr(run)]) / 0.75
+
+
+NUDGE_EM = 0.06
+
+
+def nudge_px(paras):
+    """Desplazamiento hacia arriba (px) del texto centrado verticalmente, proporcional al cuerpo mayor."""
+    txt = "".join(r[0] for p in paras for r in p["runs"])
+    if not any(ch.islower() for ch in txt):   # cifras y mayúsculas: sin astas ni cola, el centro óptico coincide con el de la línea
+        return 0.0
+    desc = any(ch in 'gjpqyQ,;()' for ch in txt)
+    return 0.085 * max(r[1] for p in paras for r in p["runs"]) / 0.75
+
+
+def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
+    tf = shape.text_frame
+    tf.word_wrap = True
+    tf.auto_size = MSO_AUTO_SIZE.NONE
+    txb = tf._txBody
+    bp = txb.find(qn("a:bodyPr"))
+    for name, v in zip(("lIns", "tIns", "rIns", "bIns"), insets):
+        bp.set(name, str(int(v * PX)))
+    bp.set("anchor", {"t": "t", "m": "ctr", "b": "b"}[anchor])
+    bp.set("wrap", "square")
+    if anchor == "m":   # PowerPoint asienta el texto más abajo que el modelo de líneas: compensación medida en la exportación real
+        bp.set("bIns", str(int((insets[3] + 2 * nudge_px(paras)) * PX)))
+    for p in txb.findall(qn("a:p")):
+        txb.remove(p)
+    for par in paras:
+        p = etree.SubElement(txb, qn("a:p"))
+        ppr = etree.SubElement(p, qn("a:pPr"), algn={"l": "l", "c": "ctr", "r": "r"}[par["align"]])
+        ln = etree.SubElement(ppr, qn("a:lnSpc"))
+        etree.SubElement(ln, qn("a:spcPts"), val=str(int(round(_pitch(par) * 100))))
+        bf = etree.SubElement(ppr, qn("a:spcBef"))
+        etree.SubElement(bf, qn("a:spcPts"), val=str(int(par["before"] * 100)))
+        af = etree.SubElement(ppr, qn("a:spcAft"))
+        etree.SubElement(af, qn("a:spcPts"), val=str(int(par["after"] * 100)))
+        etree.SubElement(ppr, qn("a:buNone"))
+        for text, size, face, bold, color in par["runs"]:
+            r = etree.SubElement(p, qn("a:r"))
+            rpr = etree.SubElement(r, qn("a:rPr"), lang="es-CR", sz=str(int(round(size * 100))), b="1" if bold else "0", dirty="0")
+            sf = etree.SubElement(rpr, qn("a:solidFill"))
+            etree.SubElement(sf, qn("a:srgbClr"), val=color)
+            etree.SubElement(rpr, qn("a:latin"), typeface=face)
+            etree.SubElement(rpr, qn("a:cs"), typeface=face)
+            t = etree.SubElement(r, qn("a:t"))
+            t.text = text
+
+
+def text(shapes, x, y, w, paras, h=None, anchor="m", name="Texto", pad=3):
+    """Cuadro de texto editable; alto = texto medido + holgura. Devuelve (forma, alto)."""
+    if h is None:
+        h = measure(paras, w) + pad + (2 * nudge_px(paras) if anchor == "m" else 0)
+    tb = shapes.add_textbox(E(x), E(y), E(w), E(h))
+    tb.name = name
+    write_text(tb, paras, anchor)
+    return tb, h
+
+
+def body(text_, size=22, color=None, bold=False, align="l", pitch=None, after=0):
+    return P(R(text_, size, D.texto, bold, color), align=align, pitch=pitch, after=after)
+
+
+def group(shapes, name):
+    g = shapes.add_group_shape()
+    g.name = name
+    return g
+
+
+# ------------------------------------------------------------------ photos
+def cool_correct(im, target=1.08, power=0.7):
+    """Gentle white balance for a cool palette: warm (yellowish, vintage) photos move towards it. A design may set
+    D.corregir_color = cool_correct; the default leaves photos untouched."""
+    import numpy as np
+    a = np.asarray(im.resize((120, 120))).astype(float).reshape(-1, 3).mean(0)
+    ratio = a[0] / max(a[2], 1.0)
+    if ratio <= 1.12:
+        return im
+    k = (target / ratio) ** power
+    gr, gb = min(1.0, max(0.78, k ** 0.5)), min(1.28, max(1.0, k ** -0.5))
+    arr = np.asarray(im).astype(float)
+    arr[..., 0] *= gr
+    arr[..., 2] *= gb
+    return Image.fromarray(arr.clip(0, 255).astype("uint8"))
+
+
+def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0):
+    im = Image.open(D.imagenes / f"{key}.jpg").convert("RGB")
+    if D.corregir_color:
+        im = D.corregir_color(im)
+    iw, ih = im.size
+    tw, th = int(w_px * scale), int(h_px * scale)
+    ar = w_px / h_px
+    if iw / ih > ar:
+        ch, cw = ih, int(round(ih * ar))
+    else:
+        cw, ch = iw, int(round(iw / ar))
+    x0 = int(min(max(focus[0] * iw - cw / 2, 0), iw - cw))
+    y0 = int(min(max(focus[1] * ih - ch / 2, 0), ih - ch))
+    im = im.crop((x0, y0, x0 + cw, y0 + ch))
+    if cw > tw:
+        im = im.resize((tw, th), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=86, optimize=True)
+    buf.seek(0)
+    return buf
+
+
+def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True):
+    """Real photo cropped to its rounded frame (bezel in the design's D.marco_foto). Without the image file, a
+    labelled replaceable frame (the design's D.marco_pendiente, or the neutral pending_frame)."""
+    if not (D.imagenes / f"{key}.jpg").exists():
+        draw = D.marco_pendiente or pending_frame
+        return draw(sl, parent, key, x, y, w, h, D.pendientes.get(key, key))
+    g = group(parent, name or f"Foto: {key}")
+    gs = g.shapes
+    if bezel:
+        box(gs, x, y, w, h, "round", r=r + pad, fill=D.marco_foto, shadow=shadow, name="Marco de foto")
+        px_, py_, pw, ph = x + pad, y + pad, w - 2 * pad, h - 2 * pad
+        rr = r
+    else:
+        px_, py_, pw, ph, rr = x, y, w, h, r
+    pic = gs.add_picture(crop_cover(key, pw, ph, focus), E(px_), E(py_), E(pw), E(ph))
+    pic.name = f"Imagen: {key}"
+    pic._element.nvPicPr.cNvPr.set("descr", alt or D.alt.get(key, key))
+    geom = pic._element.spPr.find(qn("a:prstGeom"))
+    geom.set("prst", "roundRect")
+    av = geom.find(qn("a:avLst"))
+    if av is None:
+        av = etree.SubElement(geom, qn("a:avLst"))
+    for gd in list(av):
+        av.remove(gd)
+    etree.SubElement(av, qn("a:gd"), name="adj", fmla=f"val {int(min(50000, rr / min(pw, ph) * 100000))}")
+    sl.deck.images.append((sl.n, key, "foto"))
+    return g
+
+
+def pending_frame(sl, parent, key, x, y, w, h, desc):
+    """Neutral labelled replaceable frame «Imagen sugerida: …» (no suitable free image). A design may draw its own
+    by setting D.marco_pendiente with this same signature."""
+    g = group(parent, f"Marco de imagen pendiente: {key}")
+    gs = g.shapes
+    box(gs, x, y, w, h, "round", r=20, fill=D.marco_foto, shadow="card", name="Marco de foto")
+    box(gs, x + 16, y + 16, w - 32, h - 32, "round", r=14, fill=None, line=(D.acento, 3, "dash"), name="Borde de marco reemplazable")
+    paras = [P(R(f"Imagen sugerida: {desc}", 18, D.texto_negrita, True, D.claro), "c", pitch=26)]
+    th = measure(paras, w - 64)
+    text(gs, x + 32, y + (h - th) / 2, w - 64, paras, h=th + 4, name="Texto marco pendiente")
+    sl.deck.images.append((sl.n, key, "pendiente"))
+    return g
+
+
+# ------------------------------------------------------------------ slide scaffolding
+class Deck:
+    def __init__(self):
+        self.prs = Presentation()
+        self.prs.slide_width = Emu(12192000)
+        self.prs.slide_height = Emu(6858000)
+        sz = self.prs._element.find(qn("p:sldSz"))
+        if "type" in sz.attrib:
+            del sz.attrib["type"]
+        k = 12192000 / 9144000.0
+        for part in [self.prs.slide_master] + list(self.prs.slide_layouts):
+            for sh in part.shapes:
+                try:
+                    sh.left, sh.width = int(sh.left * k), int(sh.width * k)
+                except Exception:
+                    pass
+        cSld = self.prs.slide_master._element.find(qn("p:cSld"))
+        for bg in cSld.findall(qn("p:bg")):
+            cSld.remove(bg)
+        cSld.insert(0, self._bg())
+        self.images = []      # (n diapositiva, clave, 'foto'|'pendiente')
+        self.records = []
+
+    @staticmethod
+    def _bg():
+        return etree.fromstring(f'<p:bg xmlns:p="{P_NS}"><p:bgPr>{fill_xml(D.fondo)}<a:effectLst xmlns:a="{A_NS}"/></p:bgPr></p:bg>')
+
+    def new_slide(self):
+        s = self.prs.slides.add_slide(self.prs.slide_layouts[6])
+        s._element.find(qn("p:cSld")).insert(0, self._bg())
+        return s
+
+
+def balanced_lines(text_, size, face, bold, w, align_color=None):
+    """Parte el texto en el mismo número de líneas que el ajuste natural, equilibrando los anchos (sin huérfanas)."""
+    words = text_.split(" ")
+    n = lines_of([P(R(text_, size, face, bold, align_color), pitch=size * 1.2)], w)
+    if n == 1:
+        return [text_]
+    best, best_w = None, 1e9
+
+    def width(a, b):
+        return t_w(R(" ".join(words[a:b]), size, face, bold, align_color))
+
+    def rec(start, left, acc, cur_max):
+        nonlocal best, best_w
+        if left == 1:
+            m = max(cur_max, width(start, len(words)))
+            if m < best_w and m <= w * 0.97:
+                best, best_w = acc + [" ".join(words[start:])], m
+            return
+        for k in range(start + 1, len(words) - left + 2):
+            wd = width(start, k)
+            if wd > w * 0.97:
+                break
+            rec(k, left - 1, acc + [" ".join(words[start:k])], max(cur_max, wd))
+
+    rec(0, n, [], 0)
+    return best or [text_]
+
+
+class Sl:
+    """Una diapositiva: formas, título, grupos de clic."""
+
+    def __init__(self, deck, spec, n):
+        self.deck, self.spec, self.n = deck, spec, n
+        self.s = deck.new_slide()
+        self.sh = self.s.shapes
+        self.steps = []      # pasos listados, en orden de lectura
+        self.final_steps = []
+        self.title_shape = None
+
+    def click(self, *objs, kind=None, after=False):
+        """Registra un paso de construcción (en orden de lectura). Qué pasos son automáticos lo decide finalize().
+        after=True: the step enters by itself right after the previous one (After Previous), never behind a click."""
+        flat = []
+        for o in objs:
+            if isinstance(o, (list, tuple)):
+                flat.extend(o)
+            elif o is not None:
+                flat.append(o)
+        self.steps.append(dict(kind=kind, shapes=flat, after=after))
+
+    def then(self, *objs, kind=None):
+        """An explanatory step that appears automatically after the element it explains."""
+        self.click(*objs, kind=kind, after=True)
+
+    @property
+    def clicks(self):
+        return self.steps
+
+    @staticmethod
+    def _has_text(el):
+        return any((t.text or "").strip() for t in el.iter(qn("a:t")))
+
+    # ------------------------------------------------------------------ construcciones
+    PHOTO = ("Foto", "Marco de imagen pendiente")
+
+    def _is_decor(self, sh):
+        """Forma suelta sin texto (vector, conector, resplandor): parte de un elemento, nunca un elemento por sí sola."""
+        el = sh._element
+        tag = el.tag.split("}")[1]
+        if tag in ("grpSp", "pic", "graphicFrame"):
+            return False
+        return not self._has_text(el)
+
+    def finalize(self, auto):
+        """Reparte TODAS las formas de nivel superior en pasos y las ordena de una en una (ningún «con anterior»).
+        auto: 'todo' o número de pasos listados que entran solos tras el título y el primer bloque."""
+        chk.recenter_slide(self.s)
+        top = list(self.s.shapes)
+        pos = {sh.shape_id: i for i, sh in enumerate(top)}
+        by_id = {sh.shape_id: sh for sh in top}
+        title = self.title_shape
+        step_of = {}
+        for k, st in enumerate(self.steps):
+            for sh in st["shapes"]:
+                assert sh.shape_id in pos, f"{self.spec['key']}: forma animada que no es de nivel superior: {sh.name}"
+                step_of[sh.shape_id] = k
+        first_listed = min((pos[i] for i in step_of), default=10 ** 6)
+        INTRO = -1
+        if title is not None:
+            step_of[title.shape_id] = INTRO
+        last_k = INTRO
+        for sh in top:
+            if sh.shape_id in step_of:
+                if step_of[sh.shape_id] >= 0:
+                    last_k = step_of[sh.shape_id]
+                continue
+            p = pos[sh.shape_id]
+            if p < first_listed or self._is_photo(sh):
+                step_of[sh.shape_id] = INTRO
+            else:
+                step_of[sh.shape_id] = last_k
+        # los pasos en orden: intro, luego los listados
+        order = [INTRO] + list(range(len(self.steps)))
+        members = {k: [sh for sh in top if step_of[sh.shape_id] == k] for k in order}
+        # formas sueltas contiguas del mismo paso -> un único grupo (un elemento)
+        for k in order:
+            mem = members[k]
+            runs, cur = [], []
+            for sh in mem:
+                if self._is_decor(sh) and (not cur or pos[sh.shape_id] == pos[cur[-1].shape_id] + 1):
+                    cur.append(sh)
+                else:
+                    if cur:
+                        runs.append(cur)
+                    cur = [sh] if self._is_decor(sh) else []
+            if cur:
+                runs.append(cur)
+            for run in runs:
+                if len(run) < 2:
+                    continue
+                first_idx = list(self.s.shapes._spTree).index(run[0]._element)
+                grp = self.s.shapes.add_group_shape(shapes=run)
+                grp.name = "Elemento gráfico"
+                tree = self.s.shapes._spTree
+                tree.remove(grp._element)
+                tree.insert(first_idx, grp._element)
+                mem = [grp if x is run[0] else x for x in mem if x not in run[1:]]
+            members[k] = mem
+        # orden de lectura dentro de cada paso: título, textos y elementos por orden de capa; las fotos tras el primer texto
+        def zkey(sh):
+            return list(self.s.shapes._spTree).index(sh._element)
+        steps_out = []
+        for k in order:
+            mem = sorted(members[k], key=zkey)
+            if k == INTRO and title is not None:
+                mem = [title] + [x for x in mem if x.shape_id != title.shape_id]
+            photos = [x for x in mem if self._is_photo(x)]
+            rest = [x for x in mem if not self._is_photo(x)]
+            if photos:
+                ti = next((i for i, x in enumerate(rest) if x is not title and self._has_text(x._element)), None)
+                if ti is None:
+                    rest = rest + photos
+                else:
+                    rest = rest[:ti + 1] + photos + rest[ti + 1:]
+            mem = rest
+            if mem:
+                steps_out.append((k, mem))
+        n_auto = 10 ** 6 if auto == "todo" else auto
+        out, seen_listed = [], 0
+        for k, mem in steps_out:
+            if k == INTRO:
+                trig = "auto"
+            elif self.steps[k].get("after"):
+                trig = "after" if out and out[-1]["trig"] != "auto" else "auto"
+            else:
+                trig = "auto" if seen_listed < n_auto else "click"
+                seen_listed += 1
+            kind = None if k == INTRO else self.steps[k]["kind"]
+            out.append(dict(trig=trig, kind=kind, shapes=mem))
+        covered = {sh.shape_id for st in out for sh in st["shapes"]}
+        missing = [sh.name for sh in self.s.shapes if sh.shape_id not in covered]
+        assert not missing, f"{self.spec['key']}: formas sin animar {missing}"
+        seen = [sh.shape_id for st in out for sh in st["shapes"]]
+        assert len(seen) == len(set(seen)), f"{self.spec['key']}: forma en dos pasos"
+        self.final_steps = out
+        add_transition(self.s, "med" if self.spec["tipo"] in ("portada", "seccion", "despedida") else "fast")
+        if out:
+            add_builds(self.s, out)
+
+    def _is_photo(self, sh):
+        return sh.name.startswith(self.PHOTO)
+
+    def title(self, text_, x=72, y=44, w=1136, max_lines=2, sizes=(34, 30), color=None, face=None, align="l", pitch_k=1.22):
+        """Título visible desde el inicio. Prefiere una línea; si no cabe, elige el mayor tamaño (pt) que cabe en `max_lines`."""
+        color, face = color or D.tinta, face or D.titulo
+        longest = max(text_.split(), key=len)
+        chosen = None
+        for L in sorted({1, max_lines}):
+            for sz in range(sizes[0], sizes[1] - 1, -1):
+                if t_w(R(longest, sz, face, False, color)) > w * 0.97:
+                    continue
+                if lines_of([P(R(text_, sz, face, False, color), pitch=sz * pitch_k)], w) <= L:
+                    chosen = sz
+                    break
+            if chosen:
+                break
+        if not chosen:
+            raise ValueError(f"Título demasiado largo para {w}px: {text_!r}")
+        sz = chosen
+        lines = balanced_lines(text_, sz, face, False, w, color)
+        paras = [P(R(t_, sz, face, False, color), align, pitch=sz * pitch_k) for t_ in lines]
+        tb, h = text(self.sh, x, y, w, paras, name="Título")
+        self.title_shape = tb
+        return tb, h, sz
+
+
+def stack(ys, heights, gaps):
+    """Posiciones y consecutivas."""
+    out, y = [], ys
+    for i, h in enumerate(heights):
+        out.append(y)
+        y += h + (gaps[i] if isinstance(gaps, (list, tuple)) and i < len(gaps) else (gaps if not isinstance(gaps, (list, tuple)) else 0))
+    return out
+
+
+# ------------------------------------------------------------------ motion
+def add_transition(slide, speed="fast"):
+    sld = slide._element
+    el = etree.fromstring(f'<p:transition xmlns:p="{P_NS}" spd="{speed}"><p:fade/></p:transition>')
+    clr = sld.find(qn("p:clrMapOvr"))
+    (clr if clr is not None else sld.find(qn("p:cSld"))).addnext(el)
+
+
+EFFECT_MS = 450
+GAP_MS = 120
+
+
+def effect_kind(sh, section=False):
+    """Fallback when a step names no effect (older builders): brief, sober variety inferred from the shape name —
+    zoom for key figures, float-up for arriving steps, wipe for charts and lines, fade by default."""
+    n = sh.name
+    tag = sh._element.tag.split("}")[1]
+    if tag == "graphicFrame":
+        return "wipe-left"
+    if n.startswith(("Número de tema", "Cifra", "~Cifra", "Unidad")):
+        return "zoom"
+    if n.startswith(("Idea clave", "Pie del gráfico", "Subtítulo", "Pregunta")):
+        return "wipe-left"
+    if n.startswith(("Paso", "Etapa", "Fila", "Tarjeta", "Elemento:", "Objetivo", "Caso", "Pieza", "Nivel", "Trabajo", "Habilidad",
+                     "Ejemplo", "Platillo", "Decisión", "Objeto", "Tramo", "Medida", "Rol", "Ajuste", "Etiqueta", "Regla", "Aviso",
+                     "Alerta", "Dispositivo", "Recorrido", "Servicios", "Dos casas", "Candado", "Tanque del ciclo")):
+        return "float-up"
+    if n.startswith(("Elemento gráfico",)):
+        return "wipe-left"
+    return "fade"
+
+
+def _effect(spid, node, kind, start_ms):
+    """Un elemento: «tras el anterior» (o clic para el primero de un grupo de clic). Duración breve."""
+    dur = EFFECT_MS
+    vis = (f'<p:set><p:cBhvr><p:cTn id="@" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>'
+           f'<p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>'
+           f'<p:to><p:strVal val="visible"/></p:to></p:set>')
+    tgt = f'<p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
+
+    def anim(attr, frm, to):
+        return (f'<p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="@" dur="{dur}" fill="hold"/>{tgt}'
+                f'<p:attrNameLst><p:attrName>{attr}</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst>'
+                f'<p:tav tm="0"><p:val>{frm}</p:val></p:tav><p:tav tm="100000"><p:val>{to}</p:val></p:tav></p:tavLst></p:anim>')
+
+    fade = f'<p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="@" dur="{dur}"/>{tgt}</p:cBhvr></p:animEffect>'
+    if kind == "zoom":
+        preset, sub = 53, 16
+        body = (vis + anim("ppt_w", '<p:fltVal val="0.7"/>', '<p:strVal val="#ppt_w"/>') +
+                anim("ppt_h", '<p:fltVal val="0.7"/>', '<p:strVal val="#ppt_h"/>') + fade)
+    elif kind == "float-up":
+        preset, sub = 42, 0
+        body = vis + anim("ppt_y", '<p:strVal val="#ppt_y+0.06"/>', '<p:strVal val="#ppt_y"/>') + fade
+    elif kind == "wipe-left":
+        preset, sub = 22, 8
+        body = vis + f'<p:animEffect transition="in" filter="wipe(left)"><p:cBhvr><p:cTn id="@" dur="{dur}"/>{tgt}</p:cBhvr></p:animEffect>'
+    else:
+        preset, sub = 10, 0
+        body = vis + fade
+    return (f'<p:par><p:cTn id="@" fill="hold"><p:stCondLst><p:cond delay="{start_ms}"/></p:stCondLst><p:childTnLst>'
+            f'<p:par><p:cTn id="@" presetID="{preset}" presetClass="entr" presetSubtype="{sub}" fill="hold" nodeType="{node}">'
+            f'<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>{body}</p:childTnLst></p:cTn></p:par>'
+            f'</p:childTnLst></p:cTn></p:par>')
+
+
+def add_builds(slide, steps):
+    """steps = [dict(trig='auto'|'click', shapes)]. Cada elemento entra solo, uno tras otro. Los pasos automáticos van en un
+    único grupo que arranca al entrar la diapositiva (todos «tras el anterior»); cada paso de clic arranca con el clic en su
+    primer elemento y los demás van «tras el anterior». Nunca hay «con el anterior»."""
+    autos = [s_ for s_ in steps if s_["trig"] == "auto"]
+    assert all(steps[i]["trig"] == "auto" for i in range(len(autos))), "los pasos automáticos van primero"
+    # «after» steps continue the previous click group (After Previous), so they never need their own click
+    clicks = []
+    for s_ in steps[len(autos):]:
+        if s_["trig"] == "after":
+            clicks[-1] = dict(clicks[-1], shapes=list(clicks[-1]["shapes"]) + list(s_["shapes"]))
+        else:
+            clicks.append(s_)
+    pars = []
+    step = EFFECT_MS + GAP_MS
+    if autos:
+        seq = [sh for st in autos for sh in st["shapes"]]
+        kinds = [st["kind"] or effect_kind(sh) for st in autos for sh in st["shapes"]]
+        inner = "".join(_effect(sh.shape_id, "afterEffect", kd, k * step) for k, (sh, kd) in enumerate(zip(seq, kinds)))
+        pars.append('<p:par><p:cTn id="@" fill="hold"><p:stCondLst><p:cond delay="indefinite"/>'
+                    '<p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst>' + inner + '</p:childTnLst></p:cTn></p:par>')
+    for st in clicks:
+        inner = "".join(_effect(sh.shape_id, "clickEffect" if j == 0 else "afterEffect", st["kind"] or effect_kind(sh), j * step)
+                        for j, sh in enumerate(st["shapes"]))
+        pars.append(f'<p:par><p:cTn id="@" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>{inner}</p:childTnLst></p:cTn></p:par>')
+    xml = (f'<p:timing xmlns:p="{P_NS}"><p:tnLst><p:par><p:cTn id="@" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+           f'<p:seq concurrent="1" nextAc="seek"><p:cTn id="@" dur="indefinite" nodeType="mainSeq"><p:childTnLst>{"".join(pars)}</p:childTnLst></p:cTn>'
+           f'<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
+           f'<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>'
+           f'</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>')
+    counter = iter(range(1, 100000))
+    xml = re.sub(r'id="@"', lambda m: f'id="{next(counter)}"', xml)
+    slide._element.append(etree.fromstring(xml))

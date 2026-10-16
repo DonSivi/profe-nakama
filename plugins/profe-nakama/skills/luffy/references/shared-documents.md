@@ -1,0 +1,67 @@
+Block: Shared student Word documents — rules and parameters common to EVERY student Word document (book, practice, project, exam). Owned by luffy; every document skill applies it.
+
+# Rules shared by every student Word document
+
+Each document block ([book](../../robin/references/antologia.md), [practice](../../brook/references/practice-template.md), [project](../../sanji/references/project.md), [exam](../../zoro/references/exam.md)) applies everything here, plus its own rules.
+
+## Institutional header, footer and page
+
+- Every student document (book and practices) uses the SAME institutional header: build it with `scripts/encabezado.py` (`apply_header(doc, colegio, docente)`), which copies it from `assets/plantilla-practica.docx` together with its page geometry; never a header with the unit title or any other text.
+- The exact header layout (MEP logo on the left margin and school crest on the right margin, no text box since 2026-10-16; margins) is fixed in the [practice blueprint](../../brook/references/practice-template.md) «Page header and page setup». The CTP de Pavas crest appears only when `colegio` is CTP de Pavas; for any other school the space stays empty.
+- `colegio` and `docente` come from the job preflight ([workflow](workflow.md) «Preflight»); never invent them.
+- The footer carries only the page number (right-aligned PAGE field), nothing else.
+- Legible letter-page margins.
+
+## Formal style and format
+
+- The document is formal: every text, title and heading in automatic colour (black on paper, white in Word dark mode), with no blue, teal, green or grey text, no coloured links and no theme colours left on styles (remove `w:color` and Title borders from the built-in styles).
+- Table headers use bold automatic text on a light grey fill (D9D9D9), never white text on a dark fill.
+- Arial 12 pt for all body text (set at style level, including eastAsia/cs fonts) and Arial for headings.
+- Every paragraph justified (table cells may be left-aligned) unless requested otherwise.
+- Every markdown table must render as one Word table with a single header row: never leave literal separator rows such as `|---|---|`.
+- Never set `w:updateFields` or dirty fields: Word must open the file without asking to update fields (only use fields Word refreshes by itself, such as PAGE in the footer).
+
+- Bullets: «•» followed by ONE non-breaking space and a hanging indent, so every item sits equally close to its bullet and wrapped lines align with the text; never two spaces or a tab after the bullet (justified text stretches them unevenly) (user, 2026-10-11).
+
+## Titles
+
+- Retain literal source theme and subtheme titles, order and nesting.
+- Titles and subtitles NEVER end with a period (drop the source's final period; keep internal punctuation), in the book, its table of contents, practices and slides.
+
+## Language
+
+- Use formal neutral Spanish suited to Costa Rican technical secondary learners unless overridden: neither childish nor gratuitously technical; no tuteo, voseo or slang (student-facing instructions use usted, e.g. «Escriba»).
+- Spanish conjunctions: «y» becomes «e» before words starting with the sound /i/ («i-», «hi-»: «unidad e intervalo», «padres e hijos»), except before a diphthong «hie-/hia-» («agua y hielo»); «o» becomes «u» before words starting with «o-»/«ho-» («perros u osos», «siete u ocho»).
+- Scan every generated text for « y i», « y hi», « o o», « o ho» before delivery.
+
+## Student documents contain only teaching content
+
+- NEVER copy conversation or process content into student documents: no statements about which learning outcomes, pages, subárea or curriculum order the text covers, no audience labels («Texto para estudiantes…»), no notes that cases are hypothetical as a disclaimer, no planning or approval remarks. That information belongs to the chat or teacher-only support files.
+- Never add notes about the document itself (e.g. «Las preguntas de repaso aparecen al final de cada tema», «Los encabezados son enlaces internos», reading guides or disclaimers) in the table of contents or anywhere else.
+- Present example cases naturally: never label them «hipotético», «ilustrativo» or «ficticio» (no disclaimers in student text); keep «datos ficticios/inventados» only where it is a real instruction, e.g. practicing without personal data.
+
+## Accuracy
+
+- Verify claims about real products and cases from primary sources.
+- Check example arithmetic and time sequences, distinguishing snapshots from deltas, and sent, received, read and acted states.
+- Every concept a student document requires must trace to the same theme's manifest rows ([quality checks](quality-checks.md) gate 2, scope fidelity).
+
+## After delivery
+
+- Changes to a delivered document are made in place with a `scripts/respaldo.py` backup, never by rebuilding and never with Office automation unless the user asks: see [workflow](workflow.md) section 4b.
+
+## Diverse contexts in examples and cases (user, 2026-10-12)
+
+- Do not set every example, case or practice in a school with students. Be creative: vary the settings so students see the knowledge applied in many facets of life and work, preferring everyday situations they can understand without long explanations. A less familiar but realistic setting is fine when it reinforces the concept and opens their view of future jobs. Any list of settings given as illustration is not a closed list.
+- When a case names an authority or role (a ministry, the principal, a coordinator, a counsellor, a teacher, a bank's security area…), analyse who really holds that responsibility and name that one. Never add an institution only because of the setting: e.g. in the IdT smishing case the platform account belongs to the MEP, not to an invented «Coordinación Académica» (technical schools do have coordinators, with other duties), but that does not mean every school case mentions the MEP.
+
+## Presenting content (creator, 2026-10-14)
+
+- Every student document presents things well, not as a bare list of loose bullets, and nothing starts cold. The rule differs by document (creator, 2026-10-14):
+  - **Practices (and other short documents):** a clear indication that explains the task counts as the introduction (e.g. «Asocie cada concepto de la columna A con su descripción de la columna B. Escriba la letra en la columna «Letra». Cada letra se usa una sola vez»); never add text just to fill.
+  - **Projects (more demanding, more weight):** EVERY part opens with a short introductory paragraph BEFORE its instructions, which gives context and orients the student: the topic it deals with, what it asks for and why, and the product or instrument to hand in, reinforcing what will be graded. See [project](../../sanji/references/project.md).
+- Bullets are allowed, but never the only resource: combine them with short paragraphs, labelled paragraphs («**La exposición.** …»), tables or the approved components, whichever reads best for that content.
+
+## Language
+
+- **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/idioma.py` (`spanish(path)`) right after saving, and `python3 scripts/idioma.py --check <files>` must pass before delivery.

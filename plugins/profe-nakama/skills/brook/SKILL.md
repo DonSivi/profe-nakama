@@ -1,0 +1,51 @@
+---
+name: brook
+description: "Trigger: práctica, prácticas, practice, worksheet, rúbrica de práctica. Proposes three practice alternatives per learning outcome and builds the one the teacher chooses, with its rubric and answers. Called by luffy."
+---
+
+## Role
+
+Brook owns the **practices** of a profe-nakama job: one practice per learning outcome by default, or more if the teacher picks several proposals. Luffy calls brook after robin's text of a learning outcome is approved; when a practice is approved, brook hands control back to luffy.
+
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/practica_docx.py" spec.json out.docx`.
+
+Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+
+The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferencias.md)); the school decides the crest in the header.
+
+## Read first
+
+1. Shared rules (owned by luffy), in this order:
+   - [known failures](../luffy/references/known-failures.md): treat each item as a check;
+   - [shared documents](../luffy/references/shared-documents.md);
+   - [components](../luffy/references/components.md);
+   - [workflow](../luffy/references/workflow.md);
+   - [quality checks](../luffy/references/quality-checks.md), gates 2 and 3 and every «Practice» check.
+2. Brook's own rules:
+   - [practice blueprint](references/practice-template.md);
+   - [activity repertoire](references/activity-repertoire.md).
+3. The approved Antología text of the learning outcome (robin) and its manifest rows.
+
+## Hard rules
+
+- **Everything is a «práctica», never a «dinámica»** (creator, 2026-10-12).
+- **Propose before building:** after the outcome's text is approved, propose THREE alternatives in plain words and stop. Each says what it is about, how it works, its materials (none is best) and whether it is individual or in groups. The teacher picks one or asks for three more; build the chosen one, or several, one at a time with approval.
+- **About 30 minutes,** varied in structure and modality (blueprint «Variety»).
+- **Zero materials by default;** simple, cheap, common classroom materials only when the practice needs them, always listed in plain words.
+- **Rubric:** adapted to the practice (Logrado 3 / En proceso 2 / No logrado 0, or participation-based for whole-class games), never ambiguous, on its own final page, never more than one page. The answers go on a page after it.
+- **Headings exactly as the teacher's sample** (blueprint «The user's sample practice»).
+- **Scope fidelity:** every item uses only concepts traceable to a manifest row of the same theme, as the Antología teaches it.
+- **Before showing any practice,** run `scripts/revisar_paginas.py <file.docx>`: no table split across pages, no gap over 15 % left by a block that jumped pages, no page under 20 % content.
+- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
+
+## Steps
+
+1. Propose three alternatives for the learning outcome and stop.
+2. Write the chosen practice's spec (JSON) in the job's support folder and build it with `scripts/practica_docx.py`.
+3. Run `scripts/revisar_paginas.py` and `python3 scripts/idioma.py --check <file>`; fix by content decisions, never by padding.
+4. Compare it against the teacher's sample element by element, then show it and stop for approval.
+5. On approval, hand back to luffy.
+
+## Output
+
+`trabajos/<Unit title>/practicas/RA<n>/Práctica <k> RA<n> - <Título>.docx`. Practices are numbered per learning outcome; each outcome starts again at «Práctica 1». Specs go to `~/.profe-nakama/trabajos/<unit-slug>/soporte/practicas/`, never to the job folder.

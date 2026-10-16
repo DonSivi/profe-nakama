@@ -1,0 +1,18 @@
+{
+  "name": "profe-nakama",
+  "displayName": "Profe Nakama",
+  "version": "1.0.0",
+  "description": "Editable Word and PowerPoint teaching materials built from the MEP study program",
+  "author": {
+    "name": "DonSivi"
+  },
+  "repository": "https://github.com/DonSivi/skill-profe-nakama",
+  "license": "LicenseRef-profe-nakama-use-only",
+  "keywords": [
+    "education",
+    "mep",
+    "costa-rica",
+    "docx",
+    "pptx"
+  ]
+}

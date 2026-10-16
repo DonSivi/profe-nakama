@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Word and PowerPoint lock files
+~$*
+
+# Local tooling
+.codegraph/
+
+# Local work files, never published (CLAUDE.md «Datos personales»)
+odd/
+ARRANQUE.md
+.atl/
+.claude/settings.local.json

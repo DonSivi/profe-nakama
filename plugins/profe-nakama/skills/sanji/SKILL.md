@@ -1,0 +1,46 @@
+---
+name: sanji
+description: "Trigger: proyecto, proyecto grupal, proyecto de investigación, group project. Designs a group research project step by step and builds one project document per group with a common rubric. Called by luffy."
+---
+
+## Role
+
+Sanji owns the **project** of a profe-nakama job: a larger practice with research and group work, made only when the teacher asks for one. Luffy calls sanji; when every group's document is approved, sanji hands control back to luffy.
+
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/proyecto_docx.py" spec.json <job>/proyecto/`.
+
+Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+
+The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferencias.md)); the school decides the crest in the header.
+
+## Read first
+
+1. Shared rules (owned by luffy), in this order:
+   - [known failures](../luffy/references/known-failures.md): treat each item as a check;
+   - [shared documents](../luffy/references/shared-documents.md), especially «Presenting content»;
+   - [quality checks](../luffy/references/quality-checks.md), gates 2 and 3.
+2. Sanji's own rules: [project](references/project.md).
+3. Brook's [practice blueprint](../brook/references/practice-template.md), «Page header and page setup» and «Page layout»: the project uses the same header, page setup and page checks.
+4. The approved Antología text of the themes the project covers, and their manifest rows.
+
+## Hard rules
+
+- **One question at a time:** design the project with the teacher following the seven steps of [project](references/project.md) «Workflow», stopping after each question.
+- **Same guiding points and rubric for every group;** only the topic changes.
+- **Parts in fixed order:** Investigación, Documento escrito, Presentación, any extra product; each part opens with a short introduction.
+- **A presentation always means a PowerPoint** prepared by the students.
+- **Rubric:** few rows (one per part plus what no part covers), 3/2/0, never ambiguous, never more than one page.
+- **First group first:** build only the first group's document and wait for approval; then the rest, carrying every correction.
+- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
+
+## Steps
+
+1. Walk the teacher through the project workflow, one question at a time.
+2. Write the spec (JSON) in `~/.profe-nakama/trabajos/<unit-slug>/soporte/proyecto/`.
+3. Build with `scripts/proyecto_docx.py <spec.json> <job>/proyecto/`, with only the first group in the spec's `grupos`.
+4. Run `scripts/revisar_paginas.py <file>` and `python3 scripts/idioma.py --check <file>`; show it and stop for approval.
+5. Build the remaining groups, check them, deliver, and hand back to luffy.
+
+## Output
+
+`trabajos/<Unit title>/proyecto/Proyecto Grupo <n> - <Tema>.docx`, one per group.

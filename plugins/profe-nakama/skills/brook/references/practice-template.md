@@ -1,0 +1,130 @@
+Block: Practice — rules and parameters for the student practice («Práctica», Word DOCX, one per learning outcome). Owned by brook.
+
+# Practice blueprint (one DOCX per learning outcome, chosen by the user)
+
+Also apply every rule in [shared-documents](../../luffy/references/shared-documents.md). Practice checks: [quality checks](../../luffy/references/quality-checks.md) «Practice». Inspiration for formats: [activity repertoire](activity-repertoire.md).
+
+## How practices are proposed and built
+
+- **One practice per learning outcome.** Dynamics are never made (user, 2026-10-11). It reinforces the themes of that outcome (user, 2026-10-11; one per theme was too many). Being per outcome, it is clearly larger: usually two parts, up to three when the outcome needs it, each part working on the outcome's themes (user, 2026-10-11). Duration: about 30 minutes (double the former 15-minute per-theme limit; user, 2026-10-11). Practices are proposed, never generated in bulk.
+- Prefer the user-approved patterns in [activity repertoire](activity-repertoire.md): a new case parallel to the theme's running example, or a concept/terminology/association review.
+- Student-facing wording in practices is formal usted (e.g. «Escriba», never «Escribí»).
+- After the user approves a theme's book text, present three alternatives in plain, non-technical Spanish, each with: what it is about, how students would do it, materials (none is best; otherwise minimal, cheap and common) and whether it is individual or in groups. Wait for the choice (or a request for three more).
+- Then build only that practice following this blueprint: a short header, clear instructions, the items to answer with space to answer, the 3/2/0 rubric on its own final page, and the correct answers on an extra page after the rubric.
+- A practice is simple and directly reinforces what the slides and book taught: short clear instructions and what the student must answer. Keep it simple enough that a student who followed the slides understands it at first reading; if the teacher would not understand it immediately, it is wrong.
+- Use concrete, everyday questions tied directly to what the theme taught; no abstract case files, invented technical forms or jargon.
+- About 30 minutes (one practice per learning outcome).
+- Copy the headings and layout of the user's sample practice in `assets/ejemplo-usuario/` exactly; never add sections or fields it lacks (materials, time distribution, evidence tables, «Nombre»/«Sección» lines).
+- Build every practice on `assets/plantilla-practica.docx` with `scripts/practica_docx.py`; the exact header layout (MEP logo on the left margin, crest on the right margin, no text box; margins) is fixed below. Never rebuild a header from scratch, drop its logos or let any header image cover or wash out body text: the logos are transparent (no white box, no full-page watermark) and the body starts below them.
+- Answer lines need both bottom and «between» paragraph borders, or Word draws a single line.
+- Before delivering, compare the result against the sample element by element: header, images, field lines, headings, order.
+- When the user provides a sample file, store a copy in the teacher's preferences folder, `~/.profe-nakama/preferencias/muestras/`, so it is never lost; never inside the plugin, which is replaced on every update and never changes because of a user (creator, 2026-10-16). A stored sample of the teacher wins over the bundled `assets/ejemplo-usuario/` sample.
+- Zero materials by default (sheet, notebook, pencil, board): activities need only the printed activity sheet, notebook, pencil/pen and classroom board.
+- **Scope fidelity:** every item uses only the theme's own essential points as taught in the book (see [quality checks](../../luffy/references/quality-checks.md) gate 2).
+- Rubric rules and checks: see «Rúbricas» below and [quality checks](../../luffy/references/quality-checks.md) gate 3.
+- Report checks honestly.
+
+## The user's sample practice
+
+The user's own sample is stored at [ejemplo-usuario/practica-ejemplo.docx](../../../assets/ejemplo-usuario/practica-ejemplo.docx), with its answer document at [ejemplo-usuario/practica-ejemplo-solucion.docx](../../../assets/ejemplo-usuario/practica-ejemplo-solucion.docx). Open and follow its headings, order and table layout. The user's adjustments to that sample:
+- write «Práctica», never «Proyecto»;
+- no semester;
+- reference the unit's learning outcome (resultado de aprendizaje) in its slot;
+- add only the instructions that are truly needed;
+- rubric levels are always «Logrado (3 pts)», «En proceso (2 pts)» and «No logrado (0 pts)»: never 1 point.
+
+## Page header and page setup (fixed: `plantilla-practica.docx`)
+
+The template [plantilla-practica.docx](../../../assets/plantilla-practica.docx) holds the header exactly as the user arranged it on 2026-10-10. `scripts/practica_docx.py` opens it and replaces only the body. Never redraw, move or resize the header, and never add images or text to it. If the user adjusts it again in a delivered practice, rebuild the template from that file: keep the header, clear the body, and put the placeholders back.
+
+- **Logos (left):** «Ministerio de Educación Pública | Gobierno de Costa Rica».
+  - A transparent PNG with no white box and no full-page watermark, behind the text, with no wrapping.
+  - Size 4.98 × 0.81 in, aligned to the LEFT MARGIN and 0.34 in from the page's top.
+- **No text box (creator, 2026-10-16):** the header holds only the two images; the school/teacher text box was removed from every document. `scripts/encabezado_logos.py` applies this to any template or finished document.
+- **School crest (far right):** the crest of CTP de Pavas (Colegio Técnico Profesional de Pavas). 0.75 × 0.70 in, aligned to the RIGHT MARGIN and 0.12 in above the header paragraph. It appears ONLY when `colegio` is CTP de Pavas, and then always. For any other school the space stays empty: the generator removes the crest, and the agent never substitutes another logo or searches for one.
+- **Page:** Letter size.
+  - Margins: top 1.32 in, so the body starts below the logos; bottom 0.69 in; left and right 0.79 in.
+  - Header distance 0.49 in.
+- **Names:** `colegio` and `docente` come from the job settings. They are asked once, when a job starts (see workflow preflight), and are never invented; `colegio` decides whether the CTP de Pavas crest appears, and both still appear in the documents that print them in their body (e.g. the exam header table, the plan).
+
+The same header goes on the student book: `scripts/encabezado.py` copies it from this template into any document, so the book and the practices never drift apart.
+
+## Page 1 onward: the practice (same headings as the sample)
+
+1. «Práctica N – RA<n>», centered, 16 pt bold (creator, 2026-10-13). Then the student data block, as in the teacher's sample: bold labels, two aligned columns, long blanks drawn with underscore tab leaders so every blank has the same generous width:
+   - «Unidad de estudio: <literal unit>»;
+   - «Total de puntos: <3 × rubric rows> puntos» | «Puntos obtenidos: ________»;
+   - «Porcentaje obtenido: ________» | «Nota obtenida: ________»;
+   - «Fecha de entrega: ________».
+
+   No «Valor» line, no «Nombre» or «Sección» line. The practice's short title goes centered, 14 pt bold, right above the case.
+2. «Indicaciones generales» (plain text, not a heading in bold) with short bullets adapted to the practice: delivery date and late-delivery note, individual or group work, how and where to answer, read each part's indications, support material, and anything this practice needs (e.g. read the case before parts 2 and 3). The spec may give its own list under `indicaciones`.
+- **Page numbering (creator, 2026-10-13):** the same «Página X | Y» footer as the exams (right-aligned, light grey). It counts the practice pages and the rubric page; «Respuestas correctas» goes in its own section with an empty footer, because it is for the teacher.
+3. No «Instrucciones» heading (each part already carries its own instructions), no «Resultado de aprendizaje» and no «Objetivo» (creator, 2026-10-13).
+5. «Caso:» only if the practice needs a short everyday situation (the running example of the slides helps). Print every datum needed.
+   - Place the case right before the FIRST part that uses it (part-level `caso` in the spec), never at the top when some part does not use it (e.g. an Asocie of definitions); a top-level `caso` is only for practices where every part uses it (user, 2026-10-12).
+   - The case is about «un colegio», «una escuela», «una familia»…, never «el colegio» / «del colegio»: wording must not imply it is the student's own school, which may not have that place or thing. Pick a setting that real schools have (e.g. «el comedor escolar de un colegio» instead of «la soda del colegio»); ask when unsure (user, 2026-10-12).
+   - When the case is part-level, the practice title IS the case's name: it goes centered right above the case, not after the learning outcome; the question that uses the case says so («Lea el caso y…») (user, 2026-10-12).
+   - Titles of practices and cases sound human and plain, like a teacher would name them: «La soda», «El comedor escolar», «La refrigeradora del comedor». Avoid the typical AI-made titles: «La X conectada», «X inteligente», «El misterio de…», «Detectives de…», wordplay or slogans (user, 2026-10-12).
+- **Item numbers only when a part has more than one item (creator, 2026-10-14):** a part with a single item shows its indication without «1.1.»; the rubric row then names only the aspect, and the answers page names it by its part («Parte 1.»). `item_label` in practica_docx.py does this.
+6. Numbered parts and items to answer («Parte 1 – …», «1.1. …»), concrete and simple, directly tied to what the theme taught, with space to answer. The number of parts depends on the practice: one part is often enough, never more than three. Never add a part (e.g. extra questions) just to fill the format; the user removed one from Practice 2 (2026-10-11). An item may be a table to complete (`tabla` in the spec), e.g. classifying elements. Design the rubric by analysing the practice, not by a fixed formula: the practice must not end up worth so few points that one row decides everything (e.g. a single 3/2/0 row for a whole classification table). Every row needs a real middle level (En proceso), so a row per one-answer question (only right/wrong) does not work either. Choose the grouping that fits the content — e.g. split a table into groups of 3, 4 or 5 elements (`rubrica_grupos`, one row each, Logrado/En proceso/No logrado defined by how many are correct), or one row per part when parts are richer — and explain the choice when proposing the practice (user rule, 2026-10-11).
+
+## Separate final page: «Rúbricas»
+
+Page break. Table «Aspectos para evaluar | Logrado (3 pts) | En proceso (2 pts) | No logrado (0 pts) | Puntos», one row per numbered item or part, with observable descriptors (e.g. «Cumple con los 3 criterios…», «Cumple con 2…», «Cumple con 1 o ninguno…»).
+
+- **A rubric NEVER exceeds one page and is NEVER split across two pages (creator, 2026-10-14; non-negotiable: either it fits on one page or it is not approved).** Always build it with the shared `rubric_table` (practica_docx.py): fixed column layout across the full text width; «Puntos» only as wide as its own word (the teacher writes a single number from 0 to 3); the aspects column at least as wide as its longest word; the three descriptor columns share the rest; every row keeps with the next. If it still does not fit, shorten the wording of the descriptors or aspects until it does; never let it flow to a second page. Text size: the rubric text is 12 pt like the rest of the document; only when it does not fit on one page does it drop to 11 pt, the floor (never smaller); if it does not fit at 11 pt, shorten or rewrite the descriptions (creator, 2026-10-14). `rubric_table` does this automatically and stops when 11 pt is not enough.
+
+- Rubric criteria are never ambiguous: exact counts, ranges or named elements (see [quality checks](../../luffy/references/quality-checks.md) gate 3; creator, 2026-10-14).
+
+Rubric last row: «Total: <N> puntos» only, never a blank like «___ / N»; the teacher writes the student's points by hand in the empty «Puntos» column (user rule, 2026-10-11).
+
+## Additional page after the rubric: «Respuestas correctas»
+
+Page break. The expected answer for every item, numbered like the exercises, derived only from the theme's book text (the sample's solution document shows the tone: a reference model for the teacher).
+
+## Varying the answer format
+
+Vary the answer format between practices; never copy the previous practice's mechanics just because they were approved. When proposing the three alternatives, choose the format that fits the content, for example:
+- «Asocie» (column A vs column B) for definitions and concepts;
+- a numbered list of statements plus a sorting table with one blank column per category (`lista` + `tabla` with empty rows), where the student writes each number under its category (user's choice for Practice 3, 2026-10-11);
+- a table with a blank column to complete (Practice 2);
+- short written answers on lines.
+
+## Variety (creator, 2026-10-12)
+
+- Files: every practice goes in `practicas/RA<n>/`, even when the outcome has only one. Practices are numbered per learning outcome: each outcome starts again at «Práctica 1» (creator, 2026-10-12). If the user wants several or all three proposals, build them all, one at a time with approval.
+
+- No recipe. The three proposals for an outcome must differ in structure and modality, not only in topic: one part, two, three or four parts, chosen by analysis of the content. A single-part practice is valid when that one task involves several things (e.g. a case answered in pairs followed by a short presentation of how they approached it).
+- Modalities vary: individual, pairs, small groups, or the whole class led by the teacher (e.g. charades with cards on the forehead). Everything is a «práctica» with its own rubric, including teacher-led games; never call it «dinámica».
+- Products vary: written answers, a poster or diagram made with simple materials (cardboard and markers), a design, a short oral presentation, a game.
+- Never role-plays, dramatizations or debates: students are not experts and struggle to play a part or argue a position they do not master (creator, 2026-10-12).
+- Simple classroom materials are allowed when the practice needs them; always list them in plain words. Zero materials stays the default.
+- Draw instruments from the whole [activity repertoire](activity-repertoire.md), not from the same five formats (associate, sort, order, true/false, short answer).
+- Rubrics follow the practice: hit counts for closed items, quality criteria for products and presentations, and for whole-class games participation alone may earn all the points (guessing right is not required).
+
+## Word lists to choose from (creator, 2026-10-12)
+
+- When students complete with words from a list, put the words in a bordered box under the question, centered and well spaced, never inline inside the question text.
+- Call it «lista» («una palabra de la siguiente lista»), never «banco de palabras»: «banco» may not be understood in Costa Rica.
+
+## Sorting tables
+
+- Nothing about a sorting table is fixed: neither the total number of items (a few, or 15–20 when the content calls for it) nor how many go in each column (equal or not; a column may hold a single item, or as many as the content gives). Numbers the user mentions are illustrations of what is allowed, never a recipe (user, 2026-10-12).
+- Decide by analysing that content and that group: how many real cases the theme offers, whether clarity or a bit of challenge serves the outcome better, whether the group already practised these categories. When the choice is not obvious, propose it to the user with the reason, or ask.
+- Every listed item is placed: unlike a word list, a sorting list never has leftover items (creator, 2026-10-12).
+- The table has as many rows as the largest column needs, so every column fits its items; with unequal counts some cells stay empty.
+- Always tell the student which case applies: «Cada columna lleva N» when counts are equal, or «Las columnas tienen cantidades distintas; algunas casillas quedan vacías» when they are not.
+
+## Page layout: air, nothing cut, no gaps (user, 2026-10-12)
+
+- Always leave real air between a question or a list and the table under it: 12 pt (the generator's TABLE_AIR), also after the last item of a list; text never sits glued to a table (user, 2026-10-12: 6 pt was not enough).
+- A part heading («Parte N – …»), the case title, the case and the first question with its table form ONE block that is never split: a part or a case must never start at the bottom of one page and continue on the next (user, 2026-10-12). The generator keeps the case paragraph whole and with what follows.
+- Calibration: on the IdT RA 1 practice the estimator counted about 5 % more content on page 1 than Word showed, so a block that jumps pages may leave a slightly bigger real gap than estimated; prefer filling the previous page with real content (e.g. full book wording in a table) over relying on a gap near 15 %.
+- No page starts with an empty line: never use empty spacer paragraphs; spacing comes from the space before/after of real paragraphs (creator, 2026-10-12).
+- A table is NEVER split across pages (the generator keeps each question with its list and table and every table whole).
+- A table (with its question) may NOT jump to the next page if that leaves more than 15 % of the previous page empty. Gaps at the end of a page because something did not fit are forbidden.
+- No page of the practice itself may hold less than 20 % content. The rubric page and the answer page are exempt from that minimum, but each must fit on ONE page (user, 2026-10-12).
+- Short-answer questions are independent: they may continue on the next page (2 on one page, 4 on the next is fine). The ban on cutting applies to tables.
+- Fix by real content decisions, never by padding: shorten wording so rows take one line, widen a column, remove avoidable space, add or remove items (and recompute rubric and points), or change the format (e.g. replace the table with another way to ask). Never deliver a layout that breaks these rules.
+- Mandatory check before showing any practice or project: `scripts/revisar_paginas.py <file.docx>` (estimated layout; exit 1 on a failure). Aim for a margin (about 90 % or less on a full page), because it is an estimate; tell the user it is an estimate.

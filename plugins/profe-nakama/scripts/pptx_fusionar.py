@@ -1,0 +1,243 @@
+"""Add new slides to a deck the teacher already edited, without regenerating it (nami «Changes after delivery»).
+
+1. Build the whole new sequence (e.g. the themes of the next learning outcomes) into a draft with the job's builders,
+   numbered by its final position.
+2. Assemble the output at package level on a COPY of the teacher's deck:
+   - remove slides that say «Resultado de aprendizaje» (a deck never has learning-outcome slides) and the parts only
+     they used;
+   - keep byte for byte every slide of the sequence that already exists (matched by its title), every slide the teacher
+     added inside it (e.g. quiz slides) and every other part;
+   - add from the draft only the missing slides and their images;
+   - order: the teacher's opening slides, the sequence, the closing slide.
+   Only presentation.xml, its .rels and [Content_Types].xml change. The input deck is never written.
+
+Use from a job's deck script:
+    agregar(<teacher's pptx>, <output pptx>, slides, builders, borrador=<draft pptx>, rehacer=False)
+rehacer=True replaces every slide of the sequence with its fresh build (the opening slides stay untouched).
+The deck keeps its version stamp: adding slides is an in-place change (luffy workflow «Version stamp»).
+"""
+import posixpath
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from pptx_motor import Deck, Sl  # noqa: E402
+
+SLIDE_CT = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
+SLIDE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"
+RA_MARK = "Resultado de aprendizaje"
+
+
+def norm_title(t):
+    return " ".join(t.split())
+
+
+def build_all(slides, builders, first_number, out_path):
+    """Build the whole new sequence into a draft; first_number is the final position of its first slide, so credits and
+    checks use the real numbering."""
+    deck = Deck()
+    errors = []
+    for i, c in enumerate(slides):
+        n = first_number + i
+        sl = Sl(deck, c, n)
+        try:
+            builders[c["key"]](sl, c)
+        except ValueError as exc:
+            errors.append(f"Diapositiva {n} ({c['key']}): {exc}")
+            continue
+        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
+        want = c.get("builds", c["clics"])
+        if auto != "todo" and len(sl.steps) != want:
+            errors.append(f"Diapositiva {n} ({c['key']}): {len(sl.steps)} pasos construidos, se esperaban {want}")
+            continue
+        sl.finalize(auto)
+        clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
+        exp = 0 if auto == "todo" else want - auto - c.get("tras", 0)
+        if clicks != exp:
+            errors.append(f"Diapositiva {n} ({c['key']}): {clicks} clics, se esperaban {exp}")
+    if errors:
+        raise SystemExit("\n".join(errors))
+    deck.prs.save(out_path)
+    return deck
+
+
+def user_layout(zu):
+    """Orden de las diapositivas del usuario: [(entrada sldId, rId, parte, título, ¿dice «Resultado de aprendizaje»?)]."""
+    pres = zu.read("ppt/presentation.xml").decode("utf8")
+    prels = zu.read("ppt/_rels/presentation.xml.rels").decode("utf8")
+    target = {}
+    for rel in re.findall(r"<Relationship [^>]+/>", prels):
+        rid = re.search(r'Id="([^"]+)"', rel).group(1)
+        target[rid] = re.search(r'Target="([^"]+)"', rel).group(1)
+    out = []
+    for entry in re.findall(r'<p:sldId [^>]+/>', pres):
+        rid = re.search(r'r:id="([^"]+)"', entry).group(1)
+        part = "ppt/" + target[rid]
+        xml = zu.read(part).decode("utf8")
+        title = ""
+        m = re.search(r'<p:cNvPr id="\d+" name="Título".*?</p:sp>', xml, re.S)
+        if m:
+            title = norm_title(" ".join(re.findall(r"<a:t>([^<]*)</a:t>", m.group(0))))
+        full = norm_title(" ".join(re.findall(r"<a:t>([^<]*)</a:t>", xml)))    # el texto puede venir partido en líneas
+        out.append(dict(entry=entry, rid=rid, part=part, title=title, ra=RA_MARK.lower() in full.lower()))
+    return out
+
+
+def rel_targets(zu, part):
+    """Partes a las que apunta una parte (rutas resueltas), sin enlaces externos."""
+    rels_name = posixpath.join(posixpath.dirname(part), "_rels", posixpath.basename(part) + ".rels")
+    if rels_name not in zu.namelist():
+        return rels_name, set()
+    rels = zu.read(rels_name).decode("utf8")
+    out = set()
+    for rel in re.findall(r"<Relationship [^>]+/>", rels):
+        if 'TargetMode="External"' in rel:
+            continue
+        t = re.search(r'Target="([^"]+)"', rel).group(1)
+        out.add(posixpath.normpath(posixpath.join(posixpath.dirname(part), t)))
+    return rels_name, out
+
+
+def plan(user_path, secuencia):
+    """Split the teacher's slides into: the opening ones, the existing slides of the new sequence (matched by title),
+    the learning-outcome slides to remove, and the closing slide."""
+    with zipfile.ZipFile(user_path) as zu:
+        slides = user_layout(zu)
+    closing = slides[-1]
+    body = slides[:-1]
+    wanted = {norm_title(c["titulo"]): c["key"] for c in secuencia}
+    start = next(i for i, s in enumerate(body) if s["ra"] or s["title"] in wanted)
+    prefix, region = body[:start], body[start:]
+    existing, removed = {}, []
+    for s in region:
+        if s["ra"]:
+            removed.append(s)
+        elif s["title"] in wanted:
+            assert wanted[s["title"]] not in existing, ("título repetido", s["title"])
+            existing[wanted[s["title"]]] = s
+        else:
+            # Slides the user added inside the themes (e.g. Kahoot) are theirs: kept untouched, not checked.
+            continue
+    assert not any(s["ra"] for s in prefix), "Diapositiva de resultado de aprendizaje antes de la zona prevista"
+    return prefix, existing, removed, closing
+
+
+def merge(user_path, new_path, out_path, slides, rebuild=False):
+    """Write out_path: the teacher's deck without learning-outcome slides, with the new sequence in order."""
+    user_path, out_path = Path(user_path).resolve(), Path(out_path).resolve()
+    assert user_path != out_path, "La salida no puede ser la presentación del usuario"
+    prefix, existing, removed, closing = plan(user_path, slides)
+    if rebuild:   # every slide of the sequence is replaced by its fresh build (the opening slides stay untouched)
+        removed = removed + list(existing.values())
+        existing = {}
+    zu = zipfile.ZipFile(user_path)
+    zn = zipfile.ZipFile(new_path)
+    names = zu.namelist()
+    pres = zu.read("ppt/presentation.xml").decode("utf8")
+    prels = zu.read("ppt/_rels/presentation.xml.rels").decode("utf8")
+    ct = zu.read("[Content_Types].xml").decode("utf8")
+    # partes que se eliminan: cada diapositiva quitada, su .rels y lo que solo ella usaba (nunca disposiciones ni patrones)
+    drop = set()
+    for s in removed:
+        rels_name, targets = rel_targets(zu, s["part"])
+        drop |= {s["part"], rels_name}
+        for t in targets:
+            if "/slideLayouts/" in t or "/slideMasters/" in t:
+                continue
+            others = [p for p in names if p.endswith(".rels") and p != rels_name and p not in drop]
+            used_elsewhere = any(t in rel_targets(zu, re.sub(r"_rels/(.+)\.rels$", r"\1", p))[1] for p in others)
+            if not used_elsewhere:
+                drop.add(t)
+    for s in removed:
+        prels = re.sub(rf'<Relationship [^>]*Id="{s["rid"]}"[^>]*/>', "", prels)
+        ct = ct.replace(f'<Override PartName="/{s["part"]}" ContentType="{SLIDE_CT}"/>', "")
+    for d in drop:
+        assert f'PartName="/{d}"' not in ct, ("tipo de contenido sin quitar", d)
+    # disposición «Blank» del usuario
+    blank = None
+    for n in names:
+        if re.fullmatch(r"ppt/slideLayouts/slideLayout\d+\.xml", n) and 'name="Blank"' in zu.read(n).decode("utf8"):
+            blank = n.split("/")[-1]
+    assert blank, "No se halló la disposición Blank"
+    kept = set(names) - drop
+    next_slide = max(int(m) for m in re.findall(r"ppt/slides/slide(\d+)\.xml", " ".join(names))) + 1
+    used_media = set(n for n in kept if n.startswith("ppt/media/"))
+    media_n = 1
+    next_rid = max(int(x) for x in re.findall(r'Id="rId(\d+)"', zu.read("ppt/_rels/presentation.xml.rels").decode("utf8"))) + 1
+    next_id = max(int(x) for x in re.findall(r'<p:sldId id="(\d+)"', pres)) + 1
+    src_slides = sorted((n for n in zn.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
+    assert len(src_slides) == len(slides)
+    new_parts, new_rels, new_ct, entries = {}, [], [], []
+    added = 0
+    for spec, sn in zip(slides, src_slides):
+        if spec["key"] in existing:
+            entries.append(existing[spec["key"]]["entry"])
+            continue
+        xml = zn.read(sn)
+        rels = zn.read(sn.replace("slides/", "slides/_rels/") + ".rels").decode("utf8")
+        part = f"ppt/slides/slide{next_slide}.xml"
+
+        def fix(m):
+            nonlocal media_n
+            typ, target = m.group(1), m.group(2)
+            if typ.endswith("/slideLayout"):
+                return m.group(0).replace(target, f"../slideLayouts/{blank}")
+            if typ.endswith("/image"):
+                src = "ppt/" + target.replace("../", "")
+                ext = src.rsplit(".", 1)[1]
+                while f"ppt/media/imageRA{media_n}.{ext}" in used_media:
+                    media_n += 1
+                dst = f"ppt/media/imageRA{media_n}.{ext}"
+                used_media.add(dst)
+                new_parts[dst] = zn.read(src)
+                return m.group(0).replace(target, f"../media/imageRA{media_n}.{ext}")
+            raise SystemExit(f"Relación no prevista en {sn}: {typ}")
+        rels = re.sub(r'<Relationship [^>]*?Type="([^"]+)"[^>]*?Target="([^"]+)"[^>]*/>', fix, rels)
+        for t_ in re.findall(r'Target="([^"]+)"', rels):
+            assert t_ == f"../slideLayouts/{blank}" or t_.startswith("../media/imageRA"), (sn, t_)
+        new_parts[part] = xml
+        new_parts[f"ppt/slides/_rels/slide{next_slide}.xml.rels"] = rels.encode("utf8")
+        rid = f"rId{next_rid}"
+        new_rels.append(f'<Relationship Id="{rid}" Type="{SLIDE_REL}" Target="slides/slide{next_slide}.xml"/>')
+        entries.append(f'<p:sldId id="{next_id}" r:id="{rid}"/>')
+        new_ct.append(f'<Override PartName="/{part}" ContentType="{SLIDE_CT}"/>')
+        next_slide += 1
+        next_rid += 1
+        next_id += 1
+        added += 1
+    assert len(existing) + added == len(slides)
+    order = [s["entry"] for s in prefix] + entries + [closing["entry"]]
+    lst = re.search(r"<p:sldIdLst>.*?</p:sldIdLst>", pres, re.S)
+    pres = pres[:lst.start()] + "<p:sldIdLst>" + "".join(order) + "</p:sldIdLst>" + pres[lst.end():]
+    prels = prels.replace("</Relationships>", "".join(new_rels) + "</Relationships>")
+    ct = ct.replace("</Types>", "".join(new_ct) + "</Types>")
+    if any(p.endswith(".svg") for p in new_parts) and 'Extension="svg"' not in ct:
+        ct = ct.replace("</Types>", '<Default Extension="svg" ContentType="image/svg+xml"/></Types>')
+    for ext in {p.rsplit(".", 1)[1] for p in new_parts if p.startswith("ppt/media/")}:
+        assert f'Extension="{ext}"' in ct, f"Falta el tipo de contenido para .{ext}"
+    changed = {"ppt/presentation.xml": pres.encode("utf8"), "ppt/_rels/presentation.xml.rels": prels.encode("utf8"),
+               "[Content_Types].xml": ct.encode("utf8")}
+    tmp = Path(str(out_path) + ".tmp")
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+        for info in zu.infolist():
+            if info.filename in drop:
+                continue
+            zo.writestr(info, changed.get(info.filename, zu.read(info.filename)))
+        for n, data in new_parts.items():
+            zo.writestr(n, data)
+    tmp.replace(out_path)
+    return dict(prefix=len(prefix), kept=len(existing), removed=[s["part"] for s in removed], dropped=sorted(drop), added=added,
+                total=len(order))
+
+
+def agregar(user_path, out_path, slides, builders, borrador=None, rehacer=False):
+    """Build the sequence into `borrador` and merge it into a copy of the teacher's deck; returns the merge report and
+    the draft deck (its .images feed the credits)."""
+    borrador = borrador or str(Path(out_path).with_suffix("")) + "-borrador.pptx"
+    prefix, _, _, _ = plan(user_path, slides)
+    deck = build_all(slides, builders, len(prefix) + 1, borrador)
+    return merge(user_path, borrador, out_path, slides, rebuild=rehacer), deck

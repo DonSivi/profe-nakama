@@ -1,0 +1,52 @@
+Licencia de uso de profe-nakama
+
+Copyright (c) 2026 DonSivi. Todos los derechos reservados.
+
+Este repositorio contiene el plugin «profe-nakama» para Claude: instrucciones,
+plantillas, imágenes y scripts (en adelante, «el Software»).
+
+1. Permisos
+
+   Se permite, sin costo:
+
+   a. Descargar e instalar el Software como plugin de Claude, sin alterarlo.
+   b. Usar el Software para generar material didáctico.
+   c. Usar, modificar, imprimir, compartir y distribuir libremente los documentos
+      que el Software genera (Word, PowerPoint y similares). Esos documentos
+      pertenecen a quien los generó.
+
+2. Restricciones
+
+   No se permite, sin autorización previa y por escrito del titular:
+
+   a. Modificar, adaptar o traducir el Software, ni crear obras derivadas de él.
+   b. Copiar, redistribuir, publicar, sublicenciar, vender o alquilar el Software,
+      total o parcialmente, incluidas las versiones modificadas.
+   c. Eliminar o alterar este aviso de licencia o los avisos de derechos de autor.
+
+   Las funciones de GitHub que permiten ver un repositorio público o copiarlo
+   mediante «fork» no conceden ningún permiso adicional a los de esta licencia.
+
+3. Contribuciones
+
+   El repositorio no acepta contribuciones de código. Los reportes de problemas
+   se reciben en la sección «Issues» del repositorio.
+
+4. Material de terceros incluido
+
+   La carpeta plugins/profe-nakama/terceros/ contiene copias sin modificar de software de
+   otros autores (frontend-design, de Anthropic, bajo Apache-2.0; data-storytelling-slides,
+   de deepakp999, bajo MIT). Ese material se rige por su propia licencia, incluida en cada
+   carpeta, y no por esta licencia. Ver plugins/profe-nakama/terceros/LEEME.md.
+
+5. Marcas y logotipos de terceros
+
+   Los logotipos e imágenes institucionales incluidos en las plantillas pertenecen
+   a sus respectivos titulares. Esta licencia no otorga ningún derecho sobre ellos.
+
+6. Sin garantía
+
+   El Software se ofrece «tal cual», sin garantía de ningún tipo, expresa o
+   implícita. El titular no es responsable de ningún daño derivado de su uso.
+   Quien use el Software debe revisar el material generado antes de usarlo con
+   estudiantes.

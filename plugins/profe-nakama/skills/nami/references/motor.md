@@ -1,0 +1,53 @@
+Block: Building the deck — read when the design is chosen and the first learning outcome's content is approved. Owned by nami.
+
+# Building the deck with the plugin engine
+
+Every deck is a unique product (creator, 2026-10-16; spec S12): the plugin ships a generic engine, and each job composes its own slides for the design system the teacher chose. Never copy another job's design or slide builders; IdT is history, not a template.
+
+All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps"`.
+
+| Tool | What it does |
+| --- | --- |
+| `pptx_motor.py` | Shapes, lines, text that measures and fits with the deck's real fonts, photos cropped to their frame, slides, titles, build steps and the timing XML |
+| `presentacion_pptx.py` | `construir(...)`: builds the deck, checks steps and clicks per slide, sets Spanish, embeds the fonts, stamps the version, writes the image credits |
+| `pptx_fusionar.py` | `agregar(...)`: adds the next learning outcome's slides to the deck the teacher already edited, keeping their slides byte for byte |
+| `imagenes_libres.py` | Free photos (Unsplash with the teacher's key, Wikimedia Commons, direct links) into the job's image folder, with `indice.json` for the credits |
+| `pptx_iconos.py` | One vector icon set per deck (SVG with PNG fallback; needs `rsvg-convert`) |
+| `previsualizar.py` | Renders slides to images for the mandatory visual review |
+| `pptx_checks.py` | Text that does not fit, overlaps, minimum sizes, centring, out-of-scope terms, motion and embedded fonts |
+
+## The job's deck script
+
+Write it in the job's support folder, `~/.profe-nakama/trabajos/<unit-slug>/soporte/presentacion/`, as three parts:
+
+1. **Design** (`diseno.py`): the chosen system as tokens and the design's own pieces.
+   - `pptx_motor.usar_diseno(fuentes_dir=<fonts>, titulo=…, titulo_negrita=…, texto=…, texto_negrita=…, tinta=…, tinta_suave=…, acento=…, fondo=<fill>, marco_foto=<fill>, claro=…, imagenes=<image folder>, alt={…}, pendientes={…})`.
+   - Plus the design's own components (cards, labels, frames, motifs), built with the engine's primitives.
+   - Optionally `corregir_color` for photos, and `marco_pendiente` for the design's own replaceable frame.
+2. **Content** (`contenido.py`): the approved storyboard as a list of slides: `{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto", "builds", and the fields its builder reads}`. Text is transcribed from the approved proposal without changing words.
+3. **Builders** (`diapositivas.py`): one function per slide key, `fn(sl, c)`. Each one composes that slide for its idea (rules in [diseño de diapositivas](diseno-de-diapositivas.md)), sets the title with `sl.title(...)`, and lists the build steps in reading order with `sl.click(...)` (a click group) or `sl.then(...)` (an explanation that follows automatically). Name the effect when it matters, e.g. `kind="zoom"` for a key figure or `kind="float-up"` for an arriving step; the default is a fade.
+
+### Conventions the checks rely on
+
+- A shape whose name starts with «~» is deliberate decoration: it is skipped in overlap and centring checks.
+- The title shape is named «Título…».
+- Photos are «Foto: <key>» groups (the engine names them).
+- Every shape on a slide ends up animated: `finalize` attaches unlisted shapes to their step, so nothing simply sits there.
+
+## Learning outcome by learning outcome
+
+1. **First outcome:** `construir(slides, builders, "<job>/presentaciones/<Unit title>.pptx", familias=[(typeface, regular file, bold file)…], fuentes_dir=…, fuente_titulos=…, fuente_texto=…, indice=<images>/indice.json, creditos=<support>/presentacion/creditos-imagenes.md)`.
+2. **Before showing it:**
+   - render every slide with `previsualizar.py` and look at each one;
+   - run `pptx_checks.py --fuentes <fonts> --fuera-de-alcance "<terms the unit does not teach>"`;
+   - fix and rebuild while the teacher has not touched the file.
+3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `agregar(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result, back up the teacher's file with `respaldo.py guardar` and replace it.
+4. Keep the credits list in step with the images actually used.
+
+## Images and icons
+
+- **Photos:**
+  - `imagenes_libres.py unsplash-buscar|unsplash-bajar|commons|directa …` into the job's image folder; free licences only.
+  - Look at every candidate before placing it (rules in [diseño de diapositivas](diseno-de-diapositivas.md) «Image quality»).
+  - Without a suitable image, the slide gets a labelled replaceable frame.
+- **Icons:** one set for the whole deck, downloaded once into the job's support folder with its licence. Call `pptx_iconos.usar_iconos(<folder>)` before using them.

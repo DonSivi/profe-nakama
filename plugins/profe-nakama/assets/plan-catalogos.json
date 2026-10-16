@@ -1,0 +1,26 @@
+{
+  "_source": "MEP template «Plantilla-Practica-Pedagogica.docx» (creator, 2026-10-15): the choice lists of its combo boxes, copied literally.",
+  "modalidad": ["Agropecuario", "Comercial y Servicios", "Industrial"],
+  "competencias": [
+    "1. Autocontrol",
+    "2. Autoaprendizaje",
+    "3. Comunicación oral y escrita",
+    "4. Comunicación asertiva",
+    "5. Capacidad de negociación",
+    "6. Compromiso ético",
+    "7. Discernimiento y responsabilidad",
+    "8. Innovación y creatividad",
+    "9. Juicio y toma de decisiones",
+    "10. Liderazgo",
+    "11. Solución de problemas",
+    "12. Orientación de servicio al cliente",
+    "13. Proactividad",
+    "14. Pensamiento crítico",
+    "15. Trabajo en equipo"
+  ],
+  "eje": [
+    "Educación para el desarrollo sostenible",
+    "La ciudadanía digital con equidad social",
+    "Fortalecimiento de una ciudadanía planetaria con identidad"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "profe-nakama",
+  "description": "Teaching materials for MEP Technical Professional Education (Costa Rica)",
+  "owner": {
+    "name": "DonSivi"
+  },
+  "plugins": [
+    {
+      "name": "profe-nakama",
+      "source": "./plugins/profe-nakama",
+      "description": "Editable Word and PowerPoint teaching materials built from the MEP study program"
+    }
+  ]
+}
