@@ -4,9 +4,9 @@ licence. Every download goes to the job's image folder as <clave>.jpg (longest
 side ≤ 2000 px) and is recorded in <carpeta>/indice.json (source, author, licence) for the teacher-only credits.
 
 Only free licences are accepted: Unsplash License, CC0, public domain, CC BY and CC BY-SA. The Unsplash key is read
-from the environment variable UNSPLASH_ACCESS_KEY or, if absent, from the teacher's private file
-~/.profe-nakama/preferencias/unsplash.key (written by guardar_clave_unsplash.py in the teacher's own terminal); it
-is never printed, written elsewhere or shown in the conversation.
+from the teacher's settings file ~/.profe-nakama/preferencias/configuracion.txt (line «UNSPLASH_KEY=», which the
+agent opens for them with clave_unsplash.py) or, for maintainers, the environment variable UNSPLASH_ACCESS_KEY; it is
+never printed, written elsewhere or shown in the conversation.
 
 Usage:
   python3 imagenes_libres.py openverse-buscar <clave> "<consulta>" <carpeta> [n]
@@ -31,6 +31,8 @@ import urllib.request
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 OPENVERSE = "https://api.openverse.org/v1/images/"
 UNSPLASH = "https://api.unsplash.com"
@@ -128,22 +130,16 @@ def openverse_bajar(clave, foto_id, carpeta):
 
 
 # ------------------------------------------------------------------ Unsplash (the teacher's free key)
-CLAVE_UNSPLASH = Path("~/.profe-nakama/preferencias/unsplash.key")
-
-
 def unsplash_key():
-    """The teacher's Unsplash Access Key: the environment variable, else their private key file; None if neither."""
-    key = os.environ.get("UNSPLASH_ACCESS_KEY")
-    path = CLAVE_UNSPLASH.expanduser()
-    if not key and path.exists():
-        key = path.read_text(encoding="utf8").strip()
-    return key or None
+    """The teacher's Unsplash Access Key from their settings file (or, for maintainers, the environment); None if absent."""
+    import clave_unsplash
+    return os.environ.get("UNSPLASH_ACCESS_KEY") or clave_unsplash.leer_clave()
 
 
 def _unsplash(path, params=None, full=False):
     key = unsplash_key()
     if not key:
-        raise SystemExit("No hay clave de Unsplash: el docente la guarda con guardar_clave_unsplash.py en su propia terminal.")
+        raise SystemExit("No hay clave de Unsplash guardada: se usan los bancos de fotos gratuitos (openverse-buscar).")
     url = path if full else UNSPLASH + path + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(url, headers={**UA, "Authorization": f"Client-ID {key}", "Accept-Version": "v1"})
     with urllib.request.urlopen(req, timeout=40) as r:

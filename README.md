@@ -62,16 +62,9 @@ El segundo abre la ficha del plugin: elegí **Install for you (user scope)** par
 
 ### En la app de escritorio
 
-1. Agregá el catálogo una vez, desde una sesión de la pestaña **Code**, con `/plugin marketplace add DonSivi/skill-profe-nakama` (o desde una terminal de tu computadora con `claude plugin marketplace add DonSivi/skill-profe-nakama`).
+1. Agregá el catálogo una vez: en una sesión de la pestaña **Code**, escribí `/plugin marketplace add DonSivi/skill-profe-nakama` en el cuadro de texto, como si fuera un mensaje.
 2. Presioná el botón **+** junto al cuadro de texto, elegí **Plugins** y luego **Add plugin**.
 3. Elegí **profe-nakama** y la opción para tu cuenta.
-
-### Desde la terminal de tu computadora (sin abrir Claude Code)
-
-```bash
-claude plugin marketplace add DonSivi/skill-profe-nakama
-claude plugin install profe-nakama@profe-nakama
-```
 
 Para comprobar que quedó instalado, escribí `/` en Claude Code: deberían aparecer las skills que empiezan con `/profe-nakama:`.
 
@@ -102,18 +95,14 @@ Desde ahí, las versiones nuevas se descargan solas al abrir Claude Code. Para u
 **A mano, cuando quieras:**
 
 - En Claude Code: `/plugin` → pestaña **Marketplaces** → **profe-nakama** → **Update marketplace**.
-- O desde la terminal de tu computadora:
-
-  ```bash
-  claude plugin update profe-nakama@profe-nakama
-  ```
+- O: `/plugin` → pestaña **Installed** → **profe-nakama** → **Update now**.
 
 Para ver qué cambió en cada versión, mirá el [registro de versiones](plugins/profe-nakama/CHANGELOG.md).
 
 ## Fotos para las presentaciones
 
 - **Sin hacer nada**, las fotos salen de bancos gratuitos con licencia libre (Wikimedia Commons, Flickr y otros, a través de [Openverse](https://openverse.org)), con sus créditos anotados.
-- **Si querés fotos de más calidad**, podés usar tu propia cuenta gratuita de [Unsplash](https://unsplash.com). Luffy te guía pantalla por pantalla para crear tu clave y te pide que la pegues **en la terminal de tu computadora, no en el chat**: queda guardada en tus preferencias, solo para tu usuario, y Claude nunca la lee ni la muestra. Para dejar de usarla, borrá el archivo `~/.profe-nakama/preferencias/unsplash.key`.
+- **Si querés fotos de más calidad**, podés usar tu propia cuenta gratuita de [Unsplash](https://unsplash.com). Luffy te guía pantalla por pantalla para crear tu clave y después te abre un archivo de texto: pegás la clave, guardás y cerrás. **Nunca la escribas en el chat.** Claude no la lee ni la muestra; solo la usa el buscador de fotos. Para dejar de usarla, pedile a Luffy que te abra ese archivo y borrá la clave.
 
 ## La tripulación
 
@@ -131,11 +120,7 @@ Para ver qué cambió en cada versión, mirá el [registro de versiones](plugins
 
 ## Desinstalar
 
-En Claude Code: `/plugin` → pestaña **Installed** → **profe-nakama** → **Uninstall**. O desde la terminal de tu computadora:
-
-```bash
-claude plugin uninstall profe-nakama@profe-nakama
-```
+En Claude Code: `/plugin` → pestaña **Installed** → **profe-nakama** → **Uninstall**.
 
 Tus documentos y tus preferencias en `~/.profe-nakama/` no se borran.
 

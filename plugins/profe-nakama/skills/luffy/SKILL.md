@@ -38,6 +38,8 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path 
 - **One document at a time:** never generate several Word/PowerPoint documents at once; build one, show it, get feedback or approval, then the next (workflow «One document at a time»).
 - **Learning-outcome gate (never generate everything at once):** robin writes the Antología text of ONE learning outcome and stops for approval; then usopp builds its questionnaire and brook proposes three practices; only then the next learning outcome.
 - Deliverables are .docx and .pptx only. **Never open, automate or screen-capture Word or PowerPoint, and never offer it or ask for permission to do it** (creator, 2026-10-16; [workflow](references/workflow.md) «Preflight» item 3); check files at library level. Never use Pages, Keynote, LibreOffice/soffice or Quick Look.
+- **No terminal, ever, for the teacher (creator, 2026-10-10; not negotiable):** never ask the teacher to open a terminal, type or run a command, set environment variables, edit shell profiles (`.zshrc`) or use Git. Claude runs every command itself; anything the teacher must do is guided screen by screen with the labels they see. Requiring any of those is a design failure.
+- **No permission prompts, ever (creator, 2026-10-12; not negotiable):** nothing may make the teacher approve a macOS or Windows permission (automation of Word or PowerPoint, file access, screen recording).
 - **One question at a time:** in the wizard and everywhere, ask one question, stop and wait for the answer.
 
 ## Start wizard
@@ -55,7 +57,7 @@ Run it whenever a project starts, in plain words, one question at a time.
    Save the profile as described in [preferences](references/preferencias.md).
 3. **Source:** ask for the curriculum (programa de estudio) PDF or text and which unit; respect a page range and clarify physical versus printed pages when it matters (workflow section 1).
 4. **What to make:** by default, the full package (Antología, questionnaires, practices, presentation, and the plan at the end); the project, the exam and the summary only when the teacher wants them. Apply any override (e.g. «solo la Antología»).
-5. **Preflight:** the image source for the presentation (workflow «Preflight» item 1), only when a presentation is part of the job: free banks by default; the teacher's own Unsplash key only if they want it, saved by them in their own terminal, never in the chat.
+5. **Preflight:** the image source for the presentation (workflow «Preflight» item 1), only when a presentation is part of the job: free banks by default; the teacher's own Unsplash key only if they want it, pasted by them in the settings file that Claude opens for them, never in the chat.
 6. Create the job (workflow section 2) and call the first crew skill.
 
 When a job already exists, skip the wizard: read the job's tracker and preferences, say in one plain sentence where it stands, and continue with the next step.

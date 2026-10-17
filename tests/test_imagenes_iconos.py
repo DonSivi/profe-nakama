@@ -96,32 +96,50 @@ class Openverse(unittest.TestCase):
 
 
 class UnsplashKey(unittest.TestCase):
-    def test_key_is_read_from_the_private_file_when_not_in_the_environment(self):
+    """The teacher's Unsplash key lives in a plain settings file the agent opens for them (creator, 2026-10-10)."""
+
+    def setUp(self):
         import os
-        home = Path(tempfile.mkdtemp())
-        key_file = home / ".profe-nakama" / "preferencias" / "unsplash.key"
-        key_file.parent.mkdir(parents=True)
-        key_file.write_text("clave-de-prueba\n")
+        self.home = Path(tempfile.mkdtemp())
+        self.env = dict(os.environ, HOME=str(self.home))
+        self.env.pop("UNSPLASH_ACCESS_KEY", None)
+        self.file = self.home / ".profe-nakama" / "preferencias" / "configuracion.txt"
+
+    def run_tool(self, *args):
+        return subprocess.run([sys.executable, str(SCRIPTS / "clave_unsplash.py"), *args],
+                              capture_output=True, text=True, env=self.env)
+
+    def test_prepare_creates_the_settings_file_with_an_empty_key_line(self):
+        r = self.run_tool("preparar", "--sin-abrir")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("UNSPLASH_KEY=", self.file.read_text())
+
+    def test_prepare_never_overwrites_a_saved_key(self):
+        self.file.parent.mkdir(parents=True)
+        self.file.write_text("UNSPLASH_KEY=clave-de-prueba\n")
+        self.run_tool("preparar", "--sin-abrir")
+        self.assertIn("UNSPLASH_KEY=clave-de-prueba", self.file.read_text())
+
+    def test_check_reports_the_state_without_showing_the_key(self):
+        self.assertIn("no está configurada", self.run_tool("revisar", "--sin-verificar").stdout)
+        self.file.parent.mkdir(parents=True)
+        self.file.write_text("# comentario\nUNSPLASH_KEY=clave-de-prueba\n")
+        r = self.run_tool("revisar", "--sin-verificar")
+        self.assertIn("Hay una clave guardada", r.stdout)
+        self.assertNotIn("clave-de-prueba", r.stdout + r.stderr)
+
+    def test_image_tool_reads_the_key_from_the_settings_file(self):
+        import os
+        self.file.parent.mkdir(parents=True)
+        self.file.write_text("# Pegue su clave después del signo =\nUNSPLASH_KEY= clave-de-prueba \n")
         old_home, old_env = os.environ.get("HOME"), os.environ.pop("UNSPLASH_ACCESS_KEY", None)
-        os.environ["HOME"] = str(home)
+        os.environ["HOME"] = str(self.home)
         try:
             self.assertEqual(il.unsplash_key(), "clave-de-prueba")
         finally:
             os.environ["HOME"] = old_home
             if old_env is not None:
                 os.environ["UNSPLASH_ACCESS_KEY"] = old_env
-
-    def test_saving_the_key_keeps_it_private(self):
-        import os, stat
-        home = Path(tempfile.mkdtemp())
-        env = dict(os.environ, HOME=str(home))
-        r = subprocess.run([sys.executable, str(SCRIPTS / "guardar_clave_unsplash.py"), "--sin-verificar"],
-                           input="clave-de-prueba\n", capture_output=True, text=True, env=env)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        key_file = home / ".profe-nakama" / "preferencias" / "unsplash.key"
-        self.assertEqual(key_file.read_text().strip(), "clave-de-prueba")
-        self.assertEqual(stat.S_IMODE(key_file.stat().st_mode), 0o600)
-        self.assertNotIn("clave-de-prueba", r.stdout + r.stderr)
 
 
 @unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert not installed")
