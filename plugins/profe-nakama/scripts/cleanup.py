@@ -9,11 +9,14 @@ Two kinds of leftovers:
   candidates, Python caches, .bak and .tmp files). luffy has kuma remove them after every stage the teacher approves.
 - ask: things only the teacher can decide on (a backup whose document no longer exists, a topic whose material
   folder is gone, leftovers of older versions). kuma lists them and removes only what the teacher approves.
+When the teacher asks for the cleaning, everything goes to the system Trash (--trash), so it can be recovered,
+and kuma reports how many files it removed and how much space it freed.
 
 Usage:
   python3 cleanup.py review [--topic <hidden topic folder>] [--data <plugin data folder>] [--json]
-  python3 cleanup.py clean-safe <hidden topic folder>
-  python3 cleanup.py remove [--data <plugin data folder>] <path> [<path> …]   only paths the review offered
+  python3 cleanup.py clean-safe [--trash] <hidden topic folder>
+  python3 cleanup.py remove [--trash] [--data <plugin data folder>] <path> [<path> …]   only paths the review offered
+clean-safe and remove print one JSON line: {"files": <files removed>, "bytes": <space freed>, "trash": true|false}.
 """
 import json
 import os
@@ -26,6 +29,7 @@ sys.path.insert(0, str(HERE))
 
 import backup  # noqa: E402
 import topic  # noqa: E402
+import trash  # noqa: E402
 
 SAFE_DIRS = {"previews", "candidatos", "__pycache__"}
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
@@ -41,6 +45,14 @@ def size(path):
     if path.is_file() or path.is_symlink():
         return path.lstat().st_size
     return sum(f.lstat().st_size for f in path.rglob("*") if f.is_file() or f.is_symlink())
+
+
+def count(path):
+    """Files (and links) the item holds."""
+    path = Path(path)
+    if path.is_file() or path.is_symlink():
+        return 1
+    return sum(1 for f in path.rglob("*") if f.is_file() or f.is_symlink())
 
 
 def item(path, kind, safe, topic_dir=None):
@@ -105,9 +117,11 @@ def review(topic_dir=None, data_dir=None):
     return out + ask_items(data_dir)
 
 
-def delete(path):
+def delete(path, to_trash=False):
     path = Path(path)
-    if path.is_dir() and not path.is_symlink():
+    if to_trash:
+        trash.to_trash(path)
+    elif path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
     elif not path.exists() and not path.is_symlink():
         return
@@ -115,25 +129,26 @@ def delete(path):
         path.unlink()
 
 
-def clean_safe(topic_dir):
-    """Remove the temporary files of one topic; returns the bytes freed."""
+def clean_safe(topic_dir, to_trash=False):
+    """Remove the temporary files of one topic; returns {"files", "bytes", "trash"}."""
     items = safe_items(topic_dir)
+    result = {"files": sum(count(i["path"]) for i in items), "bytes": sum(i["size"] for i in items), "trash": to_trash}
     for i in items:
-        delete(i["path"])
-    return sum(i["size"] for i in items)
+        delete(i["path"], to_trash)
+    return result
 
 
-def remove(paths, data_dir=None):
+def remove(paths, data_dir=None, to_trash=False):
     """Remove leftovers the teacher approved; every path must be one the review offers right now."""
     offered = {plain(i["path"]) for i in review(data_dir=data_dir)}
     wanted = [plain(p) for p in paths]
     missing = [str(p) for p in wanted if p not in offered]
     if missing:
         raise NotOffered(", ".join(missing))
-    freed = sum(size(p) for p in wanted)
+    result = {"files": sum(count(p) for p in wanted), "bytes": sum(size(p) for p in wanted), "trash": to_trash}
     for p in wanted:
-        delete(p)
-    return freed
+        delete(p, to_trash)
+    return result
 
 
 def mb(n):
@@ -151,20 +166,25 @@ def main(argv):
                 print(f"{'seguro' if i['safe'] else 'preguntar'}\t{mb(i['size'])}\t{i['kind']}\t{i['path']}")
             print(f"Total: {mb(sum(i['size'] for i in items))}")
         return 0
+    use_trash = "--trash" in argv
+    argv = [a for a in argv if a != "--trash"]
     if len(argv) == 2 and argv[0] == "clean-safe":
         try:
-            print(f"Liberado: {mb(clean_safe(argv[1]))}")
-        except NotOffered as e:
+            print(json.dumps(clean_safe(argv[1], use_trash)))
+        except (NotOffered, trash.TrashError) as e:
             print(f"No se borró nada: {e}")
             return 3
         return 0
     if len(argv) >= 2 and argv[0] == "remove":
         data, paths = (argv[2], argv[3:]) if argv[1] == "--data" else (None, argv[1:])
         try:
-            print(f"Liberado: {mb(remove(paths, data))}")
+            print(json.dumps(remove(paths, data, use_trash)))
         except NotOffered as e:
             print(f"No se borró nada: kuma no ofreció {e}")
             return 3
+        except trash.TrashError as e:
+            print(f"La papelera no aceptó {e}; eso quedó sin borrar")
+            return 5
         return 0
     print(__doc__.split("\n\n")[3])
     return 64

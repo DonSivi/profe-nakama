@@ -73,8 +73,8 @@ class Sweep(unittest.TestCase):
             self.assertFalse(any(path == p or p in path.parents for p in listed), path)
 
     def test_clean_safe_removes_only_the_temporary_files(self):
-        freed = cleanup.clean_safe(self.hidden)
-        self.assertEqual(freed, 500 + 300 + 10 + 10)
+        result = cleanup.clean_safe(self.hidden)
+        self.assertEqual(result, {"files": 4, "bytes": 500 + 300 + 10 + 10, "trash": False})
         for path in self.safe:
             self.assertFalse(path.exists(), path)
         for path in self.keep:
@@ -138,6 +138,32 @@ class Sweep(unittest.TestCase):
                 cleanup.remove([i["path"]])
         self.assertTrue((outside / "importante.png").exists())
         self.assertFalse((self.hidden / "previews").is_symlink())
+
+    def test_manual_cleaning_sends_everything_to_the_trash_and_counts_it(self):
+        bin_ = self.tmp / "papelera"
+        bin_.mkdir()
+        moved = []
+        original = cleanup.trash.to_trash
+        cleanup.trash.to_trash = lambda p: (moved.append(Path(p).name), shutil.move(str(p), str(bin_ / Path(p).name)))
+        try:
+            gone = touch(self.material / "Vieja.docx", 40)
+            copy = backup.guardar(gone).parent
+            gone.unlink()
+            safe = cleanup.clean_safe(self.hidden, to_trash=True)
+            asked = cleanup.remove([copy], to_trash=True)
+        finally:
+            cleanup.trash.to_trash = original
+        self.assertEqual(safe, {"files": 4, "bytes": 820, "trash": True})
+        self.assertEqual(asked["files"], 2)          # the copy and its origin note
+        self.assertEqual(sorted(moved), sorted(["previews", "candidatos", "__pycache__", "diseno.py.bak", copy.name]))
+        self.assertTrue((bin_ / "previews" / "slide-01.png").exists())
+
+    def test_cli_prints_the_count_as_json(self):
+        import contextlib, io, json
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cleanup.main(["clean-safe", str(self.hidden)]), 0)
+        self.assertEqual(json.loads(out.getvalue()), {"files": 4, "bytes": 820, "trash": False})
 
 
 if __name__ == "__main__":

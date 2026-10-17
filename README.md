@@ -118,7 +118,7 @@ Para ver qué cambió en cada versión, mirá el [registro de versiones](plugins
 | `nami` | La presentación de PowerPoint |
 | `franky` | El planeamiento |
 | `chopper` | El doctor: revisa un trabajo contra todas las reglas y propone los ajustes |
-| `kuma` | La limpieza: borra los archivos temporales al terminar cada etapa, y cuando se lo pedís revisa todo lo que ocupa espacio |
+| `kuma` | La limpieza: borra los archivos temporales al terminar cada etapa; cuando se lo pedís, revisa todo lo que ocupa espacio, manda lo que sobra a la Papelera y te dice cuánto liberó |
 
 ## Desinstalar
 
