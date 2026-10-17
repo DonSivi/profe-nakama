@@ -50,6 +50,7 @@ Run it whenever a project starts, in plain words, one question at a time.
 1. **Material folder (always the first question; creator, 2026-10-17):** the deliverable folders are created right in the folder where Claude was opened, never inside a topic folder or a container. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/topic.py" find "<current folder>"`, then:
    - **linked or relinked** to this topic: this is an existing job; skip the wizard (below).
    - **holds another topic** (its marker, or deliverable folders such as `antología/` made for another unit): say so in plain words before doing anything, and recommend a separate folder for the new topic.
+   - **the teacher's home folder** (or `topic.py start` answers `invalid`): never use it; ask the teacher to create a folder for the topic and open a new session in it, screen by screen.
    - **unlinked:** ask exactly «Todo el material se va a guardar en «<current folder, as the teacher sees it>». ¿Está bien?». If not, guide the teacher screen by screen to open a new session in the right folder (in the desktop app: a new session and choose its folder; in VS Code: **File › Open Folder**), and stop here.
    Once the unit is known (step 4), link the folder with `topic.py start "<current folder>" "<Unit title>"`: it creates the hidden folder `~/.profe-nakama/topics/<Unit title>/` and the hidden marker `.profe-nakama` that keeps the link when the teacher moves or renames the folder.
 2. **Setup (first use on this computer):** check the Python dependencies with

@@ -16,6 +16,7 @@ Usage:
   python3 cleanup.py remove [--data <plugin data folder>] <path> [<path> …]   only paths the review offered
 """
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -28,7 +29,7 @@ import topic  # noqa: E402
 
 SAFE_DIRS = {"previews", "candidatos", "__pycache__"}
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
-LEGACY = ["trabajos", "respaldos", "preferencias"]   # folders of versions before 1.0.0
+LEGACY = ["trabajos", "respaldos"]   # folders of versions before 1.0.0
 
 
 class NotOffered(Exception):
@@ -42,21 +43,37 @@ def size(path):
     return sum(f.lstat().st_size for f in path.rglob("*") if f.is_file() or f.is_symlink())
 
 
-def item(path, kind, safe):
-    return {"path": str(path), "kind": kind, "safe": safe, "size": size(path)}
+def item(path, kind, safe, topic_dir=None):
+    out = {"path": str(path), "kind": kind, "safe": safe, "size": size(path)}
+    if topic_dir:
+        out["topic_dir"] = str(topic_dir)
+    return out
+
+
+def plain(path):
+    """Absolute and normalized, without following a final symlink (removing a link never removes its target)."""
+    return Path(os.path.abspath(path))
+
+
+def check_topic_dir(topic_dir):
+    """Only a hidden topic folder, directly under ~/.profe-nakama/topics/, may be swept."""
+    path = Path(topic_dir)
+    if path.is_symlink() or not path.is_dir() or path.resolve().parent != topic.topics().resolve():
+        raise NotOffered(f"{topic_dir} no es una carpeta oculta de un tema")
+    return path
 
 
 def safe_items(topic_dir):
     """Temporary files inside one hidden topic folder."""
-    out, topic_dir = [], Path(topic_dir)
+    out, topic_dir = [], check_topic_dir(topic_dir)
     for path in sorted(topic_dir.rglob("*")):
         if any(parent.name in SAFE_DIRS for parent in path.parents if topic_dir in parent.parents):
             continue   # already covered by its folder
         if path.is_dir() and path.name in SAFE_DIRS:
             out.append(item(path, {"previews": "vistas previas", "candidatos": "búsquedas de fotos",
-                                   "__pycache__": "archivos temporales"}[path.name], True))
+                                   "__pycache__": "archivos temporales"}[path.name], True, topic_dir))
         elif path.is_file() and path.suffix in SAFE_SUFFIXES:
-            out.append(item(path, "archivos temporales", True))
+            out.append(item(path, "archivos temporales", True, topic_dir))
     return out
 
 
@@ -92,6 +109,8 @@ def delete(path):
     path = Path(path)
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
+    elif not path.exists() and not path.is_symlink():
+        return
     else:
         path.unlink()
 
@@ -106,8 +125,8 @@ def clean_safe(topic_dir):
 
 def remove(paths, data_dir=None):
     """Remove leftovers the teacher approved; every path must be one the review offers right now."""
-    offered = {Path(i["path"]).resolve() for i in review(data_dir=data_dir)}
-    wanted = [Path(p).resolve() for p in paths]
+    offered = {plain(i["path"]) for i in review(data_dir=data_dir)}
+    wanted = [plain(p) for p in paths]
     missing = [str(p) for p in wanted if p not in offered]
     if missing:
         raise NotOffered(", ".join(missing))
@@ -133,7 +152,11 @@ def main(argv):
             print(f"Total: {mb(sum(i['size'] for i in items))}")
         return 0
     if len(argv) == 2 and argv[0] == "clean-safe":
-        print(f"Liberado: {mb(clean_safe(argv[1]))}")
+        try:
+            print(f"Liberado: {mb(clean_safe(argv[1]))}")
+        except NotOffered as e:
+            print(f"No se borró nada: {e}")
+            return 3
         return 0
     if len(argv) >= 2 and argv[0] == "remove":
         data, paths = (argv[2], argv[3:]) if argv[1] == "--data" else (None, argv[1:])

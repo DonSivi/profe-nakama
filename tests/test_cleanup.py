@@ -118,6 +118,27 @@ class Sweep(unittest.TestCase):
         cleanup.remove([copy])
         self.assertFalse(copy.exists())
 
+    def test_clean_safe_refuses_any_folder_that_is_not_a_hidden_topic_folder(self):
+        own = touch(self.material / "presentaciones" / "previews" / "mia.png")
+        notes = touch(self.material / "notas.bak")
+        pref = touch(self.home / "preferences" / "viejo.bak")
+        for wrong in (self.material, self.home, self.home / "topics"):
+            with self.assertRaises(cleanup.NotOffered):
+                cleanup.clean_safe(wrong)
+        for path in (own, notes, pref):
+            self.assertTrue(path.exists(), path)
+        self.assertTrue(all(i["topic_dir"] == str(self.hidden) for i in cleanup.review() if i["safe"]))
+
+    def test_removing_an_offered_symlink_never_removes_its_target(self):
+        outside = touch(self.tmp / "afuera" / "importante.png").parent
+        shutil.rmtree(self.hidden / "previews")
+        (self.hidden / "previews").symlink_to(outside, target_is_directory=True)
+        for i in cleanup.review():
+            if i["safe"]:
+                cleanup.remove([i["path"]])
+        self.assertTrue((outside / "importante.png").exists())
+        self.assertFalse((self.hidden / "previews").is_symlink())
+
 
 if __name__ == "__main__":
     unittest.main()

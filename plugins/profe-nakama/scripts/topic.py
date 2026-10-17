@@ -10,7 +10,8 @@ its documents' stamps. Without either, the folder is «unlinked» and chopper di
 Usage:
   python3 topic.py start <folder> "<topic title>"   link the folder to a new hidden topic folder (or find it again)
   python3 topic.py find <folder>                      print the link as JSON; exit 2 when the folder is unlinked
-Statuses: linked, relinked (recovered from the stamps), unlinked; «other» when the folder holds another topic.
+Statuses: linked, relinked (recovered from the stamps), unlinked; «other» when the folder holds another topic;
+«invalid» for the home folder (start only).
 """
 import json
 import os
@@ -31,6 +32,13 @@ class OtherTopic(Exception):
     """The folder already holds the material of another topic."""
 
 
+class NotAMaterialFolder(Exception):
+    """The folder cannot hold a topic's material (the home folder, or the hidden folder itself)."""
+
+
+RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
 def home():
     """The teacher's hidden folder (PROFE_NAKAMA_HOME overrides it for tests)."""
     return Path(os.environ.get("PROFE_NAKAMA_HOME") or Path.home() / ".profe-nakama")
@@ -43,7 +51,8 @@ def topics():
 def folder_name(title):
     """The topic title as typed, without the characters Windows or macOS cannot store in a folder name."""
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", title)
-    return re.sub(r"\s+", " ", name).strip(" .") or "Tema"
+    name = re.sub(r"\s+", " ", name).strip(" .") or "Tema"
+    return f"{name} (tema)" if name.upper() in RESERVED else name   # names Windows reserves
 
 
 def read_marker(folder):
@@ -84,6 +93,13 @@ def remember(hidden, folder):
     return record
 
 
+def still_linked(hidden):
+    """Whether the topic's recorded folder still exists and carries this topic's marker."""
+    record = json.loads((hidden / RECORD).read_text(encoding="utf-8"))
+    marker = read_marker(record.get("folder", "")) if record.get("folder") else None
+    return bool(marker and marker.get("id") == record.get("id"))
+
+
 def stamped_ids(folder):
     """Topic ids found in the stamps of the folder's documents."""
     import stamp
@@ -109,7 +125,7 @@ def find(folder):
             return {"status": "linked", "id": record["id"], "topic": record["topic"], "hidden": str(hidden)}
     for topic_id in stamped_ids(folder):
         hidden = hidden_for(topic_id)
-        if hidden:
+        if hidden and not still_linked(hidden):   # a document copied from a live topic never steals its link
             record = remember(hidden, folder)
             write_marker(folder, record["id"], record["topic"])
             return {"status": "relinked", "id": record["id"], "topic": record["topic"], "hidden": str(hidden)}
@@ -118,6 +134,8 @@ def find(folder):
 
 def start(folder, title):
     folder = Path(folder)
+    if folder.resolve() in (Path.home().resolve(), home().resolve()) or (folder / MARKER).is_dir():
+        raise NotAMaterialFolder(str(folder))
     found = find(folder)
     if found["status"] != "unlinked":
         if found["topic"] != title:
@@ -143,6 +161,9 @@ def main(argv):
         except OtherTopic as other:
             print(json.dumps({"status": "other", "topic": str(other)}, ensure_ascii=False))
             return 3
+        except NotAMaterialFolder:
+            print(json.dumps({"status": "invalid", "folder": argv[1]}, ensure_ascii=False))
+            return 4
         return 0
     if len(argv) == 2 and argv[0] == "find":
         found = find(argv[1])

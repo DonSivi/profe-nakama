@@ -102,6 +102,25 @@ class TopicLink(unittest.TestCase):
         self.assertEqual(stamp.leer(path)["version"], stamp.plugin_version())
         self.assertIsNone(stamp.leer(path)["tema"])
 
+    def test_a_document_copied_from_a_live_topic_does_not_steal_its_link(self):
+        first = topic.start(self.folder, TITLE)
+        copy = self.tmp / "Otro tema"
+        copy.mkdir()
+        target = copy / "antología" / "copia.docx"
+        target.parent.mkdir()
+        shutil.copy(self.docx(self.folder), target)
+        self.assertEqual(topic.find(copy)["status"], "unlinked")
+        self.assertEqual(topic.start(copy, "Redes de computadoras")["topic"], "Redes de computadoras")
+        self.assertEqual(topic.find(self.folder)["hidden"], first["hidden"])
+
+    def test_the_home_folder_cannot_be_a_material_folder(self):
+        with self.assertRaises(topic.NotAMaterialFolder):
+            topic.start(Path.home(), TITLE)
+        self.assertEqual(topic.main(["start", str(Path.home()), TITLE]), 4)
+
+    def test_names_windows_reserves_get_a_suffix(self):
+        self.assertEqual(topic.folder_name("CON"), "CON (tema)")
+
 
 if __name__ == "__main__":
     unittest.main()
