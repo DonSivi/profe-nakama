@@ -11,7 +11,7 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH
 | `pptx_motor.py` | Shapes, lines, text that measures and fits with the deck's real fonts, photos cropped to their frame, slides, titles, build steps and the timing XML |
 | `presentacion_pptx.py` | `construir(...)`: builds the deck, checks steps and clicks per slide, sets Spanish, embeds the fonts, stamps the version, writes the image credits |
 | `pptx_fusionar.py` | `agregar(...)`: adds the next learning outcome's slides to the deck the teacher already edited, keeping their slides byte for byte |
-| `imagenes_libres.py` | Free photos (Unsplash with the teacher's key, Wikimedia Commons, direct links) into the job's image folder, with `indice.json` for the credits |
+| `imagenes_libres.py` | Free photos (Openverse free banks by default, Unsplash with the teacher's key, Wikimedia Commons, direct links) into the job's image folder, with `indice.json` for the credits |
 | `pptx_iconos.py` | One vector icon set per deck (SVG with PNG fallback; needs `rsvg-convert`) |
 | `previsualizar.py` | Renders slides to images for the mandatory visual review |
 | `pptx_checks.py` | Text that does not fit, overlaps, minimum sizes, centring, out-of-scope terms, motion and embedded fonts |
@@ -47,7 +47,7 @@ Write it in the job's support folder, `~/.profe-nakama/trabajos/<unit-slug>/sopo
 ## Images and icons
 
 - **Photos:**
-  - `imagenes_libres.py unsplash-buscar|unsplash-bajar|commons|directa …` into the job's image folder; free licences only.
+  - `imagenes_libres.py openverse-buscar|openverse-bajar|unsplash-buscar|unsplash-bajar|commons|directa …` into the job's image folder; free licences only. Look at the contact sheet of each search before choosing.
   - Look at every candidate before placing it (rules in [diseño de diapositivas](diseno-de-diapositivas.md) «Image quality»).
   - Without a suitable image, the slide gets a labelled replaceable frame.
 - **Icons:** one set for the whole deck, downloaded once into the job's support folder with its licence. Call `pptx_iconos.usar_iconos(<folder>)` before using them.

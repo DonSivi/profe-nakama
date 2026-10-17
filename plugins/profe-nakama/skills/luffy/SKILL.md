@@ -55,7 +55,7 @@ Run it whenever a project starts, in plain words, one question at a time.
    Save the profile as described in [preferences](references/preferencias.md).
 3. **Source:** ask for the curriculum (programa de estudio) PDF or text and which unit; respect a page range and clarify physical versus printed pages when it matters (workflow section 1).
 4. **What to make:** by default, the full package (Antología, questionnaires, practices, presentation, and the plan at the end); the project, the exam and the summary only when the teacher wants them. Apply any override (e.g. «solo la Antología»).
-5. **Preflight:** the image source for the presentation (workflow «Preflight»), only when a presentation is part of the job.
+5. **Preflight:** the image source for the presentation (workflow «Preflight» item 1), only when a presentation is part of the job: free banks by default; the teacher's own Unsplash key only if they want it, saved by them in their own terminal, never in the chat.
 6. Create the job (workflow section 2) and call the first crew skill.
 
 When a job already exists, skip the wizard: read the job's tracker and preferences, say in one plain sentence where it stands, and continue with the next step.

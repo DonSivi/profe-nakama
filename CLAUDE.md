@@ -4,7 +4,7 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
 
 ## Quién hace qué
 
-- **El creador no usa git.** Pide cambios en lenguaje natural; Claude hace todo lo demás: ramas, commits, versión, registro de cambios, etiquetas y publicación.
+- **El mantenimiento técnico lo hace Claude.** El creador pide los cambios en lenguaje natural; Claude se encarga de ramas, commits, versión, registro de cambios, etiquetas y publicación.
 - **Publicar** (fusionar en `main` y subir a GitHub) se hace cuando el creador lo pide o lo confirma. La primera publicación (1.0.0) espera los ejemplos de examen de ejecución del creador. Al terminar cada cambio, Claude pregunta en una línea si lo publica. Excepción: las actualizaciones de las skills de terceros (ver abajo), que el creador ya autorizó publicar cuando pregunta por ellas.
 - **El plugin es inmutable para los docentes**: nunca se cambia porque un docente lo pida; eso va a sus preferencias (`skills/luffy/references/preferencias.md`). Solo el creador cambia el plugin, desde este repositorio.
 

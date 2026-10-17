@@ -55,6 +55,75 @@ class Direct(unittest.TestCase):
         self.assertFalse((folder / "x.jpg").exists())
 
 
+class FakeOpenverse:
+    """Answers like api.openverse.org plus the image host, without network."""
+
+    def __init__(self, jpg):
+        self.jpg = jpg
+
+    def __call__(self, url, binary=False, headers=None):
+        if url.startswith("https://api.openverse.org/v1/images/?"):
+            assert "license=cc0%2Cpdm%2Cby%2Cby-sa" in url or "license=cc0,pdm,by,by-sa" in url, url
+            return {"results": [{"id": "abc123", "title": "Sensor", "creator": "Ana Pérez", "license": "by-sa",
+                                 "license_version": "4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+                                 "url": "https://img.example/sensor.jpg", "thumbnail": "https://img.example/thumb.jpg",
+                                 "foreign_landing_url": "https://commons.wikimedia.org/x", "source": "wikimedia",
+                                 "width": 1600, "height": 900}]}
+        return self.jpg.read_bytes() if binary else {}
+
+
+class Openverse(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.original = il.get
+        il.get = FakeOpenverse(local_jpg())
+
+    def tearDown(self):
+        il.get = self.original
+
+    def test_search_saves_candidates_and_contact_sheet(self):
+        il.openverse_buscar("sensor", "sensor de temperatura", self.folder)
+        cands = json.loads((self.folder / "candidatos" / "sensor.json").read_text())
+        self.assertEqual(cands[0]["id"], "abc123")
+        self.assertTrue((self.folder / "candidatos" / "sensor.png").exists())
+
+    def test_download_records_author_and_licence(self):
+        il.openverse_buscar("sensor", "sensor", self.folder)
+        il.openverse_bajar("sensor", "abc123", self.folder)
+        entry = json.loads((self.folder / "indice.json").read_text())["sensor"]
+        self.assertEqual((entry["autor"], entry["licencia"], entry["origen"]), ("Ana Pérez", "CC BY-SA 4.0", "openverse"))
+        self.assertTrue((self.folder / "sensor.jpg").exists())
+
+
+class UnsplashKey(unittest.TestCase):
+    def test_key_is_read_from_the_private_file_when_not_in_the_environment(self):
+        import os
+        home = Path(tempfile.mkdtemp())
+        key_file = home / ".profe-nakama" / "preferencias" / "unsplash.key"
+        key_file.parent.mkdir(parents=True)
+        key_file.write_text("clave-de-prueba\n")
+        old_home, old_env = os.environ.get("HOME"), os.environ.pop("UNSPLASH_ACCESS_KEY", None)
+        os.environ["HOME"] = str(home)
+        try:
+            self.assertEqual(il.unsplash_key(), "clave-de-prueba")
+        finally:
+            os.environ["HOME"] = old_home
+            if old_env is not None:
+                os.environ["UNSPLASH_ACCESS_KEY"] = old_env
+
+    def test_saving_the_key_keeps_it_private(self):
+        import os, stat
+        home = Path(tempfile.mkdtemp())
+        env = dict(os.environ, HOME=str(home))
+        r = subprocess.run([sys.executable, str(SCRIPTS / "guardar_clave_unsplash.py"), "--sin-verificar"],
+                           input="clave-de-prueba\n", capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        key_file = home / ".profe-nakama" / "preferencias" / "unsplash.key"
+        self.assertEqual(key_file.read_text().strip(), "clave-de-prueba")
+        self.assertEqual(stat.S_IMODE(key_file.stat().st_mode), 0o600)
+        self.assertNotIn("clave-de-prueba", r.stdout + r.stderr)
+
+
 @unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert not installed")
 class Icons(unittest.TestCase):
     def test_icon_is_embedded_as_svg_with_png_fallback(self):
