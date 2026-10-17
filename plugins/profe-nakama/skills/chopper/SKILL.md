@@ -9,7 +9,7 @@ Chopper is the doctor of profe-nakama. It knows every rule of every skill (by re
 
 Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
 ## The rules chopper reviews against
 
@@ -18,13 +18,13 @@ Read only the rules of the categories being diagnosed; each file belongs to its 
 | Category | Owner | Rules |
 | --- | --- | --- |
 | Every document | luffy | [known failures](../luffy/references/known-failures.md), [shared documents](../luffy/references/shared-documents.md), [components](../luffy/references/components.md), [workflow](../luffy/references/workflow.md), [quality checks](../luffy/references/quality-checks.md) |
-| Antología, Resumen | robin | [Antología](../robin/references/antologia.md), [resumen](../robin/references/resumen.md) |
+| Antología, Resumen | robin | [Antología](../robin/references/anthology.md), [resumen](../robin/references/summary.md) |
 | Cuestionarios | usopp | [questions](../usopp/references/questions.md) |
 | Prácticas | brook | [practice blueprint](../brook/references/practice-template.md), [activity repertoire](../brook/references/activity-repertoire.md) |
-| Presentación | nami | [SKILL](../nami/SKILL.md) «Known failures (deck)», [contenido y aprobación](../nami/references/contenido-y-aprobacion.md), [diseño de diapositivas](../nami/references/diseno-de-diapositivas.md), [animación y revisión](../nami/references/animacion-y-revision.md) |
+| Presentación | nami | [SKILL](../nami/SKILL.md) «Known failures (deck)», [contenido y aprobación](../nami/references/content-and-approval.md), [diseño de diapositivas](../nami/references/slide-design.md), [animación y revisión](../nami/references/animation-and-review.md) |
 | Proyecto | sanji | [project](../sanji/references/project.md) |
 | Examen | zoro | [exam](../zoro/references/exam.md) |
-| Planeamiento | franky | [plan de práctica pedagógica](../franky/references/plan-practica.md) |
+| Planeamiento | franky | [plan de práctica pedagógica](../franky/references/teaching-plan.md) |
 | Versions | — | [CHANGELOG](../../CHANGELOG.md): the rule changes of each version |
 
 ## Hard rules
@@ -39,16 +39,16 @@ Read only the rules of the categories being diagnosed; each file belongs to its 
 1. **Find the job:** the deliverables folder `trabajos/<Unit title>/` and its support folder `~/.profe-nakama/trabajos/<unit-slug>/soporte/` (fonts in `fonts/`, coverage manifest, specs).
    - If the teacher brings a project made outside the plugin with another layout, say which file belongs to which category and offer to organize copies in the plugin's layout (never move or rename the originals without approval); then diagnose the copies.
 2. **Automatic part:** run
-   `scripts/diagnostico.py "<job folder>" --fuentes "<support>/fonts" --fuera-de-alcance "<terms the unit does not teach, from the manifest>" --json`.
+   `scripts/diagnosis.py "<job folder>" --fuentes "<support>/fonts" --fuera-de-alcance "<terms the unit does not teach, from the manifest>" --json`.
    It covers, per document: the version stamp, Spanish marks, file and folder names, the page layout of written documents, and the slide checks of the deck.
-3. **Reading part:** for each category, read its owner's rules (table above) and review its documents for what no script can check: content and scope against the manifest, structure and headings, rubrics without ambiguous criteria, wording, and the cross-document consistency the rules require (e.g. a questionnaire still answerable from the current Antología). Inspect slides with the renderer (`scripts/previsualizar.py`) when the deck is in scope.
+3. **Reading part:** for each category, read its owner's rules (table above) and review its documents for what no script can check: content and scope against the manifest, structure and headings, rubrics without ambiguous criteria, wording, and the cross-document consistency the rules require (e.g. a questionnaire still answerable from the current Antología). Inspect slides with the renderer (`scripts/preview.py`) when the deck is in scope.
 4. **Versions:** for each document whose version is older than the current one, list the [CHANGELOG](../../CHANGELOG.md) entries after its version that apply to its category; for «versión desconocida», the changes of every version (the document predates the stamp). Each applicable change that the document does not meet yet is a finding of type «actualización».
 5. **Report** to the teacher, in this order of categories: Antología, Resumen, Cuestionarios, Prácticas, Presentación, Proyecto, Examen, Planeamiento (only the ones the job has):
    - per category, one line: «todo bien», or «<X> hallazgos»;
    - under it, each finding with a brief explanation in plain words (which document, what is wrong, why it matters);
    - then ask ONE question: «¿Querés que delegue los ajustes para aplicarlos, o dejamos el diagnóstico pendiente?» (the teacher may also choose only some categories or findings).
 6. **Delegate or keep:**
-   - **Delegate:** hand luffy the agreed findings grouped by owner; luffy calls each owner, which fixes in place with a backup (`scripts/respaldo.py`). After the fixes, run steps 2–3 again for the touched documents and report what is now fine. A document whose every finding was fixed, including the «actualización» ones, gets the current version stamp (`scripts/sello.py <file> <documento>`); a partially fixed one keeps its old stamp.
+   - **Delegate:** hand luffy the agreed findings grouped by owner; luffy calls each owner, which fixes in place with a backup (`scripts/backup.py`). After the fixes, run steps 2–3 again for the touched documents and report what is now fine. A document whose every finding was fixed, including the «actualización» ones, gets the current version stamp (`scripts/stamp.py <file> <documento>`); a partially fixed one keeps its old stamp.
    - **Pending:** save the diagnosis, with its date and findings, to `~/.profe-nakama/trabajos/<unit-slug>/diagnosticos/<YYYY-MM-DD>.md`, so it can be resumed or compared later. Tell the teacher it was saved.
 
 ## Output

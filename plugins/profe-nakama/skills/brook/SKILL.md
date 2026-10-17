@@ -7,11 +7,11 @@ description: "Trigger: práctica, prácticas, practice, worksheet, rúbrica de p
 
 Brook owns the **practices** of a profe-nakama job: one practice per learning outcome by default, or more if the teacher picks several proposals. Luffy calls brook after robin's text of a learning outcome is approved; when a practice is approved, brook hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/practica_docx.py" spec.json out.docx`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/practice_docx.py" spec.json out.docx`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferencias.md)); the school decides the crest in the header.
+The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
@@ -35,14 +35,14 @@ The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~
 - **Rubric:** adapted to the practice (Logrado 3 / En proceso 2 / No logrado 0, or participation-based for whole-class games), never ambiguous, on its own final page, never more than one page. The answers go on a page after it.
 - **Headings exactly as the teacher's sample** (blueprint «The user's sample practice»).
 - **Scope fidelity:** every item uses only concepts traceable to a manifest row of the same theme, as the Antología teaches it.
-- **Before showing any practice,** run `scripts/revisar_paginas.py <file.docx>`: no table split across pages, no gap over 15 % left by a block that jumped pages, no page under 20 % content.
+- **Before showing any practice,** run `scripts/check_pages.py <file.docx>`: no table split across pages, no gap over 15 % left by a block that jumped pages, no page under 20 % content.
 - **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
 
 ## Steps
 
 1. Propose three alternatives for the learning outcome and stop.
-2. Write the chosen practice's spec (JSON) in the job's support folder and build it with `scripts/practica_docx.py`.
-3. Run `scripts/revisar_paginas.py` and `python3 scripts/idioma.py --check <file>`; fix by content decisions, never by padding.
+2. Write the chosen practice's spec (JSON) in the job's support folder and build it with `scripts/practice_docx.py`.
+3. Run `scripts/check_pages.py` and `python3 scripts/language.py --check <file>`; fix by content decisions, never by padding.
 4. Compare it against the teacher's sample element by element, then show it and stop for approval.
 5. On approval, hand back to luffy.
 

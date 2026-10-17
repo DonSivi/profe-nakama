@@ -7,11 +7,11 @@ description: "Trigger: proyecto, proyecto grupal, proyecto de investigación, gr
 
 Sanji owns the **project** of a profe-nakama job: a larger practice with research and group work, made only when the teacher asks for one. Luffy calls sanji; when every group's document is approved, sanji hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/proyecto_docx.py" spec.json <job>/proyecto/`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/project_docx.py" spec.json <job>/proyecto/`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferencias.md)); the school decides the crest in the header.
+The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
@@ -37,8 +37,8 @@ The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~
 
 1. Walk the teacher through the project workflow, one question at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/trabajos/<unit-slug>/soporte/proyecto/`.
-3. Build with `scripts/proyecto_docx.py <spec.json> <job>/proyecto/`, with only the first group in the spec's `grupos`.
-4. Run `scripts/revisar_paginas.py <file>` and `python3 scripts/idioma.py --check <file>`; show it and stop for approval.
+3. Build with `scripts/project_docx.py <spec.json> <job>/proyecto/`, with only the first group in the spec's `grupos`.
+4. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>`; show it and stop for approval.
 5. Build the remaining groups, check them, deliver, and hand back to luffy.
 
 ## Output

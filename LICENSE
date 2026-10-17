@@ -34,10 +34,10 @@ plantillas, imágenes y scripts (en adelante, «el Software»).
 
 4. Material de terceros incluido
 
-   La carpeta plugins/profe-nakama/terceros/ contiene copias sin modificar de software de
+   La carpeta plugins/profe-nakama/third-party-skills/ contiene copias sin modificar de software de
    otros autores (frontend-design, de Anthropic, bajo Apache-2.0; data-storytelling-slides,
    de deepakp999, bajo MIT). Ese material se rige por su propia licencia, incluida en cada
-   carpeta, y no por esta licencia. Ver plugins/profe-nakama/terceros/LEEME.md.
+   carpeta, y no por esta licencia. Ver plugins/profe-nakama/third-party-skills/README.md.
 
 5. Marcas y logotipos de terceros
 

@@ -6,13 +6,13 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
 
 - **El mantenimiento técnico lo hace Claude.** El creador pide los cambios en lenguaje natural; Claude se encarga de ramas, commits, versión, registro de cambios, etiquetas y publicación.
 - **Publicar** (fusionar en `main` y subir a GitHub) se hace cuando el creador lo pide o lo confirma. La primera publicación (1.0.0) espera los ejemplos de examen de ejecución del creador. Al terminar cada cambio, Claude pregunta en una línea si lo publica. Excepción: las actualizaciones de las skills de terceros (ver abajo), que el creador ya autorizó publicar cuando pregunta por ellas.
-- **El plugin es inmutable para los docentes**: nunca se cambia porque un docente lo pida; eso va a sus preferencias (`skills/luffy/references/preferencias.md`). Solo el creador cambia el plugin, desde este repositorio.
+- **El plugin es inmutable para los docentes**: nunca se cambia porque un docente lo pida; eso va a sus preferencias (`skills/luffy/references/preferences.md`). Solo el creador cambia el plugin, desde este repositorio.
 
 ## Ramas y publicación
 
 1. Cada cambio se trabaja en una rama `cambio/<tema-corto>` creada desde `main`.
 2. Antes de publicar, todo esto debe pasar:
-   - `PYTHONPATH=<componentes> python3 -m unittest discover -s tests`, donde `<componentes>` es una carpeta con python-docx, python-pptx, lxml, Pillow y numpy (`python3 plugins/profe-nakama/scripts/preparar_entorno.py <carpeta>` la arma);
+   - `PYTHONPATH=<componentes> python3 -m unittest discover -s tests`, donde `<componentes>` es una carpeta con python-docx, python-pptx, lxml, Pillow y numpy (`python3 plugins/profe-nakama/scripts/setup_environment.py <carpeta>` la arma);
    - `claude plugin validate ./plugins/profe-nakama` y `claude plugin validate .`.
 3. Publicar:
    - subir la versión (reglas abajo) en `plugins/profe-nakama/.claude-plugin/plugin.json`;
@@ -24,7 +24,7 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
 
 ## Versionado: `MAYOR.MENOR.CORRECCIÓN`
 
-La versión vive solo en `plugin.json` (nunca también en `marketplace.json`). Cada documento generado lleva la versión con que se hizo (`scripts/sello.py`), y chopper la compara con la actual. Por eso la regla es estricta:
+La versión vive solo en `plugin.json` (nunca también en `marketplace.json`). Cada documento generado lleva la versión con que se hizo (`scripts/stamp.py`), y chopper la compara con la actual. Por eso la regla es estricta:
 
 | Se sube | Cuándo | Ejemplos | Efecto en chopper |
 | --- | --- | --- | --- |
@@ -36,15 +36,15 @@ La versión vive solo en `plugin.json` (nunca también en `marketplace.json`). C
 - Cada entrada del registro de cambios se escribe en español, agrupada por tipo de documento («Todos los documentos», «Antología», «Prácticas»…), con lo que cambia para el docente y no con detalles técnicos.
 - Varios cambios pendientes de publicar se juntan en una sola versión, con el nivel más alto entre ellos.
 
-## Skills de terceros (`plugins/profe-nakama/terceros/`)
+## Skills de terceros (`plugins/profe-nakama/third-party-skills/`)
 
-- Son copias sin modificar, fijadas a un commit de su autor (`terceros/LEEME.md`). Nada las actualiza solo; no se crean Issues ni tareas automáticas en GitHub.
-- **Al iniciar o retomar una sesión** en este proyecto, un hook local (solo en la máquina del creador, `.claude/settings.local.json`, no publicado) corre `python3 herramientas/terceros.py revisar` y deja el resultado en el contexto. Si hay cambios, Claude se lo dice al creador en su primera respuesta, en una línea, sin actualizar nada todavía.
+- Son copias sin modificar, fijadas a un commit de su autor (`third-party-skills/README.md`). Nada las actualiza solo; no se crean Issues ni tareas automáticas en GitHub.
+- **Al iniciar o retomar una sesión** en este proyecto, un hook local (solo en la máquina del creador, `.claude/settings.local.json`, no publicado) corre `python3 tools/third_party.py revisar` y deja el resultado en el contexto. Si hay cambios, Claude se lo dice al creador en su primera respuesta, en una línea, sin actualizar nada todavía.
 - **Cuando el creador pregunta si hay actualizaciones:**
-  1. Correr `python3 herramientas/terceros.py revisar`.
+  1. Correr `python3 tools/third_party.py revisar`.
   2. Si no hay cambios, decirlo.
   3. Si los hay, sin más preguntas:
-     - correr `python3 herramientas/terceros.py actualizar`;
+     - correr `python3 tools/third_party.py actualizar`;
      - leer lo que cambió, para comprobar que no contradice las reglas de nami (si contradice, avisar al creador antes de publicar);
      - correr las pruebas;
      - subir la versión **CORRECCIÓN**;
@@ -65,8 +65,8 @@ La versión vive solo en `plugin.json` (nunca también en `marketplace.json`). C
 | --- | --- |
 | Reglas comunes a todos los documentos | `plugins/profe-nakama/skills/luffy/references/` |
 | Reglas de cada documento | `skills/<skill>/references/` de su dueño: robin (Antología, resumen), usopp (cuestionarios), brook (prácticas), sanji (proyecto), zoro (examen), nami (presentación), franky (planeamiento) |
-| Diagnóstico de un trabajo | `skills/chopper/` y `scripts/diagnostico.py` |
+| Diagnóstico de un trabajo | `skills/chopper/` y `scripts/diagnosis.py` |
 | Generadores y validadores | `plugins/profe-nakama/scripts/` |
 | Registro de versiones | `plugins/profe-nakama/CHANGELOG.md` |
 | Pruebas | `tests/` |
-| Herramientas de mantenimiento | `herramientas/` |
+| Herramientas de mantenimiento | `tools/` |

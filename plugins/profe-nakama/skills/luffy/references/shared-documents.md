@@ -2,11 +2,11 @@ Block: Shared student Word documents — rules and parameters common to EVERY st
 
 # Rules shared by every student Word document
 
-Each document block ([book](../../robin/references/antologia.md), [practice](../../brook/references/practice-template.md), [project](../../sanji/references/project.md), [exam](../../zoro/references/exam.md)) applies everything here, plus its own rules.
+Each document block ([book](../../robin/references/anthology.md), [practice](../../brook/references/practice-template.md), [project](../../sanji/references/project.md), [exam](../../zoro/references/exam.md)) applies everything here, plus its own rules.
 
 ## Institutional header, footer and page
 
-- Every student document (book and practices) uses the SAME institutional header: build it with `scripts/encabezado.py` (`apply_header(doc, colegio, docente)`), which copies it from `assets/plantilla-practica.docx` together with its page geometry; never a header with the unit title or any other text.
+- Every student document (book and practices) uses the SAME institutional header: build it with `scripts/header.py` (`apply_header(doc, colegio, docente)`), which copies it from `assets/practice-template.docx` together with its page geometry; never a header with the unit title or any other text.
 - The exact header layout (MEP logo on the left margin and school crest on the right margin, no text box since 2026-10-16; margins) is fixed in the [practice blueprint](../../brook/references/practice-template.md) «Page header and page setup». The CTP de Pavas crest appears only when `colegio` is CTP de Pavas; for any other school the space stays empty.
 - `colegio` and `docente` come from the job preflight ([workflow](workflow.md) «Preflight»); never invent them.
 - The footer carries only the page number (right-aligned PAGE field), nothing else.
@@ -48,7 +48,7 @@ Each document block ([book](../../robin/references/antologia.md), [practice](../
 
 ## After delivery
 
-- Changes to a delivered document are made in place with a `scripts/respaldo.py` backup, never by rebuilding and never with Office automation unless the user asks: see [workflow](workflow.md) section 4b.
+- Changes to a delivered document are made in place with a `scripts/backup.py` backup, never by rebuilding and never with Office automation unless the user asks: see [workflow](workflow.md) section 4b.
 
 ## Diverse contexts in examples and cases (user, 2026-10-12)
 
@@ -64,4 +64,4 @@ Each document block ([book](../../robin/references/antologia.md), [practice](../
 
 ## Language
 
-- **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/idioma.py` (`spanish(path)`) right after saving, and `python3 scripts/idioma.py --check <files>` must pass before delivery.
+- **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/language.py` (`spanish(path)`) right after saving, and `python3 scripts/language.py --check <files>` must pass before delivery.

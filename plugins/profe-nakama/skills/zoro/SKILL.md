@@ -7,11 +7,11 @@ description: "Trigger: examen, prueba, prueba parcial, examen escrito, examen de
 
 Zoro owns the **exam** of a profe-nakama job, made only when the teacher asks for one. Luffy calls zoro; when the exam is delivered, zoro hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/examen_docx.py" spec.json out.docx`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/exam_docx.py" spec.json out.docx`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferencias.md)); the school decides the crest in the header.
+The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
@@ -38,8 +38,8 @@ The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~
 
 1. Ask the questions of «Before building», one at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/trabajos/<unit-slug>/soporte/examen/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`).
-3. Build with `scripts/examen_docx.py <spec.json> "<job>/examen/Examen <Unit title>.docx"`.
-4. Run `scripts/revisar_paginas.py <file>` and `python3 scripts/idioma.py --check <file>`; set the spec's `paginas` to the real exam page count.
+3. Build with `scripts/exam_docx.py <spec.json> "<job>/examen/Examen <Unit title>.docx"`.
+4. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>`; set the spec's `paginas` to the real exam page count.
 5. Show the exam with the coverage per instrument and the points per learning outcome, stop for approval, then hand back to luffy.
 
 ### Performance exam

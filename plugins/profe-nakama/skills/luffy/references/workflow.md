@@ -5,7 +5,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 | Document type | Block file |
 | --- | --- |
 | Rules shared by every student Word document | [shared-documents](shared-documents.md) |
-| Student book («libro», Word) | [book](../../robin/references/antologia.md) |
+| Student book («libro», Word) | [book](../../robin/references/anthology.md) |
 | Practice («Práctica», Word) | [practice blueprint](../../brook/references/practice-template.md) |
 | Project («Proyecto», Word) | [project](../../sanji/references/project.md) |
 | Exam («Examen», Word) | [exam](../../zoro/references/exam.md) |
@@ -50,7 +50,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 ## 3. Write teaching content first
 
-- Write the student book before companions. Its rules are in [book](../../robin/references/antologia.md); language, style and format rules shared by every student document are in [shared-documents](shared-documents.md).
+- Write the student book before companions. Its rules are in [book](../../robin/references/anthology.md); language, style and format rules shared by every student document are in [shared-documents](shared-documents.md).
 
 ## 4. Generate standalone companions
 
@@ -65,24 +65,24 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 - Generate each document from scratch exactly once (version 1).
 - After delivery, every change is made IN PLACE on the user's file, touching only what was asked; never rebuild it (the reference book generator refuses to overwrite a delivered file). This keeps the user's own edits and the table of contents Word computed.
-- Before each in-place edit, run `scripts/respaldo.py guardar <file>`: it keeps ONE copy of the previous version in `~/.profe-nakama/respaldos/`, replacing the last one, so disk use never grows; «volvé a como estaba» → `respaldo.py restaurar <file>`.
+- Before each in-place edit, run `scripts/backup.py guardar <file>`: it keeps ONE copy of the previous version in `~/.profe-nakama/respaldos/`, replacing the last one, so disk use never grows; «volvé a como estaba» → `backup.py restaurar <file>`.
 - Full history with Git is optional and chosen once in the initial setup; the agent runs it invisibly and the user never types Git commands.
 - NEVER offer Office automation for this (or anything else) unless the user explicitly asks: it is unwelcome.
-- The book's version-1 table of contents and when the user updates it: see [book](../../robin/references/antologia.md) «Table of contents».
+- The book's version-1 table of contents and when the user updates it: see [book](../../robin/references/anthology.md) «Table of contents».
 
 ## 5. Produce and hand off honestly
 
 ### Skills and dependencies
 
 - Resolve each needed skill by runtime/registry/path and read its full current `SKILL.md` before claiming it loaded; load PDF, DOCX and PPTX capabilities only for actual inputs/outputs.
-- Only for a requested deck, call the nami skill; it reads its own [setup](../../nami/references/preparacion.md).
+- Only for a requested deck, call the nami skill; it reads its own [setup](../../nami/references/preparation.md).
 - `frontend-design` informs visual planning when installed, while `data-storytelling-slides` is conditional on real data or a meaningful comparison.
 - Install only from verified pinned sources/approved local bundles within authorized permissions; if blocked, report the exact missing dependency and affected scope.
 
 ### Formats, tools and QA
 
 - Deliverables are always .docx and .pptx.
-- **Version stamp (spec S6, creator 2026-10-16):** every generated DOCX/PPTX records the plugin version and the kind of document (`scripts/sello.py`; the generators do it after saving). A document produced any other way is stamped with `python3 scripts/sello.py <file> <documento>` (antologia, resumen, cuestionario, practica, proyecto, examen, planeamiento, presentacion). An in-place edit for a teacher request keeps the existing stamp; the stamp moves to the current version only when the whole document was brought to the current rules (e.g. after a chopper update the teacher approved). `python3 scripts/sello.py --leer <files>` shows it; a document without a stamp reads as «versión desconocida».
+- **Version stamp (spec S6, creator 2026-10-16):** every generated DOCX/PPTX records the plugin version and the kind of document (`scripts/stamp.py`; the generators do it after saving). A document produced any other way is stamped with `python3 scripts/stamp.py <file> <documento>` (antologia, resumen, cuestionario, practica, proyecto, examen, planeamiento, presentacion). An in-place edit for a teacher request keeps the existing stamp; the stamp moves to the current version only when the whole document was brought to the current rules (e.g. after a chopper update the teacher approved). `python3 scripts/stamp.py --leer <files>` shows it; a document without a stamp reads as «versión desconocida».
 - **Readable file names for teachers (creator, 2026-10-13):** never underscores or developer-style names. Use spaces, accents and a short dash: «Práctica 1 RA1 - El comedor escolar.docx», «Internet de todo y seguridad de los datos.docx», «Cuestionario RA1.docx», «Proyecto Grupo 1 - Hogares inteligentes.docx».
 - Check installed generators, validators and write permissions; prefer maintained OOXML libraries, without remote execution or permission changes.
 - QA happens at library level and, for decks, with the plugin's preview renderer; Office is never opened or automated (item 3 of «Preflight» below). Never Pages, Keynote, LibreOffice/soffice, Quick Look or any other application. If a check cannot run, report visual QA as unverified.
@@ -99,7 +99,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 Before the first generated file of a job, settle these once and record the answers in the job tracker:
 1. **Image source** (only when a presentation is part of the job; creator, 2026-10-16): by default the photos come from free banks through Openverse (Wikimedia Commons, Flickr and others; free licences only; no account needed). Offer, once, the teacher's own free Unsplash account for higher-quality photos, and accept a no without insisting.
-   - **The key never goes in the chat, and the teacher never uses a terminal** (creator, 2026-10-10). If the teacher wants Unsplash: help them create the key (below); then run `python3 "<plugin>/scripts/clave_unsplash.py" preparar` yourself. It creates `~/.profe-nakama/preferencias/configuracion.txt` with an empty `UNSPLASH_KEY=` line and opens it in the computer's own text editor (TextEdit on macOS, Notepad on Windows). Tell the teacher, in plain words: «Se abrió un archivo de texto. Pegue su clave después del signo =, guarde con Comando+S (Control+G o Control+S en Windows) y ciérrelo. Avíseme cuando esté listo.» Then run `clave_unsplash.py revisar`, which says whether a key is saved and accepted without showing it. Never read, print or copy that file with any tool. If a teacher pastes the key in the chat anyway, do not repeat or use it; explain in plain words why the text file is safer and open it for them.
+   - **The key never goes in the chat, and the teacher never uses a terminal** (creator, 2026-10-10). If the teacher wants Unsplash: help them create the key (below); then run `python3 "<plugin>/scripts/unsplash_key.py" preparar` yourself. It creates `~/.profe-nakama/preferencias/configuracion.txt` with an empty `UNSPLASH_KEY=` line and opens it in the computer's own text editor (TextEdit on macOS, Notepad on Windows). Tell the teacher, in plain words: «Se abrió un archivo de texto. Pegue su clave después del signo =, guarde con Comando+S (Control+G o Control+S en Windows) y ciérrelo. Avíseme cuando esté listo.» Then run `unsplash_key.py revisar`, which says whether a key is saved and accepted without showing it. Never read, print or copy that file with any tool. If a teacher pastes the key in the chat anyway, do not repeat or use it; explain in plain words why the text file is safer and open it for them.
    - Without a key, or with the key removed, the free banks are used.
    - Guide the user screen by screen with the exact visible labels instead of handing over a URL: If the user already has an Unsplash account, they do not register again: once logged in, the top menu shows «Your apps» → «New Application». Without an account: Unsplash home → footer → «Developers/API» → «Register as a developer». «Account settings › Applications» only lists connected apps and is the wrong place. Then «New Application» → accept the terms checkboxes → name and description → create → copy the «Access Key» from the «Keys» section. If a label differs, ask for a screenshot and adapt. The same screen-by-screen rule applies to any setup the user must do (permissions, accounts, settings).
 2. **Teacher and school names:** ask once, one question at a time, for the teacher's full name as it should appear on documents («Docente: …»), then the school name, if not already recorded for this user. Record both in the job tracker and in each practice spec (`docente`, `colegio`). They fill the practice header now and are reused wherever the user later wants them (other documents, deck closing slide). Never invent or copy them from a sample; the bundled sample carries placeholders («Nombre del docente»).

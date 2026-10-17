@@ -21,7 +21,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import previsualizar  # noqa: E402  (fonts are resolved per job by the preview renderer)
+import preview  # noqa: E402  (fonts are resolved per job by the preview renderer)
 EMU_PX = 9525            # 1 px del lienzo de diseño 1280x720
 MIN_BODY_PT = 18
 MIN_TITLE_PT = 30
@@ -37,7 +37,7 @@ _CACHE = {}
 
 def usar_fuentes(fonts_dir):
     """Index the job's fonts (same resolver as the preview renderer)."""
-    previsualizar.use_fonts(fonts_dir)
+    preview.use_fonts(fonts_dir)
     _CACHE.clear()
 
 
@@ -45,7 +45,7 @@ def _font(face, bold):
     from PIL import ImageFont
     key = (face, bool(bold))
     if key not in _CACHE:
-        _CACHE[key] = ImageFont.truetype(previsualizar.font_file(face, bold), 200)
+        _CACHE[key] = ImageFont.truetype(preview.font_file(face, bold), 200)
     return _CACHE[key]
 
 
@@ -109,7 +109,7 @@ def paragraph_runs(p):
         size = int(rpr.get("sz")) / 100.0 if rpr is not None and rpr.get("sz") else 18.0
         bold = rpr is not None and rpr.get("b") == "1"
         latin = rpr.find("a:latin", NS) if rpr is not None else None
-        runs.append((r.text, size, latin.get("typeface") if latin is not None else previsualizar.DEFAULT_FACE, bold))
+        runs.append((r.text, size, latin.get("typeface") if latin is not None else preview.DEFAULT_FACE, bold))
     return runs
 
 
@@ -130,7 +130,7 @@ def frame_need_pt(tf, width_pt):
     total = 0.0
     for p in tf.paragraphs:
         runs = paragraph_runs(p)
-        pitch = paragraph_pitch(p, runs or [("", 18.0, previsualizar.DEFAULT_FACE, False)])
+        pitch = paragraph_pitch(p, runs or [("", 18.0, preview.DEFAULT_FACE, False)])
         if not runs or not "".join(r[0] for r in runs).strip():
             total += pitch
             continue

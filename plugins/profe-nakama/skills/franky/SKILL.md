@@ -7,18 +7,18 @@ description: "Trigger: planeamiento, plan de práctica pedagógica, planificaci�
 
 Franky owns the **planning** of a profe-nakama job: the MEP «Plan de práctica pedagógica», which documents per learning outcome what the teacher and the students did and which evidence it produced. It is built LAST, from what was really created. Luffy calls franky; when the plan is delivered, franky hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/plan_practica_docx.py" spec.json out.docx`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/teaching_plan_docx.py" spec.json out.docx`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `datos.centro`, `datos.docente` and `datos.escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferencias.md)); the school decides the crest in the header.
+The spec's `datos.centro`, `datos.docente` and `datos.escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
 1. Shared rules (owned by luffy):
    - [known failures](../luffy/references/known-failures.md): treat each item as a check;
    - [shared documents](../luffy/references/shared-documents.md), only where it does not contradict the plan's own format.
-2. Franky's own rules: [plan de práctica pedagógica](references/plan-practica.md).
+2. Franky's own rules: [plan de práctica pedagógica](references/teaching-plan.md).
 3. Technique names: brook's [activity repertoire](../brook/references/activity-repertoire.md).
 4. What the job really produced, per learning outcome:
    - the programme rows (A);
@@ -40,8 +40,8 @@ The spec's `datos.centro`, `datos.docente` and `datos.escudo` come from the teac
 ## Steps
 
 1. Check the input gate per RA and gather what was really made.
-2. Write the spec (JSON) in `~/.profe-nakama/trabajos/<unit-slug>/soporte/plan/`; the administrative values must match `assets/plan-catalogos.json`.
-3. Build with `scripts/plan_practica_docx.py <spec.json> "<job>/planeamiento/Plan de práctica pedagógica.docx"`, then run `python3 scripts/idioma.py --check <file>`.
+2. Write the spec (JSON) in `~/.profe-nakama/trabajos/<unit-slug>/soporte/plan/`; the administrative values must match `assets/plan-catalogs.json`.
+3. Build with `scripts/teaching_plan_docx.py <spec.json> "<job>/planeamiento/Plan de práctica pedagógica.docx"`, then run `python3 scripts/language.py --check <file>`.
 4. Deliver it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire and why; for each blank RA, why it is blank and how to cover it.
 5. Offer to review anything the teacher writes by hand in the blank cells, then hand back to luffy.
 

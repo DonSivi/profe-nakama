@@ -1,0 +1,199 @@
+"""Build a profe-nakama deck from the job's slide list and slide builders (spec S12, option A: the engine is
+generic; each job composes its own slides for its chosen design).
+
+A job's deck script (in its support folder, written by nami) sets the design with pptx_engine.usar_diseno(...),
+defines one builder per slide key — fn(sl, c) composing that slide with the engine and listing its build steps in
+reading order — and calls:
+
+    construir(slides, builders, salida, familias=[...], fuentes_dir=..., fuente_titulos=..., fuente_texto=...,
+              indice=<images/indice.json>, creditos=<credits.md>, aproximadas=..., motivos=..., pendientes=...)
+
+slides: [{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto",
+"builds", …fields the builder reads}]. Each slide is checked: the builder lists exactly `builds` (or `clics`)
+steps and the slide ends with the expected number of clicks. After saving, every language mark is set to Spanish,
+the fonts are embedded, the plugin version is stamped and the image credits are written.
+"""
+import json
+import re
+import struct
+import sys
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from pptx_engine import Deck, Sl  # noqa: E402
+from language import spanish  # noqa: E402
+from stamp import sellar  # noqa: E402
+
+
+# ------------------------------------------------------------------ embedded fonts (EOT in .fntdata)
+def _ttf_tables(data):
+    num = struct.unpack(">H", data[4:6])[0]
+    tables = {}
+    for i in range(num):
+        tag, _cs, off, ln = struct.unpack(">4sIII", data[12 + 16 * i:28 + 16 * i])
+        tables[tag.decode("latin1")] = data[off:off + ln]
+    return tables
+
+
+def _name_strings(name_table):
+    fmt, count, str_off = struct.unpack(">HHH", name_table[:6])
+    out = {}
+    for i in range(count):
+        pid, eid, lid, nid, ln, off = struct.unpack(">HHHHHH", name_table[6 + 12 * i:18 + 12 * i])
+        if pid == 3 and eid == 1 and nid not in out:
+            out[nid] = name_table[str_off + off:str_off + off + ln].decode("utf-16-be")
+    return out
+
+
+def eot_wrap(ttf_bytes):
+    """Envuelve un TrueType en un contenedor Embedded OpenType (v0x00020001) sin comprimir ni cifrar."""
+    t = _ttf_tables(ttf_bytes)
+    names = _name_strings(t["name"])
+    os2, head = t["OS/2"], t["head"]
+    panose = os2[32:42]
+    weight = struct.unpack(">H", os2[4:6])[0]
+    fs_type = struct.unpack(">H", os2[8:10])[0]
+    ur = struct.unpack(">4I", os2[42:58])
+    fs_sel = struct.unpack(">H", os2[62:64])[0]
+    cp = struct.unpack(">2I", os2[78:86])
+    checksum_adj = struct.unpack(">I", head[8:12])[0]
+
+    def u16(s):
+        b = s.encode("utf-16-le")
+        return struct.pack("<H", len(b)) + b
+
+    family, style_, version, full = names.get(1, ""), names.get(2, ""), names.get(5, ""), names.get(4, "")
+    tail = (struct.pack("<H", 0) + u16(family) + struct.pack("<H", 0) + u16(style_) + struct.pack("<H", 0) + u16(version) +
+            struct.pack("<H", 0) + u16(full) + struct.pack("<H", 0) + struct.pack("<H", 0))
+    fixed = (struct.pack("<I", 0x00020001) + struct.pack("<I", 0) + panose + bytes([1, fs_sel & 1]) +
+             struct.pack("<I", weight) + struct.pack("<H", fs_type) + struct.pack("<H", 0x504C) + struct.pack("<4I", *ur) +
+             struct.pack("<2I", *cp) + struct.pack("<I", checksum_adj) + struct.pack("<4I", 0, 0, 0, 0))
+    header_wo_sizes = fixed + tail
+    total = 8 + len(header_wo_sizes) + len(ttf_bytes)
+    return struct.pack("<II", total, len(ttf_bytes)) + header_wo_sizes + ttf_bytes
+
+
+
+def incrustar_fuentes(path, familias, fuentes_dir, fuente_titulos, fuente_texto):
+    """Embed the job's fonts (ppt/fonts/fontN.fntdata + embeddedFontLst), so the deck looks the same on any classroom
+    computer, and set the theme fonts. familias: [(typeface, regular file or None, bold file or None)]."""
+    with zipfile.ZipFile(path) as z:
+        items = {n: z.read(n) for n in z.namelist()}
+        order = z.namelist()
+    ct = items["[Content_Types].xml"].decode("utf8")
+    if 'Extension="fntdata"' not in ct:
+        ct = ct.replace("<Default ", '<Default Extension="fntdata" ContentType="application/x-fontdata"/><Default ', 1)
+    rels = items["ppt/_rels/presentation.xml.rels"].decode("utf8")
+    pres = items["ppt/presentation.xml"].decode("utf8")
+    entries, n, new_parts = [], 0, {}
+    for family, reg, bold in familias:
+        slots = []
+        for slot, fname in (("regular", reg), ("bold", bold)):
+            if not fname:
+                continue
+            n += 1
+            part = f"ppt/fonts/font{n}.fntdata"
+            new_parts[part] = eot_wrap((Path(fuentes_dir) / fname).read_bytes())
+            rid = f"rIdFont{n}"
+            rels = rels.replace("</Relationships>", f'<Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/font{n}.fntdata"/></Relationships>')
+            slots.append(f'<p:{slot} r:id="{rid}"/>')
+        entries.append(f'<p:embeddedFont><p:font typeface="{family}"/>{"".join(slots)}</p:embeddedFont>')
+    lst = f'<p:embeddedFontLst>{"".join(entries)}</p:embeddedFontLst>'
+    pres = re.sub(r"(<p:notesSz[^>]*/>)", lambda m: m.group(1) + lst, pres, count=1)
+    if "embedTrueTypeFonts" not in pres:
+        pres = pres.replace("<p:presentation ", '<p:presentation embedTrueTypeFonts="1" ', 1)
+    items["[Content_Types].xml"] = ct.encode("utf8")
+    items["ppt/_rels/presentation.xml.rels"] = rels.encode("utf8")
+    items["ppt/presentation.xml"] = pres.encode("utf8")
+    theme = items["ppt/theme/theme1.xml"].decode("utf8")
+    theme = re.sub(r"(<a:majorFont>\s*<a:latin typeface=)\"[^\"]*\"", lambda m: m.group(1) + f'"{fuente_titulos}"', theme)
+    theme = re.sub(r"(<a:minorFont>\s*<a:latin typeface=)\"[^\"]*\"", lambda m: m.group(1) + f'"{fuente_texto}"', theme)
+    items["ppt/theme/theme1.xml"] = theme.encode("utf8")
+    items.update(new_parts)
+    tmp = Path(str(path) + ".tmp")
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in order + list(new_parts):
+            z.writestr(name, items[name])
+    tmp.replace(path)
+
+
+
+# ------------------------------------------------------------------ image credits
+def escribir_creditos(deck, indice, salida, aproximadas=None, motivos=None, pendientes=None):
+    """Teacher-only credits of every photo (source, author, licence) and of every pending frame, from the image
+    index the download scripts write. aproximadas: key -> how the photo differs from the script; motivos: key -> why
+    a frame is pending; pendientes: key -> the suggested image."""
+    aproximadas, motivos, pendientes = aproximadas or {}, motivos or {}, pendientes or {}
+    index = json.loads(Path(indice).read_text(encoding="utf8"))
+    real = [(n, k) for n, k, kind in deck.images if kind == "foto"]
+    pend = [(n, k) for n, k, kind in deck.images if kind == "pendiente"]
+    rows = ["# Créditos de imágenes de la presentación (solo docente)", "",
+            "Las fotos proceden de Unsplash (Unsplash License: uso libre con crédito recomendado) y de Wikimedia Commons / Openverse (CC0, dominio público, CC BY, CC BY-SA). "
+            "CC BY y CC BY-SA exigen atribución: esta lista es esa atribución. Los archivos están en la carpeta de imágenes del trabajo "
+            "(originales reducidos a 2000 px) y la presentación lleva copias recortadas. Se evitó mostrar rostros reconocibles.", "",
+            "## Imágenes usadas", "", "| Diapositiva | Archivo | Fuente | Autoría | Licencia | Observación |", "|---|---|---|---|---|---|"]
+    for n, k in sorted(real):
+        m = index[k]
+        lic = m["licencia"]
+        if m.get("licencia_url"):
+            lic = f"[{lic}]({m['licencia_url']})"
+        if m.get("origen") == "unsplash":
+            fuente = f"[Foto de {m['autor']} en Unsplash]({m['pagina']})"
+            lic = "[Unsplash License](https://unsplash.com/license)"
+            autor = f"[{m['autor']}]({m['autor_url']})"
+        else:
+            fuente = f"[{m['titulo'].replace('File:', '')}]({m['pagina']})"
+            autor = m['autor'].replace('|', '/')
+        rows.append(f"| {n} | `imagenes/{m['archivo']}` | {fuente} | {autor} | {lic} | {aproximadas.get(k, 'Coincide con el guion.')} |")
+    rows += ["", "## Marcos de imagen pendientes (sin imagen libre adecuada)", "",
+             "Cada marco es un recuadro editable de borde azul discontinuo con el rótulo «Imagen sugerida: …». "
+             "Para reemplazarlo: clic en el marco, *Formato de forma ▸ Relleno ▸ Imagen o textura ▸ Insertar*, y elija un archivo de proporción similar.", "",
+             "| Diapositiva | Imagen sugerida | Motivo |", "|---|---|---|"]
+    for n, k in sorted(pend):
+        rows.append(f"| {n} | «{pendientes.get(k, k)}» | {motivos.get(k, 'Sin imagen libre adecuada.')} |")
+    rows += ["", f"Totales: {len(real)} imágenes reales colocadas ({len({k for _, k in real})} archivos distintos) y {len(pend)} marcos pendientes."]
+    Path(salida).write_text("\n".join(rows) + "\n", encoding="utf8")
+
+
+
+# ------------------------------------------------------------------ build
+def construir(slides, builders, salida, familias=(), fuentes_dir=None, fuente_titulos=None, fuente_texto=None,
+              indice=None, creditos=None, aproximadas=None, motivos=None, pendientes=None, parcial=False, reemplazar=False):
+    salida = Path(salida).expanduser()
+    if salida.exists() and not reemplazar:
+        # A delivered deck carries the teacher's own edits (quiz slides, photos): never regenerate over it.
+        sys.exit(f"{salida} ya existe: la presentación entregada se cambia en el archivo del docente, no se rehace.")
+    deck = Deck()
+    for i, c in enumerate(slides, 1):
+        sl = Sl(deck, c, i)
+        fn = builders.get(c["key"])
+        if fn is None:
+            if not parcial:
+                raise SystemExit(f"Falta el constructor de {c['key']}")
+            sl.title(c["titulo"])
+            continue
+        try:
+            fn(sl, c)
+        except ValueError as exc:
+            raise SystemExit(f"Diapositiva {i} ({c['key']}): {exc}")
+        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
+        n_listed = len(sl.steps)
+        if auto != "todo" and n_listed != c.get("builds", c["clics"]):
+            raise SystemExit(f"Diapositiva {i} ({c['key']}): {n_listed} pasos construidos, se esperaban {c.get('builds', c['clics'])}")
+        sl.finalize(auto)
+        clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
+        want = 0 if auto == "todo" else c.get("builds", c["clics"]) - auto
+        if clicks != want:
+            raise SystemExit(f"Diapositiva {i} ({c['key']}): {clicks} clics, se esperaban {want}")
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    deck.prs.save(salida)
+    spanish(salida)   # every language mark in Spanish (creator rule, 2026-10-15)
+    if familias:
+        incrustar_fuentes(salida, familias, fuentes_dir, fuente_titulos, fuente_texto)
+    sellar(salida, "presentacion")   # plugin version and document kind (spec S6)
+    if indice and creditos and not parcial:
+        escribir_creditos(deck, indice, creditos, aproximadas, motivos, pendientes)
+    return deck

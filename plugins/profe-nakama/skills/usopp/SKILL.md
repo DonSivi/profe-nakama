@@ -7,9 +7,9 @@ description: "Trigger: cuestionario, cuestionarios, preguntas de repaso, banco d
 
 Usopp owns the **questionnaires** of a profe-nakama job: ten end-of-theme questions with their answers for every theme, published as one `Cuestionario RA<n>.docx` per learning outcome. Luffy calls usopp when robin's text of a learning outcome is approved; when the questionnaire is delivered, usopp hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/cuestionario_docx.py" …`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/questionnaire_docx.py" …`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
 ## Read first
 
@@ -33,8 +33,8 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in i
 
 1. For each theme of the approved learning outcome, write its ten questions with answers under «### Preguntas del tema N» in `libro.md`, following [questions](references/questions.md).
 2. Build the questionnaire:
-   `python3 scripts/cuestionario_docx.py <libro.md> "<job>/cuestionarios/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --colegio "<school>" [--escudo <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferencias/perfil.json`)
-3. Run `scripts/revisar_paginas.py <file>` and `python3 scripts/idioma.py --check <file>`.
+   `python3 scripts/questionnaire_docx.py <libro.md> "<job>/cuestionarios/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --colegio "<school>" [--escudo <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferencias/perfil.json`)
+3. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>`.
 4. Deliver it and hand back to luffy.
 
 When robin changes a theme of the Antología after its questionnaire exists, review that theme's ten questions: keep the ones still answerable, propose rewording the rest, and change nothing without the teacher's approval.

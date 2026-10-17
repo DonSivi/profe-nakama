@@ -7,9 +7,9 @@ description: "Trigger: Antología, libro del estudiante, resumen de la Antologí
 
 Robin owns two documents of a profe-nakama job: the **Antología** (the student book, one per unit) and the **Resumen de la Antología** (its summary). Luffy calls robin; when robin finishes a step, it hands control back to luffy, which decides what comes next.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/revisar_paginas.py"`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check_pages.py"`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
 ## Read first
 
@@ -19,7 +19,7 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in i
    - [components](../luffy/references/components.md);
    - [workflow](../luffy/references/workflow.md);
    - [quality checks](../luffy/references/quality-checks.md).
-2. Robin's own rules: [Antología](references/antologia.md); [resumen](references/resumen.md) when the summary is requested.
+2. Robin's own rules: [Antología](references/anthology.md); [resumen](references/summary.md) when the summary is requested.
 
 ## Hard rules
 
@@ -35,8 +35,8 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/deps` (luffy installs them in i
 ### Antología, per learning outcome
 
 1. Read the source boundary and manifest rows of the outcome's themes (see workflow section 1).
-2. Write every theme of the outcome in the job's `libro.md` (support folder) following [Antología](references/antologia.md); mark each component where it goes as a block (luffy [components](../luffy/references/components.md) «Writing components in a source»), chosen by how the content is best understood. Keep `antologia.json` (support folder) with the unit, the teacher's profile values, the cover and every learning outcome with its themes.
-3. Build: `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/deps" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/antologia_docx.py" <libro.md> <antologia.json> "<job>/antología/Antología <Unit title>.docx" --reemplazar`. The build runs the finishing steps (air, sources, lead-ins, learning-outcome page breaks, table-of-contents numbers) and the page check, and stamps the file.
+2. Write every theme of the outcome in the job's `libro.md` (support folder) following [Antología](references/anthology.md); mark each component where it goes as a block (luffy [components](../luffy/references/components.md) «Writing components in a source»), chosen by how the content is best understood. Keep `antologia.json` (support folder) with the unit, the teacher's profile values, the cover and every learning outcome with its themes.
+3. Build: `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/anthology_docx.py" <libro.md> <antologia.json> "<job>/antología/Antología <Unit title>.docx" --reemplazar`. The build runs the finishing steps (air, sources, lead-ins, learning-outcome page breaks, table-of-contents numbers) and the page check, and stamps the file.
 4. If the page check reports a gap or a cut, fix it in the writing itself (add a paragraph with real value, complete or condense the text, or choose another component) and build again; never filler. While the Antología is being built nothing depends on it, so rebuilding with `--reemplazar` is fine.
 5. Show the outcome to the user and stop for approval.
 6. On approval, hand back to luffy: the outcome is ready for its questionnaire (usopp) and its practice proposals (brook).
@@ -47,11 +47,11 @@ Hand back to luffy, which asks the user exactly: «¿Deseas generar el resumen d
 
 ### Resumen
 
-Build it in one go following [resumen](references/resumen.md) with `scripts/resumen_docx.py`, check it, deliver it, and give the closing message that rule file defines.
+Build it in one go following [resumen](references/summary.md) with `scripts/summary_docx.py`, check it, deliver it, and give the closing message that rule file defines.
 
 ### Changes after delivery
 
-Once the whole Antología is delivered, edit in place with a `scripts/respaldo.py guardar <file>` backup first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/terminar_antologia.py <file> --mover <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); list every moved paragraph for the teacher. When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/antologia.md) and report to luffy which materials may need review.
+Once the whole Antología is delivered, edit in place with a `scripts/backup.py guardar <file>` backup first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --mover <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); list every moved paragraph for the teacher. When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md) and report to luffy which materials may need review.
 
 ## Output
 
