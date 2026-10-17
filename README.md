@@ -35,7 +35,8 @@
 
 Necesitás:
 
-- **Claude Code**, en la terminal, en la app de escritorio (pestaña **Code**) o en VS Code.
+- **Una suscripción de pago de Claude** (Pro, Max, Team o Enterprise). Profe Nakama funciona solo en Claude Code, que no está incluido en el plan gratuito. Tampoco funciona en el chat de claude.ai: ahí no puede crear los documentos de Word ni las presentaciones en tu computadora.
+- **Claude Code**, en la app de escritorio (pestaña **Code**), en VS Code o en la terminal.
 - **Python 3.9 o más reciente.** La primera vez que uses Profe Nakama te pide permiso para instalar unos componentes gratuitos (`python-docx`, `python-pptx`, `lxml`, `Pillow` y `numpy`) dentro de su propia carpeta, sin tocar el resto de la computadora.
 - **Microsoft Word y PowerPoint** para abrir los documentos.
 
