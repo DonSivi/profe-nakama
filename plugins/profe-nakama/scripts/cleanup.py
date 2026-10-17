@@ -31,7 +31,7 @@ import backup  # noqa: E402
 import topic  # noqa: E402
 import trash  # noqa: E402
 
-SAFE_DIRS = {"previews", "candidatos", "__pycache__"}
+SAFE_DIRS = {"previews", "candidates", "__pycache__"}
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
 LEGACY = ["trabajos", "respaldos"]   # folders of versions before 1.0.0
 
@@ -82,7 +82,7 @@ def safe_items(topic_dir):
         if any(parent.name in SAFE_DIRS for parent in path.parents if topic_dir in parent.parents):
             continue   # already covered by its folder
         if path.is_dir() and path.name in SAFE_DIRS:
-            out.append(item(path, {"previews": "vistas previas", "candidatos": "búsquedas de fotos",
+            out.append(item(path, {"previews": "vistas previas", "candidates": "búsquedas de fotos",
                                    "__pycache__": "archivos temporales"}[path.name], True, topic_dir))
         elif path.is_file() and path.suffix in SAFE_SUFFIXES:
             out.append(item(path, "archivos temporales", True, topic_dir))

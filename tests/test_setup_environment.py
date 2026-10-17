@@ -17,14 +17,14 @@ def run(*args, env=None):
 
 class CheckOnly(unittest.TestCase):
     def test_empty_folder_reports_every_missing_component_and_fails(self):
-        result = run("--revisar", tempfile.mkdtemp())
+        result = run("--check", tempfile.mkdtemp())
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         for name in ("python-docx", "python-pptx", "lxml", "Pillow", "numpy"):
             self.assertIn(name, result.stdout)
 
     def test_check_never_installs(self):
         target = Path(tempfile.mkdtemp())
-        run("--revisar", str(target))
+        run("--check", str(target))
         self.assertEqual(list(target.iterdir()), [])
 
     def test_missing_folder_argument_explains_usage(self):

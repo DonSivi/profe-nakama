@@ -1,7 +1,7 @@
 """Slide engine of profe-nakama decks (python-pptx + reviewed OOXML). Generic: it holds no design of its own.
 
 Each job's design system (chosen in the Claude Design proposal, skills/nami/references/design-proposal.md) is set
-once with `usar_diseno(...)`: palette, fonts, background, accent, photo frame, images and their alt texts. The job's
+once with `use_design(...)`: palette, fonts, background, accent, photo frame, images and their alt texts. The job's
 slide builders then compose every slide for its idea with these primitives:
 - shapes and lines: box, arrow, group, style, fill_xml/line_xml/effects_xml, linear;
 - text that measures and fits with the deck's real fonts: R, P, body, text, measure, lines_of, t_w, balanced_lines;
@@ -37,37 +37,37 @@ A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
 
 # ------------------------------------------------------------------ design system of the job
-class Diseno:
-    """The job's design tokens. Neutral defaults; a job sets its own with usar_diseno()."""
+class Design:
+    """The job's design tokens. Neutral defaults; a job sets its own with use_design()."""
 
     def __init__(self):
-        self.titulo, self.titulo_negrita = "Arial", "Arial"       # font roles (typefaces as the deck names them)
-        self.texto, self.texto_negrita = "Arial", "Arial"
-        self.tinta, self.tinta_suave = "111111", "333333"            # main and body text colours
-        self.acento = "444444"                                      # glow, arrows, frame dashes
-        self.sombra = "141618"                                      # shadow colour
-        self.fondo = "FFFFFF"                                       # slide background (fill spec)
-        self.marco_foto = "222222"                                  # photo bezel fill (fill spec)
-        self.claro = "F2F3F5"                                       # text on dark frames
-        self.imagenes = Path(".")                                   # folder of <key>.jpg photos
+        self.title_font, self.title_bold_font = "Arial", "Arial"       # font roles (typefaces as the deck names them)
+        self.body_font, self.body_bold_font = "Arial", "Arial"
+        self.ink, self.soft_ink = "111111", "333333"            # main and body text colours
+        self.accent = "444444"                                      # glow, arrows, frame dashes
+        self.shadow_color = "141618"                                      # shadow colour
+        self.background = "FFFFFF"                                       # slide background (fill spec)
+        self.photo_frame = "222222"                                  # photo bezel fill (fill spec)
+        self.light = "F2F3F5"                                       # text on dark frames
+        self.images = Path(".")                                   # folder of <key>.jpg photos
         self.alt = {}                                               # key -> alt text
-        self.pendientes = {}                                        # key -> description of a suggested image
-        self.corregir_color = None                                  # optional fn(PIL image) -> image (e.g. cool balance)
-        self.marco_pendiente = None                                 # optional fn(sl, parent, key, x, y, w, h, desc)
+        self.pending = {}                                        # key -> description of a suggested image
+        self.color_fix = None                                  # optional fn(PIL image) -> image (e.g. cool balance)
+        self.pending_frame = None                                 # optional fn(sl, parent, key, x, y, w, h, desc)
 
 
-D = Diseno()
+D = Design()
 
 
-def usar_diseno(fuentes_dir=None, **tokens):
-    """Set the job's design: any Diseno field (titulo, texto, tinta, acento, fondo, marco_foto, imagenes, alt…).
+def use_design(fonts_dir=None, **tokens):
+    """Set the job's design: any Design field (title_font, body_font, tinta, acento, fondo, marco_foto, imagenes, alt…).
     fuentes_dir: the job's font files, used to measure text exactly as PowerPoint will draw it."""
     for k, v in tokens.items():
         if not hasattr(D, k):
             raise ValueError(f"campo de diseño desconocido: {k}")
-        setattr(D, k, Path(v) if k == "imagenes" else v)
-    if fuentes_dir:
-        chk.usar_fuentes(fuentes_dir)
+        setattr(D, k, Path(v) if k == "images" else v)
+    if fonts_dir:
+        chk.use_fonts(fonts_dir)
     return D
 
 
@@ -118,16 +118,16 @@ def line_xml(spec, head=False):
 def effects_xml(shadow=None, glow=None):
     parts = []
     if glow:
-        parts.append(f'<a:glow rad="{int(glow[0] * PX)}">{_clr(D.acento, glow[1])}</a:glow>')
+        parts.append(f'<a:glow rad="{int(glow[0] * PX)}">{_clr(D.accent, glow[1])}</a:glow>')
     if shadow == "card":
         parts.append(f'<a:outerShdw blurRad="{int(24 * PX)}" dist="{int(12 * PX)}" dir="5400000" algn="t" '
-                     f'rotWithShape="0">{_clr(D.sombra, 0.30)}</a:outerShdw>')
+                     f'rotWithShape="0">{_clr(D.shadow_color, 0.30)}</a:outerShdw>')
     elif shadow == "device":
         parts.append(f'<a:outerShdw blurRad="{int(44 * PX)}" dist="{int(26 * PX)}" dir="5400000" algn="t" '
-                     f'rotWithShape="0">{_clr(D.sombra, 0.38)}</a:outerShdw>')
+                     f'rotWithShape="0">{_clr(D.shadow_color, 0.38)}</a:outerShdw>')
     elif shadow == "soft":
         parts.append(f'<a:outerShdw blurRad="{int(14 * PX)}" dist="{int(6 * PX)}" dir="5400000" algn="t" '
-                     f'rotWithShape="0">{_clr(D.sombra, 0.22)}</a:outerShdw>')
+                     f'rotWithShape="0">{_clr(D.shadow_color, 0.22)}</a:outerShdw>')
     if not parts:
         return None
     return f'<a:effectLst xmlns:a="{A_NS}">{"".join(parts)}</a:effectLst>'
@@ -156,7 +156,7 @@ def linear(angle_css, stops):
 
 
 def glow_fill(alpha, color=None):
-    c = color or D.acento
+    c = color or D.accent
     return ("r", [(0, c, alpha), (66, c, 0), (100, c, 0)])
 
 
@@ -188,7 +188,7 @@ def arrow(shapes, x1, y1, x2, y2, color=None, w=4, head=True, dash=None, name="~
     spPr = sp.find(qn("p:spPr"))
     for el in spPr.findall(qn("a:ln")):
         spPr.remove(el)
-    spPr.append(etree.fromstring(line_xml((color or D.acento, w, dash), head)))
+    spPr.append(etree.fromstring(line_xml((color or D.accent, w, dash), head)))
     st = sp.find(qn("p:style"))
     if st is not None:
         sp.remove(st)
@@ -198,12 +198,12 @@ def arrow(shapes, x1, y1, x2, y2, color=None, w=4, head=True, dash=None, name="~
 # ------------------------------------------------------------------ text
 def R(text, size, face=None, bold=False, color=None):
     """A run: (text, size pt, typeface, bold, colour). Bold body/title text uses the bold role of the design."""
-    face = face or D.texto
-    if bold and face == D.texto:
-        face = D.texto_negrita
-    if bold and face == D.titulo:
-        face = D.titulo_negrita
-    return (text, size, face, bold, color or D.tinta_suave)
+    face = face or D.body_font
+    if bold and face == D.body_font:
+        face = D.body_bold_font
+    if bold and face == D.title_font:
+        face = D.title_bold_font
+    return (text, size, face, bold, color or D.soft_ink)
 
 
 def P(runs, align="l", pitch=None, after=0, before=0):
@@ -216,7 +216,7 @@ def _pitch(par):
     if par["pitch"]:
         return par["pitch"]
     size = max(r[1] for r in par["runs"])
-    return size * (1.22 if par["runs"][0][2] in (D.titulo, D.titulo_negrita) else 1.4)
+    return size * (1.22 if par["runs"][0][2] in (D.title_font, D.title_bold_font) else 1.4)
 
 
 def _rr(run):
@@ -299,7 +299,7 @@ def text(shapes, x, y, w, paras, h=None, anchor="m", name="Texto", pad=3):
 
 
 def body(text_, size=22, color=None, bold=False, align="l", pitch=None, after=0):
-    return P(R(text_, size, D.texto, bold, color), align=align, pitch=pitch, after=after)
+    return P(R(text_, size, D.body_font, bold, color), align=align, pitch=pitch, after=after)
 
 
 def group(shapes, name):
@@ -311,7 +311,7 @@ def group(shapes, name):
 # ------------------------------------------------------------------ photos
 def cool_correct(im, target=1.08, power=0.7):
     """Gentle white balance for a cool palette: warm (yellowish, vintage) photos move towards it. A design may set
-    D.corregir_color = cool_correct; the default leaves photos untouched."""
+    D.color_fix = cool_correct; the default leaves photos untouched."""
     import numpy as np
     a = np.asarray(im.resize((120, 120))).astype(float).reshape(-1, 3).mean(0)
     ratio = a[0] / max(a[2], 1.0)
@@ -326,9 +326,9 @@ def cool_correct(im, target=1.08, power=0.7):
 
 
 def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0):
-    im = Image.open(D.imagenes / f"{key}.jpg").convert("RGB")
-    if D.corregir_color:
-        im = D.corregir_color(im)
+    im = Image.open(D.images / f"{key}.jpg").convert("RGB")
+    if D.color_fix:
+        im = D.color_fix(im)
     iw, ih = im.size
     tw, th = int(w_px * scale), int(h_px * scale)
     ar = w_px / h_px
@@ -348,15 +348,15 @@ def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0):
 
 
 def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True):
-    """Real photo cropped to its rounded frame (bezel in the design's D.marco_foto). Without the image file, a
-    labelled replaceable frame (the design's D.marco_pendiente, or the neutral pending_frame)."""
-    if not (D.imagenes / f"{key}.jpg").exists():
-        draw = D.marco_pendiente or pending_frame
-        return draw(sl, parent, key, x, y, w, h, D.pendientes.get(key, key))
+    """Real photo cropped to its rounded frame (bezel in the design's D.photo_frame). Without the image file, a
+    labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame)."""
+    if not (D.images / f"{key}.jpg").exists():
+        draw = D.pending_frame or pending_frame
+        return draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
     g = group(parent, name or f"Foto: {key}")
     gs = g.shapes
     if bezel:
-        box(gs, x, y, w, h, "round", r=r + pad, fill=D.marco_foto, shadow=shadow, name="Marco de foto")
+        box(gs, x, y, w, h, "round", r=r + pad, fill=D.photo_frame, shadow=shadow, name="Marco de foto")
         px_, py_, pw, ph = x + pad, y + pad, w - 2 * pad, h - 2 * pad
         rr = r
     else:
@@ -378,12 +378,12 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
 
 def pending_frame(sl, parent, key, x, y, w, h, desc):
     """Neutral labelled replaceable frame «Imagen sugerida: …» (no suitable free image). A design may draw its own
-    by setting D.marco_pendiente with this same signature."""
+    by setting D.pending_frame with this same signature."""
     g = group(parent, f"Marco de imagen pendiente: {key}")
     gs = g.shapes
-    box(gs, x, y, w, h, "round", r=20, fill=D.marco_foto, shadow="card", name="Marco de foto")
-    box(gs, x + 16, y + 16, w - 32, h - 32, "round", r=14, fill=None, line=(D.acento, 3, "dash"), name="Borde de marco reemplazable")
-    paras = [P(R(f"Imagen sugerida: {desc}", 18, D.texto_negrita, True, D.claro), "c", pitch=26)]
+    box(gs, x, y, w, h, "round", r=20, fill=D.photo_frame, shadow="card", name="Marco de foto")
+    box(gs, x + 16, y + 16, w - 32, h - 32, "round", r=14, fill=None, line=(D.accent, 3, "dash"), name="Borde de marco reemplazable")
+    paras = [P(R(f"Imagen sugerida: {desc}", 18, D.body_bold_font, True, D.light), "c", pitch=26)]
     th = measure(paras, w - 64)
     text(gs, x + 32, y + (h - th) / 2, w - 64, paras, h=th + 4, name="Texto marco pendiente")
     sl.deck.images.append((sl.n, key, "pendiente"))
@@ -415,7 +415,7 @@ class Deck:
 
     @staticmethod
     def _bg():
-        return etree.fromstring(f'<p:bg xmlns:p="{P_NS}"><p:bgPr>{fill_xml(D.fondo)}<a:effectLst xmlns:a="{A_NS}"/></p:bgPr></p:bg>')
+        return etree.fromstring(f'<p:bg xmlns:p="{P_NS}"><p:bgPr>{fill_xml(D.background)}<a:effectLst xmlns:a="{A_NS}"/></p:bgPr></p:bg>')
 
     def new_slide(self):
         s = self.prs.slides.add_slide(self.prs.slide_layouts[6])
@@ -597,7 +597,7 @@ class Sl:
 
     def title(self, text_, x=72, y=44, w=1136, max_lines=2, sizes=(34, 30), color=None, face=None, align="l", pitch_k=1.22):
         """Título visible desde el inicio. Prefiere una línea; si no cabe, elige el mayor tamaño (pt) que cabe en `max_lines`."""
-        color, face = color or D.tinta, face or D.titulo
+        color, face = color or D.ink, face or D.title_font
         longest = max(text_.split(), key=len)
         chosen = None
         for L in sorted({1, max_lines}):

@@ -1,6 +1,6 @@
 """Automatic part of chopper's diagnosis: runs every validator over a material folder and reports per document category.
 
-Usage: python3 diagnosis.py <material folder> [--fuentes <deck fonts>] [--fuera-de-alcance "DNS,IP"] [--json]
+Usage: python3 diagnosis.py <material folder> [--fonts <deck fonts>] [--out-of-scope "DNS,IP"] [--json]
 
 Checks, per document:
 - paquete: the file has two parts with the same name (a broken package Word may repair or misread);
@@ -9,7 +9,7 @@ Checks, per document:
 - idioma: some element is not marked as Spanish (language.py);
 - nombre: the file name does not follow the naming rules of its category;
 - paginas: the page checks of written documents fail (check_pages.py; not for the plan, whose rows may split);
-- presentacion: the slide checks fail (pptx_checks.py; only with --fuentes, the job's fonts folder).
+- presentacion: the slide checks fail (pptx_checks.py; only with --fonts, the job's fonts folder).
 Per category: «carpeta» when the folder name is not the lower-case name the rules use.
 Rules that need reading (content, scope, rubrics, wording) are reviewed by chopper itself, not here.
 Exit 1 when there are findings, 0 when everything is clean.
@@ -61,7 +61,7 @@ def document_findings(path, category, unit, opts):
     repeated = sorted({n for n in names if names.count(n) > 1})
     if repeated:
         out.append({"tipo": "paquete", "detalle": "el archivo tiene partes repetidas: " + ", ".join(repeated)})
-    seal = stamp.leer(path)
+    seal = stamp.read(path)
     if seal["documento"] and seal["documento"] != STAMP_KIND[category]:
         out.append({"tipo": "tipo", "detalle": f"está sellado como «{seal['documento']}» pero está en la carpeta de {category}"})
     current = stamp.plugin_version()
@@ -87,10 +87,10 @@ def document_findings(path, category, unit, opts):
                 out.append({"tipo": "paginas", "detalle": p})
         except Exception as exc:   # a document the checker cannot read is itself a finding
             out.append({"tipo": "paginas", "detalle": f"no se pudo revisar la paginación: {exc}"})
-    if path.suffix == ".pptx" and opts.get("fuentes"):
+    if path.suffix == ".pptx" and opts.get("fonts"):
         import pptx_checks
         from pptx import Presentation
-        pptx_checks.usar_fuentes(opts["fuentes"])
+        pptx_checks.use_fonts(opts["fonts"])
         prs = Presentation(str(path))
         groups = [("texto que no entra en su caja", pptx_checks.check_fit(prs)),
                   ("letra menor al mínimo", pptx_checks.check_font_sizes(prs)),
@@ -98,7 +98,7 @@ def document_findings(path, category, unit, opts):
                   ("contenido no centrado en su contenedor", pptx_checks.check_centering(prs)),
                   ("etiquetas fuera del borde de la pantalla", pptx_checks.check_pills_inset(prs)),
                   ("términos fuera del alcance de la unidad",
-                   pptx_checks.check_scope(pptx_checks.slide_texts(prs), opts.get("fuera_de_alcance", [])))]
+                   pptx_checks.check_scope(pptx_checks.slide_texts(prs), opts.get("out_of_scope", [])))]
         for title, problems in groups:
             for pr in problems:
                 out.append({"tipo": "presentacion", "detalle": f"{title}: diapositiva " + " | ".join(str(x) for x in pr if x != "")})
@@ -130,7 +130,7 @@ def diagnose(job, opts):
         docs = []
         for path in sorted(folder.rglob("*")):
             if path.is_file() and path.suffix in (".docx", ".pptx") and not path.name.startswith("~$"):
-                seal = stamp.leer(path)
+                seal = stamp.read(path)
                 docs.append({"archivo": str(path.relative_to(job)), "version": seal["version"], "documento": seal["documento"],
                              "hallazgos": document_findings(path, cat, unit, opts)})
         report["categorias"].append({"categoria": cat, "hallazgos": cat_findings, "documentos": docs})
@@ -161,11 +161,11 @@ def text_report(report):
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
     opts = {}
-    if "--fuentes" in argv:
-        opts["fuentes"] = argv[argv.index("--fuentes") + 1]; args.remove(opts["fuentes"])
-    if "--fuera-de-alcance" in argv:
-        raw = argv[argv.index("--fuera-de-alcance") + 1]; args.remove(raw)
-        opts["fuera_de_alcance"] = [t.strip() for t in raw.split(",") if t.strip()]
+    if "--fonts" in argv:
+        opts["fonts"] = argv[argv.index("--fonts") + 1]; args.remove(opts["fonts"])
+    if "--out-of-scope" in argv:
+        raw = argv[argv.index("--out-of-scope") + 1]; args.remove(raw)
+        opts["out_of_scope"] = [t.strip() for t in raw.split(",") if t.strip()]
     if len(args) != 1 or not Path(args[0]).is_dir():
         print(__doc__.split("\n\n")[1]); return 2
     report = diagnose(args[0], opts)

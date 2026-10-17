@@ -11,7 +11,7 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path 
 
 Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
+The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
@@ -50,7 +50,7 @@ Follow the «Written or performance exam» block of [exam](references/exam.md):
 2. Agree on coverage: only the learning outcomes that are clear performance candidates may be in the exam; the others may be covered by the project, practices or class work.
 3. Write the spec with `"modalidad": "ejecucion"`; the full exam header, opening texts and parts stay. The general instructions switch to a performance list, which is provisional until the creator's real examples arrive. A spec key `instrucciones_generales` (list) replaces them when the teacher wants other wording.
 4. Each performance part has `"tipo": "ejecucion"` with:
-   - `instrumento` (e.g. «Ejecución en Cisco Packet Tracer»), `ra` and `instruccion`;
+   - `instrumento` (e.g. «Ejecución en Cisco Packet Tracer»), `ra` and `instruction`;
    - optional `contexto` and `archivos` (what the student receives);
    - `tareas` (numbered tasks), `entrega` (what is delivered, how it is named and where);
    - `rubrica` ([{aspecto, rubrica: [logrado, en proceso, no logrado]}]), worth 3 points per row, built with the shared one-page rubric under the same rules as every rubric;

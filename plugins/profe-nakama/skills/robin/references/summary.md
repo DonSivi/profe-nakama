@@ -20,7 +20,7 @@ A short version of the finished book: only the most important ideas of each lear
 
 ## Keeping it in step with the book
 
-The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `python3 scripts/summary_docx.py --cambios <book.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten. Report to the user, in plain words, which parts of the summary were updated and why.
+The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `python3 scripts/summary_docx.py --changes <book.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten. Report to the user, in plain words, which parts of the summary were updated and why.
 
 ## Workflow
 

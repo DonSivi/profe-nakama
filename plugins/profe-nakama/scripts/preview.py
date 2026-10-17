@@ -7,7 +7,7 @@ Drawn: slide background (solid, linear and radial gradients), preset shapes (rec
 round2SameRect, triangle, hexagon, chevron, diamond, cloud, flowChartOffpageConnector, arc, circularArrow),
 custom geometry, solid/gradient/pattern fills with alpha, outlines (solid and dashed), connectors with arrow heads,
 outer shadows and glows, group transforms, pictures (JPEG/PNG, including the PNG fallback of SVG icons, cropped to
-their rounded geometry) and text with the deck's real fonts (the job's fonts folder, --fuentes): insets, anchors, alignment, exact or
+their rounded geometry) and text with the deck's real fonts (the job's fonts folder, --fonts): insets, anchors, alignment, exact or
 percentage line spacing, paragraph spacing, word wrapping (a word wider than its box is broken by characters, like
 PowerPoint does) and wrap="none".
 
@@ -15,7 +15,7 @@ Text model (shared with verificar_entrega.py): each line is `pitch` tall (spcPts
 baseline sits at pitch * ascent / (ascent + descent) from the top of the line (calibrated against a PowerPoint
 screenshot of the badges: error under 1 px).
 
-Usage:  python3 preview.py <deck.pptx> <out_dir> --fuentes <fonts_dir> [--diapositivas 52-97] [--escala 1.5]
+Usage:  python3 preview.py <deck.pptx> <out_dir> --fonts <fonts_dir> [--slides 52-97] [--scale 1.5]
 <fonts_dir> holds the deck's TTF/OTF files (e.g. ~/.profe-nakama/topics/<Tema>/fonts). Each typeface the
 deck names («Lexend SemiBold», «Manrope») is matched to those files by the family and style stored in each font.
 """
@@ -891,11 +891,11 @@ def parse_range(s, n):
 def main(argv):
     from pptx import Presentation
     deck, outdir = Path(argv[0]), Path(argv[1])
-    rng = argv[argv.index("--diapositivas") + 1] if "--diapositivas" in argv else None
-    scale = float(argv[argv.index("--escala") + 1]) if "--escala" in argv else 1.5
-    if "--fuentes" not in argv:
-        sys.exit("Falta --fuentes <carpeta con las fuentes de la presentación>")
-    use_fonts(argv[argv.index("--fuentes") + 1])
+    rng = argv[argv.index("--slides") + 1] if "--slides" in argv else None
+    scale = float(argv[argv.index("--scale") + 1]) if "--scale" in argv else 1.5
+    if "--fonts" not in argv:
+        sys.exit("Falta --fonts <carpeta con las fuentes de la presentación>")
+    use_fonts(argv[argv.index("--fonts") + 1])
     prs = Presentation(str(deck))
     slides = list(prs.slides)
     idx = parse_range(rng, len(slides)) if rng else list(range(1, len(slides) + 1))

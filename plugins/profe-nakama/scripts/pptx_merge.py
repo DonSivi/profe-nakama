@@ -12,7 +12,7 @@
    Only presentation.xml, its .rels and [Content_Types].xml change. The input deck is never written.
 
 Use from a job's deck script:
-    agregar(<teacher's pptx>, <output pptx>, slides, builders, borrador=<draft pptx>, rehacer=False)
+    add(<teacher's pptx>, <output pptx>, slides, builders, draft=<draft pptx>, redo=False)
 rehacer=True replaces every slide of the sequence with its fresh build (the opening slides stay untouched).
 The deck keeps its version stamp: adding slides is an in-place change (luffy workflow «Version stamp»).
 """
@@ -102,14 +102,14 @@ def rel_targets(zu, part):
     return rels_name, out
 
 
-def plan(user_path, secuencia):
+def plan(user_path, sequence):
     """Split the teacher's slides into: the opening ones, the existing slides of the new sequence (matched by title),
     the learning-outcome slides to remove, and the closing slide."""
     with zipfile.ZipFile(user_path) as zu:
         slides = user_layout(zu)
     closing = slides[-1]
     body = slides[:-1]
-    wanted = {norm_title(c["titulo"]): c["key"] for c in secuencia}
+    wanted = {norm_title(c["titulo"]): c["key"] for c in sequence}
     start = next(i for i, s in enumerate(body) if s["ra"] or s["title"] in wanted)
     prefix, region = body[:start], body[start:]
     existing, removed = {}, []
@@ -234,10 +234,10 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
                 total=len(order))
 
 
-def agregar(user_path, out_path, slides, builders, borrador=None, rehacer=False):
-    """Build the sequence into `borrador` and merge it into a copy of the teacher's deck; returns the merge report and
+def add(user_path, out_path, slides, builders, draft=None, redo=False):
+    """Build the sequence into `draft` and merge it into a copy of the teacher's deck; returns the merge report and
     the draft deck (its .images feed the credits)."""
-    borrador = borrador or str(Path(out_path).with_suffix("")) + "-borrador.pptx"
+    draft = draft or str(Path(out_path).with_suffix("")) + "-borrador.pptx"
     prefix, _, _, _ = plan(user_path, slides)
-    deck = build_all(slides, builders, len(prefix) + 1, borrador)
-    return merge(user_path, borrador, out_path, slides, rebuild=rehacer), deck
+    deck = build_all(slides, builders, len(prefix) + 1, draft)
+    return merge(user_path, draft, out_path, slides, rebuild=redo), deck

@@ -37,7 +37,7 @@ class TopicLink(unittest.TestCase):
         path = folder / "antología" / f"Antología {TITLE}.docx"
         path.parent.mkdir(parents=True, exist_ok=True)
         Document().save(path)
-        stamp.sellar(path, kind)
+        stamp.apply(path, kind)
         return path
 
     def test_start_creates_the_hidden_folder_with_the_exact_title_and_a_marker(self):
@@ -94,13 +94,13 @@ class TopicLink(unittest.TestCase):
 
     def test_stamp_carries_the_topic_id_of_its_material_folder(self):
         info = topic.start(self.folder, TITLE)
-        self.assertEqual(stamp.leer(self.docx(self.folder))["tema"], info["id"])
+        self.assertEqual(stamp.read(self.docx(self.folder))["tema"], info["id"])
 
     def test_stamp_outside_a_material_folder_keeps_version_and_kind_only(self):
         path = self.docx(self.tmp / "suelto")
-        self.assertEqual(stamp.leer(path)["documento"], "antologia")
-        self.assertEqual(stamp.leer(path)["version"], stamp.plugin_version())
-        self.assertIsNone(stamp.leer(path)["tema"])
+        self.assertEqual(stamp.read(path)["documento"], "antologia")
+        self.assertEqual(stamp.read(path)["version"], stamp.plugin_version())
+        self.assertIsNone(stamp.read(path)["tema"])
 
     def test_a_document_copied_from_a_live_topic_does_not_steal_its_link(self):
         first = topic.start(self.folder, TITLE)

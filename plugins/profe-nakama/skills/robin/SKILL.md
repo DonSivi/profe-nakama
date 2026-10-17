@@ -36,8 +36,8 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 
 1. Read the source boundary and manifest rows of the outcome's themes (see workflow section 1).
 2. Write every theme of the outcome in the job's `book.md` (hidden folder) following [Antología](references/anthology.md); mark each component where it goes as a block (luffy [components](../luffy/references/components.md) «Writing components in a source»), chosen by how the content is best understood. Keep `anthology.json` (hidden folder) with the unit, the teacher's profile values, the cover and every learning outcome with its themes.
-3. Build: `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/anthology_docx.py" <book.md> <anthology.json> "<material folder>/antología/Antología <Unit title>.docx" --reemplazar`. The build runs the finishing steps (air, sources, lead-ins, learning-outcome page breaks, table-of-contents numbers) and the page check, and stamps the file.
-4. If the page check reports a gap or a cut, fix it in the writing itself (add a paragraph with real value, complete or condense the text, or choose another component) and build again; never filler. While the Antología is being built nothing depends on it, so rebuilding with `--reemplazar` is fine.
+3. Build: `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/anthology_docx.py" <book.md> <anthology.json> "<material folder>/antología/Antología <Unit title>.docx" --replace`. The build runs the finishing steps (air, sources, lead-ins, learning-outcome page breaks, table-of-contents numbers) and the page check, and stamps the file.
+4. If the page check reports a gap or a cut, fix it in the writing itself (add a paragraph with real value, complete or condense the text, or choose another component) and build again; never filler. While the Antología is being built nothing depends on it, so rebuilding with `--replace` is fine.
 5. Show the outcome to the user and stop for approval.
 6. On approval, hand back to luffy: the outcome is ready for its questionnaire (usopp) and its practice proposals (brook).
 
@@ -51,7 +51,7 @@ Build it in one go following [resumen](references/summary.md) with `scripts/summ
 
 ### Changes after delivery
 
-Once the whole Antología is delivered, edit in place with a `scripts/backup.py guardar <file>` backup first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --mover <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); list every moved paragraph for the teacher. When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md) and report to luffy which materials may need review.
+Once the whole Antología is delivered, edit in place with a `scripts/backup.py save <file>` backup first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --move <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); list every moved paragraph for the teacher. When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md) and report to luffy which materials may need review.
 
 ## Output
 

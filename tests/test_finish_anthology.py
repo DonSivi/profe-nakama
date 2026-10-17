@@ -103,7 +103,7 @@ class Finishing(unittest.TestCase):
         self.assertGreaterEqual(len(numbered), 4)
 
     def test_without_finishing_flag_keeps_the_base(self):
-        result, out = build(("--sin-terminar",))
+        result, out = build(("--no-finish",))
         self.assertEqual(result.returncode, 0, result.stderr)
         ra2 = next(p for p in Document(str(out)).paragraphs if p.text == "Resultado de aprendizaje 2")
         self.assertTrue(ra2.paragraph_format.page_break_before)   # the base breaks every outcome; finishing decides

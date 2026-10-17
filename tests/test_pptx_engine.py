@@ -18,12 +18,12 @@ FONTS = Path("/System/Library/Fonts/Supplemental")   # Arial ships with macOS; a
 
 class Design(unittest.TestCase):
     def setUp(self):
-        m.usar_diseno(fuentes_dir=FONTS, titulo="Arial", titulo_negrita="Arial", texto="Arial", texto_negrita="Arial",
-                      tinta="101820", tinta_suave="2A2F3A", acento="0A84FF", fondo="F4F6FA")
+        m.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial", body_bold_font="Arial",
+                      ink="101820", soft_ink="2A2F3A", accent="0A84FF", background="F4F6FA")
 
     def test_unknown_design_field_is_refused(self):
         with self.assertRaises(ValueError):
-            m.usar_diseno(color_raro="FFFFFF")
+            m.use_design(color_raro="FFFFFF")
 
     def test_runs_take_the_design_defaults(self):
         self.assertEqual(m.R("Hola", 20), ("Hola", 20, "Arial", False, "2A2F3A"))

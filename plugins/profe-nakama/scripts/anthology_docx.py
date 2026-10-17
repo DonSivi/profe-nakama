@@ -1,6 +1,6 @@
 """Build the Antología (the editable student book, version 1) from its Markdown source and the job spec.
 
-Usage: python3 anthology_docx.py <book.md> <anthology.json> <out.docx> [--reemplazar] [--mover <deny.txt>] [--sin-terminar]
+Usage: python3 anthology_docx.py <book.md> <anthology.json> <out.docx> [--replace] [--move <deny.txt>] [--no-finish]
 After building, the finishing steps run (finish_anthology.py): air, sources, lead-ins, learning-outcome page
 breaks, table-of-contents numbers and the page check, whose findings robin fixes in the writing.
 The spec holds what is particular to each job (skills/robin/references/anthology.md):
@@ -8,8 +8,8 @@ The spec holds what is particular to each job (skills/robin/references/anthology
    "portada_titulo": "<cover title, may contain \n>" (default: unidad),
    "portada_subtitulo": "<subárea>\n<nivel>", "portada_docente": true,
    "resultados": [{"numero": 1, "texto": "<literal learning outcome>", "temas": [1, 2, 3]}, ...]}
-A delivered Antología belongs to the teacher: later changes are made in place (after `backup.py guardar`),
-never by rebuilding it; the build refuses to overwrite an existing file without --reemplazar.
+A delivered Antología belongs to the teacher: later changes are made in place (after `backup.py save`),
+never by rebuilding it; the build refuses to overwrite an existing file without --replace.
 """
 import os
 import re
@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from header import apply_header
 from docx_pages import estimate
 from language import spanish
-from stamp import sellar
+from stamp import apply
 from word_components import Kit
 import word_blocks
 
@@ -245,7 +245,7 @@ def inline(p, text):
 
 def setup(doc):
     # Same institutional header and page geometry as the practices.
-    section = apply_header(doc, SPEC["colegio"], SPEC["docente"], escudo=SPEC.get("escudo"))
+    section = apply_header(doc, SPEC["colegio"], SPEC["docente"], crest=SPEC.get("escudo"))
     styles = doc.styles
     normal = styles["Normal"]
     defaults = doc.styles.element.find(qn("w:docDefaults")).find(qn("w:rPrDefault")).find(qn("w:rPr"))
@@ -411,12 +411,12 @@ def build(source, output):
             add_table(doc, rows); continue
         elif line.startswith("```componente"):
             # An approved catalog component written as a block (spec S11): built in place, then the anchor goes.
-            tipo, start, block = line[len("```componente"):].strip(), i + 1, []; i += 1
+            kind, start, block = line[len("```componente"):].strip(), i + 1, []; i += 1
             while i < len(lines) and not lines[i].startswith("```"):
                 block.append(lines[i]); i += 1
             anchor = doc.add_paragraph()._p
             try:
-                word_blocks.render(kit, anchor, tipo, word_blocks.parse("\n".join(block), start), Path(source).parent)
+                word_blocks.render(kit, anchor, kind, word_blocks.parse("\n".join(block), start), Path(source).parent)
             except word_blocks.BlockError as exc:
                 sys.exit(f"Componente en la línea {start} del texto fuente: {exc}")
             anchor.getparent().remove(anchor)
@@ -459,14 +459,14 @@ def build(source, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     doc.save(output)
     spanish(output)   # every language mark in Spanish (creator rule, 2026-10-15)
-    sellar(output, "antologia")   # plugin version and document kind (spec S6)
+    apply(output, "antologia")   # plugin version and document kind (spec S6)
     print(output)
 
 
 def main(argv):
     deny = []
-    if "--mover" in argv:
-        k = argv.index("--mover"); deny_file = argv[k + 1] if k + 1 < len(argv) else None
+    if "--move" in argv:
+        k = argv.index("--move"); deny_file = argv[k + 1] if k + 1 < len(argv) else None
         if deny_file and not deny_file.startswith("--"):
             deny = [l.strip() for l in open(deny_file, encoding="utf-8")]; argv = argv[:k + 1] + argv[k + 2:]
     args = [a for a in argv if not a.startswith("--")]
@@ -478,13 +478,13 @@ def main(argv):
         if not SPEC.get(key):
             sys.exit(f"Falta «{key}» en la especificación de la Antología.")
     out = Path(out).expanduser()
-    if out.exists() and "--reemplazar" not in argv:
+    if out.exists() and "--replace" not in argv:
         sys.exit(f"{out.name} ya existe: una Antología entregada se cambia en el archivo del docente, no se rehace.")
     build(source, out)
-    if "--sin-terminar" not in argv:
-        from finish_anthology import terminar, report
-        result = terminar(out, mover="--mover" in argv, deny=deny)
-        spanish(out); sellar(out, "antologia")
+    if "--no-finish" not in argv:
+        from finish_anthology import finish, report
+        result = finish(out, move="--move" in argv, deny=deny)
+        spanish(out); apply(out, "antologia")
         print(report(result))
     return 0
 

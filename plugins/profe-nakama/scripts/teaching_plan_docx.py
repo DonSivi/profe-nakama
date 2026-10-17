@@ -21,7 +21,7 @@ from docx.shared import Cm, Inches, Pt, RGBColor
 from header import PLAN_TEMPLATE, apply_header
 from page_footer import page_bar
 from language import spanish
-from stamp import sellar
+from stamp import apply
 
 FONT = "Century Gothic"
 DARK = "1F3864"
@@ -290,7 +290,7 @@ def build(spec, out):
     # The same institutional header as the practices (logos, school and teacher, crest), in the landscape
     # arrangement the creator set in Word; the page number goes to the footer like the practices («Página X | Y»).
     apply_header(doc, spec["datos"]["centro"], spec["datos"]["docente"], keep_geometry=True, template=PLAN_TEMPLATE,
-                 escudo=spec["datos"].get("escudo"))
+                 crest=spec["datos"].get("escudo"))
     page_bar(sec)
     width = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
     body = doc.element.body
@@ -313,7 +313,7 @@ def build(spec, out):
     doc.core_properties.subject = spec["datos"]["unidad"]
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
-    sellar(out, "planeamiento")   # plugin version and document kind (spec S6)
+    apply(out, "planeamiento")   # plugin version and document kind (spec S6)
 
 
 if __name__ == "__main__":

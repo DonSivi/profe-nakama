@@ -7,7 +7,7 @@ Block: Visual components and page flow — shared by every Word document that us
 - **Text inside cards is left-aligned** (grid, cards in a row, steps, versus): justified text in narrow cells opens big gaps (creator, 2026-10-13). Body prose stays justified.
 - **Component typography (creator, 2026-10-13):** titles inside components are Arial 12 bold with air above and below, so they read as headings; every inner text (detail, labels, notes, code, tags) is 11 pt minimum, never less.
 - **Titles of the same row have the same height:** when card titles in one row take 1 and 2 lines, the title band is its own table row, vertically centred, so all titles in the row look the same size (grid and cards in a row are built this way); alternatively drop parenthetical words so all fit on one line.
-- **Air around every object, in any order (creator audit, 2026-10-15):** text above a component ≥ 10 pt after it; text below ≥ 12 pt before it; a heading above ≥ 8 pt after it; **a component right after another component gets an exact 12 pt spacer paragraph between them** (otherwise they look glued and Word may merge two tables). Applied by `scripts/word_spacing.py` (`aplicar_aire(doc)`) as the last step before the page check in every document that uses components (book, summary, any new one); `check_pages.py` fails «dos componentes pegados» and «objeto pegado al texto».
+- **Air around every object, in any order (creator audit, 2026-10-15):** text above a component ≥ 10 pt after it; text below ≥ 12 pt before it; a heading above ≥ 8 pt after it; **a component right after another component gets an exact 12 pt spacer paragraph between them** (otherwise they look glued and Word may merge two tables). Applied by `scripts/word_spacing.py` (`apply_air(doc)`) as the last step before the page check in every document that uses components (book, summary, any new one); `check_pages.py` fails «dos componentes pegados» and «objeto pegado al texto».
 - **Column widths from content:** a column of short entries (step numbers, short names) takes just the width it needs on one line; the rest goes to the wordier columns. Never equal widths by default.
 - **Single data are centred:** a table column whose cells hold one datum (a number, a letter, a short code) is centred, header included; one-word answers («Sí», «No», «Verdadero», «Falso») are centred in any column (creator, 2026-10-13).
 - **One table style for ALL tables** (the approved technical-sheet style): optional dark title band with white bold text, light-grey header row, thin grey lines, comfortable cell padding. No tables in other colors or formats.
@@ -72,7 +72,7 @@ A document written from a Markdown source (the Antología's `book.md`) marks eac
 | `piramide` | Figure: pyramid | `niveles`: [[etiqueta, texto]] from the top, `pie` |
 | `matriz` | Figure: 2×2 matrix | `eje_x`, `eje_y`, `celdas`: 4 × [título, texto] (top-left, top-right, bottom-left, bottom-right), `pie` |
 | `venn` | Figure: Venn diagram | `a`, `b`, `solo_a`, `ambos`, `solo_b`, `pie` |
-| `barras` | Figure: bar chart | `titulo`, `datos`: [[etiqueta, valor]], `pie`; optional `unidad` |
+| `barras` | Figure: bar chart | `titulo`, `datos`: [[etiqueta, valor]], `pie`; optional `unit` |
 
 Example:
 

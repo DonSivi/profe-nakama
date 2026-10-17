@@ -1,7 +1,7 @@
 """Build the question bank of one learning outcome: cuestionarios/Cuestionario RA<n>.docx.
 
 Usage: PYTHONPATH=<python-docx deps> python3 questionnaire_docx.py book.md out.docx <ra_number> "<ra text>" <theme numbers, e.g. 1,2,3>
-       --colegio "<school name>" [--escudo <crest image>]   (the school decides the crest, as in every document)
+       --school "<school name>" [--crest <crest image>]   (the school decides the crest, as in every document)
 Takes the «### Preguntas del tema N» lists (question + «**Respuesta:**») of the book markdown, segmented by theme.
 Same text format as the book (Arial 12, justified), the institutional header (logos) and the RA in a
 «Resultado de aprendizaje» banner at the top of the content.
@@ -16,7 +16,7 @@ from docx.shared import Pt
 
 from practice_docx import C, J, L, TEMPLATE, add_runs, keep, para, set_font
 from language import spanish
-from stamp import sellar
+from stamp import apply
 from header import set_crest
 
 
@@ -35,12 +35,12 @@ def themes(md):
     return out
 
 
-def build(md_path, out, ra, ra_text, wanted, air=21, colegio=None, escudo=None):
+def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     # Same institutional header as every document (the two logos; creator, 2026-10-16) and the school's crest.
-    if not colegio:
-        sys.exit("Falta --colegio: el colegio decide el escudo del encabezado.")
+    if not school:
+        sys.exit("Falta --school: el colegio decide el escudo del encabezado.")
     doc = Document(str(TEMPLATE))
-    set_crest(doc.sections[0].header, colegio, escudo)
+    set_crest(doc.sections[0].header, school, crest)
     body = doc.element.body
     for child in list(body):
         if child.tag != qn("w:sectPr"):
@@ -59,13 +59,13 @@ def build(md_path, out, ra, ra_text, wanted, air=21, colegio=None, escudo=None):
             para(doc, f"**Respuesta:** {a}", align=J, after=4)
     # The RA opens the content with the summary's «Resultado de aprendizaje» banner (creator, 2026-10-16).
     from word_components import Kit
-    from word_spacing import aplicar_aire
+    from word_spacing import apply_air
     Kit(doc).outcome_box(body[0], ra_text)
-    aplicar_aire(doc)
+    apply_air(doc)
     doc.core_properties.title = f"Cuestionario RA{ra}"
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
-    sellar(out, "cuestionario")   # plugin version and document kind (spec S6)
+    apply(out, "cuestionario")   # plugin version and document kind (spec S6)
 
 
 if __name__ == "__main__":
@@ -75,7 +75,7 @@ if __name__ == "__main__":
     from check_pages import check
     argv = sys.argv[1:]
     opts = {}
-    for flag in ("--colegio", "--escudo"):
+    for flag in ("--school", "--crest"):
         if flag in argv:
             k = argv.index(flag); opts[flag[2:]] = argv[k + 1]; del argv[k:k + 2]
     args = argv[0:4] + [[int(x) for x in argv[4].split(",")]]

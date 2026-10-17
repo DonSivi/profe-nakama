@@ -25,9 +25,9 @@ The plugin never changes because of a user (luffy «This plugin is immutable»).
 }
 ```
 
-- `docente` and `colegio` are asked once, in the start wizard, and never invented or copied from a sample.
-- `escudo` is `null` when the school is the CTP de Pavas (the plugin's crest is used) or when the teacher has no crest image (the header then carries only the MEP and government logos).
-- Every generator receives `docente` and `colegio` (and the crest) from the profile through its spec.
+- `teacher` and `school` are asked once, in the start wizard, and never invented or copied from a sample.
+- `crest` is `null` when the school is the CTP de Pavas (the plugin's crest is used) or when the teacher has no crest image (the header then carries only the MEP and government logos).
+- Every generator receives `teacher` and `school` (and the crest) from the profile through its spec.
 - The teacher may change any value at any time; ask whether the change applies to future documents only, or also to documents already delivered (those are edited in place, with a backup).
 
 ## Personal preferences

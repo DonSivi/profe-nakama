@@ -1,5 +1,5 @@
 """Vector icons for a profe-nakama deck: ONE icon set per deck (e.g. Lucide, ISC license), read from the job's icon
-folder set with usar_iconos(dir), embedded as SVG with a high-resolution PNG fallback (rendered with rsvg-convert,
+folder set with use_icons(dir), embedded as SVG with a high-resolution PNG fallback (rendered with rsvg-convert,
 from librsvg), the way PowerPoint stores SVG pictures. Icon files are 24-unit-grid stroke SVGs named <name>.svg.
 
 Every icon keeps Lucide's 24-unit grid and 2-unit stroke, so icons drawn at the same size have the same stroke weight
@@ -19,7 +19,7 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.opc.package import Part
 from pptx.opc.packuri import PackURI
 
-CARPETA = None              # the job's icon folder (usar_iconos)
+FOLDER = None              # the job's icon folder (use_icons)
 SVG_EXT_URI = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
 ASVG = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -28,19 +28,19 @@ FALLBACK_SCALE = 8          # PNG fallback = 8x the displayed size (design px)
 _BOUNDS = {}
 
 
-def usar_iconos(carpeta):
+def use_icons(folder):
     """Set the job's icon folder (one icon set for the whole deck)."""
-    global CARPETA
-    CARPETA = Path(carpeta).expanduser()
-    if not CARPETA.is_dir():
-        sys.exit(f"No existe la carpeta de íconos {CARPETA}")
+    global FOLDER
+    FOLDER = Path(folder).expanduser()
+    if not FOLDER.is_dir():
+        sys.exit(f"No existe la carpeta de íconos {FOLDER}")
 
 
 def svg_bytes(name, color, fills=None):
     """Lucide SVG with a fixed stroke colour; `fills` = {element index: hex} fills closed or open paths (hats)."""
-    if CARPETA is None:
-        sys.exit("Falta la carpeta de íconos del trabajo: llame a usar_iconos(<carpeta>) antes de dibujar íconos.")
-    src = (CARPETA / f"{name}.svg").read_text(encoding="utf8")
+    if FOLDER is None:
+        sys.exit("Falta la carpeta de íconos del trabajo: llame a use_icons(<carpeta>) antes de dibujar íconos.")
+    src = (FOLDER / f"{name}.svg").read_text(encoding="utf8")
     src = re.sub(r"<!--.*?-->", "", src, flags=re.S).strip()
     src = src.replace('stroke="currentColor"', f'stroke="#{color}"')
     src = re.sub(r'\s+class="[^"]*"', "", src)

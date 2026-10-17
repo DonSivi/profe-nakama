@@ -1,10 +1,10 @@
 """The teacher's optional Unsplash key, in a plain settings file the agent prepares and opens for them (creator,
 2026-10-10). The teacher never uses a terminal, commands, environment variables or the chat for it.
 
-    python3 unsplash_key.py preparar   create ~/.profe-nakama/preferences/configuracion.txt (if absent) with an
+    python3 unsplash_key.py prepare   create ~/.profe-nakama/preferences/configuracion.txt (if absent) with an
                                          empty «UNSPLASH_KEY=» line, and open it in the computer's text editor
                                          (TextEdit on macOS, Notepad on Windows); the teacher pastes, saves, closes
-    python3 unsplash_key.py revisar    say, in plain words, whether a key is saved and whether Unsplash accepts it
+    python3 unsplash_key.py check    say, in plain words, whether a key is saved and whether Unsplash accepts it
 
 The agent runs these commands; the teacher only sees the text editor. The key is never printed, logged or read by
 the agent's file tools: only free_images.py loads it, inside the HTTP request. Deleting the line or the file
@@ -16,8 +16,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
-ARCHIVO = Path("~/.profe-nakama/preferences/configuracion.txt")
-PLANTILLA = """# Configuración de Profe Nakama
+SETTINGS_FILE = Path("~/.profe-nakama/preferences/configuracion.txt")
+TEMPLATE_TEXT = """# Configuración de Profe Nakama
 #
 # Para usar fotos de Unsplash, pegue su «Access Key» después del signo =, sin espacios.
 # Luego guarde el archivo y ciérrelo. Para dejar de usar Unsplash, borre la clave.
@@ -25,13 +25,13 @@ UNSPLASH_KEY=
 """
 
 
-def archivo():
-    return ARCHIVO.expanduser()
+def settings_file():
+    return SETTINGS_FILE.expanduser()
 
 
-def leer_clave(path=None):
+def read_key(path=None):
     """The key saved in the settings file, or None. Never printed."""
-    path = path or archivo()
+    path = path or settings_file()
     if not path.exists():
         return None
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -41,7 +41,7 @@ def leer_clave(path=None):
     return None
 
 
-def abrir(path):
+def open_file(path):
     """Open the file in the computer's own text editor, as a person would by double-clicking it."""
     if sys.platform == "darwin":
         cmd = ["open", "-t", str(path)]
@@ -52,7 +52,7 @@ def abrir(path):
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def aceptada(key):
+def accepted(key):
     req = urllib.request.Request("https://api.unsplash.com/photos/random",
                                  headers={"Authorization": f"Client-ID {key}", "Accept-Version": "v1"})
     try:
@@ -64,27 +64,27 @@ def aceptada(key):
 
 
 def main(argv):
-    path = archivo()
-    if argv[:1] == ["preparar"]:
+    path = settings_file()
+    if argv[:1] == ["prepare"]:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(PLANTILLA, encoding="utf-8")
+            path.write_text(TEMPLATE_TEXT, encoding="utf-8")
         elif "UNSPLASH_KEY=" not in path.read_text(encoding="utf-8"):
             with path.open("a", encoding="utf-8") as f:
                 f.write("\nUNSPLASH_KEY=\n")
-        if "--sin-abrir" not in argv:
-            abrir(path)
+        if "--no-open" not in argv:
+            open_file(path)
         print(f"Archivo de configuración listo y abierto: {path}")
         return 0
-    if argv[:1] == ["revisar"]:
-        key = leer_clave(path)
+    if argv[:1] == ["check"]:
+        key = read_key(path)
         if not key:
             print("La clave de Unsplash no está configurada: se usan los bancos de fotos gratuitos.")
             return 1
-        if "--sin-verificar" in argv:
+        if "--no-verify" in argv:
             print("Hay una clave guardada (sin verificar).")
             return 0
-        if aceptada(key):
+        if accepted(key):
             print("Hay una clave guardada y Unsplash la acepta.")
             return 0
         print("Hay una clave guardada, pero Unsplash no la acepta: puede que se haya copiado incompleta o que sea la «Secret key».")

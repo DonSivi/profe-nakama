@@ -8,8 +8,8 @@ Convenciones de nombres del generador de presentaciones: una forma cuyo nombre e
 deliberada (se omite en solapes y centrado); «Título…» marca los títulos (tamaño mínimo 30 pt); «Fondo de etiqueta»
 y «~Pantalla…» marcan las píldoras sobre una pantalla.
 
-Uso: python3 pptx_checks.py <presentación.pptx> --fuentes <carpeta de fuentes> [--fuera-de-alcance "DNS,IP,…"]
-  --fuera-de-alcance  términos que esta unidad NO enseña (de la matriz de cobertura); se buscan en las diapositivas.
+Uso: python3 pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-of-scope "DNS,IP,…"]
+  --out-of-scope  términos que esta unidad NO enseña (de la matriz de cobertura); se buscan en las diapositivas.
 Sale con 1 cuando encuentra problemas.
 """
 import re
@@ -35,7 +35,7 @@ NS = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main",
 _CACHE = {}
 
 
-def usar_fuentes(fonts_dir):
+def use_fonts(fonts_dir):
     """Index the job's fonts (same resolver as the preview renderer)."""
     preview.use_fonts(fonts_dir)
     _CACHE.clear()
@@ -418,13 +418,13 @@ def fonts_report(path):
 
 def main(argv):
     from pptx import Presentation
-    if not argv or "--fuentes" not in argv:
+    if not argv or "--fonts" not in argv:
         print(__doc__.split("\n\n")[3]); return 2
     deck = argv[0]
-    usar_fuentes(argv[argv.index("--fuentes") + 1])
+    use_fonts(argv[argv.index("--fonts") + 1])
     terms = []
-    if "--fuera-de-alcance" in argv:
-        terms = [t.strip() for t in argv[argv.index("--fuera-de-alcance") + 1].split(",") if t.strip()]
+    if "--out-of-scope" in argv:
+        terms = [t.strip() for t in argv[argv.index("--out-of-scope") + 1].split(",") if t.strip()]
     package_ok(deck)
     prs = Presentation(deck)
     report = [("Texto que no entra en su caja", check_fit(prs)), ("Tamaño de letra menor al mínimo", check_font_sizes(prs)),

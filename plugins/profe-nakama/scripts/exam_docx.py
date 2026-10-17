@@ -26,7 +26,7 @@ from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, TEMPLATE, add_runs, ans
                            keep_table, page_break, para, set_font, shade, word_box)
 from practice_docx import rubric_table as shared_rubric
 from language import spanish
-from stamp import sellar
+from stamp import apply
 
 # Spacing of multiple-choice items (MEP: generous space between items); tuned with check_pages.
 SEL_BEFORE, OPT_AFTER = 14, 4
@@ -85,11 +85,11 @@ def clean_header(doc):
             el.append(doc.element.body.makeelement(qn("w:p"), {}))
 
 
-def exam_header(doc, colegio, escudo=None):
+def exam_header(doc, school, crest=None):
     """MEP image; for CTP de Pavas also «Colegio Técnico Profesional de Pavas / Sección Diurna» between the
     logos and the crest; for any other school, no text box and no crest (creator, 2026-10-13)."""
     hdr = doc.sections[0].header._element
-    if is_ctp_pavas(colegio):
+    if is_ctp_pavas(school):
         for t in hdr.iter(qn("w:t")):
             if "{{COLEGIO}}" in (t.text or ""):
                 t.text = "Colegio Técnico Profesional de Pavas"
@@ -103,7 +103,7 @@ def exam_header(doc, colegio, escudo=None):
                 el = el.getparent()
             if el is not None and el.getparent() is not None:
                 el.getparent().remove(el)
-    set_crest(doc.sections[0].header, colegio, escudo)
+    set_crest(doc.sections[0].header, school, crest)
 
 
 def start(spec):
@@ -186,11 +186,11 @@ def build(spec, out):
     for n, part in enumerate(spec["partes"]):
         pts = part_points(part)
         keep(para(doc, f"{ROMAN[n]} Parte. {part['instrumento']} ({pts}pts)", bold=True, size=14, before=16, after=6))
-        instruccion = part["instruccion"]
-        if part["tipo"] in ("seleccion", "correspondencia", "identificacion") and "1 punto" not in instruccion:
+        instruction = part["instruccion"]
+        if part["tipo"] in ("seleccion", "correspondencia", "identificacion") and "1 punto" not in instruction:
             # Block 1: the instructions always state the value of each correct answer.
-            instruccion = instruccion.rstrip() + " Cada respuesta correcta vale 1 punto."
-        keep(para(doc, f"**Instrucciones:** {instruccion}", after=TABLE_AIR if part["tipo"] == "correspondencia" else 6))
+            instruction = instruction.rstrip() + " Cada respuesta correcta vale 1 punto."
+        keep(para(doc, f"**Instrucciones:** {instruction}", after=TABLE_AIR if part["tipo"] == "correspondencia" else 6))
         t = part["tipo"]
         if t == "seleccion":
             for it in part["items"]:
@@ -293,7 +293,7 @@ def build(spec, out):
     doc.core_properties.title = f"Examen - {spec['unidad']}"
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
-    sellar(out, "examen")   # plugin version and document kind (spec S6)
+    apply(out, "examen")   # plugin version and document kind (spec S6)
     return rows, per_ra
 
 

@@ -30,7 +30,7 @@ def doc(path, spanish=True, kind=None):
     if spanish:
         language.spanish(path)
     if kind:
-        stamp.sellar(path, kind)
+        stamp.apply(path, kind)
     return path
 
 

@@ -22,35 +22,35 @@ PLAN_TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "plan-header
 CREST_NAME = "Imagen 253773955"
 
 
-def is_ctp_pavas(colegio):
+def is_ctp_pavas(school):
     """True for the CTP de Pavas however it is written: with or without accents, «de» or dots (CTP Pavas, C.T.P. de
     Pavas, Colegio Tecnico Profesional de Pavas…), so the bundled crest is never lost to a spelling variant."""
     import re
     import unicodedata
-    name = unicodedata.normalize("NFKD", colegio or "").encode("ascii", "ignore").decode().lower()
+    name = unicodedata.normalize("NFKD", school or "").encode("ascii", "ignore").decode().lower()
     name = " ".join(name.replace(".", " ").split())
     return re.fullmatch(r"(colegio tecnico profesional|c ?t ?p)( de)? pavas", name.replace("c t p", "ctp")) is not None
 
 
-def set_crest(header, colegio, escudo=None):
+def set_crest(header, school, crest=None):
     """The school crest at the right margin of a header (creator, 2026-10-16; spec S8): CTP de Pavas keeps the
     crest bundled in the template; another school with a crest image (the teacher's profile) gets that image in
     the same place, fitted inside the same box with its own proportions; without an image the crest is removed
     and the header carries only the MEP and government logos."""
     pr = next((p for p in header._element.iter(qn("wp:docPr")) if p.get("name") == CREST_NAME), None)
-    if pr is None or is_ctp_pavas(colegio):
+    if pr is None or is_ctp_pavas(school):
         return
     anchor = pr.getparent()
     # The bundled crest's images (the picture and its SVG version): dropped from the header when no longer used,
     # so another school's document carries no hidden copy of the CTP de Pavas crest.
     old_rids = {el.get(qn("r:embed")) for el in anchor.iter() if el.get(qn("r:embed"))}
-    if not escudo:
+    if not crest:
         drawing = anchor.getparent()
         drawing.getparent().remove(drawing)
         for rid in old_rids:
             header.part.drop_rel(rid)
         return
-    rid, image = header.part.get_or_add_image(str(Path(escudo).expanduser()))
+    rid, image = header.part.get_or_add_image(str(Path(crest).expanduser()))
     blip = anchor.find(".//" + qn("a:blip"))
     blip.set(qn("r:embed"), rid)
     for ext_lst in blip.findall(qn("a:extLst")):     # e.g. an SVG version of the bundled crest
@@ -68,12 +68,12 @@ def set_crest(header, colegio, escudo=None):
         header.part.drop_rel(rid)
 
 
-def apply_header(doc, colegio, docente, keep_geometry=False, template=TEMPLATE, escudo=None):
+def apply_header(doc, school, teacher, keep_geometry=False, template=TEMPLATE, crest=None):
     """Copy the header. By default the page takes the template's geometry (portrait practices and book).
     With keep_geometry the document keeps its own page (e.g. the landscape teaching plan): the whole group of
     logos, text box and crest keeps its arrangement and is centred on the page, and the top margin grows
     only as much as the template's, so the body still starts below the logos."""
-    if not colegio or not docente:
+    if not school or not teacher:
         sys.exit("Faltan «colegio» o «docente»: se preguntan al iniciar el trabajo.")
     src = Document(str(template)).sections[0]
     sec = doc.sections[0]
@@ -127,6 +127,6 @@ def apply_header(doc, colegio, docente, keep_geometry=False, template=TEMPLATE, 
             off.text = str(int(off.text) + delta)
     for t in dst_el.iter(qn("w:t")):
         # Each name appears twice: the DrawingML text box and its VML fallback.
-        t.text = t.text.replace("{{COLEGIO}}", colegio).replace("{{DOCENTE}}", docente)
-    set_crest(dst_hdr, colegio, escudo)
+        t.text = t.text.replace("{{COLEGIO}}", school).replace("{{DOCENTE}}", teacher)
+    set_crest(dst_hdr, school, crest)
     return sec

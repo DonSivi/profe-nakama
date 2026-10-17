@@ -14,7 +14,7 @@ from pathlib import Path
 
 import word_figures as fw
 
-TIPOS = {
+KINDS = {
     # Word components (word_components.Kit)
     "tabla": "encabezados, filas[, titulo, proporciones]",
     "tabla-comparacion": "debil, recomendado, filas",
@@ -62,72 +62,72 @@ def _figure(kit, anchor, draw, data):
     return kit.figure(anchor, str(png), data["pie"])
 
 
-def render(kit, anchor, tipo, data, base_dir):
+def render(kit, anchor, kind, data, base_dir):
     """Build the component right before `anchor` (an element of the document body)."""
-    if tipo not in TIPOS:
-        raise BlockError(f"tipo de componente desconocido «{tipo}»; los válidos son: " + ", ".join(TIPOS))
+    if kind not in KINDS:
+        raise BlockError(f"tipo de componente desconocido «{kind}»; los válidos son: " + ", ".join(KINDS))
     if data.get("rotulo"):
         kit.caption(anchor, data["rotulo"])
     d = data
     try:
-        if tipo == "tabla":
+        if kind == "tabla":
             rows = [[c if isinstance(c, str) else tuple(c) for c in r] for r in d["filas"]]
             return kit.table(anchor, d["encabezados"], rows, title=d.get("titulo"), fractions=d.get("proporciones"))
-        if tipo == "tabla-comparacion":
+        if kind == "tabla-comparacion":
             return kit.table(anchor, ["✗  " + d["debil"], "✓  " + d["recomendado"]], d["filas"], fractions=[0.5, 0.5])
-        if tipo == "pasos":
+        if kind == "pasos":
             return kit.steps(anchor, d.get("etiqueta", "Paso"), [(p["titulo"], _fields(p)) for p in d["pasos"]])
-        if tipo == "cuadricula":
+        if kind == "cuadricula":
             if len(d["tarjetas"]) % 2:
                 raise BlockError("la cuadrícula necesita una cantidad par de tarjetas")
             return kit.grid(anchor, [(c["titulo"], _fields(c)) for c in d["tarjetas"]])
-        if tipo == "codigo":
+        if kind == "codigo":
             return kit.code(anchor, d["titulo"], d["lineas"])
-        if tipo == "imagen":
+        if kind == "imagen":
             return kit.figure(anchor, str((Path(base_dir) / d["imagen"]).expanduser()), d["pie"])
-        if tipo == "idea-clave":
+        if kind == "idea-clave":
             return kit.callout(anchor, d.get("etiqueta", "Idea clave"), d["texto"])
-        if tipo == "definicion":
+        if kind == "definicion":
             return kit.definition(anchor, d["termino"], d["texto"], d.get("nota"))
-        if tipo == "tarjetas":
+        if kind == "tarjetas":
             if len(d["tarjetas"]) % 3:
                 raise BlockError("las tarjetas en fila van en múltiplos de 3")
             return kit.cards_row(anchor, [(c["titulo"], _fields(c) if "campos" in c else c["texto"]) for c in d["tarjetas"]])
-        if tipo == "cifras":
+        if kind == "cifras":
             return kit.stats(anchor, _pairs(d["cifras"]))
-        if tipo == "caso":
+        if kind == "caso":
             return kit.case_box(anchor, d["titulo"], d["texto"], d.get("pregunta"))
-        if tipo == "lista-de-control":
+        if kind == "lista-de-control":
             return kit.checklist(anchor, d["titulo"], [i if isinstance(i, str) else tuple(i) for i in d["items"]])
-        if tipo == "versus":
+        if kind == "versus":
             l, r = d["izquierda"], d["derecha"]
             return kit.versus(anchor, (l["titulo"], l["lineas"]), (r["titulo"], r["lineas"]))
-        if tipo == "cita":
+        if kind == "cita":
             return kit.quote(anchor, d["texto"], d["fuente"])
-        if tipo == "linea-de-tiempo-vertical":
+        if kind == "linea-de-tiempo-vertical":
             return kit.vtimeline(anchor, [tuple(e) for e in d["eventos"]])
-        if tipo == "linea-de-tiempo":
+        if kind == "linea-de-tiempo":
             return _figure(kit, anchor, lambda out: fw.timeline(out, _pairs(d["eventos"])), d)
-        if tipo == "mapa-conceptual":
+        if kind == "mapa-conceptual":
             return _figure(kit, anchor, lambda out: fw.concept_map(out, d["centro"], _pairs(d["ramas"])), d)
-        if tipo == "proceso":
+        if kind == "proceso":
             return _figure(kit, anchor, lambda out: fw.process(out, _pairs(d["pasos"])), d)
-        if tipo == "ciclo":
+        if kind == "ciclo":
             return _figure(kit, anchor, lambda out: fw.cycle(out, d["centro"], _pairs(d["etapas"])), d)
-        if tipo == "capas":
+        if kind == "capas":
             return _figure(kit, anchor, lambda out: fw.layers(out, _pairs(d["capas"])), d)
-        if tipo == "piramide":
+        if kind == "piramide":
             return _figure(kit, anchor, lambda out: fw.pyramid(out, _pairs(d["niveles"])), d)
-        if tipo == "matriz":
+        if kind == "matriz":
             return _figure(kit, anchor, lambda out: fw.quadrant(out, d["eje_x"], d["eje_y"], _pairs(d["celdas"])), d)
-        if tipo == "venn":
+        if kind == "venn":
             return _figure(kit, anchor, lambda out: fw.venn(out, d["a"], d["b"], d["solo_a"], d["ambos"], d["solo_b"]), d)
-        if tipo == "barras":
+        if kind == "barras":
             return _figure(kit, anchor, lambda out: fw.bars(out, d["titulo"], _pairs(d["datos"]), d.get("unidad", "")), d)
     except KeyError as exc:
-        raise BlockError(f"al componente «{tipo}» le falta el campo {exc}; sus campos son: {TIPOS[tipo]}") from None
+        raise BlockError(f"al componente «{kind}» le falta el campo {exc}; sus campos son: {KINDS[kind]}") from None
     except AssertionError as exc:
-        raise BlockError(f"el componente «{tipo}» no cumple una regla del catálogo: {exc}") from None
+        raise BlockError(f"el componente «{kind}» no cumple una regla del catálogo: {exc}") from None
 
 
 def parse(text, line_number):

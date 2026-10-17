@@ -25,7 +25,7 @@ from page_footer import empty_footer, page_bar
 
 from header import set_crest
 from language import spanish
-from stamp import sellar
+from stamp import apply
 
 FONT = "Arial"
 J = WD_ALIGN_PARAGRAPH.JUSTIFY
@@ -274,25 +274,25 @@ def page_break(doc):
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
 
-def item_label(parte, item):
+def item_label(part, item):
     """«**1.1.** » before an item, or nothing when its part has a single item: numbering one thing is noise
     (creator, 2026-10-14). Non-numeric labels (e.g. «Clave final.») are always kept."""
-    alone = len(parte["items"]) == 1 and re.fullmatch(r"\d+(\.\d+)*\.?", item["id"].strip())
+    alone = len(part["items"]) == 1 and re.fullmatch(r"\d+(\.\d+)*\.?", item["id"].strip())
     return "" if alone else f"**{item['id']}** "
 
 
 def rubric_rows(spec):
     """One rubric row per item; an item with `rubrica_grupos` (e.g. a 12-row table graded in
     groups of 4) gets one row per group instead of a single all-or-nothing row."""
-    for parte in spec["partes"]:
-        for item in parte["items"]:
+    for part in spec["partes"]:
+        for item in part["items"]:
             # An empty list means the item is graded together with another item's rubric row.
-            grupos = item.get("rubrica_grupos")
-            for grupo in [item] if grupos is None else grupos:
-                yield f"{item_label(parte, item)}{grupo['aspecto']}", grupo["rubrica"]
+            groups = item.get("rubrica_grupos")
+            for group in [item] if groups is None else groups:
+                yield f"{item_label(part, item)}{group['aspecto']}", group["rubrica"]
 
 
-def student_block(doc, unidad, total):
+def student_block(doc, unit, total):
     """Student data block as in the teacher's sample (creator, 2026-10-13), shared by practices and projects:
     two aligned columns, long blanks drawn with underscore tab leaders across the full text width,
     no «Valor», no learning outcome, no objective."""
@@ -310,7 +310,7 @@ def student_block(doc, unidad, total):
             add_runs(p, f"**{right}** ")
             ts.add_tab_stop(Inches(text_w), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.LINES); p.add_run("\t")
         return p
-    para(doc, f"**Unidad de estudio:** {unidad}", align=L, after=6)
+    para(doc, f"**Unidad de estudio:** {unit}", align=L, after=6)
     form_line("Total de puntos:", f"{total} puntos", "Puntos obtenidos:")
     form_line("Porcentaje obtenido:", None, "Nota obtenida:")
     form_line("Fecha de entrega:", after=12)
@@ -343,48 +343,48 @@ def build(spec, out):
 
     # General indications, adapted to the practice: delivery, modality and what each practice needs.
     para(doc, "Indicaciones generales", align=L, after=4)
-    indicaciones = spec.get("indicaciones") or (
+    directions = spec.get("indicaciones") or (
         ["Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará de forma formativa."]
         + spec["instrucciones"]
         + ["Lea con atención las indicaciones de cada parte antes de responder.",
            "Material de apoyo: el libro de la unidad y los apuntes de clase."])
-    for line in indicaciones:
+    for line in directions:
         bullet(doc, line)
     para(doc, after=6)
-    part_case = any(parte.get("caso") for parte in spec["partes"])
+    part_case = any(part.get("caso") for part in spec["partes"])
     if not part_case:
         para(doc, spec["titulo"], bold=True, size=14, align=C, after=10)
     if spec.get("caso"):
         para(doc, f"**Caso:** {spec['caso']}", after=8)
 
-    for parte in spec["partes"]:
-        keep(para(doc, parte["titulo"], bold=True, size=14, before=8, after=6))
-        if parte.get("caso"):
+    for part in spec["partes"]:
+        keep(para(doc, part["titulo"], bold=True, size=14, before=8, after=6))
+        if part.get("caso"):
             # A case placed only before the parts that use it, so unrelated parts are not confused by it;
             # the practice title is the case's name and goes right above it.
             keep(para(doc, spec["titulo"], bold=True, size=14, align=C, before=4, after=6))
             # The case is never split and travels with its part heading and first question block.
-            p = keep(para(doc, f"**Caso:** {parte['caso']}", after=8))
+            p = keep(para(doc, f"**Caso:** {part['caso']}", after=8))
             p.paragraph_format.keep_together = True
-        for item in parte["items"]:
-            lista = item.get("lista", [])
+        for item in part["items"]:
+            entries = item.get("lista", [])
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
-            palabras = item.get("palabras", [])
-            keep(para(doc, f"{item_label(parte, item)}{item['pregunta']}", before=8,
-                      after=6 if lista else TABLE_AIR))
-            if palabras:
-                word_box(doc, palabras)
-            for n, text in enumerate(lista, 1):
+            words = item.get("palabras", [])
+            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=8,
+                      after=6 if entries else TABLE_AIR))
+            if words:
+                word_box(doc, words)
+            for n, text in enumerate(entries, 1):
                 # Numbered list the student sorts into the table below (by number).
-                p = keep(para(doc, f"{n}. {text}", align=L, after=TABLE_AIR if n == len(lista) else 2))
+                p = keep(para(doc, f"{n}. {text}", align=L, after=TABLE_AIR if n == len(entries) else 2))
                 p.paragraph_format.left_indent = Inches(0.3)
             if item.get("opciones"):
                 options_row(doc, item["opciones"])
             elif item.get("tabla"):
-                if lista and all(not r for r in item["tabla"]["filas"]):
+                if entries and all(not r for r in item["tabla"]["filas"]):
                     # Sorting table: every listed item must have a cell (none is left out).
                     cells = len(item["tabla"]["filas"]) * len(item["tabla"]["encabezados"])
-                    assert cells >= len(lista), (item["id"], "tabla con menos casillas que elementos", cells, len(lista))
+                    assert cells >= len(entries), (item["id"], "tabla con menos casillas que elementos", cells, len(entries))
                 answer_table(doc, item["tabla"])
             else:
                 answer_lines(doc, item.get("lineas", 3))
@@ -401,17 +401,17 @@ def build(spec, out):
     para(doc, "Respuestas correctas", bold=True, size=14, align=C, after=8)
     if spec.get("caso_titulo"):
         para(doc, spec["caso_titulo"], bold=True, align=C, after=8)
-    for parte in spec["partes"]:
-        for item in parte["items"]:
+    for part in spec["partes"]:
+        for item in part["items"]:
             # On the teacher's page a lone item is named by its part, so each answer is easy to find.
-            label = item_label(parte, item) or f"**{parte['titulo'].split(' – ')[0]}.** "
+            label = item_label(part, item) or f"**{part['titulo'].split(' – ')[0]}.** "
             para(doc, f"{label}{item['pregunta']}", before=8, after=2)
             p = para(doc, f"**Respuesta:** {item['respuesta']}", after=4)
             p.paragraph_format.left_indent = Inches(0.3)
     doc.core_properties.title = f"Práctica {spec['numero']} - {spec['titulo']}"
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
-    sellar(out, "practica")   # plugin version and document kind (spec S6)
+    apply(out, "practica")   # plugin version and document kind (spec S6)
 
 
 if __name__ == "__main__":

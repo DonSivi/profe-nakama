@@ -21,7 +21,7 @@ from docx.shared import Inches, Pt
 from header import set_crest
 from practice_docx import C, HEADER_FILL, L, TEMPLATE, add_runs, bullet, keep, page_break, para, rubric_table, set_font, shade, student_block
 from language import spanish
-from stamp import sellar
+from stamp import apply
 
 
 # Fixed, logical order of a project's parts (creator, 2026-10-14): research, written document, presentation,
@@ -49,7 +49,7 @@ def start(spec):
     return doc
 
 
-def build(spec, grupo, out):
+def build(spec, group, out):
     doc = start(spec)
     total = 3 * len(spec["rubrica"])
     para(doc, "Proyecto", bold=True, size=16, align=C, after=8)
@@ -60,29 +60,29 @@ def build(spec, grupo, out):
     for line in spec["indicaciones"]:
         bullet(doc, line)
     para(doc, after=6)
-    para(doc, f"Grupo {grupo['numero']}: {grupo['tema']}", bold=True, size=14, align=C, after=4)
-    para(doc, grupo["descripcion"], align=C, after=10)
+    para(doc, f"Grupo {group['numero']}: {group['tema']}", bold=True, size=14, align=C, after=4)
+    para(doc, group["descripcion"], align=C, after=10)
 
     # One part per component the user chose (research, written document, presentation, model...), titled like
     # the practices' parts. A part may carry an intro, requirement bullets and guiding questions grouped by theme.
     n = 0
-    for k, parte in enumerate(sorted(spec["partes"], key=lambda x: PART_ORDER.index(x["tipo"])), 1):
-        keep(para(doc, f"Parte {k} – {parte['titulo']}", bold=True, size=14, before=8, after=6))
+    for k, part in enumerate(sorted(spec["partes"], key=lambda x: PART_ORDER.index(x["tipo"])), 1):
+        keep(para(doc, f"Parte {k} – {part['titulo']}", bold=True, size=14, before=8, after=6))
         # Mandatory in projects: context and orientation before the part's instructions (creator, 2026-10-14).
-        if not parte.get("intro"):
-            sys.exit(f"La parte «{parte['titulo']}» no tiene texto introductorio: en un proyecto es obligatorio.")
-        para(doc, parte["intro"].format(campo=grupo["campo"]), after=4)
-        for line in parte.get("indicaciones", []):
-            bullet(doc, line.format(campo=grupo["campo"]))
+        if not part.get("intro"):
+            sys.exit(f"La parte «{part['titulo']}» no tiene texto introductorio: en un proyecto es obligatorio.")
+        para(doc, part["intro"].format(campo=group["campo"]), after=4)
+        for line in part.get("indicaciones", []):
+            bullet(doc, line.format(campo=group["campo"]))
         # Requirements as short labelled paragraphs, easier to read than a bare list of bullets.
-        for sec in parte.get("secciones", []):
-            para(doc, f"**{sec['titulo']}.** {sec['texto'].format(campo=grupo['campo'])}", after=6)
-        for bloque in parte.get("preguntas", []):
+        for sec in part.get("secciones", []):
+            para(doc, f"**{sec['titulo']}.** {sec['texto'].format(campo=group['campo'])}", after=6)
+        for block in part.get("preguntas", []):
             # Theme titles without numbers: only the questions are numbered (creator, 2026-10-14).
-            keep(para(doc, re.sub(r"^\d+\.\s*", "", bloque["titulo"]), bold=True, before=12, after=2))
-            for q in bloque["items"]:
+            keep(para(doc, re.sub(r"^\d+\.\s*", "", block["titulo"]), bold=True, before=12, after=2))
+            for q in block["items"]:
                 n += 1
-                p = para(doc, f"**{n}.** {q.format(campo=grupo['campo'])}", after=6)
+                p = para(doc, f"**{n}.** {q.format(campo=group['campo'])}", after=6)
                 p.paragraph_format.left_indent = Inches(0.3)
         para(doc, after=6)
 
@@ -90,11 +90,11 @@ def build(spec, grupo, out):
     para(doc, "Rúbrica", bold=True, size=14, align=C, after=8)
     rubric_table(doc, [(f"**{n}.** {r['aspecto']}", r["rubrica"]) for n, r in enumerate(spec["rubrica"], 1)],
                  3 * len(spec["rubrica"]))
-    doc.core_properties.title = f"Proyecto - Grupo {grupo['numero']} - {grupo['tema']}"
+    doc.core_properties.title = f"Proyecto - Grupo {group['numero']} - {group['tema']}"
     doc.core_properties.subject = spec["unidad"]
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
-    sellar(out, "proyecto")   # plugin version and document kind (spec S6)
+    apply(out, "proyecto")   # plugin version and document kind (spec S6)
 
 
 if __name__ == "__main__":
@@ -105,7 +105,7 @@ if __name__ == "__main__":
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(exist_ok=True)
-    for grupo in spec["grupos"]:
-        out = out_dir / f"Proyecto Grupo {grupo['numero']} - {grupo['tema']}.docx"
-        build(spec, grupo, out)
+    for group in spec["grupos"]:
+        out = out_dir / f"Proyecto Grupo {group['numero']} - {group['tema']}.docx"
+        build(spec, group, out)
         print(out)

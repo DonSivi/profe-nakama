@@ -54,8 +54,8 @@ Run it whenever a project starts, in plain words, one question at a time.
    - **unlinked:** ask exactly «Todo el material se va a guardar en «<current folder, as the teacher sees it>». ¿Está bien?». If not, guide the teacher screen by screen to open a new session in the right folder (in the desktop app: a new session and choose its folder; in VS Code: **File › Open Folder**), and stop here.
    Once the unit is known (step 4), link the folder with `topic.py start "<current folder>" "<Unit title>"`: it creates the hidden folder `~/.profe-nakama/topics/<Unit title>/` and the hidden marker `.profe-nakama` that keeps the link when the teacher moves or renames the folder.
 2. **Setup (first use on this computer):** check the Python dependencies with
-   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/setup_environment.py" --revisar "${CLAUDE_PLUGIN_DATA}/python-packages"`.
-   If something is missing, tell the teacher in plain words that profe-nakama needs to install some free components once, ask before installing, then run the same script without `--revisar`. If Python itself is missing, explain how to install it, screen by screen.
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/setup_environment.py" --check "${CLAUDE_PLUGIN_DATA}/python-packages"`.
+   If something is missing, tell the teacher in plain words that profe-nakama needs to install some free components once, ask before installing, then run the same script without `--check`. If Python itself is missing, explain how to install it, screen by screen.
    On this first use, also tell the teacher, once, how to receive new versions without doing anything: in `/plugin`, **Marketplaces** › **profe-nakama** › **Enable auto-update**.
 3. **Teacher profile:** read `~/.profe-nakama/preferences/profile.json`. If it does not exist, ask, one at a time:
    - the teacher's full name as it should appear on documents;

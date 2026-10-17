@@ -76,10 +76,10 @@ class SetCrest(unittest.TestCase):
         self.assertIsNone(blip.find(qn("a:extLst")))
 
     def test_removed_or_replaced_crest_leaves_no_hidden_copy(self):
-        for escudo in (None, make_png(100, 100)):
+        for crest in (None, make_png(100, 100)):
             doc = Document(str(header.TEMPLATE))
             hdr = doc.sections[0].header
-            header.set_crest(hdr, OTHER, escudo)
+            header.set_crest(hdr, OTHER, crest)
             blobs = [rel.target_part.blob for rel in hdr.part.rels.values() if "image" in rel.reltype]
             self.assertNotIn(self.original, blobs)
 
@@ -91,7 +91,7 @@ class SetCrest(unittest.TestCase):
                  if "image" in rel.reltype}
         doc = Document()
         doc.add_paragraph("Texto")
-        header.apply_header(doc, OTHER, "Nombre del docente", escudo=make_png(120, 100))
+        header.apply_header(doc, OTHER, "Nombre del docente", crest=make_png(120, 100))
         doc.add_picture(str(make_png(300, 200)))   # a figure in the body, added after the header
         buf = io.BytesIO(); doc.save(buf); buf.seek(0)
         names = zipfile.ZipFile(buf).namelist()
@@ -110,7 +110,7 @@ class SetCrest(unittest.TestCase):
     def test_apply_header_passes_the_crest(self):
         doc = Document()
         png = make_png(100, 120)
-        header.apply_header(doc, OTHER, "Nombre del docente", escudo=png)
+        header.apply_header(doc, OTHER, "Nombre del docente", crest=png)
         self.assertEqual(crest_bytes(doc), png.read_bytes())
 
 

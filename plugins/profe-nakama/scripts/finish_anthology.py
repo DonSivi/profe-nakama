@@ -5,14 +5,14 @@ skills/luffy/references/components.md). Generic for any unit; nothing here depen
 2. No glossary, ever: a «Glosario» section is removed.
 3. «Fuentes» starts a page, its raw URLs become «Ir a la fuente» links, and its list is compact.
 4. A lead-in ending in «:» travels with its object; a long one keeps only its last sentence attached.
-5. Air around every object (word_spacing.aplicar_aire).
-6. Optional (--mover, only for an existing or finished document): float a standalone paragraph into the gap a
+5. Air around every object (word_spacing.apply_air).
+6. Optional (--move, only for an existing or finished document): float a standalone paragraph into the gap a
    jumping block leaves, never one listed in the deny file; every move is reported for the teacher.
 7. Learning outcomes decided LAST: a new page only when less than 25 % of the page is left.
 8. Table of contents page numbers estimated again, after every move.
 9. Page check (check_pages.py): its findings are returned for robin to fix in the writing.
 
-Usage (standalone): python3 finish_anthology.py <Antología.docx> [--mover <deny.txt>]
+Usage (standalone): python3 finish_anthology.py <Antología.docx> [--move <deny.txt>]
 """
 import contextlib
 import io
@@ -30,7 +30,7 @@ from docx.oxml.ns import qn  # noqa: E402
 from docx.shared import Pt  # noqa: E402
 from docx.text.paragraph import Paragraph  # noqa: E402
 
-from word_spacing import aplicar_aire  # noqa: E402
+from word_spacing import apply_air  # noqa: E402
 from docx_pages import estimate, paragraph_lines  # noqa: E402
 import check_pages as rp  # noqa: E402
 
@@ -182,7 +182,7 @@ def float_paragraphs(path, deny):
             moved.append((ptext(first).strip()[:70], ptext(cand).strip()))
             first.addprevious(cand); done = True
             break
-        aplicar_aire(doc)
+        apply_air(doc)
         doc.save(path)
         if not done:
             break
@@ -242,12 +242,12 @@ def toc_numbers(path):
     doc.save(path)
 
 
-def terminar(path, mover=False, deny=()):
+def finish(path, move=False, deny=()):
     path = str(path)
     doc = Document(path)
-    headings(doc); drop_glossary(doc); sources(doc); lead_ins(doc); aplicar_aire(doc)
+    headings(doc); drop_glossary(doc); sources(doc); lead_ins(doc); apply_air(doc)
     doc.save(path)
-    moved = float_paragraphs(path, deny) if mover else []
+    moved = float_paragraphs(path, deny) if move else []
     decisions = outcome_breaks(path)
     toc_numbers(path)
     with contextlib.redirect_stdout(io.StringIO()):
@@ -268,7 +268,7 @@ def report(r):
 if __name__ == "__main__":
     args = sys.argv[1:]
     deny = []
-    if "--mover" in args:
-        k = args.index("--mover")
+    if "--move" in args:
+        k = args.index("--move")
         deny = [l.strip() for l in open(args[k + 1], encoding="utf-8")] if k + 1 < len(args) else []
-    print(report(terminar(args[0], mover="--mover" in args, deny=deny)))
+    print(report(finish(args[0], move="--move" in args, deny=deny)))

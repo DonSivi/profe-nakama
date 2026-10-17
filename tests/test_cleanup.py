@@ -42,12 +42,12 @@ class Sweep(unittest.TestCase):
             touch(self.hidden / "practices" / "practica-1.json"),
             touch(self.hidden / "fonts" / "Inter.ttf"),
             touch(self.hidden / "images" / "huerto.jpg"),
-            touch(self.hidden / "images" / "indice.json"),
+            touch(self.hidden / "images" / "index.json"),
             touch(self.hidden / "diagnoses" / "2026-10-17.md"),
         ]
         self.safe = [
             touch(self.hidden / "previews" / "slide-01.png", 500),
-            touch(self.hidden / "images" / "candidatos" / "huerto.png", 300),
+            touch(self.hidden / "images" / "candidates" / "huerto.png", 300),
             touch(self.hidden / "presentation" / "__pycache__" / "diseno.cpython-39.pyc"),
             touch(self.hidden / "presentation" / "diseno.py.bak"),
         ]
@@ -61,7 +61,7 @@ class Sweep(unittest.TestCase):
 
     def test_review_lists_the_temporary_files_as_safe_and_changes_nothing(self):
         items = cleanup.review(topic_dir=self.hidden)
-        self.assertEqual(self.paths(items, safe=True), {self.hidden / "previews", self.hidden / "images" / "candidatos",
+        self.assertEqual(self.paths(items, safe=True), {self.hidden / "previews", self.hidden / "images" / "candidates",
                                                         self.hidden / "presentation" / "__pycache__",
                                                         self.hidden / "presentation" / "diseno.py.bak"})
         for path in self.safe:
@@ -83,8 +83,8 @@ class Sweep(unittest.TestCase):
     def test_backup_of_a_file_that_is_gone_is_offered_and_a_live_one_is_not(self):
         live = self.keep[0]
         gone = touch(self.material / "practicas" / "RA1" / "Práctica 1 RA1 - Vieja.docx")
-        backup.guardar(live)
-        old_copy = backup.guardar(gone).parent
+        backup.save(live)
+        old_copy = backup.save(gone).parent
         gone.unlink()
         items = cleanup.review()
         self.assertIn(old_copy, self.paths(items, safe=False))
@@ -113,7 +113,7 @@ class Sweep(unittest.TestCase):
 
     def test_remove_deletes_what_the_teacher_approved(self):
         gone = touch(self.material / "Vieja.docx")
-        copy = backup.guardar(gone).parent
+        copy = backup.save(gone).parent
         gone.unlink()
         cleanup.remove([copy])
         self.assertFalse(copy.exists())
@@ -147,7 +147,7 @@ class Sweep(unittest.TestCase):
         cleanup.trash.to_trash = lambda p: (moved.append(Path(p).name), shutil.move(str(p), str(bin_ / Path(p).name)))
         try:
             gone = touch(self.material / "Vieja.docx", 40)
-            copy = backup.guardar(gone).parent
+            copy = backup.save(gone).parent
             gone.unlink()
             safe = cleanup.clean_safe(self.hidden, to_trash=True)
             asked = cleanup.remove([copy], to_trash=True)
@@ -155,7 +155,7 @@ class Sweep(unittest.TestCase):
             cleanup.trash.to_trash = original
         self.assertEqual(safe, {"files": 4, "bytes": 820, "trash": True})
         self.assertEqual(asked["files"], 2)          # the copy and its origin note
-        self.assertEqual(sorted(moved), sorted(["previews", "candidatos", "__pycache__", "diseno.py.bak", copy.name]))
+        self.assertEqual(sorted(moved), sorted(["previews", "candidates", "__pycache__", "diseno.py.bak", copy.name]))
         self.assertTrue((bin_ / "previews" / "slide-01.png").exists())
 
     def test_cli_prints_the_count_as_json(self):

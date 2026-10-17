@@ -9,7 +9,7 @@ A document without them was made before the stamp existed, or outside the plugin
 
 Usage: python3 stamp.py <file.docx|file.pptx> <documento>     (e.g. antologia, resumen, cuestionario, practica,
                                                                proyecto, examen, planeamiento, presentacion)
-       python3 stamp.py --leer <file> [<file> …]
+       python3 stamp.py --read <file> [<file> …]
 Only the custom properties part, its relationship and its content type change; every other part keeps its bytes.
 """
 import json
@@ -48,7 +48,7 @@ def _custom_xml(props):
             'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">' + items + "</Properties>")
 
 
-def leer(path):
+def read(path):
     """{'version': …, 'documento': …, 'tema': …}; None when the document carries no stamp."""
     with zipfile.ZipFile(path) as z:
         props = _props(z.read(CUSTOM).decode("utf-8")) if CUSTOM in z.namelist() else {}
@@ -65,7 +65,7 @@ def topic_id(path):
     return None
 
 
-def sellar(path, documento):
+def apply(path, document_kind):
     """Write (or update) the stamp, keeping any other custom property the document already has."""
     path = Path(path)
     with zipfile.ZipFile(path) as z:
@@ -73,7 +73,7 @@ def sellar(path, documento):
         data = {i.filename: z.read(i.filename) for i in infos}
     props = _props(data[CUSTOM].decode("utf-8")) if CUSTOM in data else {}
     props[KEYS["version"]] = plugin_version()
-    props[KEYS["documento"]] = documento
+    props[KEYS["documento"]] = document_kind
     if topic_id(path):
         props[KEYS["tema"]] = topic_id(path)
     new_custom = _custom_xml(props).encode("utf-8")
@@ -102,13 +102,13 @@ def sellar(path, documento):
 
 
 def main(argv):
-    if argv[:1] == ["--leer"] and len(argv) > 1:
+    if argv[:1] == ["--read"] and len(argv) > 1:
         for f in argv[1:]:
-            s = leer(f)
+            s = read(f)
             print(f"{f}: " + (f"versión {s['version']}, documento {s['documento']}" if s["version"] else "versión desconocida"))
         return 0
     if len(argv) == 2:
-        sellar(argv[0], argv[1])
+        apply(argv[0], argv[1])
         return 0
     print(__doc__.split("\n\n")[2])
     return 2

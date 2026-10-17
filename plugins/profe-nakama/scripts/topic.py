@@ -107,7 +107,7 @@ def stamped_ids(folder):
     for path in sorted(Path(folder).rglob("*")):
         if path.suffix.lower() in {".docx", ".pptx"} and not path.name.startswith("~$"):
             try:
-                found = stamp.leer(path)["tema"]
+                found = stamp.read(path)["tema"]
             except Exception:
                 continue
             if found and found not in ids:

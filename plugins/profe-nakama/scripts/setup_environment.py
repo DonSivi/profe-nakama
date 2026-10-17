@@ -1,7 +1,7 @@
 """Check or install the Python components profe-nakama needs, in the plugin's own data folder.
 
-Usage: python3 setup_environment.py [--revisar] <deps_dir>
-  --revisar   only check; never installs (exit 1 when something is missing)
+Usage: python3 setup_environment.py [--check] <deps_dir>
+  --check   only check; never installs (exit 1 when something is missing)
   <deps_dir>  the plugin's data folder for components, e.g. "${CLAUDE_PLUGIN_DATA}/python-packages"
 
 Components are installed with pip into <deps_dir> only (never system-wide), and scripts run with
@@ -39,11 +39,11 @@ def missing(deps):
 
 
 def main(argv):
-    check_only = "--revisar" in argv
-    args = [a for a in argv if a != "--revisar"]
+    check_only = "--check" in argv
+    args = [a for a in argv if a != "--check"]
     if len(args) != 1:
         print(__doc__.split("\n\n")[1])
-        print("Uso: python3 setup_environment.py [--revisar] <carpeta_de_componentes>")
+        print("Uso: python3 setup_environment.py [--check] <carpeta_de_componentes>")
         return 2
     if sys.version_info < MIN_PYTHON:
         print(f"Se necesita Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} o más reciente; este es {sys.version.split()[0]}.")

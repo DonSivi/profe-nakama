@@ -1,7 +1,7 @@
 """Air around every object of a Word document, in any order (creator audit, 2026-10-15).
 
 Usage: PYTHONPATH=<python-packages> python3 word_spacing.py file.docx ...     (in place)
-       from word_spacing import aplicar_aire; aplicar_aire(doc)    (before saving)
+       from word_spacing import aplicar_aire; apply_air(doc)    (before saving)
 
 An object is a body-level table (every component of the catalogue is a table) or a paragraph holding a
 picture. Rules, applied after any reordering and before the page check:
@@ -45,7 +45,7 @@ def _spacer(doc, after_el):
     return p_el
 
 
-def aplicar_aire(doc):
+def apply_air(doc):
     """Apply the air rules to a python-docx Document; returns how many places changed."""
     n = 0
     for el in list(doc.element.body.iterchildren()):
@@ -69,6 +69,6 @@ def aplicar_aire(doc):
 if __name__ == "__main__":
     for path in sys.argv[1:]:
         doc = Document(path)
-        n = aplicar_aire(doc)
+        n = apply_air(doc)
         doc.save(path)
         print(f"{path}: aire ajustado en {n} lugares")

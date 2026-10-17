@@ -41,11 +41,11 @@ The template [practice-template.docx](../../../assets/practice-template.docx) ho
   - A transparent PNG with no white box and no full-page watermark, behind the text, with no wrapping.
   - Size 4.98 × 0.81 in, aligned to the LEFT MARGIN and 0.34 in from the page's top.
 - **No text box (creator, 2026-10-16):** the header holds only the two images; the school/teacher text box was removed from every document. `scripts/header_logos.py` applies this to any template or finished document.
-- **School crest (far right):** the crest of CTP de Pavas (Colegio Técnico Profesional de Pavas). 0.75 × 0.70 in, aligned to the RIGHT MARGIN and 0.12 in above the header paragraph. It appears ONLY when `colegio` is CTP de Pavas, and then always. For any other school the space stays empty: the generator removes the crest, and the agent never substitutes another logo or searches for one.
+- **School crest (far right):** the crest of CTP de Pavas (Colegio Técnico Profesional de Pavas). 0.75 × 0.70 in, aligned to the RIGHT MARGIN and 0.12 in above the header paragraph. It appears ONLY when `school` is CTP de Pavas, and then always. For any other school the space stays empty: the generator removes the crest, and the agent never substitutes another logo or searches for one.
 - **Page:** Letter size.
   - Margins: top 1.32 in, so the body starts below the logos; bottom 0.69 in; left and right 0.79 in.
   - Header distance 0.49 in.
-- **Names:** `colegio` and `docente` come from the job settings. They are asked once, when a job starts (see workflow preflight), and are never invented; `colegio` decides whether the CTP de Pavas crest appears, and both still appear in the documents that print them in their body (e.g. the exam header table, the plan).
+- **Names:** `school` and `teacher` come from the job settings. They are asked once, when a job starts (see workflow preflight), and are never invented; `school` decides whether the CTP de Pavas crest appears, and both still appear in the documents that print them in their body (e.g. the exam header table, the plan).
 
 The same header goes on the student book: `scripts/header.py` copies it from this template into any document, so the book and the practices never drift apart.
 
@@ -58,7 +58,7 @@ The same header goes on the student book: `scripts/header.py` copies it from thi
    - «Fecha de entrega: ________».
 
    No «Valor» line, no «Nombre» or «Sección» line. The practice's short title goes centered, 14 pt bold, right above the case.
-2. «Indicaciones generales» (plain text, not a heading in bold) with short bullets adapted to the practice: delivery date and late-delivery note, individual or group work, how and where to answer, read each part's indications, support material, and anything this practice needs (e.g. read the case before parts 2 and 3). The spec may give its own list under `indicaciones`.
+2. «Indicaciones generales» (plain text, not a heading in bold) with short bullets adapted to the practice: delivery date and late-delivery note, individual or group work, how and where to answer, read each part's indications, support material, and anything this practice needs (e.g. read the case before parts 2 and 3). The spec may give its own list under `directions`.
 - **Page numbering (creator, 2026-10-13):** the same «Página X | Y» footer as the exams (right-aligned, light grey). It counts the practice pages and the rubric page; «Respuestas correctas» goes in its own section with an empty footer, because it is for the teacher.
 3. No «Instrucciones» heading (each part already carries its own instructions), no «Resultado de aprendizaje» and no «Objetivo» (creator, 2026-10-13).
 5. «Caso:» only if the practice needs a short everyday situation (the running example of the slides helps). Print every datum needed.

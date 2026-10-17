@@ -7,7 +7,7 @@ description: "Trigger: presentación, PowerPoint, diapositivas, PPTX, deck. Buil
 
 Nami owns the **presentation** of a profe-nakama job: one complete, editable PPTX lecture deck per unit, built from robin's approved Antología and the coverage manifest. Luffy calls nami; nami hands control back to luffy after each learning outcome is reviewed and when the deck is delivered.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/preview.py" deck.pptx out/ --fuentes <fonts>`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/preview.py" deck.pptx out/ --fonts <fonts>`.
 
 Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
@@ -58,11 +58,11 @@ Nami's rules are split by the moment they are needed. Read each file when its st
    - Section title slides are ONE PER THEME (number + literal theme title, numbering continuous across the deck), never per learning outcome and never carrying learning-outcome text; changes made to the Word's structure never carry over to the deck without asking (user, 2026-10-12).
    - Titles are plain and human, never slogan wordplay.
 4. **Before delivering,** every new or edited slide passes the zero-tolerance design checks in [diseño de diapositivas](references/slide-design.md) and the animation analysis and mandatory visual QA in [animación y revisión](references/animation-and-review.md); a defect the user has to point out again is a skill failure.
-5. Generate and inspect the final bytes slide by slide; reconcile every source point with the deck. Separate structural, visual, and animation-playback results. Record slide numbers, Word headings and companion filenames against each source point in the manifest. `construir` stamps the deck; adding slides later with `agregar` keeps the stamp (luffy workflow «Version stamp»).
+5. Generate and inspect the final bytes slide by slide; reconcile every source point with the deck. Separate structural, visual, and animation-playback results. Record slide numbers, Word headings and companion filenames against each source point in the manifest. `build` stamps the deck; adding slides later with `add` keeps the stamp (luffy workflow «Version stamp»).
 
 ## Changes after delivery
 
-- The user edits delivered decks (e.g. added Kahoot slides, swapped photos, recoloured labels). Never regenerate a delivered PPTX over itself: insert new slides into a copy of the user's own file at package level, keep every existing part byte-identical, verify that, back up with backup.py and only then replace it (IdT, 2026-10-12). The deck generator refuses to overwrite an existing output without `--reemplazar`.
+- The user edits delivered decks (e.g. added Kahoot slides, swapped photos, recoloured labels). Never regenerate a delivered PPTX over itself: insert new slides into a copy of the user's own file at package level, keep every existing part byte-identical, verify that, back up with backup.py and only then replace it (IdT, 2026-10-12). The deck generator refuses to overwrite an existing output without `--replace`.
 - **The book's structure never carries over to the deck (user, 2026-10-12).** Restructuring the Word by learning outcome (RA headings, RA in the TOC) is a Word-only change. The deck keeps its own structure: ONE section title slide PER THEME, never per learning outcome; it shows only the theme number and literal theme title (plus its short subtitle and photo, exactly like the existing theme title slides), never the learning-outcome text or a «Resultado de aprendizaje» label; theme numbers continue the book's numbering (after theme 5 comes theme 6, never restart at the RA number). Any change to the deck that the user did not ask for (new slide types, a different section scheme, extra counts) is proposed and confirmed first, never applied on assumption.
 
 ## Known failures (deck)

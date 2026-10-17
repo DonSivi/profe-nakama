@@ -88,7 +88,7 @@ class Builder(unittest.TestCase):
         self.assertFalse(any("¿Qué conecta una red?" in t for t in self.text))
 
     def test_stamped_as_antologia(self):
-        self.assertEqual(stamp.leer(self.out)["documento"], "antologia")
+        self.assertEqual(stamp.read(self.out)["documento"], "antologia")
 
     def test_refuses_to_overwrite_a_delivered_file(self):
         result, _ = build(out=self.out)

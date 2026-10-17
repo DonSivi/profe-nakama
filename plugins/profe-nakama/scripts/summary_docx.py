@@ -1,7 +1,7 @@
 """Build the «Resumen» of the student book from a JSON spec (references/summary.md).
 
 Usage: PYTHONPATH=<deps> python3 summary_docx.py book.docx spec.json out.docx
-       python3 summary_docx.py --cambios book.md spec.json   (which themes changed in the book since the summary)
+       python3 summary_docx.py --changes book.md spec.json   (which themes changed in the book since the summary)
 
 The finished book is the mould: its styles, institutional header, footer and page setup are kept and its body
 is replaced by the summary (no cover, no table of contents). Text always at 12 pt: when a learning outcome
@@ -120,8 +120,8 @@ def build(base, spec, out, size):
             else:
                 sys.exit(f"Bloque desconocido: {kind}")
     end.getparent().remove(end)
-    from word_spacing import aplicar_aire
-    aplicar_aire(doc)   # air between text and components and between two components, in any order
+    from word_spacing import apply_air
+    apply_air(doc)   # air between text and components and between two components, in any order
     doc.core_properties.title = f"Resumen - {spec['unidad']}"
     doc.save(out)
 
@@ -144,7 +144,7 @@ def pages_per_outcome(path, numbers):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--cambios":
+    if sys.argv[1] == "--changes":
         spec = json.load(open(sys.argv[3], encoding="utf-8"))
         changes = changed_themes(sys.argv[2], spec)
         for ra, t in changes:
@@ -154,10 +154,10 @@ if __name__ == "__main__":
     base, spec_path, out = sys.argv[1:4]
     spec = json.load(open(spec_path, encoding="utf-8"))
     from language import spanish
-    from stamp import sellar
+    from stamp import apply
     build(base, spec, out, SIZE)
     spanish(out)
-    sellar(out, "resumen")   # plugin version and document kind (spec S6)
+    apply(out, "resumen")   # plugin version and document kind (spec S6)
     pages, problems = pages_per_outcome(out, [r["numero"] for r in spec["resultados"]])
     # Per-RA budget: 2 pages by default; the teacher may ask for more for one RA (spec «paginas»).
     budget = {r["numero"]: r.get("paginas", MAX_PAGES) for r in spec["resultados"]}

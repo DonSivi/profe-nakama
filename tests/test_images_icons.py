@@ -27,11 +27,11 @@ def local_jpg(w=3000, h=1500):
 class Licences(unittest.TestCase):
     def test_free_licences_are_accepted(self):
         for lic in ("CC0", "Public domain", "CC BY 4.0", "CC BY-SA 3.0", "Unsplash License"):
-            self.assertTrue(il.licencia_libre(lic), lic)
+            self.assertTrue(il.free_license(lic), lic)
 
     def test_restricted_licences_are_refused(self):
         for lic in ("CC BY-NC 4.0", "CC BY-ND 2.0", "GFDL", "", "All rights reserved"):
-            self.assertFalse(il.licencia_libre(lic), lic)
+            self.assertFalse(il.free_license(lic), lic)
 
 
 class Direct(unittest.TestCase):
@@ -40,16 +40,16 @@ class Direct(unittest.TestCase):
 
     def test_direct_download_saves_resized_image_and_credit(self):
         src, folder = local_jpg(), Path(tempfile.mkdtemp())
-        r = self.run_cli("directa", "semaforo", src.as_uri(), str(folder), "--pagina", "https://example.org/p",
-                         "--autor", "Ana Pérez", "--licencia", "CC0", "--titulo", "Semáforo")
+        r = self.run_cli("direct", "semaforo", src.as_uri(), str(folder), "--page", "https://example.org/p",
+                         "--author", "Ana Pérez", "--license", "CC0", "--title", "Semáforo")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(max(Image.open(folder / "semaforo.jpg").size), 2000)
-        entry = json.loads((folder / "indice.json").read_text())["semaforo"]
+        entry = json.loads((folder / "index.json").read_text())["semaforo"]
         self.assertEqual((entry["autor"], entry["licencia"], entry["pagina"]), ("Ana Pérez", "CC0", "https://example.org/p"))
 
     def test_restricted_licence_is_refused_and_nothing_saved(self):
         src, folder = local_jpg(), Path(tempfile.mkdtemp())
-        r = self.run_cli("directa", "x", src.as_uri(), str(folder), "--licencia", "CC BY-NC 4.0")
+        r = self.run_cli("direct", "x", src.as_uri(), str(folder), "--license", "CC BY-NC 4.0")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Licencia no admitida", r.stdout + r.stderr)
         self.assertFalse((folder / "x.jpg").exists())
@@ -82,15 +82,15 @@ class Openverse(unittest.TestCase):
         il.get = self.original
 
     def test_search_saves_candidates_and_contact_sheet(self):
-        il.openverse_buscar("sensor", "sensor de temperatura", self.folder)
-        cands = json.loads((self.folder / "candidatos" / "sensor.json").read_text())
+        il.openverse_search("sensor", "sensor de temperatura", self.folder)
+        cands = json.loads((self.folder / "candidates" / "sensor.json").read_text())
         self.assertEqual(cands[0]["id"], "abc123")
-        self.assertTrue((self.folder / "candidatos" / "sensor.png").exists())
+        self.assertTrue((self.folder / "candidates" / "sensor.png").exists())
 
     def test_download_records_author_and_licence(self):
-        il.openverse_buscar("sensor", "sensor", self.folder)
-        il.openverse_bajar("sensor", "abc123", self.folder)
-        entry = json.loads((self.folder / "indice.json").read_text())["sensor"]
+        il.openverse_search("sensor", "sensor", self.folder)
+        il.openverse_download("sensor", "abc123", self.folder)
+        entry = json.loads((self.folder / "index.json").read_text())["sensor"]
         self.assertEqual((entry["autor"], entry["licencia"], entry["origen"]), ("Ana Pérez", "CC BY-SA 4.0", "openverse"))
         self.assertTrue((self.folder / "sensor.jpg").exists())
 
@@ -110,21 +110,21 @@ class UnsplashKey(unittest.TestCase):
                               capture_output=True, text=True, env=self.env)
 
     def test_prepare_creates_the_settings_file_with_an_empty_key_line(self):
-        r = self.run_tool("preparar", "--sin-abrir")
+        r = self.run_tool("prepare", "--no-open")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("UNSPLASH_KEY=", self.file.read_text())
 
     def test_prepare_never_overwrites_a_saved_key(self):
         self.file.parent.mkdir(parents=True)
         self.file.write_text("UNSPLASH_KEY=clave-de-prueba\n")
-        self.run_tool("preparar", "--sin-abrir")
+        self.run_tool("prepare", "--no-open")
         self.assertIn("UNSPLASH_KEY=clave-de-prueba", self.file.read_text())
 
     def test_check_reports_the_state_without_showing_the_key(self):
-        self.assertIn("no está configurada", self.run_tool("revisar", "--sin-verificar").stdout)
+        self.assertIn("no está configurada", self.run_tool("check", "--no-verify").stdout)
         self.file.parent.mkdir(parents=True)
         self.file.write_text("# comentario\nUNSPLASH_KEY=clave-de-prueba\n")
-        r = self.run_tool("revisar", "--sin-verificar")
+        r = self.run_tool("check", "--no-verify")
         self.assertIn("Hay una clave guardada", r.stdout)
         self.assertNotIn("clave-de-prueba", r.stdout + r.stderr)
 
@@ -150,7 +150,7 @@ class Icons(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         (folder / "punto.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" '
                                           'fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/></svg>')
-        pptx_icons.usar_iconos(folder)
+        pptx_icons.use_icons(folder)
         prs = Presentation(); slide = prs.slides.add_slide(prs.slide_layouts[6])
         pic = pptx_icons.add_icon(slide.shapes, "punto", 100, 100, 48, "0A84FF")
         self.assertEqual(pic.name, "Ícono: punto")
@@ -160,10 +160,10 @@ class Icons(unittest.TestCase):
 class IconsWithoutFolder(unittest.TestCase):
     def test_missing_icon_folder_is_explained(self):
         import pptx_icons
-        pptx_icons.CARPETA = None
+        pptx_icons.FOLDER = None
         with self.assertRaises(SystemExit) as ctx:
             pptx_icons.svg_bytes("punto", "000000")
-        self.assertIn("usar_iconos", str(ctx.exception))
+        self.assertIn("use_icons", str(ctx.exception))
 
 
 if __name__ == "__main__":

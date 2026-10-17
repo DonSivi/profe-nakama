@@ -1,12 +1,12 @@
 """Build a profe-nakama deck from the job's slide list and slide builders (spec S12, option A: the engine is
 generic; each job composes its own slides for its chosen design).
 
-A job's deck script (in the topic's hidden folder, written by nami) sets the design with pptx_engine.usar_diseno(...),
+A job's deck script (in the topic's hidden folder, written by nami) sets the design with pptx_engine.use_design(...),
 defines one builder per slide key — fn(sl, c) composing that slide with the engine and listing its build steps in
 reading order — and calls:
 
-    construir(slides, builders, salida, familias=[...], fuentes_dir=..., fuente_titulos=..., fuente_texto=...,
-              indice=<images/indice.json>, creditos=<credits.md>, aproximadas=..., motivos=..., pendientes=...)
+    build(slides, builders, salida, families=[...], fonts_dir=..., title_font=..., body_font=...,
+              index_path=<images/index.json>, credits=<credits.md>, approximate=..., reasons=..., pending=...)
 
 slides: [{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto",
 "builds", …fields the builder reads}]. Each slide is checked: the builder lists exactly `builds` (or `clics`)
@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 
 from pptx_engine import Deck, Sl  # noqa: E402
 from language import spanish  # noqa: E402
-from stamp import sellar  # noqa: E402
+from stamp import apply  # noqa: E402
 
 
 # ------------------------------------------------------------------ embedded fonts (EOT in .fntdata)
@@ -77,7 +77,7 @@ def eot_wrap(ttf_bytes):
 
 
 
-def incrustar_fuentes(path, familias, fuentes_dir, fuente_titulos, fuente_texto):
+def embed_fonts(path, families, fonts_dir, title_font, body_font):
     """Embed the job's fonts (ppt/fonts/fontN.fntdata + embeddedFontLst), so the deck looks the same on any classroom
     computer, and set the theme fonts. familias: [(typeface, regular file or None, bold file or None)]."""
     with zipfile.ZipFile(path) as z:
@@ -89,14 +89,14 @@ def incrustar_fuentes(path, familias, fuentes_dir, fuente_titulos, fuente_texto)
     rels = items["ppt/_rels/presentation.xml.rels"].decode("utf8")
     pres = items["ppt/presentation.xml"].decode("utf8")
     entries, n, new_parts = [], 0, {}
-    for family, reg, bold in familias:
+    for family, reg, bold in families:
         slots = []
         for slot, fname in (("regular", reg), ("bold", bold)):
             if not fname:
                 continue
             n += 1
             part = f"ppt/fonts/font{n}.fntdata"
-            new_parts[part] = eot_wrap((Path(fuentes_dir) / fname).read_bytes())
+            new_parts[part] = eot_wrap((Path(fonts_dir) / fname).read_bytes())
             rid = f"rIdFont{n}"
             rels = rels.replace("</Relationships>", f'<Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/font{n}.fntdata"/></Relationships>')
             slots.append(f'<p:{slot} r:id="{rid}"/>')
@@ -109,8 +109,8 @@ def incrustar_fuentes(path, familias, fuentes_dir, fuente_titulos, fuente_texto)
     items["ppt/_rels/presentation.xml.rels"] = rels.encode("utf8")
     items["ppt/presentation.xml"] = pres.encode("utf8")
     theme = items["ppt/theme/theme1.xml"].decode("utf8")
-    theme = re.sub(r"(<a:majorFont>\s*<a:latin typeface=)\"[^\"]*\"", lambda m: m.group(1) + f'"{fuente_titulos}"', theme)
-    theme = re.sub(r"(<a:minorFont>\s*<a:latin typeface=)\"[^\"]*\"", lambda m: m.group(1) + f'"{fuente_texto}"', theme)
+    theme = re.sub(r"(<a:majorFont>\s*<a:latin typeface=)\"[^\"]*\"", lambda m: m.group(1) + f'"{title_font}"', theme)
+    theme = re.sub(r"(<a:minorFont>\s*<a:latin typeface=)\"[^\"]*\"", lambda m: m.group(1) + f'"{body_font}"', theme)
     items["ppt/theme/theme1.xml"] = theme.encode("utf8")
     items.update(new_parts)
     tmp = Path(str(path) + ".tmp")
@@ -122,12 +122,12 @@ def incrustar_fuentes(path, familias, fuentes_dir, fuente_titulos, fuente_texto)
 
 
 # ------------------------------------------------------------------ image credits
-def escribir_creditos(deck, indice, salida, aproximadas=None, motivos=None, pendientes=None):
+def write_credits(deck, index_path, output, approximate=None, reasons=None, pending=None):
     """Teacher-only credits of every photo (source, author, licence) and of every pending frame, from the image
     index the download scripts write. aproximadas: key -> how the photo differs from the script; motivos: key -> why
     a frame is pending; pendientes: key -> the suggested image."""
-    aproximadas, motivos, pendientes = aproximadas or {}, motivos or {}, pendientes or {}
-    index = json.loads(Path(indice).read_text(encoding="utf8"))
+    approximate, reasons, pending = approximate or {}, reasons or {}, pending or {}
+    index = json.loads(Path(index_path).read_text(encoding="utf8"))
     real = [(n, k) for n, k, kind in deck.images if kind == "foto"]
     pend = [(n, k) for n, k, kind in deck.images if kind == "pendiente"]
     rows = ["# Créditos de imágenes de la presentación (solo docente)", "",
@@ -141,37 +141,37 @@ def escribir_creditos(deck, indice, salida, aproximadas=None, motivos=None, pend
         if m.get("licencia_url"):
             lic = f"[{lic}]({m['licencia_url']})"
         if m.get("origen") == "unsplash":
-            fuente = f"[Foto de {m['autor']} en Unsplash]({m['pagina']})"
+            source = f"[Foto de {m['autor']} en Unsplash]({m['pagina']})"
             lic = "[Unsplash License](https://unsplash.com/license)"
-            autor = f"[{m['autor']}]({m['autor_url']})"
+            author = f"[{m['autor']}]({m['autor_url']})"
         else:
-            fuente = f"[{m['titulo'].replace('File:', '')}]({m['pagina']})"
-            autor = m['autor'].replace('|', '/')
-        rows.append(f"| {n} | `imagenes/{m['archivo']}` | {fuente} | {autor} | {lic} | {aproximadas.get(k, 'Coincide con el guion.')} |")
+            source = f"[{m['titulo'].replace('File:', '')}]({m['pagina']})"
+            author = m['autor'].replace('|', '/')
+        rows.append(f"| {n} | `imagenes/{m['archivo']}` | {source} | {author} | {lic} | {approximate.get(k, 'Coincide con el guion.')} |")
     rows += ["", "## Marcos de imagen pendientes (sin imagen libre adecuada)", "",
              "Cada marco es un recuadro editable de borde azul discontinuo con el rótulo «Imagen sugerida: …». "
              "Para reemplazarlo: clic en el marco, *Formato de forma ▸ Relleno ▸ Imagen o textura ▸ Insertar*, y elija un archivo de proporción similar.", "",
              "| Diapositiva | Imagen sugerida | Motivo |", "|---|---|---|"]
     for n, k in sorted(pend):
-        rows.append(f"| {n} | «{pendientes.get(k, k)}» | {motivos.get(k, 'Sin imagen libre adecuada.')} |")
+        rows.append(f"| {n} | «{pending.get(k, k)}» | {reasons.get(k, 'Sin imagen libre adecuada.')} |")
     rows += ["", f"Totales: {len(real)} imágenes reales colocadas ({len({k for _, k in real})} archivos distintos) y {len(pend)} marcos pendientes."]
-    Path(salida).write_text("\n".join(rows) + "\n", encoding="utf8")
+    Path(output).write_text("\n".join(rows) + "\n", encoding="utf8")
 
 
 
 # ------------------------------------------------------------------ build
-def construir(slides, builders, salida, familias=(), fuentes_dir=None, fuente_titulos=None, fuente_texto=None,
-              indice=None, creditos=None, aproximadas=None, motivos=None, pendientes=None, parcial=False, reemplazar=False):
-    salida = Path(salida).expanduser()
-    if salida.exists() and not reemplazar:
+def build(slides, builders, output, families=(), fonts_dir=None, title_font=None, body_font=None,
+              index_path=None, credits=None, approximate=None, reasons=None, pending=None, partial=False, replace=False):
+    output = Path(output).expanduser()
+    if output.exists() and not replace:
         # A delivered deck carries the teacher's own edits (quiz slides, photos): never regenerate over it.
-        sys.exit(f"{salida} ya existe: la presentación entregada se cambia en el archivo del docente, no se rehace.")
+        sys.exit(f"{output} ya existe: la presentación entregada se cambia en el archivo del docente, no se rehace.")
     deck = Deck()
     for i, c in enumerate(slides, 1):
         sl = Sl(deck, c, i)
         fn = builders.get(c["key"])
         if fn is None:
-            if not parcial:
+            if not partial:
                 raise SystemExit(f"Falta el constructor de {c['key']}")
             sl.title(c["titulo"])
             continue
@@ -188,12 +188,12 @@ def construir(slides, builders, salida, familias=(), fuentes_dir=None, fuente_ti
         want = 0 if auto == "todo" else c.get("builds", c["clics"]) - auto
         if clicks != want:
             raise SystemExit(f"Diapositiva {i} ({c['key']}): {clicks} clics, se esperaban {want}")
-    salida.parent.mkdir(parents=True, exist_ok=True)
-    deck.prs.save(salida)
-    spanish(salida)   # every language mark in Spanish (creator rule, 2026-10-15)
-    if familias:
-        incrustar_fuentes(salida, familias, fuentes_dir, fuente_titulos, fuente_texto)
-    sellar(salida, "presentacion")   # plugin version and document kind (spec S6)
-    if indice and creditos and not parcial:
-        escribir_creditos(deck, indice, creditos, aproximadas, motivos, pendientes)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    deck.prs.save(output)
+    spanish(output)   # every language mark in Spanish (creator rule, 2026-10-15)
+    if families:
+        embed_fonts(output, families, fonts_dir, title_font, body_font)
+    apply(output, "presentacion")   # plugin version and document kind (spec S6)
+    if index_path and credits and not partial:
+        write_credits(deck, index_path, credits, approximate, reasons, pending)
     return deck

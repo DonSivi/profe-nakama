@@ -9,9 +9,9 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH
 | Tool | What it does |
 | --- | --- |
 | `pptx_engine.py` | Shapes, lines, text that measures and fits with the deck's real fonts, photos cropped to their frame, slides, titles, build steps and the timing XML |
-| `presentation_pptx.py` | `construir(...)`: builds the deck, checks steps and clicks per slide, sets Spanish, embeds the fonts, stamps the version, writes the image credits |
-| `pptx_merge.py` | `agregar(...)`: adds the next learning outcome's slides to the deck the teacher already edited, keeping their slides byte for byte |
-| `free_images.py` | Free photos (Openverse free banks by default, Unsplash with the teacher's key, Wikimedia Commons, direct links) into the job's image folder, with `indice.json` for the credits |
+| `presentation_pptx.py` | `build(...)`: builds the deck, checks steps and clicks per slide, sets Spanish, embeds the fonts, stamps the version, writes the image credits |
+| `pptx_merge.py` | `add(...)`: adds the next learning outcome's slides to the deck the teacher already edited, keeping their slides byte for byte |
+| `free_images.py` | Free photos (Openverse free banks by default, Unsplash with the teacher's key, Wikimedia Commons, direct links) into the job's image folder, with `index.json` for the credits |
 | `pptx_icons.py` | One vector icon set per deck (SVG with PNG fallback; needs `rsvg-convert`) |
 | `preview.py` | Renders slides to images for the mandatory visual review |
 | `pptx_checks.py` | Text that does not fit, overlaps, minimum sizes, centring, out-of-scope terms, motion and embedded fonts |
@@ -21,9 +21,9 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH
 Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentation/`, as three parts:
 
 1. **Design** (`diseno.py`): the chosen system as tokens and the design's own pieces.
-   - `pptx_engine.usar_diseno(fuentes_dir=<fonts>, titulo=…, titulo_negrita=…, texto=…, texto_negrita=…, tinta=…, tinta_suave=…, acento=…, fondo=<fill>, marco_foto=<fill>, claro=…, imagenes=<image folder>, alt={…}, pendientes={…})`.
+   - `pptx_engine.use_design(fonts_dir=<fonts>, title_font=…, title_bold_font=…, body_font=…, body_bold_font=…, ink=…, soft_ink=…, accent=…, background=<fill>, photo_frame=<fill>, light=…, images=<image folder>, alt={…}, pending={…})`.
    - Plus the design's own components (cards, labels, frames, motifs), built with the engine's primitives.
-   - Optionally `corregir_color` for photos, and `marco_pendiente` for the design's own replaceable frame.
+   - Optionally `color_fix` for photos, and `pending_frame` for the design's own replaceable frame.
 2. **Content** (`contenido.py`): the approved storyboard as a list of slides: `{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto", "builds", and the fields its builder reads}`. Text is transcribed from the approved proposal without changing words.
 3. **Builders** (`diapositivas.py`): one function per slide key, `fn(sl, c)`. Each one composes that slide for its idea (rules in [diseño de diapositivas](slide-design.md)), sets the title with `sl.title(...)`, and lists the build steps in reading order with `sl.click(...)` (a click group) or `sl.then(...)` (an explanation that follows automatically). Name the effect when it matters, e.g. `kind="zoom"` for a key figure or `kind="float-up"` for an arriving step; the default is a fade.
 
@@ -36,18 +36,18 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 
 ## Learning outcome by learning outcome
 
-1. **First outcome:** `construir(slides, builders, "<material folder>/presentaciones/<Unit title>.pptx", familias=[(typeface, regular file, bold file)…], fuentes_dir=…, fuente_titulos=…, fuente_texto=…, indice=<images>/indice.json, creditos=<hidden>/presentacion/creditos-imagenes.md)`.
+1. **First outcome:** `build(slides, builders, "<material folder>/presentaciones/<Unit title>.pptx", families=[(typeface, regular file, bold file)…], fonts_dir=…, title_font=…, body_font=…, index_path=<images>/index.json, credits=<hidden>/presentacion/image-credits.md)`.
 2. **Before showing it:**
    - render every slide with `preview.py` into `<hidden>/previews/` and look at each one (kuma removes the previews after the approval);
-   - run `pptx_checks.py --fuentes <fonts> --fuera-de-alcance "<terms the unit does not teach>"`;
+   - run `pptx_checks.py --fonts <fonts> --out-of-scope "<terms the unit does not teach>"`;
    - fix and rebuild while the teacher has not touched the file.
-3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `agregar(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result, back up the teacher's file with `backup.py guardar` and replace it.
+3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result, back up the teacher's file with `backup.py save` and replace it.
 4. Keep the credits list in step with the images actually used.
 
 ## Images and icons
 
 - **Photos:**
-  - `free_images.py openverse-buscar|openverse-bajar|unsplash-buscar|unsplash-bajar|commons|directa …` into the job's image folder; free licences only. Look at the contact sheet of each search before choosing.
+  - `free_images.py openverse-search|openverse-download|unsplash-search|unsplash-download|commons|direct …` into the job's image folder; free licences only. Look at the contact sheet of each search before choosing.
   - Look at every candidate before placing it (rules in [diseño de diapositivas](slide-design.md) «Image quality»).
   - Without a suitable image, the slide gets a labelled replaceable frame.
-- **Icons:** one set for the whole deck, downloaded once into the topic's hidden folder with its licence. Call `pptx_icons.usar_iconos(<folder>)` before using them.
+- **Icons:** one set for the whole deck, downloaded once into the topic's hidden folder with its licence. Call `pptx_icons.use_icons(<folder>)` before using them.
