@@ -1,0 +1,123 @@
+"""Tests for scripts/cleanup.py, kuma's sweep of what profe-nakama leaves on the teacher's computer.
+
+Run: PYTHONPATH=<python-packages> python3 -m unittest discover -s tests
+"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "plugins" / "profe-nakama" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import backup  # noqa: E402
+import cleanup  # noqa: E402
+import topic  # noqa: E402
+
+TITLE = "Redes de prueba"
+
+
+def touch(path, size=10):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * size)
+    return path
+
+
+class Sweep(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.home = self.tmp / "hidden"
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.home)
+        self.material = self.tmp / "Material"
+        self.material.mkdir()
+        self.hidden = Path(topic.start(self.material, TITLE)["hidden"])
+        self.keep = [
+            touch(self.material / "antología" / f"Antología {TITLE}.docx"),
+            self.material / topic.MARKER,
+            touch(self.home / "preferences" / "profile.json"),
+            touch(self.home / "preferences" / "configuracion.txt"),
+            touch(self.hidden / "book.md"),
+            touch(self.hidden / "practices" / "practica-1.json"),
+            touch(self.hidden / "fonts" / "Inter.ttf"),
+            touch(self.hidden / "images" / "huerto.jpg"),
+            touch(self.hidden / "images" / "indice.json"),
+            touch(self.hidden / "diagnoses" / "2026-10-17.md"),
+        ]
+        self.safe = [
+            touch(self.hidden / "previews" / "slide-01.png", 500),
+            touch(self.hidden / "images" / "candidatos" / "huerto.png", 300),
+            touch(self.hidden / "presentation" / "__pycache__" / "diseno.cpython-39.pyc"),
+            touch(self.hidden / "presentation" / "diseno.py.bak"),
+        ]
+
+    def tearDown(self):
+        os.environ.pop("PROFE_NAKAMA_HOME", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def paths(self, items, safe=None):
+        return {Path(i["path"]) for i in items if safe is None or i["safe"] == safe}
+
+    def test_review_lists_the_temporary_files_as_safe_and_changes_nothing(self):
+        items = cleanup.review(topic_dir=self.hidden)
+        self.assertEqual(self.paths(items, safe=True), {self.hidden / "previews", self.hidden / "images" / "candidatos",
+                                                        self.hidden / "presentation" / "__pycache__",
+                                                        self.hidden / "presentation" / "diseno.py.bak"})
+        for path in self.safe:
+            self.assertTrue(path.exists())
+
+    def test_review_never_lists_deliverables_preferences_or_work_files(self):
+        listed = self.paths(cleanup.review())
+        for path in self.keep:
+            self.assertFalse(any(path == p or p in path.parents for p in listed), path)
+
+    def test_clean_safe_removes_only_the_temporary_files(self):
+        freed = cleanup.clean_safe(self.hidden)
+        self.assertEqual(freed, 500 + 300 + 10 + 10)
+        for path in self.safe:
+            self.assertFalse(path.exists(), path)
+        for path in self.keep:
+            self.assertTrue(path.exists(), path)
+
+    def test_backup_of_a_file_that_is_gone_is_offered_and_a_live_one_is_not(self):
+        live = self.keep[0]
+        gone = touch(self.material / "practicas" / "RA1" / "Práctica 1 RA1 - Vieja.docx")
+        backup.guardar(live)
+        old_copy = backup.guardar(gone).parent
+        gone.unlink()
+        items = cleanup.review()
+        self.assertIn(old_copy, self.paths(items, safe=False))
+        self.assertNotIn(backup.slot(live).parent, self.paths(items))
+
+    def test_topic_whose_material_folder_vanished_is_offered_but_never_removed_on_its_own(self):
+        shutil.rmtree(self.material)
+        items = cleanup.review()
+        self.assertIn(self.hidden, self.paths(items, safe=False))
+        cleanup.clean_safe(self.hidden)
+        self.assertTrue((self.hidden / "book.md").exists())
+
+    def test_leftovers_of_older_versions_are_offered(self):
+        old_jobs = touch(self.home / "trabajos" / "x" / "soporte" / "libro.md").parents[2]
+        stray = touch(self.home / "practica_docx.py")
+        data = self.tmp / "plugin-data"
+        touch(data / "python-packages" / "docx" / "__init__.py")
+        old_deps = touch(data / "deps" / "docx" / "__init__.py").parents[1]
+        listed = self.paths(cleanup.review(data_dir=data), safe=False)
+        self.assertTrue({old_jobs, stray, old_deps} <= listed)
+
+    def test_remove_refuses_anything_the_review_did_not_offer(self):
+        with self.assertRaises(cleanup.NotOffered):
+            cleanup.remove([self.home / "preferences"])
+        self.assertTrue((self.home / "preferences" / "profile.json").exists())
+
+    def test_remove_deletes_what_the_teacher_approved(self):
+        gone = touch(self.material / "Vieja.docx")
+        copy = backup.guardar(gone).parent
+        gone.unlink()
+        cleanup.remove([copy])
+        self.assertFalse(copy.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -38,7 +38,7 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 
 1. **First outcome:** `construir(slides, builders, "<material folder>/presentaciones/<Unit title>.pptx", familias=[(typeface, regular file, bold file)…], fuentes_dir=…, fuente_titulos=…, fuente_texto=…, indice=<images>/indice.json, creditos=<hidden>/presentacion/creditos-imagenes.md)`.
 2. **Before showing it:**
-   - render every slide with `preview.py` and look at each one;
+   - render every slide with `preview.py` into `<hidden>/previews/` and look at each one (kuma removes the previews after the approval);
    - run `pptx_checks.py --fuentes <fonts> --fuera-de-alcance "<terms the unit does not teach>"`;
    - fix and rebuild while the teacher has not touched the file.
 3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `agregar(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result, back up the teacher's file with `backup.py guardar` and replace it.

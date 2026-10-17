@@ -1,0 +1,151 @@
+"""kuma's sweep: what profe-nakama leaves on the teacher's computer that no longer serves (creator, 2026-10-17).
+
+Never touched: the deliverables and the hidden marker in the material folder, the teacher's preferences, and each
+topic's work files (book.md, specs, fonts, downloaded images, manifest, diagnoses), which later stages and
+changes after delivery still need.
+
+Two kinds of leftovers:
+- safe: temporary files that are always rebuilt when needed (slide previews, photo-search contact sheets and
+  candidates, Python caches, .bak and .tmp files). luffy has kuma remove them after every stage the teacher approves.
+- ask: things only the teacher can decide on (a backup whose document no longer exists, a topic whose material
+  folder is gone, leftovers of older versions). kuma lists them and removes only what the teacher approves.
+
+Usage:
+  python3 cleanup.py review [--topic <hidden topic folder>] [--data <plugin data folder>] [--json]
+  python3 cleanup.py clean-safe <hidden topic folder>
+  python3 cleanup.py remove [--data <plugin data folder>] <path> [<path> …]   only paths the review offered
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import backup  # noqa: E402
+import topic  # noqa: E402
+
+SAFE_DIRS = {"previews", "candidatos", "__pycache__"}
+SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
+LEGACY = ["trabajos", "respaldos", "preferencias"]   # folders of versions before 1.0.0
+
+
+class NotOffered(Exception):
+    """A path the review did not offer: kuma never removes it."""
+
+
+def size(path):
+    path = Path(path)
+    if path.is_file() or path.is_symlink():
+        return path.lstat().st_size
+    return sum(f.lstat().st_size for f in path.rglob("*") if f.is_file() or f.is_symlink())
+
+
+def item(path, kind, safe):
+    return {"path": str(path), "kind": kind, "safe": safe, "size": size(path)}
+
+
+def safe_items(topic_dir):
+    """Temporary files inside one hidden topic folder."""
+    out, topic_dir = [], Path(topic_dir)
+    for path in sorted(topic_dir.rglob("*")):
+        if any(parent.name in SAFE_DIRS for parent in path.parents if topic_dir in parent.parents):
+            continue   # already covered by its folder
+        if path.is_dir() and path.name in SAFE_DIRS:
+            out.append(item(path, {"previews": "vistas previas", "candidatos": "búsquedas de fotos",
+                                   "__pycache__": "archivos temporales"}[path.name], True))
+        elif path.is_file() and path.suffix in SAFE_SUFFIXES:
+            out.append(item(path, "archivos temporales", True))
+    return out
+
+
+def ask_items(data_dir=None):
+    out, home = [], topic.home()
+    for slot in sorted(p for p in (home / "backups").glob("*") if p.is_dir()):
+        origin = slot / backup.ORIGIN
+        if not origin.exists():
+            out.append(item(slot, "respaldo de una versión anterior del plugin", False))
+        elif not Path(origin.read_text(encoding="utf-8").strip()).exists():
+            out.append(item(slot, "respaldo de un documento que ya no existe", False))
+    for hidden, record in topic.records():
+        if not Path(record.get("folder", "")).exists():
+            out.append(dict(item(hidden, "tema cuya carpeta de material no se encuentra", False), topic=record.get("topic")))
+    for name in LEGACY:
+        if (home / name).exists():
+            out.append(item(home / name, "carpeta de una versión anterior del plugin", False))
+    for path in sorted(home.glob("*")):
+        if path.is_file() and path.suffix in {".py", ".bak", ".tmp"}:
+            out.append(item(path, "archivo suelto de una versión anterior del plugin", False))
+    if data_dir and (Path(data_dir) / "deps").exists():
+        out.append(item(Path(data_dir) / "deps", "componentes de Python de una versión anterior", False))
+    return out
+
+
+def review(topic_dir=None, data_dir=None):
+    dirs = [Path(topic_dir)] if topic_dir else [d for d, _ in topic.records()]
+    out = [i for d in dirs for i in safe_items(d)]
+    return out + ask_items(data_dir)
+
+
+def delete(path):
+    path = Path(path)
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def clean_safe(topic_dir):
+    """Remove the temporary files of one topic; returns the bytes freed."""
+    items = safe_items(topic_dir)
+    for i in items:
+        delete(i["path"])
+    return sum(i["size"] for i in items)
+
+
+def remove(paths, data_dir=None):
+    """Remove leftovers the teacher approved; every path must be one the review offers right now."""
+    offered = {Path(i["path"]).resolve() for i in review(data_dir=data_dir)}
+    wanted = [Path(p).resolve() for p in paths]
+    missing = [str(p) for p in wanted if p not in offered]
+    if missing:
+        raise NotOffered(", ".join(missing))
+    freed = sum(size(p) for p in wanted)
+    for p in wanted:
+        delete(p)
+    return freed
+
+
+def mb(n):
+    return f"{n / 1_000_000:.1f} MB".replace(".", ",")
+
+
+def main(argv):
+    if argv[:1] == ["review"]:
+        opts = dict(zip(argv[1::2], argv[2::2]))
+        items = review(opts.get("--topic"), opts.get("--data"))
+        if "--json" in argv:
+            print(json.dumps(items, ensure_ascii=False, indent=2))
+        else:
+            for i in items:
+                print(f"{'seguro' if i['safe'] else 'preguntar'}\t{mb(i['size'])}\t{i['kind']}\t{i['path']}")
+            print(f"Total: {mb(sum(i['size'] for i in items))}")
+        return 0
+    if len(argv) == 2 and argv[0] == "clean-safe":
+        print(f"Liberado: {mb(clean_safe(argv[1]))}")
+        return 0
+    if len(argv) >= 2 and argv[0] == "remove":
+        data, paths = (argv[2], argv[3:]) if argv[1] == "--data" else (None, argv[1:])
+        try:
+            print(f"Liberado: {mb(remove(paths, data))}")
+        except NotOffered as e:
+            print(f"No se borró nada: kuma no ofreció {e}")
+            return 3
+        return 0
+    print(__doc__.split("\n\n")[3])
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

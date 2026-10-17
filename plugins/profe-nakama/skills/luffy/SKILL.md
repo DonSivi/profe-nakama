@@ -17,6 +17,7 @@ Luffy is the captain and the entry point of profe-nakama. It starts every projec
 | zoro | Exam | only when the teacher asks for one |
 | franky | Pedagogical plan | last, from what was really made |
 | chopper | Diagnosis of a project against every rule | whenever the teacher asks for a review |
+| kuma | Cleaning the temporary files profe-nakama leaves | after every stage the teacher approves, and whenever the teacher asks |
 
 Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Python dependencies live in `${CLAUDE_PLUGIN_DATA}/python-packages`: run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
@@ -77,6 +78,8 @@ When a job already exists (step 1 found it), skip the wizard: read the job's tra
 4. **sanji** (project) and **zoro** (exam): only on request, at any point after the Antología of the outcomes they cover is approved.
 5. **franky:** the plan, last, from what was really made.
 6. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy delegates the fixes to the owning skills.
+
+7. **kuma:** after every stage the teacher approves (an outcome of the Antología, a questionnaire, a practice, the presentation, the project, the exam, the plan), call kuma for this topic so no temporary files pile up; and whenever the teacher asks to clean.
 
 Hand-offs between skills always go through luffy: after each step, record it in the job tracker and decide the next one.
 
