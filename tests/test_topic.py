@@ -1,0 +1,107 @@
+"""Tests for scripts/topic.py: the link between the teacher's material folder and its hidden topic folder.
+
+Run: PYTHONPATH=<python-packages> python3 -m unittest discover -s tests
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "plugins" / "profe-nakama" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from docx import Document  # noqa: E402
+
+import stamp  # noqa: E402
+import topic  # noqa: E402
+
+TITLE = "Internet de todo y seguridad de los datos"
+
+
+class TopicLink(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.home = self.tmp / "hidden"
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.home)
+        self.folder = self.tmp / "Material IdT"
+        self.folder.mkdir()
+
+    def tearDown(self):
+        os.environ.pop("PROFE_NAKAMA_HOME", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def docx(self, folder, kind="antologia"):
+        path = folder / "antología" / f"Antología {TITLE}.docx"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Document().save(path)
+        stamp.sellar(path, kind)
+        return path
+
+    def test_start_creates_the_hidden_folder_with_the_exact_title_and_a_marker(self):
+        info = topic.start(self.folder, TITLE)
+        hidden = self.home / "topics" / TITLE
+        self.assertEqual(Path(info["hidden"]), hidden)
+        record = json.loads((hidden / "topic.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["topic"], TITLE)
+        self.assertEqual(Path(record["folder"]), self.folder.resolve())
+        marker = json.loads((self.folder / topic.MARKER).read_text(encoding="utf-8"))
+        self.assertEqual(marker, {"id": record["id"], "topic": TITLE})
+        self.assertEqual(os.listdir(self.folder), [topic.MARKER])   # no topic subfolder, no container
+
+    def test_moved_or_renamed_folder_is_still_recognized(self):
+        first = topic.start(self.folder, TITLE)
+        moved = self.tmp / "Otro lugar" / "IdT 2026"
+        moved.parent.mkdir()
+        self.folder.rename(moved)
+        found = topic.find(moved)
+        self.assertEqual(found["status"], "linked")
+        self.assertEqual(found["hidden"], first["hidden"])
+        record = json.loads((Path(first["hidden"]) / "topic.json").read_text(encoding="utf-8"))
+        self.assertEqual(Path(record["folder"]), moved.resolve())
+
+    def test_lost_marker_is_recovered_from_the_document_stamps(self):
+        first = topic.start(self.folder, TITLE)
+        self.docx(self.folder)
+        (self.folder / topic.MARKER).unlink()
+        found = topic.find(self.folder)
+        self.assertEqual(found["status"], "relinked")
+        self.assertEqual(found["hidden"], first["hidden"])
+        self.assertTrue((self.folder / topic.MARKER).exists())
+
+    def test_folder_without_marker_or_stamps_is_unlinked(self):
+        self.assertEqual(topic.find(self.folder)["status"], "unlinked")
+        self.assertEqual(topic.main(["find", str(self.folder)]), 2)
+
+    def test_start_refuses_a_folder_that_holds_another_topic(self):
+        topic.start(self.folder, TITLE)
+        with self.assertRaises(topic.OtherTopic):
+            topic.start(self.folder, "Redes de computadoras")
+        self.assertEqual(topic.start(self.folder, TITLE)["status"], "linked")   # same topic: just found again
+
+    def test_same_title_in_another_folder_gets_its_own_hidden_folder(self):
+        topic.start(self.folder, TITLE)
+        other = self.tmp / "Otro grupo"
+        other.mkdir()
+        info = topic.start(other, TITLE)
+        self.assertEqual(Path(info["hidden"]).name, f"{TITLE} (2)")
+
+    def test_title_characters_windows_cannot_store_are_dropped(self):
+        info = topic.start(self.folder, "Redes: conceptos / básicos?")
+        self.assertEqual(Path(info["hidden"]).name, "Redes conceptos básicos")
+
+    def test_stamp_carries_the_topic_id_of_its_material_folder(self):
+        info = topic.start(self.folder, TITLE)
+        self.assertEqual(stamp.leer(self.docx(self.folder))["tema"], info["id"])
+
+    def test_stamp_outside_a_material_folder_keeps_version_and_kind_only(self):
+        path = self.docx(self.tmp / "suelto")
+        self.assertEqual(stamp.leer(path)["documento"], "antologia")
+        self.assertEqual(stamp.leer(path)["version"], stamp.plugin_version())
+        self.assertIsNone(stamp.leer(path)["tema"])
+
+
+if __name__ == "__main__":
+    unittest.main()

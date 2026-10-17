@@ -1,6 +1,6 @@
-"""Automatic part of chopper's diagnosis: runs every validator over a job folder and reports per document category.
+"""Automatic part of chopper's diagnosis: runs every validator over a material folder and reports per document category.
 
-Usage: python3 diagnosis.py <job folder: trabajos/<Unit title>> [--fuentes <deck fonts>] [--fuera-de-alcance "DNS,IP"] [--json]
+Usage: python3 diagnosis.py <material folder> [--fuentes <deck fonts>] [--fuera-de-alcance "DNS,IP"] [--json]
 
 Checks, per document:
 - paquete: the file has two parts with the same name (a broken package Word may repair or misread);

@@ -44,11 +44,11 @@ def source_with(blocks):
 
 def build(text):
     folder = Path(tempfile.mkdtemp())
-    (folder / "libro.md").write_text(text, encoding="utf-8")
-    (folder / "antologia.json").write_text(json.dumps(SPEC, ensure_ascii=False), encoding="utf-8")
+    (folder / "book.md").write_text(text, encoding="utf-8")
+    (folder / "anthology.json").write_text(json.dumps(SPEC, ensure_ascii=False), encoding="utf-8")
     out = folder / "Antología.docx"
-    result = subprocess.run([sys.executable, str(SCRIPTS / "anthology_docx.py"), str(folder / "libro.md"),
-                             str(folder / "antologia.json"), str(out)], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(SCRIPTS / "anthology_docx.py"), str(folder / "book.md"),
+                             str(folder / "anthology.json"), str(out)], capture_output=True, text=True)
     return result, out
 
 

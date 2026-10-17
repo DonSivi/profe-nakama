@@ -76,5 +76,5 @@ Nami's rules are split by the moment they are needed. Read each file when its st
 
 ## Output
 
-`trabajos/<Unit title>/presentaciones/<Unit title>.pptx`, plus a teacher-only image credits and replacement list in the job's support folder. Report the PPTX path, source coverage, image-frame replacement notes, and verified versus unverified motion and visual checks.
+`presentaciones/<Unit title>.pptx`, plus a teacher-only image credits and replacement list in the topic's hidden folder. Report the PPTX path, source coverage, image-frame replacement notes, and verified versus unverified motion and visual checks.
 

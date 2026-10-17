@@ -11,7 +11,7 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path 
 
 Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
+The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
@@ -41,11 +41,11 @@ The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~
 ## Steps
 
 1. Propose three alternatives for the learning outcome and stop.
-2. Write the chosen practice's spec (JSON) in the job's support folder and build it with `scripts/practice_docx.py`.
+2. Write the chosen practice's spec (JSON) in the topic's hidden folder and build it with `scripts/practice_docx.py`.
 3. Run `scripts/check_pages.py` and `python3 scripts/language.py --check <file>`; fix by content decisions, never by padding.
 4. Compare it against the teacher's sample element by element, then show it and stop for approval.
 5. On approval, hand back to luffy.
 
 ## Output
 
-`trabajos/<Unit title>/practicas/RA<n>/Práctica <k> RA<n> - <Título>.docx`. Practices are numbered per learning outcome; each outcome starts again at «Práctica 1». Specs go to `~/.profe-nakama/trabajos/<unit-slug>/soporte/practicas/`, never to the job folder.
+`practicas/RA<n>/Práctica <k> RA<n> - <Título>.docx`. Practices are numbered per learning outcome; each outcome starts again at «Práctica 1». Specs go to `~/.profe-nakama/topics/<Tema>/practices/`, never to the material folder.

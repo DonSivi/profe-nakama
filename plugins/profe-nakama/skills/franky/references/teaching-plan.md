@@ -68,4 +68,4 @@ Purpose: the teacher knows, before each class, where the questionnaire is worth 
 
 ## Generator
 
-`scripts/teaching_plan_docx.py spec.json out.docx` builds the document from a JSON spec (administrative data, and per RA: literal RA, saberes with levels, D/ and E/ paragraphs, evidences). It measures every strategy and evidence paragraph with Century Gothic (from Microsoft Word's fonts when available) and stops if one exceeds 5 lines. Output: `trabajos/<Unit title>/planeamiento/Plan de práctica pedagógica.docx`.
+`scripts/teaching_plan_docx.py spec.json out.docx` builds the document from a JSON spec (administrative data, and per RA: literal RA, saberes with levels, D/ and E/ paragraphs, evidences). It measures every strategy and evidence paragraph with Century Gothic (from Microsoft Word's fonts when available) and stops if one exceeds 5 lines. Output: `planeamiento/Plan de práctica pedagógica.docx`.

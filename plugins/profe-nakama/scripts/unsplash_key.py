@@ -1,7 +1,7 @@
 """The teacher's optional Unsplash key, in a plain settings file the agent prepares and opens for them (creator,
 2026-10-10). The teacher never uses a terminal, commands, environment variables or the chat for it.
 
-    python3 unsplash_key.py preparar   create ~/.profe-nakama/preferencias/configuracion.txt (if absent) with an
+    python3 unsplash_key.py preparar   create ~/.profe-nakama/preferences/configuracion.txt (if absent) with an
                                          empty «UNSPLASH_KEY=» line, and open it in the computer's text editor
                                          (TextEdit on macOS, Notepad on Windows); the teacher pastes, saves, closes
     python3 unsplash_key.py revisar    say, in plain words, whether a key is saved and whether Unsplash accepts it
@@ -16,7 +16,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-ARCHIVO = Path("~/.profe-nakama/preferencias/configuracion.txt")
+ARCHIVO = Path("~/.profe-nakama/preferences/configuracion.txt")
 PLANTILLA = """# Configuración de Profe Nakama
 #
 # Para usar fotos de Unsplash, pegue su «Access Key» después del signo =, sin espacios.

@@ -25,17 +25,19 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 ## 2. Plan one independent job per unit
 
-### Job folder layout
+### Folder layout
 
-- Use `trabajos/<Unit title>/antología/` (the student book, saved as «Antología <Unit title>.docx»; every folder in lower case) (literal unit title with spaces: no hyphens or underscores in any folder or file the user sees; creator, 2026-10-13), `practicas/`, `presentaciones/`, `proyecto/` (only when a project is made; name tentative, the user will confirm it).
-- The user's job folder holds ONLY those deliverables: never put scripts, `.deps`, sources, manifests, previews, images, keys, trackers or history there (the user rejected `soporte/` and `historial/` in the job folder, 2026-10-10).
-- Everything else lives in a hidden support folder outside it, `~/.profe-nakama/trabajos/<unit-slug>/soporte/`; generators write their outputs into the job folder by absolute path.
-- Never keep old versions of deliverables, practice specs or tests in the job folder; temporary checks go to the session scratchpad.
+- The deliverable folders go right in the material folder, the folder where Claude was opened and the teacher confirmed (luffy wizard step 1): never a topic folder or a container such as `trabajos/` around them (creator, 2026-10-17).
+- Use `antología/` (the student book, saved as «Antología <Unit title>.docx»; every folder in lower case) (literal unit title with spaces: no hyphens or underscores in any folder or file the user sees; creator, 2026-10-13), `practicas/`, `presentaciones/`, `proyecto/` (only when a project is made; name tentative, the user will confirm it).
+- The user's material folder holds ONLY those deliverables: never put scripts, `.deps`, sources, manifests, previews, images, keys, trackers or history there (the user rejected `soporte/` and `historial/` in the material folder, 2026-10-10). The only exception is the hidden marker `.profe-nakama` (`scripts/topic.py`), which links the folder to its hidden folder.
+- Everything else lives in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/`, named exactly like the unit title (no hyphens, no slugs): `book.md`, specs (`practices/`, `project/`, `exam/`, `plan/`, `presentation/`), `fonts/`, `images/`, `icons/`, `previews/`, `diagnoses/`, the manifest and `preferences.md`. Generators write their outputs into the material folder by absolute path.
+- Never keep old versions of deliverables, practice specs or tests in the material folder; temporary checks go to the session scratchpad.
 
 ### Job identity
 
-- Make safe unique slugs and sequential filenames that visibly associate the original theme with each artifact.
-- A new requested job gets a new identity; on collision, suffix/version a genuinely new job rather than overwriting it.
+- One material folder holds one topic; its identity is the topic id in the marker and in every document stamp (`scripts/topic.py`, `scripts/stamp.py`).
+- Use sequential filenames that visibly associate the original theme with each artifact.
+- A new requested topic gets its own material folder and hidden folder; the same title in another folder gets «<Tema> (2)» as its hidden folder, never the other one's.
 - Corrections explicitly targeting the same job may update that job.
 
 ### Default outputs per unit
@@ -65,7 +67,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 - Generate each document from scratch exactly once (version 1).
 - After delivery, every change is made IN PLACE on the user's file, touching only what was asked; never rebuild it (the reference book generator refuses to overwrite a delivered file). This keeps the user's own edits and the table of contents Word computed.
-- Before each in-place edit, run `scripts/backup.py guardar <file>`: it keeps ONE copy of the previous version in `~/.profe-nakama/respaldos/`, replacing the last one, so disk use never grows; «volvé a como estaba» → `backup.py restaurar <file>`.
+- Before each in-place edit, run `scripts/backup.py guardar <file>`: it keeps ONE copy of the previous version in `~/.profe-nakama/backups/`, replacing the last one, so disk use never grows; «volvé a como estaba» → `backup.py restaurar <file>`.
 - Full history with Git is optional and chosen once in the initial setup; the agent runs it invisibly and the user never types Git commands.
 - NEVER offer Office automation for this (or anything else) unless the user explicitly asks: it is unwelcome.
 - The book's version-1 table of contents and when the user updates it: see [book](../../robin/references/anthology.md) «Table of contents».
@@ -99,7 +101,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 Before the first generated file of a job, settle these once and record the answers in the job tracker:
 1. **Image source** (only when a presentation is part of the job; creator, 2026-10-16): by default the photos come from free banks through Openverse (Wikimedia Commons, Flickr and others; free licences only; no account needed). Offer, once, the teacher's own free Unsplash account for higher-quality photos, and accept a no without insisting.
-   - **The key never goes in the chat, and the teacher never uses a terminal** (creator, 2026-10-10). If the teacher wants Unsplash: help them create the key (below); then run `python3 "<plugin>/scripts/unsplash_key.py" preparar` yourself. It creates `~/.profe-nakama/preferencias/configuracion.txt` with an empty `UNSPLASH_KEY=` line and opens it in the computer's own text editor (TextEdit on macOS, Notepad on Windows). Tell the teacher, in plain words: «Se abrió un archivo de texto. Pegue su clave después del signo =, guarde con Comando+S (Control+G o Control+S en Windows) y ciérrelo. Avíseme cuando esté listo.» Then run `unsplash_key.py revisar`, which says whether a key is saved and accepted without showing it. Never read, print or copy that file with any tool. If a teacher pastes the key in the chat anyway, do not repeat or use it; explain in plain words why the text file is safer and open it for them.
+   - **The key never goes in the chat, and the teacher never uses a terminal** (creator, 2026-10-10). If the teacher wants Unsplash: help them create the key (below); then run `python3 "<plugin>/scripts/unsplash_key.py" preparar` yourself. It creates `~/.profe-nakama/preferences/configuracion.txt` with an empty `UNSPLASH_KEY=` line and opens it in the computer's own text editor (TextEdit on macOS, Notepad on Windows). Tell the teacher, in plain words: «Se abrió un archivo de texto. Pegue su clave después del signo =, guarde con Comando+S (Control+G o Control+S en Windows) y ciérrelo. Avíseme cuando esté listo.» Then run `unsplash_key.py revisar`, which says whether a key is saved and accepted without showing it. Never read, print or copy that file with any tool. If a teacher pastes the key in the chat anyway, do not repeat or use it; explain in plain words why the text file is safer and open it for them.
    - Without a key, or with the key removed, the free banks are used.
    - Guide the user screen by screen with the exact visible labels instead of handing over a URL: If the user already has an Unsplash account, they do not register again: once logged in, the top menu shows «Your apps» → «New Application». Without an account: Unsplash home → footer → «Developers/API» → «Register as a developer». «Account settings › Applications» only lists connected apps and is the wrong place. Then «New Application» → accept the terms checkboxes → name and description → create → copy the «Access Key» from the «Keys» section. If a label differs, ask for a screenshot and adapt. The same screen-by-screen rule applies to any setup the user must do (permissions, accounts, settings).
 2. **Teacher and school names:** ask once, one question at a time, for the teacher's full name as it should appear on documents («Docente: …»), then the school name, if not already recorded for this user. Record both in the job tracker and in each practice spec (`docente`, `colegio`). They fill the practice header now and are reused wherever the user later wants them (other documents, deck closing slide). Never invent or copy them from a sample; the bundled sample carries placeholders («Nombre del docente»).

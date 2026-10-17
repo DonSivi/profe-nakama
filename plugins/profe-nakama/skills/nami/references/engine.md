@@ -18,7 +18,7 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH
 
 ## The job's deck script
 
-Write it in the job's support folder, `~/.profe-nakama/trabajos/<unit-slug>/soporte/presentacion/`, as three parts:
+Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentation/`, as three parts:
 
 1. **Design** (`diseno.py`): the chosen system as tokens and the design's own pieces.
    - `pptx_engine.usar_diseno(fuentes_dir=<fonts>, titulo=…, titulo_negrita=…, texto=…, texto_negrita=…, tinta=…, tinta_suave=…, acento=…, fondo=<fill>, marco_foto=<fill>, claro=…, imagenes=<image folder>, alt={…}, pendientes={…})`.
@@ -36,7 +36,7 @@ Write it in the job's support folder, `~/.profe-nakama/trabajos/<unit-slug>/sopo
 
 ## Learning outcome by learning outcome
 
-1. **First outcome:** `construir(slides, builders, "<job>/presentaciones/<Unit title>.pptx", familias=[(typeface, regular file, bold file)…], fuentes_dir=…, fuente_titulos=…, fuente_texto=…, indice=<images>/indice.json, creditos=<support>/presentacion/creditos-imagenes.md)`.
+1. **First outcome:** `construir(slides, builders, "<material folder>/presentaciones/<Unit title>.pptx", familias=[(typeface, regular file, bold file)…], fuentes_dir=…, fuente_titulos=…, fuente_texto=…, indice=<images>/indice.json, creditos=<hidden>/presentacion/creditos-imagenes.md)`.
 2. **Before showing it:**
    - render every slide with `preview.py` and look at each one;
    - run `pptx_checks.py --fuentes <fonts> --fuera-de-alcance "<terms the unit does not teach>"`;
@@ -50,4 +50,4 @@ Write it in the job's support folder, `~/.profe-nakama/trabajos/<unit-slug>/sopo
   - `free_images.py openverse-buscar|openverse-bajar|unsplash-buscar|unsplash-bajar|commons|directa …` into the job's image folder; free licences only. Look at the contact sheet of each search before choosing.
   - Look at every candidate before placing it (rules in [diseño de diapositivas](slide-design.md) «Image quality»).
   - Without a suitable image, the slide gets a labelled replaceable frame.
-- **Icons:** one set for the whole deck, downloaded once into the job's support folder with its licence. Call `pptx_icons.usar_iconos(<folder>)` before using them.
+- **Icons:** one set for the whole deck, downloaded once into the topic's hidden folder with its licence. Call `pptx_icons.usar_iconos(<folder>)` before using them.

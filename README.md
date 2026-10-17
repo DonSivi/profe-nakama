@@ -79,7 +79,7 @@ Abrí Claude Code en la carpeta donde querés guardar tu material y escribí:
 
 O simplemente contale a Claude lo que necesitás, por ejemplo *«quiero armar el material de la unidad Internet de todo con el programa de décimo»*. Luffy te hace unas pocas preguntas, una a la vez (tu nombre, tu colegio, el programa y qué materiales querés), y va armando todo **resultado de aprendizaje por resultado de aprendizaje**, mostrándote cada parte antes de seguir.
 
-Los documentos quedan en la carpeta `trabajos/` de donde abriste Claude Code. Tus datos y preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
+Creá una carpeta para cada tema y abrí Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy te pregunta primero si esa es la carpeta correcta. Podés moverla o cambiarle el nombre cuando quieras: Profe Nakama la sigue reconociendo. Tus datos de trabajo y tus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
 
 ## Recibir las actualizaciones
 

@@ -20,11 +20,11 @@ A short version of the finished book: only the most important ideas of each lear
 
 ## Keeping it in step with the book
 
-The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `python3 scripts/summary_docx.py --cambios <libro.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten. Report to the user, in plain words, which parts of the summary were updated and why.
+The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `python3 scripts/summary_docx.py --cambios <book.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten. Report to the user, in plain words, which parts of the summary were updated and why.
 
 ## Workflow
 
-The summary is generated only once the whole Antología is approved (every learning outcome). When the Antología is finished, ask the user exactly: «¿Deseas generar el resumen de la Antología?». On yes, build the complete summary (every learning outcome with Antología text) in one go, check it and deliver it (creator, 2026-10-15; the RA-by-RA review was only to settle the style). Output: `trabajos/<Unit title>/resumen/Resumen <Unit title>.docx`.
+The summary is generated only once the whole Antología is approved (every learning outcome). When the Antología is finished, ask the user exactly: «¿Deseas generar el resumen de la Antología?». On yes, build the complete summary (every learning outcome with Antología text) in one go, check it and deliver it (creator, 2026-10-15; the RA-by-RA review was only to settle the style). Output: `resumen/Resumen <Unit title>.docx`.
 
 ## Closing message (creator, 2026-10-15)
 

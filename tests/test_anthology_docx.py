@@ -57,11 +57,11 @@ def paragraphs(path):
 
 def build(spec=SPEC, out=None, extra=()):
     folder = Path(tempfile.mkdtemp())
-    (folder / "libro.md").write_text(SOURCE, encoding="utf-8")
-    (folder / "antologia.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    (folder / "book.md").write_text(SOURCE, encoding="utf-8")
+    (folder / "anthology.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     out = out or folder / f"Antología {UNIT}.docx"
-    result = subprocess.run([sys.executable, str(SCRIPTS / "anthology_docx.py"), str(folder / "libro.md"),
-                             str(folder / "antologia.json"), str(out), *extra], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(SCRIPTS / "anthology_docx.py"), str(folder / "book.md"),
+                             str(folder / "anthology.json"), str(out), *extra], capture_output=True, text=True)
     return result, out
 
 

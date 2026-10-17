@@ -4,7 +4,7 @@ licence. Every download goes to the job's image folder as <clave>.jpg (longest
 side ≤ 2000 px) and is recorded in <carpeta>/indice.json (source, author, licence) for the teacher-only credits.
 
 Only free licences are accepted: Unsplash License, CC0, public domain, CC BY and CC BY-SA. The Unsplash key is read
-from the teacher's settings file ~/.profe-nakama/preferencias/configuracion.txt (line «UNSPLASH_KEY=», which the
+from the teacher's settings file ~/.profe-nakama/preferences/configuracion.txt (line «UNSPLASH_KEY=», which the
 agent opens for them with unsplash_key.py) or, for maintainers, the environment variable UNSPLASH_ACCESS_KEY; it is
 never printed, written elsewhere or shown in the conversation.
 

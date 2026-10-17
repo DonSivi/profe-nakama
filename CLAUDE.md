@@ -59,6 +59,11 @@ La versión vive solo en `plugin.json` (nunca también en `marketplace.json`). C
 - Los commits de este repositorio usan el correo anónimo de GitHub (`git config user.email`, solo en este repositorio).
 - `odd/` (el seguimiento de trabajo de Claude), `ARRANQUE.md` y `.atl/` son locales y no se publican (`.gitignore`).
 
+## Nombres
+
+- **Lo que ve el docente, en español; lo de adentro, en inglés** (creador, 2026-10-17). En español: las carpetas del material (`antología/`, `cuestionarios/`…), los nombres de los documentos y `configuracion.txt`, que el docente abre. En inglés: las carpetas y archivos del plugin, de las pruebas y de `tools/`, y la carpeta oculta del docente (`~/.profe-nakama/topics/`, `preferences/`, `backups/`).
+- Claude Code exige tal cual `.claude-plugin/`, `plugin.json`, `marketplace.json`, `skills/` y `SKILL.md`; el resto se puede renombrar actualizando sus rutas.
+
 ## Dónde está cada cosa
 
 | Qué | Dónde |

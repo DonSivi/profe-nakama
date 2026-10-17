@@ -35,7 +35,7 @@ Block: Visual components and page flow — shared by every Word document that us
 
 ## Writing components in a source (creator, 2026-10-16; spec S11)
 
-A document written from a Markdown source (the Antología's `libro.md`) marks each approved component exactly where it goes, as a block; the generator builds it with the catalog (`scripts/word_blocks.py`). The writer chooses the component by how the content is best understood (rules above); the block only records that choice.
+A document written from a Markdown source (the Antología's `book.md`) marks each approved component exactly where it goes, as a block; the generator builds it with the catalog (`scripts/word_blocks.py`). The writer chooses the component by how the content is best understood (rules above); the block only records that choice.
 
 ````
 ```componente <tipo>

@@ -11,7 +11,7 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path 
 
 Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
+The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
@@ -37,8 +37,8 @@ The spec's `colegio`, `docente` and `escudo` come from the teacher's profile, `~
 ### Written exam
 
 1. Ask the questions of «Before building», one at a time.
-2. Write the spec (JSON) in `~/.profe-nakama/trabajos/<unit-slug>/soporte/examen/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`).
-3. Build with `scripts/exam_docx.py <spec.json> "<job>/examen/Examen <Unit title>.docx"`.
+2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/exam/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`).
+3. Build with `scripts/exam_docx.py <spec.json> "<material folder>/examen/Examen <Unit title>.docx"`.
 4. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>`; set the spec's `paginas` to the real exam page count.
 5. Show the exam with the coverage per instrument and the points per learning outcome, stop for approval, then hand back to luffy.
 
@@ -61,5 +61,5 @@ Follow the «Written or performance exam» block of [exam](references/exam.md):
 
 ## Output
 
-- `trabajos/<Unit title>/examen/Examen <Unit title>.docx`; a shorter unit title is fine when the teacher prefers it.
+- `examen/Examen <Unit title>.docx`; a shorter unit title is fine when the teacher prefers it.
 - For a performance exam, also the starting files for the student and the teacher's answer key, in the same folder.

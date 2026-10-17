@@ -2,7 +2,7 @@
 
 Used by every document type (book, practice, project, exam, presentation).
 
-Create a copy in each job's hidden support folder (`~/.profe-nakama/trabajos/<unit-slug>/soporte/`) before drafting. Add one row per source subtopic/essential-knowledge point, retaining exact source wording and original parent theme; add rows for a major theme with no subtopic. Do not expose this audit table in the student book. Fill output locations after generation and verify the content, not merely string matches.
+Create a copy in each topic's hidden folder (`~/.profe-nakama/topics/<Tema>/`) before drafting. Add one row per source subtopic/essential-knowledge point, retaining exact source wording and original parent theme; add rows for a major theme with no subtopic. Do not expose this audit table in the student book. Fill output locations after generation and verify the content, not merely string matches.
 
 | Unit (literal) | Outcome (exact) | Theme (literal, ordered) | Subtheme / essential point (literal, ordered) | Source page/section, continuation | Book heading and explanation evidence | Slide number(s) and explanation evidence | Practice DOCX names | Practice reinforces this point (Y/N per file) | Status/notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

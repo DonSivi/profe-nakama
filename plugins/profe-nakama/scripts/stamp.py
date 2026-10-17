@@ -1,8 +1,10 @@
 """Stamp the plugin version in a generated DOCX or PPTX, and read it back (spec S6).
 
 Every generated document records which profe-nakama version made it and which kind of document it is, as two
-custom document properties (docProps/custom.xml): «profe-nakama-version» and «profe-nakama-documento». The
-teacher never sees them in the page; chopper reads them to tell which documents were made with older rules.
+custom document properties (docProps/custom.xml): «profe-nakama-version» and «profe-nakama-documento». A
+document saved inside a material folder also records its topic id, «profe-nakama-tema», read from the folder's
+hidden marker (topic.py), so chopper can relink a folder whose marker was lost. The teacher never sees them in
+the page; chopper reads them to tell which documents were made with older rules.
 A document without them was made before the stamp existed, or outside the plugin: its version is unknown.
 
 Usage: python3 stamp.py <file.docx|file.pptx> <documento>     (e.g. antologia, resumen, cuestionario, practica,
@@ -25,7 +27,7 @@ CUSTOM_TYPE = "application/vnd.openxmlformats-officedocument.custom-properties+x
 CUSTOM_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties"
 FMTID = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"
 DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-KEYS = {"version": "profe-nakama-version", "documento": "profe-nakama-documento"}
+KEYS = {"version": "profe-nakama-version", "documento": "profe-nakama-documento", "tema": "profe-nakama-tema"}
 
 
 def plugin_version():
@@ -47,10 +49,20 @@ def _custom_xml(props):
 
 
 def leer(path):
-    """{'version': …, 'documento': …}; None when the document carries no stamp."""
+    """{'version': …, 'documento': …, 'tema': …}; None when the document carries no stamp."""
     with zipfile.ZipFile(path) as z:
         props = _props(z.read(CUSTOM).decode("utf-8")) if CUSTOM in z.namelist() else {}
     return {key: props.get(name) for key, name in KEYS.items()}
+
+
+def topic_id(path):
+    """The topic id of the material folder holding the document (its own folder or an ancestor), or None."""
+    for folder in Path(path).resolve().parents:
+        try:
+            return json.loads((folder / ".profe-nakama").read_text(encoding="utf-8")).get("id")
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def sellar(path, documento):
@@ -62,6 +74,8 @@ def sellar(path, documento):
     props = _props(data[CUSTOM].decode("utf-8")) if CUSTOM in data else {}
     props[KEYS["version"]] = plugin_version()
     props[KEYS["documento"]] = documento
+    if topic_id(path):
+        props[KEYS["tema"]] = topic_id(path)
     new_custom = _custom_xml(props).encode("utf-8")
 
     types = data["[Content_Types].xml"].decode("utf-8")

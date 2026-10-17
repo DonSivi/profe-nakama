@@ -103,7 +103,7 @@ class UnsplashKey(unittest.TestCase):
         self.home = Path(tempfile.mkdtemp())
         self.env = dict(os.environ, HOME=str(self.home))
         self.env.pop("UNSPLASH_ACCESS_KEY", None)
-        self.file = self.home / ".profe-nakama" / "preferencias" / "configuracion.txt"
+        self.file = self.home / ".profe-nakama" / "preferences" / "configuracion.txt"
 
     def run_tool(self, *args):
         return subprocess.run([sys.executable, str(SCRIPTS / "unsplash_key.py"), *args],

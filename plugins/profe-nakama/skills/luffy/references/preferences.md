@@ -2,25 +2,26 @@ Block: Teacher preferences — the teacher's profile and personal preferences, k
 
 # Teacher preferences
 
-The plugin never changes because of a user (luffy «This plugin is immutable»). Everything personal lives in the teacher's hidden folder, `~/.profe-nakama/preferencias/`, which survives plugin updates and reinstalls.
+The plugin never changes because of a user (luffy «This plugin is immutable»). Everything personal lives in the teacher's hidden folder, `~/.profe-nakama/preferences/`, which survives plugin updates and reinstalls.
 
 ## Layout
 
 | Path | Holds |
 | --- | --- |
-| `~/.profe-nakama/preferencias/perfil.json` | The teacher's profile (below) |
-| `~/.profe-nakama/preferencias/escudo.<png or jpg>` | The school crest the teacher supplied (not for CTP de Pavas, whose crest ships with the plugin) |
-| `~/.profe-nakama/preferencias/muestras/` | Sample documents the teacher shared (e.g. a practice); a stored sample wins over the plugin's bundled one |
-| `~/.profe-nakama/preferencias/preferences.md` | Preferences for all jobs, one line each, with the date |
-| `~/.profe-nakama/trabajos/<unit-slug>/preferences.md` | Preferences for one job only |
+| `~/.profe-nakama/preferences/profile.json` | The teacher's profile (below) |
+| `~/.profe-nakama/preferences/crest.<png or jpg>` | The school crest the teacher supplied (not for CTP de Pavas, whose crest ships with the plugin) |
+| `~/.profe-nakama/preferences/samples/` | Sample documents the teacher shared (e.g. a practice); a stored sample wins over the plugin's bundled one |
+| `~/.profe-nakama/preferences/preferences.md` | Preferences for all topics, one line each, with the date |
+| `~/.profe-nakama/preferences/configuracion.txt` | The teacher's optional Unsplash key (workflow «Preflight» item 1); never read it |
+| `~/.profe-nakama/topics/<Tema>/preferences.md` | Preferences for one topic only; they win over the ones for all topics |
 
-## Profile (`perfil.json`)
+## Profile (`profile.json`)
 
 ```json
 {
   "docente": "Nombre completo de la persona docente",
   "colegio": "Nombre del colegio",
-  "escudo": "~/.profe-nakama/preferencias/escudo.png"
+  "escudo": "~/.profe-nakama/preferences/crest.png"
 }
 ```
 
@@ -31,6 +32,6 @@ The plugin never changes because of a user (luffy «This plugin is immutable»).
 
 ## Personal preferences
 
-- When the teacher asks for something that contradicts a rule of the plugin, say so in plain words and offer to save it as a preference; ask whether it applies to this job only or to all future jobs, and write it to the matching `preferences.md`.
-- Before building any document, read both preference files and apply them over the plugin's defaults.
+- When the teacher asks for something that contradicts a rule of the plugin, say so in plain words and offer to save it as a preference; ask whether it applies to this topic only or to all topics, and write it to the matching `preferences.md`.
+- Before building any document, read both preference files and apply them over the plugin's defaults; when they disagree, the topic's preference wins.
 - A component the teacher asks for that is not in the approved catalog is built for that teacher and recorded in their preferences, never added to the plugin.

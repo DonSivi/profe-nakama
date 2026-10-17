@@ -1,7 +1,7 @@
 """Build a profe-nakama deck from the job's slide list and slide builders (spec S12, option A: the engine is
 generic; each job composes its own slides for its chosen design).
 
-A job's deck script (in its support folder, written by nami) sets the design with pptx_engine.usar_diseno(...),
+A job's deck script (in the topic's hidden folder, written by nami) sets the design with pptx_engine.usar_diseno(...),
 defines one builder per slide key — fn(sl, c) composing that slide with the engine and listing its build steps in
 reading order — and calls:
 

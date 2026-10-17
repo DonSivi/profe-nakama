@@ -11,7 +11,7 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path 
 
 Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
-The spec's `datos.centro`, `datos.docente` and `datos.escudo` come from the teacher's profile, `~/.profe-nakama/preferencias/perfil.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
+The spec's `datos.centro`, `datos.docente` and `datos.escudo` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
 ## Read first
 
@@ -40,11 +40,11 @@ The spec's `datos.centro`, `datos.docente` and `datos.escudo` come from the teac
 ## Steps
 
 1. Check the input gate per RA and gather what was really made.
-2. Write the spec (JSON) in `~/.profe-nakama/trabajos/<unit-slug>/soporte/plan/`; the administrative values must match `assets/plan-catalogs.json`.
-3. Build with `scripts/teaching_plan_docx.py <spec.json> "<job>/planeamiento/Plan de práctica pedagógica.docx"`, then run `python3 scripts/language.py --check <file>`.
+2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/plan/`; the administrative values must match `assets/plan-catalogs.json`.
+3. Build with `scripts/teaching_plan_docx.py <spec.json> "<material folder>/planeamiento/Plan de práctica pedagógica.docx"`, then run `python3 scripts/language.py --check <file>`.
 4. Deliver it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire and why; for each blank RA, why it is blank and how to cover it.
 5. Offer to review anything the teacher writes by hand in the blank cells, then hand back to luffy.
 
 ## Output
 
-`trabajos/<Unit title>/planeamiento/Plan de práctica pedagógica.docx`
+`planeamiento/Plan de práctica pedagógica.docx`

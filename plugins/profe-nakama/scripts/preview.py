@@ -16,7 +16,7 @@ baseline sits at pitch * ascent / (ascent + descent) from the top of the line (c
 screenshot of the badges: error under 1 px).
 
 Usage:  python3 preview.py <deck.pptx> <out_dir> --fuentes <fonts_dir> [--diapositivas 52-97] [--escala 1.5]
-<fonts_dir> holds the deck's TTF/OTF files (e.g. ~/.profe-nakama/trabajos/<slug>/soporte/fonts). Each typeface the
+<fonts_dir> holds the deck's TTF/OTF files (e.g. ~/.profe-nakama/topics/<Tema>/fonts). Each typeface the
 deck names («Lexend SemiBold», «Manrope») is matched to those files by the family and style stored in each font.
 """
 import io
