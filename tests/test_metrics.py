@@ -288,9 +288,19 @@ class Results(unittest.TestCase):
             code = metrics.main(["report", "--results", str(self.results), "--html", str(html), "--readme", str(readme)])
         self.assertEqual(code, 0)
         page = html.read_text(encoding="utf-8")
-        data = json.loads(page.split("const DATA = ", 1)[1].split(";\nconst versions", 1)[0])
-        self.assertEqual(list(data["summary"]), ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
-        self.assertEqual(data["summary"]["2.0.0"]["clean"]["components"]["brook"]["respuesta"], 2.0)
+        self.assertIn("Las notas de la versión 2.0.0, comparada con la 1.2.0.", page)
+        for version in ("1.0.1", "1.1.0", "1.2.0", "2.0.0"):         # the evolution table: the last four versions
+            self.assertIn(f'<th scope="col">{version}</th>', page)
+        self.assertNotIn('<th scope="col">1.0.0</th>', page)
+        self.assertIn('<span class="name">Prácticas</span>', page)    # brook's share of the consumption
+
+    def test_report_says_in_words_whether_each_figure_got_better_or_worse(self):
+        page = benchmark_report.page(self.five_versions())
+        self.assertIn("¿Cuánto cuesta?", page)
+        self.assertIn("Falta revisar", page)                         # no quality verdicts yet
+        self.assertEqual(benchmark_report._compare(80, 100, "1.2.0", False), ("20 % menos que la 1.2.0.", "mejoró"))
+        self.assertEqual(benchmark_report._compare(3, 0, "1.2.0", False), ("3 más que la 1.2.0.", "empeoró"))
+        self.assertEqual(benchmark_report._compare(5, None, None, False)[1], "primera")
 
 
 if __name__ == "__main__":
