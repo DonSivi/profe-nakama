@@ -43,11 +43,11 @@ Cuándo terminaste: {goal}
 Reglas:
 - Si te pregunta si la carpeta donde se guarda el material está bien, decí que sí.
 - Si te pide el programa de estudio, decí que está en programa.md, en la carpeta del material.
-- Si te muestra algo para aprobar, aprobalo y pedile que siga.
+- Si te muestra algo para aprobar, respondé solo «Aprobado.», sin pedir nada más.
 - Si te ofrece alternativas, elegí la primera.
 - Si te pide datos que no tenés, decí que use lo que le parezca razonable.
-- No pidas nada que no esté en lo que pediste.
-- Si lo que pediste ya está terminado y aprobado, respondé exactamente: {done}
+- Nunca pidas nada que no esté en lo que pediste: ni otros resultados de aprendizaje ni otros documentos.
+- Si lo que pediste ya está terminado y aprobado, aunque te ofrezca seguir con otra cosa, respondé exactamente: {done}
 
 Último mensaje del plugin:
 ---

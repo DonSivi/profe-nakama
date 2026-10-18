@@ -93,7 +93,11 @@ def measure(timeline, everything=None):
     for r in timeline:
         kind = r.get("type")
         if kind == "assistant" and not r["_sub"]:
-            current = component(r.get("attributionSkill"))
+            # Claude Code names the skill only in the turn that loaded it: a message without one stays with the
+            # last component; a message of another skill is not profe-nakama's work.
+            skill = r.get("attributionSkill")
+            if skill:
+                current = component(skill)
         owner = current
         if kind in ("assistant", "user"):
             # Time between two messages belongs to whoever worked in it. The wait before a new turn (a person's
@@ -153,7 +157,9 @@ def measure(timeline, everything=None):
     turns = [r.get("durationMs", 0) for r in everything
              if r.get("type") == "system" and r.get("subtype") == "turn_duration" and not r.get("_sub")]
     return {"session": {"cost_usd": round(cost[-1], 4) if cost else None,
-                        "active_seconds": round(sum(turns) / 1000, 1),
+                        # headless runs write no turn times: then the components' own time
+                        "active_seconds": round(sum(turns) / 1000 if turns else
+                                                sum(c["active_seconds"] for c in comps.values()), 1),
                         "gentle_ai": uses_gentle_ai(everything),
                         "claude_code": next((r["version"] for r in everything if r.get("version")), None)},
             "components": {k: comps[k] for k in sorted(comps)}}

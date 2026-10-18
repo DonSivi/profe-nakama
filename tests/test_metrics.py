@@ -88,6 +88,24 @@ class Collect(unittest.TestCase):
         s.say("branch-pr", out=6)
         self.assertEqual(self.measure(s)["components"]["otros"]["output_tokens"], 11)
 
+    def test_later_turns_without_a_skill_stay_with_the_last_component(self):
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", out=30)
+        s.human("Aprobado")
+        s.say(None, out=8)                  # Claude Code names the skill only in the turn that loaded it
+        s.say("branch-pr", out=5)           # another skill is not profe-nakama's work
+        m = self.measure(s)["components"]
+        self.assertEqual(m["robin"]["output_tokens"], 38)
+        self.assertEqual(m["robin"]["iterations"], 1)
+        self.assertEqual(m["otros"]["output_tokens"], 5)
+
+    def test_session_time_adds_up_the_components_when_claude_code_wrote_no_turn_times(self):
+        s = Session()
+        s.say("robin", after=2)
+        s.say("robin", after=3)
+        self.assertEqual(self.measure(s)["session"]["active_seconds"], 3)
+
     def test_a_failed_command_run_again_is_a_retry(self):
         s = Session()
         s.run("brook", "python3 scripts/practice_docx.py a.json out.docx", error=True)
