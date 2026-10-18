@@ -203,68 +203,73 @@ def _work(names):
     return "; ".join(o[:1].lower() + o[1:] for o in out)      # «La Antología…» → «la Antología…»
 
 
+def _series(summary):
+    """Every figure the page draws, per version and mode, in plain units."""
+    out = {}
+    for version, modes in summary.items():
+        out[version] = {}
+        for mode, s in modes.items():
+            out[version][mode] = {
+                "costo": s["cost"], "tiempo": s["total"]["tiempo"], "dobles": s["total"]["dobles"],
+                "tropiezos": s["total"]["errores"] + s["total"]["reintentos"], "consumo": s["total"]["consumo"],
+                "primera": s["quality"].get("primera"),
+                "componentes": {n: c["consumo"] for n, c in s["components"].items() if n in COMPONENTS}}
+    return out
+
+
+# The measures, in the creator's words: key, question, unit, whether more is better, what it means.
+MEASURES = [
+    ("costo", "¿Cuánto cuesta?", "USD", False, "Lo que gastó la prueba completa del plan de Claude."),
+    ("tiempo", "¿Cuánto tarda?", "min", False, "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."),
+    ("dobles", "¿Repite trabajo?", "veces", False,
+     "Veces que volvió a hacer algo que ya había salido bien, como generar otra vez el mismo documento."),
+    ("tropiezos", "¿Se tropieza?", "veces", False, "Comandos que fallaron, más las veces que tuvo que reintentarlos."),
+    ("primera", "¿Sale bien a la primera?", "%", True,
+     "Componentes que el creador aprobó sin pedir cambios, según su revisión."),
+]
+
+
 def page(runs):
-    """The report as a report card: each version gets its marks, in words, against the version before it."""
+    """The report card of each version: the figures in words, with interactive charts to explore them."""
     summary = summarize(runs)
     if not summary:
-        return PAGE.replace("__TITLE__", "Boletín de profe-nakama").replace(
-            "__BODY__", '<p class="lead">Todavía no hay mediciones. Aparecen acá después de medir una versión.</p>')
+        return PAGE.replace("__TITLE__", "Benchmarks de profe-nakama").replace("__LEAD__", "Todavía no hay mediciones. "
+                            "Aparecen acá después de medir una versión.").replace("__VERDICT__", "Sin notas todavía") \
+            .replace("__DATA__", "null").replace("__VERSION__", "")
     mode = _mode(summary)
     versions = [v for v in summary if mode in summary[v]]
     latest = versions[-1]
     before = versions[-2] if len(versions) > 1 else None
     now, old = summary[latest][mode], (summary[before][mode] if before else None)
     work = _work(now["scenarios"])
+    series = _series(summary)
+    better = worse = 0
+    if before:
+        for key, _, _, more_better, _ in MEASURES:
+            n, o = series[latest][mode][key], series[before][mode][key]
+            if n is not None and o is not None and n != o:
+                if (n > o) == more_better:
+                    better += 1
+                else:
+                    worse += 1
+    if not before:
+        verdict = "Primeras notas: el punto de partida"
+    elif better > worse:
+        verdict = f"Mejoró en {better} de {better + worse} medidas"
+    elif worse > better:
+        verdict = f"Empeoró en {worse} de {better + worse} medidas"
+    else:
+        verdict = "Quedó parecida a la anterior"
     lead = (f"Las notas de la versión {latest}, comparada con la {before}." if before else
             f"Las primeras notas de profe-nakama: la versión {latest}.")
-    body = [f'<p class="lead">{lead} Cada versión hace el mismo trabajo de prueba, {_esc(work)}, en Claude Code '
-            f'{"sin gentle-ai, como lo usa la mayoría de los docentes" if mode == "clean" else "con gentle-ai"}.</p>',
-            '<section class="card" aria-label="Notas de la versión">']
-    for title, unit, read, more_better, explain in QUESTIONS:
-        value = read(now)
-        text, verdict = _compare(value, read(old) if old else None, before, more_better)
-        body.append(f'<div class="line {verdict.replace(" ", "-")}"><div class="q"><h2>{title}</h2>'
-                    f'<p>{explain}</p></div><p class="v">{_value(value, unit)}</p>'
-                    + ("" if verdict == "primera" else      # the first marks have nothing to compare with
-                       f'<p class="note"><span class="hand">{NOTE[verdict]}</span> {_esc(text)}</p>') + "</div>")
-    body.append("</section>")
-
-    comps = {n: c for n, c in now["components"].items() if n in COMPONENTS}
-    total = sum(c["consumo"] for c in comps.values()) or 1
-    ranked = sorted(comps.items(), key=lambda kv: -kv[1]["consumo"])
-    if ranked:
-        top, top_c = ranked[0]
-        body.append(f'<section><h3>¿Qué parte gasta más?</h3><p class="sub">{COMPONENTS[top]} se lleva el '
-                    f'{top_c["consumo"] / total * 100:.0f} % del consumo: ahí es donde más rinde mejorar algo.</p>'
-                    '<ul class="shares">')
-        for name, c in ranked:
-            share = c["consumo"] / total * 100
-            body.append(f'<li><span class="name">{COMPONENTS[name]}</span><span class="track" aria-hidden="true">'
-                        f'<span style="width:{max(share, 0.8):.1f}%"></span></span><span class="num">{share:.0f} %</span></li>')
-        body.append("</ul></section>")
-
-    if len(versions) > 1:
-        shown = versions[-4:]
-        rows = "".join(f"<tr><th scope=\"row\">{t.strip('¿?').capitalize()}</th>"
-                       + "".join(f"<td>{_value(r(summary[v][mode]), u)}</td>" for v in shown) + "</tr>"
-                       for t, u, r, _, _ in QUESTIONS[:4])
-        body.append('<section><h3>¿Cómo viene?</h3><p class="sub">Las últimas versiones, una al lado de la otra. '
-                    'En todo esto, menos es mejor.</p><div class="scroll"><table><tr><td></td>'
-                    + "".join(f'<th scope="col">{v}</th>' for v in shown) + f"</tr>{rows}</table></div></section>")
-
-    pair = summary[latest]
-    if "clean" in pair and "gentle-ai" in pair:
-        c, g = pair["clean"], pair["gentle-ai"]
-        rows = "".join(f"<tr><th scope=\"row\">{t.strip('¿?').capitalize()}</th><td>{_value(r(c), u)}</td>"
-                       f"<td>{_value(r(g), u)}</td></tr>" for t, u, r, _, _ in QUESTIONS[:4])
-        body.append('<section><h3>¿Hace diferencia gentle-ai?</h3><p class="sub">El mismo trabajo, con Claude Code '
-                    'limpio y con gentle-ai. Con una sola prueba de cada uno, una diferencia chica puede ser azar: '
-                    'lo que decide es la revisión de los documentos.</p><div class="scroll"><table><tr><td></td>'
-                    '<th scope="col">Claude limpio</th><th scope="col">Con gentle-ai</th></tr>'
-                    f"{rows}</table></div></section>")
-    body.append('<p class="foot">Se mide solo al cambiar de versión, con un docente simulado que aprueba todo. '
-                'La calidad la revisa el creador. Los números están en benchmarks/results.json.</p>')
-    return PAGE.replace("__TITLE__", f"Boletín de profe-nakama {latest}").replace("__BODY__", "\n".join(body))
+    lead += (f" Cada versión hace el mismo trabajo de prueba, {_esc(work)}, en Claude Code "
+             f"{'sin gentle-ai, como lo usa la mayoría de los docentes' if mode == 'clean' else 'con gentle-ai'}.")
+    data = {"latest": latest, "before": before, "mode": mode, "versions": versions, "series": series,
+            "components": COMPONENTS,
+            "measures": [{"key": k, "q": q, "unit": u, "more": m, "explain": e} for k, q, u, m, e in MEASURES]}
+    return (PAGE.replace("__TITLE__", f"Benchmarks de profe-nakama {latest}").replace("__LEAD__", lead)
+            .replace("__VERDICT__", verdict).replace("__VERSION__", latest)
+            .replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/")))
 
 
 def write_html(runs, path):
@@ -281,60 +286,198 @@ PAGE = """<!doctype html>
 <title>__TITLE__</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-:root { --paper: #fbfcfe; --ink: #1b2b44; --soft: #5b6b82; --rule: #d6deea; --margin: #f2c4c4;
-        --red: #d3302f; --green: #1e8a4c; --bar: #1b2b44; }
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #16202e; --ink: #e7edf6; --soft: #9fb0c7; --rule: #2b3a50; --margin: #5a3036;
-          --red: #ff7a72; --green: #5bd08a; --bar: #9fc0ff; } }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink);
-       font: 17px/1.55 "Atkinson Hyperlegible", system-ui, sans-serif; }
-main { max-width: 780px; margin: 0 auto; padding: 48px 20px 64px; }
-h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.01em; }
-.lead { color: var(--soft); max-width: 62ch; margin: 0 0 36px; }
-.card { border-top: 2px solid var(--ink); margin-bottom: 48px; }
-.line { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; padding: 18px 0 16px;
-        border-bottom: 1px solid var(--rule); }
-.q h2 { font-size: 1.15rem; margin: 0 0 2px; }
-.q p { margin: 0; color: var(--soft); font-size: 0.93rem; max-width: 52ch; }
-.v { margin: 0; font-size: 1.7rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums;
-     white-space: nowrap; align-self: center; }
-.note { grid-column: 1 / -1; margin: 8px 0 0; color: var(--soft); font-size: 0.93rem; }
-.hand { font-family: "Caveat", "Bradley Hand", cursive; font-size: 1.55rem; line-height: 1; margin-right: 6px;
-        display: inline-block; transform: rotate(-2deg); }
-.mejoró .hand { color: var(--green); } .empeoró .hand { color: var(--red); }
-.igual .hand, .primera .hand, .sin-revisar .hand { color: var(--soft); }
-section + section { margin-top: 44px; }
-h3 { font-size: 1.3rem; margin: 0 0 4px; }
-.sub { color: var(--soft); margin: 0 0 16px; max-width: 62ch; }
-.shares { list-style: none; margin: 0; padding: 0; }
-.shares li { display: grid; grid-template-columns: minmax(120px, 190px) 1fr 3.2rem; gap: 14px; align-items: center;
-             padding: 7px 0; }
-.track { height: 10px; border-bottom: 1px solid var(--rule); position: relative; }
-.track span { position: absolute; left: 0; bottom: -1px; height: 10px; background: var(--bar); border-radius: 2px; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
-.scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
-th[scope="row"] { text-align: left; font-weight: 400; color: var(--soft); }
-th[scope="col"] { font-weight: 700; }
-.foot { margin-top: 56px; color: var(--soft); font-size: 0.85rem; }
-@media (max-width: 540px) {
-  main { padding-top: 32px; }
-  h1 { font-size: 1.7rem; }
-  .v { font-size: 1.35rem; }
-  .shares li { grid-template-columns: 1fr 3rem; }
-  .shares .track { grid-column: 1 / -1; grid-row: 2; }
+:root {
+  --sea: #0f2f4f; --sea-2: #174a73; --foam: #eef5f9; --paper: #ffffff; --ink: #14263b; --soft: #5a6b80;
+  --line: #dbe5ee; --straw: #f2c14e; --red: #d7263d; --good: #1f9d55; --bad: #d7263d; --wave: #62b6cb;
+  --clean: #174a73; --gentle: #f2a93b;
 }
+@media (prefers-color-scheme: dark) {
+  :root { --foam: #0b1726; --paper: #12233a; --ink: #e9f1f8; --soft: #9fb3c8; --line: #22374f;
+          --good: #4cd38a; --bad: #ff6b7d; --clean: #62b6cb; --gentle: #f2c14e; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--foam); color: var(--ink); font: 16px/1.55 "Atkinson Hyperlegible", system-ui, sans-serif; }
+h1, h2, .big, .verdict { font-family: "Bricolage Grotesque", "Atkinson Hyperlegible", system-ui, sans-serif; }
+.hero { background: var(--sea); color: #f4f8fb; position: relative; overflow: hidden; }
+.hero::after { content: ""; position: absolute; right: -60px; bottom: -120px; width: 340px; height: 340px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--straw) 0 54%, var(--red) 54% 62%, var(--straw) 62% 100%);
+  opacity: .9; }
+.hero-in { max-width: 1080px; margin: 0 auto; padding: 44px 20px 40px; position: relative; z-index: 1; }
+.chip { display: inline-block; background: var(--straw); color: var(--sea); font-weight: 700; border-radius: 99px;
+  padding: 3px 12px; font-size: .9rem; }
+h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; margin: 14px 0 10px; font-weight: 800; max-width: 14ch; }
+.verdict { font-size: clamp(1.2rem, 2.6vw, 1.6rem); color: var(--straw); margin: 0 0 12px; font-weight: 500; max-width: 26ch; }
+.lead { max-width: 60ch; margin: 0; color: #c9d8e6; }
+main { max-width: 1080px; margin: -24px auto 0; padding: 0 20px 56px; position: relative; z-index: 2; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.kpi { background: var(--paper); border-radius: 14px; padding: 16px 16px 12px; border: 1px solid var(--line);
+  border-top: 4px solid var(--wave); display: flex; flex-direction: column; }
+.kpi[data-key="costo"] { border-top-color: var(--straw); } .kpi[data-key="primera"] { border-top-color: var(--red); }
+.kpi h2 { font-size: 1rem; margin: 0; font-weight: 500; color: var(--soft); }
+.big { font-size: 2rem; font-weight: 800; margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
+.pill { align-self: flex-start; font-size: .82rem; font-weight: 700; padding: 2px 9px; border-radius: 99px;
+  background: var(--line); color: var(--soft); }
+.pill.good { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.pill.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.kpi p { font-size: .86rem; color: var(--soft); margin: 8px 0 0; }
+.spark { height: 38px; margin-top: 8px; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 22px; margin-top: 18px; }
+.panel h2 { font-size: 1.45rem; margin: 0 0 4px; font-weight: 800; }
+.sub { color: var(--soft); margin: 0 0 16px; max-width: 64ch; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.seg button { font: inherit; font-size: .92rem; border: 1px solid var(--line); background: transparent; color: var(--ink);
+  padding: 6px 13px; border-radius: 99px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--sea-2); color: #fff; border-color: var(--sea-2); }
+.seg button:focus-visible { outline: 3px solid var(--straw); outline-offset: 2px; }
+.how { background: var(--foam); border-radius: 12px; padding: 10px 14px; margin: 12px 0 0; color: var(--soft); font-size: .92rem; }
+.how b { color: var(--ink); }
+.chart { position: relative; height: 300px; }
+.split { display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: center; }
+.donut { position: relative; height: 240px; }
+.legend { list-style: none; margin: 0; padding: 0; }
+.legend li { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 8px 0;
+  border-bottom: 1px solid var(--line); }
+.legend li:last-child { border-bottom: 0; }
+.dot { width: 14px; height: 14px; border-radius: 4px; }
+.legend .pct { font-weight: 700; font-variant-numeric: tabular-nums; }
+.foot { color: var(--soft); font-size: .85rem; margin-top: 28px; }
+@media (max-width: 720px) { .split { grid-template-columns: 1fr; } .hero::after { width: 200px; height: 200px; right: -70px; bottom: -90px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
+<header class="hero"><div class="hero-in">
+  <span class="chip">Versión __VERSION__</span>
+  <h1>Benchmarks de profe-nakama</h1>
+  <p class="verdict">__VERDICT__</p>
+  <p class="lead">__LEAD__</p>
+</div></header>
 <main>
-<h1>Boletín de profe-nakama</h1>
-__BODY__
+  <section class="kpis" id="kpis" aria-label="Notas de la versión"></section>
+  <section class="panel" id="history">
+    <h2>Versión por versión</h2>
+    <p class="sub">Elegí qué querés ver. Pasá el mouse sobre una barra para ver el valor exacto.</p>
+    <div class="seg" id="seg" role="toolbar" aria-label="Medida"></div>
+    <div class="chart"><canvas id="trend" aria-label="Gráfico por versión" role="img"></canvas></div>
+    <p class="how" id="how"></p>
+  </section>
+  <section class="panel" id="parts">
+    <h2>¿Qué parte gasta más?</h2>
+    <p class="sub" id="parts-sub"></p>
+    <div class="split"><div class="donut"><canvas id="donut" aria-label="Consumo por componente" role="img"></canvas></div>
+    <ul class="legend" id="legend"></ul></div>
+  </section>
+  <section class="panel" id="gentle" hidden>
+    <h2>¿Hace diferencia gentle-ai?</h2>
+    <p class="sub">El mismo trabajo, con Claude Code limpio y con gentle-ai. Cada barra compara gentle-ai contra Claude
+      limpio: 100 % es igual, más de 100 % es más. Con una sola prueba de cada uno, una diferencia chica puede ser azar:
+      lo que decide es la revisión de los documentos.</p>
+    <div class="chart"><canvas id="pair" aria-label="Claude limpio contra gentle-ai" role="img"></canvas></div>
+  </section>
+  <p class="foot">Se mide solo al cambiar de versión, con un docente simulado que aprueba todo; la calidad la revisa el
+    creador. Los números están en benchmarks/results.json.</p>
 </main>
+<script>
+const D = __DATA__;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const num = (x, d = 1) => x == null ? "—" : x.toLocaleString("es-CR", {maximumFractionDigits: d, minimumFractionDigits: 0});
+function show(x, unit) {
+  if (x == null) return "—";
+  if (unit === "USD") return "US$ " + x.toLocaleString("es-CR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  if (unit === "%") return Math.round(x) + " %";
+  if (unit === "veces") return x === 1 ? "1 vez" : num(x, 0) + " veces";
+  return num(x) + " " + unit;
+}
+if (D) {
+  Chart.defaults.font.family = '"Atkinson Hyperlegible", system-ui, sans-serif';
+  Chart.defaults.color = css("--soft");
+  const S = D.series, M = D.measures, mode = D.mode;
+  const at = (v, key, m = mode) => (S[v][m] || {})[key] ?? null;
+  // The five marks
+  const kpis = document.getElementById("kpis");
+  for (const m of M) {
+    const now = at(D.latest, m.key), old = D.before ? at(D.before, m.key) : null;
+    let pill = '<span class="pill">Primera medición</span>';
+    if (now == null) pill = '<span class="pill">Falta revisar</span>';
+    else if (old != null && now === old) pill = `<span class="pill">Igual que la ${D.before}</span>`;
+    else if (old != null) {
+      const good = (now > old) === m.more;
+      const amount = old === 0 ? num(Math.abs(now - old), 0) : Math.round(Math.abs(now - old) / old * 100) + " %";
+      pill = `<span class="pill ${good ? "good" : "bad"}">${now > old ? "▲" : "▼"} ${amount} ${good ? "mejor" : "peor"}</span>`;
+    }
+    const el = document.createElement("article");
+    el.className = "kpi"; el.dataset.key = m.key;
+    el.innerHTML = `<h2>${m.q}</h2><div class="big">${now == null ? "—" : show(now, m.unit)}</div>${pill}<p>${m.explain}</p>` +
+      (D.versions.length > 1 ? '<div class="spark"><canvas></canvas></div>' : "");
+    kpis.append(el);
+    if (D.versions.length > 1) new Chart(el.querySelector("canvas"), {type: "line",
+      data: {labels: D.versions, datasets: [{data: D.versions.map(v => at(v, m.key)), borderColor: css("--wave"),
+        backgroundColor: css("--wave"), tension: .35, pointRadius: 2, borderWidth: 2}]},
+      options: {maintainAspectRatio: false, plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: c => show(c.parsed.y, m.unit)}}}, scales: {x: {display: false}, y: {display: false}}}});
+  }
+  // Version by version
+  const extra = [{key: "consumo", q: "¿Cuánto procesa?", unit: "mil tokens", more: false,
+    explain: "Todo el texto que Claude leyó y escribió, en miles de tokens: lo que más pesa en el costo."}];
+  const all = [...M, ...extra];
+  const modes = [...new Set(D.versions.flatMap(v => Object.keys(S[v])))];
+  const color = m => m === "clean" ? css("--clean") : css("--gentle");
+  const label = m => m === "clean" ? "Claude limpio" : "Con gentle-ai";
+  const trend = new Chart(document.getElementById("trend"), {type: "bar", data: {labels: D.versions, datasets: []},
+    options: {maintainAspectRatio: false, plugins: {legend: {display: modes.length > 1},
+      tooltip: {callbacks: {title: c => "Versión " + c[0].label}}},
+      scales: {x: {grid: {display: false}}, y: {beginAtZero: true, grid: {color: css("--line")}}}}});
+  const seg = document.getElementById("seg");
+  function pick(m) {
+    seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === m.key));
+    trend.data.datasets = modes.map(md => ({label: label(md), data: D.versions.map(v => at(v, m.key, md)),
+      backgroundColor: color(md), borderRadius: 8, maxBarThickness: 64}));
+    trend.options.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${show(c.parsed.y, m.unit)}`;
+    trend.update();
+    document.getElementById("how").innerHTML = `<b>${m.q}</b> ${m.explain} ${m.more ? "Más alto es mejor." : "Más bajo es mejor."}`;
+  }
+  for (const m of all) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = m.q.replace(/[¿?]/g, ""); b.dataset.key = m.key;
+    b.onclick = () => pick(m); seg.append(b);
+  }
+  pick(all[0]);
+  // The parts
+  const comps = Object.entries(at(D.latest, "componentes") || {}).sort((a, b) => b[1] - a[1]);
+  const total = comps.reduce((t, [, v]) => t + v, 0) || 1;
+  const palette = [css("--sea-2"), css("--straw"), css("--red"), css("--wave"), "#8a5cf6", "#2bb673", "#ff8c42", "#9aa5b1", "#c06c84", "#6c8ead"];
+  if (comps.length) {
+    document.getElementById("parts-sub").textContent = `${D.components[comps[0][0]]} se lleva el ${Math.round(comps[0][1] / total * 100)} % ` +
+      `de todo lo que procesa la versión ${D.latest}: ahí es donde más rinde mejorar algo.`;
+    new Chart(document.getElementById("donut"), {type: "doughnut",
+      data: {labels: comps.map(([n]) => D.components[n]), datasets: [{data: comps.map(([, v]) => v),
+        backgroundColor: palette, borderColor: css("--paper"), borderWidth: 3}]},
+      options: {maintainAspectRatio: false, cutout: "62%", plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: c => `${c.label}: ${Math.round(c.parsed / total * 100)} %`}}}}});
+    document.getElementById("legend").innerHTML = comps.map(([n, v], i) =>
+      `<li><span class="dot" style="background:${palette[i % palette.length]}"></span><span>${D.components[n]}</span>` +
+      `<span class="pct">${Math.round(v / total * 100)} %</span></li>`).join("");
+  } else document.getElementById("parts").hidden = true;
+  // gentle-ai against clean
+  const pair = S[D.latest];
+  if (pair.clean && pair["gentle-ai"]) {
+    document.getElementById("gentle").hidden = false;
+    const keys = all.filter(m => m.key !== "primera" && pair.clean[m.key]);
+    new Chart(document.getElementById("pair"), {type: "bar",
+      data: {labels: keys.map(m => m.q.replace(/[¿?]/g, "")), datasets: [{label: "Con gentle-ai",
+        data: keys.map(m => Math.round(pair["gentle-ai"][m.key] / pair.clean[m.key] * 100)),
+        backgroundColor: keys.map(m => pair["gentle-ai"][m.key] <= pair.clean[m.key] ? css("--good") : css("--bad")), borderRadius: 8}]},
+      options: {indexAxis: "y", maintainAspectRatio: false, plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: c => { const m = keys[c.dataIndex];
+          return `Limpio ${show(pair.clean[m.key], m.unit)} · gentle-ai ${show(pair["gentle-ai"][m.key], m.unit)} (${c.parsed.x} %)`; }}}},
+        scales: {x: {beginAtZero: true, suggestedMax: 140, ticks: {callback: v => v + " %"}, grid: {color: css("--line")}},
+                 y: {grid: {display: false}}}}});
+  }
+}
+</script>
 </body>
 </html>
 """

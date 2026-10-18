@@ -3,76 +3,200 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Boletín de profe-nakama 1.0.0</title>
+<title>Benchmarks de profe-nakama 1.0.0</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-:root { --paper: #fbfcfe; --ink: #1b2b44; --soft: #5b6b82; --rule: #d6deea; --margin: #f2c4c4;
-        --red: #d3302f; --green: #1e8a4c; --bar: #1b2b44; }
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #16202e; --ink: #e7edf6; --soft: #9fb0c7; --rule: #2b3a50; --margin: #5a3036;
-          --red: #ff7a72; --green: #5bd08a; --bar: #9fc0ff; } }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink);
-       font: 17px/1.55 "Atkinson Hyperlegible", system-ui, sans-serif; }
-main { max-width: 780px; margin: 0 auto; padding: 48px 20px 64px; }
-h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.01em; }
-.lead { color: var(--soft); max-width: 62ch; margin: 0 0 36px; }
-.card { border-top: 2px solid var(--ink); margin-bottom: 48px; }
-.line { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; padding: 18px 0 16px;
-        border-bottom: 1px solid var(--rule); }
-.q h2 { font-size: 1.15rem; margin: 0 0 2px; }
-.q p { margin: 0; color: var(--soft); font-size: 0.93rem; max-width: 52ch; }
-.v { margin: 0; font-size: 1.7rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums;
-     white-space: nowrap; align-self: center; }
-.note { grid-column: 1 / -1; margin: 8px 0 0; color: var(--soft); font-size: 0.93rem; }
-.hand { font-family: "Caveat", "Bradley Hand", cursive; font-size: 1.55rem; line-height: 1; margin-right: 6px;
-        display: inline-block; transform: rotate(-2deg); }
-.mejoró .hand { color: var(--green); } .empeoró .hand { color: var(--red); }
-.igual .hand, .primera .hand, .sin-revisar .hand { color: var(--soft); }
-section + section { margin-top: 44px; }
-h3 { font-size: 1.3rem; margin: 0 0 4px; }
-.sub { color: var(--soft); margin: 0 0 16px; max-width: 62ch; }
-.shares { list-style: none; margin: 0; padding: 0; }
-.shares li { display: grid; grid-template-columns: minmax(120px, 190px) 1fr 3.2rem; gap: 14px; align-items: center;
-             padding: 7px 0; }
-.track { height: 10px; border-bottom: 1px solid var(--rule); position: relative; }
-.track span { position: absolute; left: 0; bottom: -1px; height: 10px; background: var(--bar); border-radius: 2px; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
-.scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
-th[scope="row"] { text-align: left; font-weight: 400; color: var(--soft); }
-th[scope="col"] { font-weight: 700; }
-.foot { margin-top: 56px; color: var(--soft); font-size: 0.85rem; }
-@media (max-width: 540px) {
-  main { padding-top: 32px; }
-  h1 { font-size: 1.7rem; }
-  .v { font-size: 1.35rem; }
-  .shares li { grid-template-columns: 1fr 3rem; }
-  .shares .track { grid-column: 1 / -1; grid-row: 2; }
+:root {
+  --sea: #0f2f4f; --sea-2: #174a73; --foam: #eef5f9; --paper: #ffffff; --ink: #14263b; --soft: #5a6b80;
+  --line: #dbe5ee; --straw: #f2c14e; --red: #d7263d; --good: #1f9d55; --bad: #d7263d; --wave: #62b6cb;
+  --clean: #174a73; --gentle: #f2a93b;
 }
+@media (prefers-color-scheme: dark) {
+  :root { --foam: #0b1726; --paper: #12233a; --ink: #e9f1f8; --soft: #9fb3c8; --line: #22374f;
+          --good: #4cd38a; --bad: #ff6b7d; --clean: #62b6cb; --gentle: #f2c14e; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--foam); color: var(--ink); font: 16px/1.55 "Atkinson Hyperlegible", system-ui, sans-serif; }
+h1, h2, .big, .verdict { font-family: "Bricolage Grotesque", "Atkinson Hyperlegible", system-ui, sans-serif; }
+.hero { background: var(--sea); color: #f4f8fb; position: relative; overflow: hidden; }
+.hero::after { content: ""; position: absolute; right: -60px; bottom: -120px; width: 340px; height: 340px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--straw) 0 54%, var(--red) 54% 62%, var(--straw) 62% 100%);
+  opacity: .9; }
+.hero-in { max-width: 1080px; margin: 0 auto; padding: 44px 20px 40px; position: relative; z-index: 1; }
+.chip { display: inline-block; background: var(--straw); color: var(--sea); font-weight: 700; border-radius: 99px;
+  padding: 3px 12px; font-size: .9rem; }
+h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.05; margin: 14px 0 10px; font-weight: 800; max-width: 14ch; }
+.verdict { font-size: clamp(1.2rem, 2.6vw, 1.6rem); color: var(--straw); margin: 0 0 12px; font-weight: 500; max-width: 26ch; }
+.lead { max-width: 60ch; margin: 0; color: #c9d8e6; }
+main { max-width: 1080px; margin: -24px auto 0; padding: 0 20px 56px; position: relative; z-index: 2; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.kpi { background: var(--paper); border-radius: 14px; padding: 16px 16px 12px; border: 1px solid var(--line);
+  border-top: 4px solid var(--wave); display: flex; flex-direction: column; }
+.kpi[data-key="costo"] { border-top-color: var(--straw); } .kpi[data-key="primera"] { border-top-color: var(--red); }
+.kpi h2 { font-size: 1rem; margin: 0; font-weight: 500; color: var(--soft); }
+.big { font-size: 2rem; font-weight: 800; margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
+.pill { align-self: flex-start; font-size: .82rem; font-weight: 700; padding: 2px 9px; border-radius: 99px;
+  background: var(--line); color: var(--soft); }
+.pill.good { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.pill.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.kpi p { font-size: .86rem; color: var(--soft); margin: 8px 0 0; }
+.spark { height: 38px; margin-top: 8px; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 22px; margin-top: 18px; }
+.panel h2 { font-size: 1.45rem; margin: 0 0 4px; font-weight: 800; }
+.sub { color: var(--soft); margin: 0 0 16px; max-width: 64ch; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.seg button { font: inherit; font-size: .92rem; border: 1px solid var(--line); background: transparent; color: var(--ink);
+  padding: 6px 13px; border-radius: 99px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--sea-2); color: #fff; border-color: var(--sea-2); }
+.seg button:focus-visible { outline: 3px solid var(--straw); outline-offset: 2px; }
+.how { background: var(--foam); border-radius: 12px; padding: 10px 14px; margin: 12px 0 0; color: var(--soft); font-size: .92rem; }
+.how b { color: var(--ink); }
+.chart { position: relative; height: 300px; }
+.split { display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: center; }
+.donut { position: relative; height: 240px; }
+.legend { list-style: none; margin: 0; padding: 0; }
+.legend li { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 8px 0;
+  border-bottom: 1px solid var(--line); }
+.legend li:last-child { border-bottom: 0; }
+.dot { width: 14px; height: 14px; border-radius: 4px; }
+.legend .pct { font-weight: 700; font-variant-numeric: tabular-nums; }
+.foot { color: var(--soft); font-size: .85rem; margin-top: 28px; }
+@media (max-width: 720px) { .split { grid-template-columns: 1fr; } .hero::after { width: 200px; height: 200px; right: -70px; bottom: -90px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
+<header class="hero"><div class="hero-in">
+  <span class="chip">Versión 1.0.0</span>
+  <h1>Benchmarks de profe-nakama</h1>
+  <p class="verdict">Primeras notas: el punto de partida</p>
+  <p class="lead">Las primeras notas de profe-nakama: la versión 1.0.0. Cada versión hace el mismo trabajo de prueba, la Antología del resultado de aprendizaje 1 de una unidad inventada, desde cero, en Claude Code sin gentle-ai, como lo usa la mayoría de los docentes.</p>
+</div></header>
 <main>
-<h1>Boletín de profe-nakama</h1>
-<p class="lead">Las primeras notas de profe-nakama: la versión 1.0.0. Cada versión hace el mismo trabajo de prueba, la Antología del resultado de aprendizaje 1 de una unidad inventada, desde cero, en Claude Code sin gentle-ai, como lo usa la mayoría de los docentes.</p>
-<section class="card" aria-label="Notas de la versión">
-<div class="line primera"><div class="q"><h2>¿Cuánto cuesta?</h2><p>Lo que gastó la prueba completa del plan de Claude.</p></div><p class="v">US$ 1,47</p></div>
-<div class="line primera"><div class="q"><h2>¿Cuánto tarda?</h2><p>Minutos que trabajó Claude, sin contar lo que tarda el docente en responder.</p></div><p class="v">4,5 min</p></div>
-<div class="line primera"><div class="q"><h2>¿Repite trabajo?</h2><p>Veces que volvió a hacer algo que ya había salido bien, como generar otra vez el mismo documento.</p></div><p class="v">1 vez</p></div>
-<div class="line primera"><div class="q"><h2>¿Se tropieza?</h2><p>Comandos que fallaron, más las veces que tuvo que reintentarlos.</p></div><p class="v">0 veces</p></div>
-<div class="line sin-revisar"><div class="q"><h2>¿Sale bien a la primera?</h2><p>Componentes que el creador aprobó sin pedir cambios, según su revisión.</p></div><p class="v">—</p><p class="note"><span class="hand">Falta revisar</span> Se completa cuando el creador revisa los documentos.</p></div>
-</section>
-<section><h3>¿Qué parte gasta más?</h3><p class="sub">Antología y resumen se lleva el 82 % del consumo: ahí es donde más rinde mejorar algo.</p><ul class="shares">
-<li><span class="name">Antología y resumen</span><span class="track" aria-hidden="true"><span style="width:82.0%"></span></span><span class="num">82 %</span></li>
-<li><span class="name">Limpieza</span><span class="track" aria-hidden="true"><span style="width:10.3%"></span></span><span class="num">10 %</span></li>
-<li><span class="name">Orquestación</span><span class="track" aria-hidden="true"><span style="width:7.7%"></span></span><span class="num">8 %</span></li>
-</ul></section>
-<section><h3>¿Hace diferencia gentle-ai?</h3><p class="sub">El mismo trabajo, con Claude Code limpio y con gentle-ai. Con una sola prueba de cada uno, una diferencia chica puede ser azar: lo que decide es la revisión de los documentos.</p><div class="scroll"><table><tr><td></td><th scope="col">Claude limpio</th><th scope="col">Con gentle-ai</th></tr><tr><th scope="row">Cuánto cuesta</th><td>US$ 1,47</td><td>US$ 1,59</td></tr><tr><th scope="row">Cuánto tarda</th><td>4,5 min</td><td>3,7 min</td></tr><tr><th scope="row">Repite trabajo</th><td>1 vez</td><td>1 vez</td></tr><tr><th scope="row">Se tropieza</th><td>0 veces</td><td>0 veces</td></tr></table></div></section>
-<p class="foot">Se mide solo al cambiar de versión, con un docente simulado que aprueba todo. La calidad la revisa el creador. Los números están en benchmarks/results.json.</p>
+  <section class="kpis" id="kpis" aria-label="Notas de la versión"></section>
+  <section class="panel" id="history">
+    <h2>Versión por versión</h2>
+    <p class="sub">Elegí qué querés ver. Pasá el mouse sobre una barra para ver el valor exacto.</p>
+    <div class="seg" id="seg" role="toolbar" aria-label="Medida"></div>
+    <div class="chart"><canvas id="trend" aria-label="Gráfico por versión" role="img"></canvas></div>
+    <p class="how" id="how"></p>
+  </section>
+  <section class="panel" id="parts">
+    <h2>¿Qué parte gasta más?</h2>
+    <p class="sub" id="parts-sub"></p>
+    <div class="split"><div class="donut"><canvas id="donut" aria-label="Consumo por componente" role="img"></canvas></div>
+    <ul class="legend" id="legend"></ul></div>
+  </section>
+  <section class="panel" id="gentle" hidden>
+    <h2>¿Hace diferencia gentle-ai?</h2>
+    <p class="sub">El mismo trabajo, con Claude Code limpio y con gentle-ai. Cada barra compara gentle-ai contra Claude
+      limpio: 100 % es igual, más de 100 % es más. Con una sola prueba de cada uno, una diferencia chica puede ser azar:
+      lo que decide es la revisión de los documentos.</p>
+    <div class="chart"><canvas id="pair" aria-label="Claude limpio contra gentle-ai" role="img"></canvas></div>
+  </section>
+  <p class="foot">Se mide solo al cambiar de versión, con un docente simulado que aprueba todo; la calidad la revisa el
+    creador. Los números están en benchmarks/results.json.</p>
 </main>
+<script>
+const D = {"latest": "1.0.0", "before": null, "mode": "clean", "versions": ["1.0.0"], "series": {"1.0.0": {"clean": {"costo": 1.47, "tiempo": 4.46, "dobles": 1.0, "tropiezos": 0.0, "consumo": 1806.6, "primera": null, "componentes": {"kuma": 183.88, "luffy": 137.7, "robin": 1469.18}}, "gentle-ai": {"costo": 1.59, "tiempo": 3.67, "dobles": 1.0, "tropiezos": 0.0, "consumo": 2143.21, "primera": null, "componentes": {"kuma": 233.19, "luffy": 345.74, "robin": 1506.63}}}}, "components": {"luffy": "Orquestación", "robin": "Antología y resumen", "usopp": "Cuestionarios", "brook": "Prácticas", "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento", "chopper": "Diagnóstico", "kuma": "Limpieza"}, "measures": [{"key": "costo", "q": "¿Cuánto cuesta?", "unit": "USD", "more": false, "explain": "Lo que gastó la prueba completa del plan de Claude."}, {"key": "tiempo", "q": "¿Cuánto tarda?", "unit": "min", "more": false, "explain": "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."}, {"key": "dobles", "q": "¿Repite trabajo?", "unit": "veces", "more": false, "explain": "Veces que volvió a hacer algo que ya había salido bien, como generar otra vez el mismo documento."}, {"key": "tropiezos", "q": "¿Se tropieza?", "unit": "veces", "more": false, "explain": "Comandos que fallaron, más las veces que tuvo que reintentarlos."}, {"key": "primera", "q": "¿Sale bien a la primera?", "unit": "%", "more": true, "explain": "Componentes que el creador aprobó sin pedir cambios, según su revisión."}]};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const num = (x, d = 1) => x == null ? "—" : x.toLocaleString("es-CR", {maximumFractionDigits: d, minimumFractionDigits: 0});
+function show(x, unit) {
+  if (x == null) return "—";
+  if (unit === "USD") return "US$ " + x.toLocaleString("es-CR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  if (unit === "%") return Math.round(x) + " %";
+  if (unit === "veces") return x === 1 ? "1 vez" : num(x, 0) + " veces";
+  return num(x) + " " + unit;
+}
+if (D) {
+  Chart.defaults.font.family = '"Atkinson Hyperlegible", system-ui, sans-serif';
+  Chart.defaults.color = css("--soft");
+  const S = D.series, M = D.measures, mode = D.mode;
+  const at = (v, key, m = mode) => (S[v][m] || {})[key] ?? null;
+  // The five marks
+  const kpis = document.getElementById("kpis");
+  for (const m of M) {
+    const now = at(D.latest, m.key), old = D.before ? at(D.before, m.key) : null;
+    let pill = '<span class="pill">Primera medición</span>';
+    if (now == null) pill = '<span class="pill">Falta revisar</span>';
+    else if (old != null && now === old) pill = `<span class="pill">Igual que la ${D.before}</span>`;
+    else if (old != null) {
+      const good = (now > old) === m.more;
+      const amount = old === 0 ? num(Math.abs(now - old), 0) : Math.round(Math.abs(now - old) / old * 100) + " %";
+      pill = `<span class="pill ${good ? "good" : "bad"}">${now > old ? "▲" : "▼"} ${amount} ${good ? "mejor" : "peor"}</span>`;
+    }
+    const el = document.createElement("article");
+    el.className = "kpi"; el.dataset.key = m.key;
+    el.innerHTML = `<h2>${m.q}</h2><div class="big">${now == null ? "—" : show(now, m.unit)}</div>${pill}<p>${m.explain}</p>` +
+      (D.versions.length > 1 ? '<div class="spark"><canvas></canvas></div>' : "");
+    kpis.append(el);
+    if (D.versions.length > 1) new Chart(el.querySelector("canvas"), {type: "line",
+      data: {labels: D.versions, datasets: [{data: D.versions.map(v => at(v, m.key)), borderColor: css("--wave"),
+        backgroundColor: css("--wave"), tension: .35, pointRadius: 2, borderWidth: 2}]},
+      options: {maintainAspectRatio: false, plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: c => show(c.parsed.y, m.unit)}}}, scales: {x: {display: false}, y: {display: false}}}});
+  }
+  // Version by version
+  const extra = [{key: "consumo", q: "¿Cuánto procesa?", unit: "mil tokens", more: false,
+    explain: "Todo el texto que Claude leyó y escribió, en miles de tokens: lo que más pesa en el costo."}];
+  const all = [...M, ...extra];
+  const modes = [...new Set(D.versions.flatMap(v => Object.keys(S[v])))];
+  const color = m => m === "clean" ? css("--clean") : css("--gentle");
+  const label = m => m === "clean" ? "Claude limpio" : "Con gentle-ai";
+  const trend = new Chart(document.getElementById("trend"), {type: "bar", data: {labels: D.versions, datasets: []},
+    options: {maintainAspectRatio: false, plugins: {legend: {display: modes.length > 1},
+      tooltip: {callbacks: {title: c => "Versión " + c[0].label}}},
+      scales: {x: {grid: {display: false}}, y: {beginAtZero: true, grid: {color: css("--line")}}}}});
+  const seg = document.getElementById("seg");
+  function pick(m) {
+    seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === m.key));
+    trend.data.datasets = modes.map(md => ({label: label(md), data: D.versions.map(v => at(v, m.key, md)),
+      backgroundColor: color(md), borderRadius: 8, maxBarThickness: 64}));
+    trend.options.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${show(c.parsed.y, m.unit)}`;
+    trend.update();
+    document.getElementById("how").innerHTML = `<b>${m.q}</b> ${m.explain} ${m.more ? "Más alto es mejor." : "Más bajo es mejor."}`;
+  }
+  for (const m of all) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = m.q.replace(/[¿?]/g, ""); b.dataset.key = m.key;
+    b.onclick = () => pick(m); seg.append(b);
+  }
+  pick(all[0]);
+  // The parts
+  const comps = Object.entries(at(D.latest, "componentes") || {}).sort((a, b) => b[1] - a[1]);
+  const total = comps.reduce((t, [, v]) => t + v, 0) || 1;
+  const palette = [css("--sea-2"), css("--straw"), css("--red"), css("--wave"), "#8a5cf6", "#2bb673", "#ff8c42", "#9aa5b1", "#c06c84", "#6c8ead"];
+  if (comps.length) {
+    document.getElementById("parts-sub").textContent = `${D.components[comps[0][0]]} se lleva el ${Math.round(comps[0][1] / total * 100)} % ` +
+      `de todo lo que procesa la versión ${D.latest}: ahí es donde más rinde mejorar algo.`;
+    new Chart(document.getElementById("donut"), {type: "doughnut",
+      data: {labels: comps.map(([n]) => D.components[n]), datasets: [{data: comps.map(([, v]) => v),
+        backgroundColor: palette, borderColor: css("--paper"), borderWidth: 3}]},
+      options: {maintainAspectRatio: false, cutout: "62%", plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: c => `${c.label}: ${Math.round(c.parsed / total * 100)} %`}}}}});
+    document.getElementById("legend").innerHTML = comps.map(([n, v], i) =>
+      `<li><span class="dot" style="background:${palette[i % palette.length]}"></span><span>${D.components[n]}</span>` +
+      `<span class="pct">${Math.round(v / total * 100)} %</span></li>`).join("");
+  } else document.getElementById("parts").hidden = true;
+  // gentle-ai against clean
+  const pair = S[D.latest];
+  if (pair.clean && pair["gentle-ai"]) {
+    document.getElementById("gentle").hidden = false;
+    const keys = all.filter(m => m.key !== "primera" && pair.clean[m.key]);
+    new Chart(document.getElementById("pair"), {type: "bar",
+      data: {labels: keys.map(m => m.q.replace(/[¿?]/g, "")), datasets: [{label: "Con gentle-ai",
+        data: keys.map(m => Math.round(pair["gentle-ai"][m.key] / pair.clean[m.key] * 100)),
+        backgroundColor: keys.map(m => pair["gentle-ai"][m.key] <= pair.clean[m.key] ? css("--good") : css("--bad")), borderRadius: 8}]},
+      options: {indexAxis: "y", maintainAspectRatio: false, plugins: {legend: {display: false},
+        tooltip: {callbacks: {label: c => { const m = keys[c.dataIndex];
+          return `Limpio ${show(pair.clean[m.key], m.unit)} · gentle-ai ${show(pair["gentle-ai"][m.key], m.unit)} (${c.parsed.x} %)`; }}}},
+        scales: {x: {beginAtZero: true, suggestedMax: 140, ticks: {callback: v => v + " %"}, grid: {color: css("--line")}},
+                 y: {grid: {display: false}}}}});
+  }
+}
+</script>
 </body>
 </html>
