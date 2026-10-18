@@ -18,6 +18,5 @@ ARRANQUE.md
 .atl/
 .claude/settings.local.json
 
-# Test components and the private Word calibration references (real content, never published)
+# Test components (setup_environment.py rebuilds them)
 .python-packages/
-.calibration/
