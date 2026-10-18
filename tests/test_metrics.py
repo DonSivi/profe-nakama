@@ -288,18 +288,23 @@ class Results(unittest.TestCase):
             code = metrics.main(["report", "--results", str(self.results), "--html", str(html), "--readme", str(readme)])
         self.assertEqual(code, 0)
         page = html.read_text(encoding="utf-8")
-        self.assertIn("Las notas de la versión 2.0.0, comparada con la 1.2.0.", page)
+        self.assertIn("<title>Benchmarks de profe-nakama 2.0.0</title>", page)
         data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
         self.assertEqual(data["versions"], ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
-        self.assertEqual(data["series"]["2.0.0"]["clean"]["componentes"]["brook"], 2.15)
+        brook = data["series"]["2.0.0"]["clean"]["componentes"]["brook"]
+        self.assertEqual(brook["consumo"], round(2.152 / 1000, 3))             # millions of tokens
+        self.assertEqual(data["series"]["1.2.0"]["clean"]["costo"], 0.0)
 
-    def test_report_says_in_words_whether_each_figure_got_better_or_worse(self):
+    def test_every_measure_carries_its_plain_explanation(self):
         page = benchmark_report.page(self.five_versions())
-        self.assertIn("¿Cuánto cuesta?", page)
-        self.assertIn("Benchmarks de profe-nakama", page)
-        self.assertEqual(benchmark_report._compare(80, 100, "1.2.0", False), ("20 % menos que la 1.2.0.", "mejoró"))
-        self.assertEqual(benchmark_report._compare(3, 0, "1.2.0", False), ("3 más que la 1.2.0.", "empeoró"))
-        self.assertEqual(benchmark_report._compare(5, None, None, False)[1], "primera")
+        data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
+        self.assertEqual([m["name"] for m in data["measures"]],
+                         ["Costo", "Tiempo", "Consumo", "Repite trabajo", "Tropiezos", "A la primera"])
+        self.assertTrue(all(m["explain"] and m["q"].startswith("¿") for m in data["measures"]))
+        self.assertEqual(data["work"], {"clean": "practica"})          # a scenario without a description keeps its name
+
+    def test_the_dashboard_says_when_there_are_no_measurements(self):
+        self.assertIn("const D = null;", benchmark_report.page([]))
 
 
 if __name__ == "__main__":
