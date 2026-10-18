@@ -18,7 +18,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor
 
-from header import PLAN_TEMPLATE, apply_header
+from header import apply_header
 from page_footer import page_bar
 from language import spanish
 from stamp import apply
@@ -289,7 +289,7 @@ def build(spec, out):
     sec.header_distance = Cm(1.25)
     # The same institutional header as the practices (logos, school and teacher, crest), in the landscape
     # arrangement the creator set in Word; the page number goes to the footer like the practices («Página X | Y»).
-    apply_header(doc, spec["datos"]["centro"], spec["datos"]["docente"], keep_geometry=True, template=PLAN_TEMPLATE,
+    apply_header(doc, spec["datos"]["centro"], spec["datos"]["docente"], keep_geometry=True,
                  crest=spec["datos"].get("escudo"))
     page_bar(sec)
     width = (sec.page_width - sec.left_margin - sec.right_margin) / 914400

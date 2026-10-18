@@ -6,7 +6,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 | --- | --- |
 | Rules shared by every student Word document | [shared-documents](shared-documents.md) |
 | Student book («libro», Word) | [book](../../robin/references/anthology.md) |
-| Practice («Práctica», Word) | [practice blueprint](../../brook/references/practice-template.md) |
+| Practice («Práctica», Word) | [practice blueprint](../../brook/references/practice.md) |
 | Project («Proyecto», Word) | [project](../../sanji/references/project.md) |
 | Exam («Examen», Word) | [exam](../../zoro/references/exam.md) |
 | Presentation (PPTX) | the nami skill (`skills/nami/`) |
@@ -56,7 +56,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 ## 4. Generate standalone companions
 
-- **Practices:** see the [practice blueprint](../../brook/references/practice-template.md) (proposal of three alternatives, construction, rubric, answers).
+- **Practices:** see the [practice blueprint](../../brook/references/practice.md) (proposal of three alternatives, construction, rubric, answers).
 - **Projects:** see [project](../../sanji/references/project.md). **Exams:** see [exam](../../zoro/references/exam.md). **Dynamics:** never made, even if an old note mentions them (user, 2026-10-11).
 
 ### Presentations

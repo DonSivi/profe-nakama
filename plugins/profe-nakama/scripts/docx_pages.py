@@ -44,8 +44,8 @@ class _PPrHolder:
 
 def _fallback_formats(p):
     """Formats Word applies below the paragraph's own styles: the table style (for a paragraph in a cell),
-    then the document defaults. Calibrated on the RA2 practice PDF (2026-10-14): the practice template's
-    defaults use line spacing 1.08 (w:line=259), which Normal inherits but «Table Grid» resets to single."""
+    then the document defaults. Calibrated on the RA2 practice PDF (2026-10-14): the student documents'
+    defaults (scripts/header.py) use line spacing 1.08 (w:line=259), which Normal inherits but «Table Grid» resets to single."""
     from docx.text.parfmt import ParagraphFormat
     out = []
     tbl = next((a for a in p._p.iterancestors(qn("w:tbl"))), None)

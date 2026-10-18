@@ -1,8 +1,8 @@
-"""Build a practice DOCX from a JSON spec, following the blueprint in skills/brook/references/practice-template.md.
+"""Build a practice DOCX from a JSON spec, following the blueprint in skills/brook/references/practice.md.
 
 Usage: PYTHONPATH=<python-docx deps> python3 practice_docx.py spec.json output.docx
 The spec must include «colegio» and «docente» (asked once when the job starts).
-Layout follows skills/brook/references/practice-template.md: title «Práctica N – RA<n>», student data block,
+Layout follows skills/brook/references/practice.md: title «Práctica N – RA<n>», student data block,
 Indicaciones generales, case title and Caso, numbered parts with answer lines,
 then «Rúbricas» on its own page and «Respuestas correctas» on another page.
 Arial 12, justified text, no fields that make Word prompt on open.
@@ -23,7 +23,7 @@ from docx.shared import Inches, Pt, RGBColor
 
 from page_footer import empty_footer, page_bar
 
-from header import set_crest
+from header import base_document, set_crest
 from language import spanish
 from stamp import apply
 
@@ -32,9 +32,6 @@ J = WD_ALIGN_PARAGRAPH.JUSTIFY
 C = WD_ALIGN_PARAGRAPH.CENTER
 L = WD_ALIGN_PARAGRAPH.LEFT
 HEADER_FILL = "D9D9D9"  # formal: bold text on light grey, no colours
-# Header with the MEP and government logos (transparent, behind the text) and the school crest;
-# page size and margins.
-TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "practice-template.docx"
 
 
 def set_font(style):
@@ -316,18 +313,11 @@ def student_block(doc, unit, total):
 
 
 def build(spec, out):
-    doc = Document(str(TEMPLATE))
     for key in ("colegio", "docente"):
         if not spec.get(key):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
-    for t in doc.sections[0].header._element.iter(qn("w:t")):
-        # Each name appears twice: the DrawingML text box and its VML fallback.
-        t.text = t.text.replace("{{COLEGIO}}", spec["colegio"]).replace("{{DOCENTE}}", spec["docente"])
+    doc = base_document()
     set_crest(doc.sections[0].header, spec["colegio"], spec.get("escudo"))
-    body = doc.element.body
-    for child in list(body):
-        if child.tag != qn("w:sectPr"):
-            body.remove(child)
     core = doc.core_properties
     core.title = f"Práctica {spec['numero']}" + (f" – RA{spec['ra']}" if spec.get("ra") else "")
     core.subject = spec["unidad"]

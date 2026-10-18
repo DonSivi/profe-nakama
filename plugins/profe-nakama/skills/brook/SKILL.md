@@ -22,7 +22,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
    - [workflow](../luffy/references/workflow.md);
    - [quality checks](../luffy/references/quality-checks.md), gates 2 and 3 and every «Practice» check.
 2. Brook's own rules:
-   - [practice blueprint](references/practice-template.md);
+   - [practice blueprint](references/practice.md);
    - [activity repertoire](references/activity-repertoire.md).
 3. The approved Antología text of the learning outcome (robin) and its manifest rows.
 
@@ -33,7 +33,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **About 30 minutes,** varied in structure and modality (blueprint «Variety»).
 - **Zero materials by default;** simple, cheap, common classroom materials only when the practice needs them, always listed in plain words.
 - **Rubric:** adapted to the practice (Logrado 3 / En proceso 2 / No logrado 0, or participation-based for whole-class games), never ambiguous, on its own final page, never more than one page. The answers go on a page after it.
-- **Headings exactly as the blueprint** (references/practice-template.md); there is no sample file.
+- **Headings exactly as the blueprint** (references/practice.md); there is no sample file.
 - **Scope fidelity:** every item uses only concepts traceable to a manifest row of the same theme, as the Antología teaches it.
 - **Before showing any practice,** run `scripts/check_pages.py <file.docx>`: no table split across pages, no gap over 15 % left by a block that jumped pages, no page under 20 % content.
 - **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.

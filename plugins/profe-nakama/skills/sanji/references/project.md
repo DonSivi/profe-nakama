@@ -38,7 +38,7 @@ When the user asks for a project, ask one question, stop and wait for the answer
 - **Order of the parts (creator, 2026-10-14):** each component the teacher asks for is its own part, always in this order: 1. Investigación, 2. Documento escrito (only when the teacher asks for one), 3. Presentación, 4. any extra hand-made or digital product (prototipo, maqueta, cartel, infografía...). Parts that were not requested are skipped and the rest are renumbered in that order. In the spec every part has `tipo`: `investigacion`, `document_kind`, `presentacion` or `elaboracion`; `project_docx.py` sorts the parts by it.
 - Sources instruction: «Usen fuentes confiables e indíquenlas en <where>», where <where> is where the project shows them: the PowerPoint presentation, and/or the written Word when there is one. Never «anoten de dónde obtuvieron cada dato» (user, 2026-10-11).
 - Guiding questions use `{campo}` so the wording is identical across groups except for the topic.
-- The project Word follows the practice's institutional header and page layout (same header block: `scripts/header.py`, see the [practice blueprint](../../brook/references/practice-template.md) «Page header and page setup»), with the title saying «Proyecto» instead of «Práctica».
+- The project Word follows the practice's institutional header and page layout (same header block: `scripts/header.py`, see the [practice blueprint](../../brook/references/practice.md) «Page header and page setup»), with the title saying «Proyecto» instead of «Práctica».
 
 - Page layout: same rules and mandatory `scripts/check_pages.py` check as practices (practice blueprint «Page layout»).
 

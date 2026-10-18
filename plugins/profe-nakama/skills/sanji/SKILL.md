@@ -20,7 +20,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
    - [shared documents](../luffy/references/shared-documents.md), especially «Presenting content»;
    - [quality checks](../luffy/references/quality-checks.md), gates 2 and 3.
 2. Sanji's own rules: [project](references/project.md).
-3. Brook's [practice blueprint](../brook/references/practice-template.md), «Page header and page setup» and «Page layout»: the project uses the same header, page setup and page checks.
+3. Brook's [practice blueprint](../brook/references/practice.md), «Page header and page setup» and «Page layout»: the project uses the same header, page setup and page checks.
 4. The approved Antología text of the themes the project covers, and their manifest rows.
 
 ## Hard rules

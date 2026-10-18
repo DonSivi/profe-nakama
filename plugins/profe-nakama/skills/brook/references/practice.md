@@ -15,7 +15,7 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 - Use concrete, everyday questions tied directly to what the theme taught; no abstract case files, invented technical forms or jargon.
 - About 30 minutes (one practice per learning outcome).
 - Use exactly the headings, order and layout written in this blueprint; never add sections or fields it does not list (materials, time distribution, evidence tables, «Nombre»/«Sección» lines). There is no sample file: every rule is written here and in `scripts/practice_docx.py` (creator, 2026-10-17).
-- Build every practice on `assets/practice-template.docx` with `scripts/practice_docx.py`; the exact header layout (MEP logo on the left margin, crest on the right margin, no text box; margins) is fixed below. Never rebuild a header from scratch, drop its logos or let any header image cover or wash out body text: the logos are transparent (no white box, no full-page watermark) and the body starts below them.
+- Build every practice with `scripts/practice_docx.py`, which starts from `base_document()` in `scripts/header.py`; the exact header layout (MEP logo on the left margin, crest on the right margin, no text box; margins) is fixed below. Never rebuild a header from scratch, drop its logos or let any header image cover or wash out body text: the logos are transparent (no white box, no full-page watermark) and the body starts below them.
 - Answer lines need both bottom and «between» paragraph borders, or Word draws a single line.
 - Before delivering, check the result against this blueprint element by element: header, images, field lines, headings, order.
 - When the teacher shares a document of their own as a model, never store it: write each difference from this blueprint as a preference line ([preferences](../../luffy/references/preferences.md)), confirm them with the teacher, and build from the rules (creator, 2026-10-17).
@@ -32,9 +32,11 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 - add only the instructions that are truly needed;
 - rubric levels are always «Logrado (3 pts)», «En proceso (2 pts)» and «No logrado (0 pts)»: never 1 point.
 
-## Page header and page setup (fixed: `practice-template.docx`)
+## Page header and page setup (fixed in `scripts/header.py`)
 
-The template [practice-template.docx](../../../assets/practice-template.docx) holds the header exactly as the user arranged it on 2026-10-10. `scripts/practice_docx.py` opens it and replaces only the body. Never redraw, move or resize the header, and never add images or text to it. If the user adjusts it again in a delivered practice, rebuild the template from that file: keep the header, clear the body, and put the placeholders back.
+There is no Word template (creator, 2026-10-17): `scripts/header.py` writes the page, the document defaults and the header in code, with the two pictures in `assets/logos/`, exactly as the user arranged them in Word on 2026-10-10. Never redraw, move or resize the header by hand, and never add images or text to it. If the creator adjusts it again, change the measurements in `scripts/header.py` and here.
+
+- **Document defaults:** body text Arial 12 (Normal), Spanish (Latin America, es-419), Word 2013+ layout (compatibility mode 15); paragraphs inherit 1.08 line spacing and 8 pt after from the defaults, Normal sets 0 after; tables use «Table Grid» (single spacing, 0.5 pt borders).
 
 - **Logos (left):** «Ministerio de Educación Pública | Gobierno de Costa Rica».
   - A transparent PNG with no white box and no full-page watermark, behind the text, with no wrapping.

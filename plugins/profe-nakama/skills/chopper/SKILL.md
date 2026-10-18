@@ -20,7 +20,7 @@ Read only the rules of the categories being diagnosed; each file belongs to its 
 | Every document | luffy | [known failures](../luffy/references/known-failures.md), [shared documents](../luffy/references/shared-documents.md), [components](../luffy/references/components.md), [workflow](../luffy/references/workflow.md), [quality checks](../luffy/references/quality-checks.md) |
 | Antología, Resumen | robin | [Antología](../robin/references/anthology.md), [resumen](../robin/references/summary.md) |
 | Cuestionarios | usopp | [questions](../usopp/references/questions.md) |
-| Prácticas | brook | [practice blueprint](../brook/references/practice-template.md), [activity repertoire](../brook/references/activity-repertoire.md) |
+| Prácticas | brook | [practice blueprint](../brook/references/practice.md), [activity repertoire](../brook/references/activity-repertoire.md) |
 | Presentación | nami | [SKILL](../nami/SKILL.md) «Known failures (deck)», [contenido y aprobación](../nami/references/content-and-approval.md), [diseño de diapositivas](../nami/references/slide-design.md), [animación y revisión](../nami/references/animation-and-review.md) |
 | Proyecto | sanji | [project](../sanji/references/project.md) |
 | Examen | zoro | [exam](../zoro/references/exam.md) |

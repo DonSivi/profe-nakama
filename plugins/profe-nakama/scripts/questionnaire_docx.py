@@ -14,10 +14,10 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-from practice_docx import C, J, L, TEMPLATE, add_runs, keep, para, set_font
+from practice_docx import C, J, L, add_runs, keep, para, set_font
 from language import spanish
 from stamp import apply
-from header import set_crest
+from header import base_document, set_crest
 
 
 def themes(md):
@@ -39,12 +39,8 @@ def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     # Same institutional header as every document (the two logos; creator, 2026-10-16) and the school's crest.
     if not school:
         sys.exit("Falta --school: el colegio decide el escudo del encabezado.")
-    doc = Document(str(TEMPLATE))
+    doc = base_document()
     set_crest(doc.sections[0].header, school, crest)
-    body = doc.element.body
-    for child in list(body):
-        if child.tag != qn("w:sectPr"):
-            body.remove(child)
     set_font(doc.styles["Normal"])
     doc.styles["Normal"].paragraph_format.space_after = Pt(0)
 
@@ -60,7 +56,7 @@ def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     # The RA opens the content with the summary's «Resultado de aprendizaje» banner (creator, 2026-10-16).
     from word_components import Kit
     from word_spacing import apply_air
-    Kit(doc).outcome_box(body[0], ra_text)
+    Kit(doc).outcome_box(doc.element.body[0], ra_text)
     apply_air(doc)
     doc.core_properties.title = f"Cuestionario RA{ra}"
     doc.save(out)

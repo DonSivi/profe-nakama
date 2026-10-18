@@ -19,10 +19,10 @@ from docx.shared import Inches, Pt
 
 from docx_pages import SCALE, font
 from page_footer import empty_footer, page_bar
-from header import is_ctp_pavas, set_crest
+from header import base_document, set_crest
 from docx.enum.section import WD_SECTION
 import datetime
-from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, TEMPLATE, add_runs, answer_lines, answer_table, keep,
+from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, keep,
                            keep_table, page_break, para, set_font, shade, word_box)
 from practice_docx import rubric_table as shared_rubric
 from language import spanish
@@ -86,33 +86,14 @@ def clean_header(doc):
 
 
 def exam_header(doc, school, crest=None):
-    """MEP image; for CTP de Pavas also «Colegio Técnico Profesional de Pavas / Sección Diurna» between the
-    logos and the crest; for any other school, no text box and no crest (creator, 2026-10-13)."""
-    hdr = doc.sections[0].header._element
-    if is_ctp_pavas(school):
-        for t in hdr.iter(qn("w:t")):
-            if "{{COLEGIO}}" in (t.text or ""):
-                t.text = "Colegio Técnico Profesional de Pavas"
-            elif "{{DOCENTE}}" in (t.text or ""):
-                t.text = "Sección Diurna"
-        return
-    for t in list(hdr.iter(qn("w:t"))):
-        if "{{COLEGIO}}" in (t.text or "") or "{{DOCENTE}}" in (t.text or ""):
-            el = t
-            while el is not None and el.getparent() is not None and el.getparent().tag != qn("w:r"):
-                el = el.getparent()
-            if el is not None and el.getparent() is not None:
-                el.getparent().remove(el)
+    """The same header as every document: the MEP and government logos and the school crest, no text box
+    (creator, 2026-10-16)."""
     set_crest(doc.sections[0].header, school, crest)
 
 
 def start(spec):
-    doc = Document(str(TEMPLATE))
+    doc = base_document()
     exam_header(doc, spec["colegio"], spec.get("escudo"))
-    body = doc.element.body
-    for child in list(body):
-        if child.tag != qn("w:sectPr"):
-            body.remove(child)
     set_font(doc.styles["Normal"])
     doc.styles["Normal"].paragraph_format.space_after = Pt(0)
     return doc

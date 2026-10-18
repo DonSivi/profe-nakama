@@ -3,7 +3,7 @@
 Usage: PYTHONPATH=<python-docx deps> python3 project_docx.py spec.json output_dir/
 Every group gets the same document (instructions, guiding questions, rubric); only the topic
 changes. Guiding questions may use {campo}, replaced by each group's «campo» phrase.
-Same institutional header and page layout as the practices (assets/practice-template.docx).
+Same institutional header and page layout as the practices (scripts/header.py).
 """
 import json
 import re
@@ -18,8 +18,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
-from header import set_crest
-from practice_docx import C, HEADER_FILL, L, TEMPLATE, add_runs, bullet, keep, page_break, para, rubric_table, set_font, shade, student_block
+from header import base_document, set_crest
+from practice_docx import C, HEADER_FILL, L, add_runs, bullet, keep, page_break, para, rubric_table, set_font, shade, student_block
 from language import spanish
 from stamp import apply
 
@@ -35,15 +35,8 @@ def slug(text):
 
 
 def start(spec):
-    doc = Document(str(TEMPLATE))
-    for t in doc.sections[0].header._element.iter(qn("w:t")):
-        # Each name appears twice: the DrawingML text box and its VML fallback.
-        t.text = t.text.replace("{{COLEGIO}}", spec["colegio"]).replace("{{DOCENTE}}", spec["docente"])
+    doc = base_document()
     set_crest(doc.sections[0].header, spec["colegio"], spec.get("escudo"))
-    body = doc.element.body
-    for child in list(body):
-        if child.tag != qn("w:sectPr"):
-            body.remove(child)
     set_font(doc.styles["Normal"])
     doc.styles["Normal"].paragraph_format.space_after = Pt(0)
     return doc

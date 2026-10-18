@@ -1,6 +1,6 @@
 # Verification and acceptance
 
-Checks are labelled with the document type they apply to (Book, Practice, Project, Exam, Presentation); unlabelled checks apply to every document. Document rules: book in [book](../../robin/references/anthology.md), practice in [practice blueprint](../../brook/references/practice-template.md), shared Word rules in [shared-documents](shared-documents.md).
+Checks are labelled with the document type they apply to (Book, Practice, Project, Exam, Presentation); unlabelled checks apply to every document. Document rules: book in [book](../../robin/references/anthology.md), practice in [practice blueprint](../../brook/references/practice.md), shared Word rules in [shared-documents](shared-documents.md).
 
 ## Gate sequence
 

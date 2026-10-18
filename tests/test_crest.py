@@ -41,7 +41,7 @@ def make_png(width, height):
 
 class SetCrest(unittest.TestCase):
     def setUp(self):
-        self.doc = Document(str(header.TEMPLATE))
+        self.doc = header.base_document()
         self.original = crest_bytes(self.doc)
         ext = crest_anchor(self.doc).find(qn("wp:extent"))
         self.box = int(ext.get("cx")), int(ext.get("cy"))
@@ -77,7 +77,7 @@ class SetCrest(unittest.TestCase):
 
     def test_removed_or_replaced_crest_leaves_no_hidden_copy(self):
         for crest in (None, make_png(100, 100)):
-            doc = Document(str(header.TEMPLATE))
+            doc = header.base_document()
             hdr = doc.sections[0].header
             header.set_crest(hdr, OTHER, crest)
             blobs = [rel.target_part.blob for rel in hdr.part.rels.values() if "image" in rel.reltype]
@@ -87,7 +87,7 @@ class SetCrest(unittest.TestCase):
         """apply_header on a different document plus the teacher's crest: no two parts share a name, and the
         MEP/government logos keep their own image (independent verifier, blocker B1)."""
         import io, zipfile
-        logos = {rel.target_part.blob for rel in Document(str(header.TEMPLATE)).sections[0].header.part.rels.values()
+        logos = {rel.target_part.blob for rel in header.base_document().sections[0].header.part.rels.values()
                  if "image" in rel.reltype}
         doc = Document()
         doc.add_paragraph("Texto")
