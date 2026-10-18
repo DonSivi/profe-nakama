@@ -17,10 +17,22 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
 3. Publicar:
    - subir la versión (reglas abajo) en `plugins/profe-nakama/.claude-plugin/plugin.json`;
    - agregar la entrada en `plugins/profe-nakama/CHANGELOG.md`;
+   - medir la versión nueva (ver «Benchmarks» abajo);
    - fusionar en `main`;
    - etiquetar `vX.Y.Z`;
    - subir `main` y la etiqueta.
 4. Los docentes reciben una versión nueva **solo cuando cambia `version`**: con la actualización automática activada, les llega sola; si no, con `/plugin marketplace update profe-nakama`. Un cambio subido sin subir la versión no les llega.
+
+## Benchmarks (`tools/metrics.py`, `tools/benchmark_run.py`)
+
+Miden consumo, tiempo, dobles procesos, reintentos, iteraciones y calidad de cada componente, versión contra versión. Son solo del creador: no forman parte del plugin. Se miden **solo al cambiar de versión**, como último paso antes de publicar (creador, 2026-10-17):
+
+1. Correr sin intervención los escenarios de los componentes que cambiaron (`python3 tools/benchmark_run.py <escenario>`; los escenarios están en `benchmarks/scenarios/`, sobre una unidad inventada). Si cambiaron reglas comunes (luffy), todos. Volver a medir la misma versión reemplaza su medición.
+2. Calidad: solo si la versión cambia reglas de un documento (MENOR o MAYOR), pedirle al creador que revise ese documento, que queda en `benchmarks/output/<versión>/`. Un veredicto por componente terminado; Claude lo propone y el creador lo confirma (`python3 tools/metrics.py verdict …`). Un arreglo (CORRECCIÓN) no pide revisión.
+3. `python3 tools/metrics.py report`: actualiza `benchmarks/report.html` y la sección «Rendimiento por versión» del README (la última versión contra las tres anteriores).
+4. Mientras corre un escenario, la carpeta oculta real del creador queda apartada; vuelve sola al terminar, también si falla.
+
+La comparación con y sin gentle-ai (`--mode gentle-ai`) se hace solo al principio: si la diferencia no es notable, se deja de medir (creador, 2026-10-17).
 
 ## Versionado: `MAYOR.MENOR.CORRECCIÓN`
 
@@ -74,4 +86,4 @@ La versión vive solo en `plugin.json` (nunca también en `marketplace.json`). C
 | Generadores y validadores | `plugins/profe-nakama/scripts/` |
 | Registro de versiones | `plugins/profe-nakama/CHANGELOG.md` |
 | Pruebas | `tests/` |
-| Herramientas de mantenimiento | `tools/` |
+| Herramientas de mantenimiento y benchmarks | `tools/`, `benchmarks/` |

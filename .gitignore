@@ -20,3 +20,6 @@ ARRANQUE.md
 
 # Test components (setup_environment.py rebuilds them)
 .python-packages/
+
+# Benchmark runs: generated documents for the quality review (tools/benchmark_run.py)
+benchmarks/output/
