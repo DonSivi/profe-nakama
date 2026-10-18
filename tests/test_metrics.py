@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
+import benchmark_report  # noqa: E402
 import metrics  # noqa: E402
 
 
@@ -187,6 +188,91 @@ class Collect(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(metrics.main(["collect", str(s.save(self.tmp))]), 0)
         self.assertEqual(json.loads(out.getvalue())["components"]["kuma"]["output_tokens"], 9)
+
+
+class Results(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.results = self.tmp / "benchmarks" / "results.json"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def session(self, out=10, gentle=False, name="s"):
+        s = Session()
+        s.human("Quiero la práctica")
+        s.say("brook", out=out)
+        if gentle:
+            s.records.append({"type": "attachment", "timestamp": s._ts(), "attachment": {
+                "type": "instructions", "files": [{"content": "Agent Teams Lite"}]}})
+        folder = self.tmp / name
+        folder.mkdir(exist_ok=True)
+        return s.save(folder)
+
+    def runs(self):
+        return json.loads(self.results.read_text(encoding="utf-8"))["runs"]
+
+    def test_a_version_is_kept_per_scenario_and_mode(self):
+        metrics.record(self.session(), "1.0.0", "practica", self.results)
+        metrics.record(self.session(gentle=True, name="g"), "1.0.0", "practica", self.results)
+        self.assertEqual([(r["version"], r["mode"]) for r in self.runs()], [("1.0.0", "clean"), ("1.0.0", "gentle-ai")])
+
+    def test_measuring_a_version_again_replaces_it_and_keeps_the_verdicts(self):
+        metrics.record(self.session(out=10), "1.0.0", "practica", self.results)
+        metrics.set_verdict("1.0.0", "practica", "brook", False, 2, 1, "faltó la rúbrica", path=self.results)
+        metrics.record(self.session(out=99, name="again"), "1.0.0", "practica", self.results)
+        runs = self.runs()
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["components"]["brook"]["output_tokens"], 99)
+        self.assertEqual(runs[0]["quality"]["brook"], {"first_try": False, "corrections": 2, "issues": 1,
+                                                       "note": "faltó la rúbrica"})
+
+    def test_a_verdict_needs_a_measured_run(self):
+        with self.assertRaises(metrics.NotFound):
+            metrics.set_verdict("9.9.9", "practica", "brook", True, 0, 0, path=self.results)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = metrics.main(["verdict", "--version", "9.9.9", "--scenario", "practica", "--component", "brook",
+                                 "--first-try", "yes", "--results", str(self.results)])
+        self.assertEqual(code, 3)
+        self.assertIn("no hay medición", err.getvalue())
+
+    def five_versions(self):
+        for n, version in enumerate(["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"]):
+            metrics.record(self.session(out=1000 * (6 - n), name=version), version, "practica", self.results)
+        return metrics.load(self.results)["runs"]
+
+    def test_readme_compares_the_latest_version_with_the_three_before_it(self):
+        section = benchmark_report.readme_section(self.five_versions())
+        header = next(line for line in section.splitlines() if line.startswith("| |"))
+        self.assertEqual(header, "| | 1.1.0 | 1.2.0 | **2.0.0** | Cambio |".replace("| 1.1.0", "| 1.0.1 | 1.1.0"))
+        output = next(line for line in section.splitlines() if "Texto escrito" in line)
+        self.assertIn("🟢 ▼ 33 %", output)                 # 2 000 tokens against 3 000, and less is better
+        self.assertIn('x-axis ["1.0.1", "1.1.0", "1.2.0", "2.0.0"]', section)
+
+    def test_readme_section_is_replaced_and_the_rest_of_the_readme_kept(self):
+        readme = self.tmp / "README.md"
+        readme.write_text("# Profe Nakama\n\nIntro.\n", encoding="utf-8")
+        runs = self.five_versions()
+        benchmark_report.update_readme(runs, readme)
+        benchmark_report.update_readme(runs, readme)
+        text = readme.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Profe Nakama\n\nIntro.\n"))
+        self.assertEqual(text.count(benchmark_report.START), 1)
+        self.assertEqual(text.count("## Rendimiento por versión"), 1)
+
+    def test_report_command_writes_the_html_with_every_version(self):
+        self.five_versions()
+        readme = self.tmp / "README.md"
+        readme.write_text("# Profe Nakama\n", encoding="utf-8")
+        html = self.tmp / "benchmarks" / "report.html"
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = metrics.main(["report", "--results", str(self.results), "--html", str(html), "--readme", str(readme)])
+        self.assertEqual(code, 0)
+        page = html.read_text(encoding="utf-8")
+        data = json.loads(page.split("const DATA = ", 1)[1].split(";\nconst versions", 1)[0])
+        self.assertEqual(list(data["summary"]), ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
+        self.assertEqual(data["summary"]["2.0.0"]["clean"]["components"]["brook"]["respuesta"], 2.0)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,14 @@ subagents of that session) and measures, for each component (the skill that was 
   iterations   messages from the person while that component was active
 
 Usage:
-  python3 tools/metrics.py collect <session.jsonl>      print the measurement as JSON
+  python3 tools/metrics.py collect <session.jsonl> [--version 1.0.0 --scenario <name>]
+      print the measurement as JSON; with --version, keep it in benchmarks/results.json as that version's run
+      (clean or gentle-ai is detected from the session; measuring the same version again replaces it)
+  python3 tools/metrics.py verdict --version 1.0.0 --scenario <name> --component robin --first-try no
+      --corrections 2 --issues 0 [--note "…"] [--mode clean]
+      keep the creator's quality verdict on a finished component
+  python3 tools/metrics.py report
+      write benchmarks/report.html and the summary in README.md (latest version against the three before it)
 """
 import json
 import re
@@ -161,12 +168,111 @@ def uses_gentle_ai(records):
     return False
 
 
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "benchmarks" / "results.json"
+
+
+class NotFound(Exception):
+    """No measured run for that version, scenario and mode."""
+
+
+def version_key(version):
+    return tuple(int(x) for x in re.findall(r"\d+", version)[:3])
+
+
+def load(path=RESULTS):
+    path = Path(path)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"runs": []}
+
+
+def _write(data, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data["runs"].sort(key=lambda r: (version_key(r["version"]), r["scenario"], r["mode"]))
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def record(session, version, scenario, path=RESULTS):
+    """Measure a session and keep it as the run of that version, scenario and mode (clean or gentle-ai).
+    Measuring the same version again replaces its run; its quality verdicts are kept."""
+    timeline, everything = read_session(session)
+    measured = measure(timeline, everything)
+    mode = "gentle-ai" if measured["session"]["gentle_ai"] else "clean"
+    run = {"version": version, "scenario": scenario, "mode": mode,
+           "date": timeline[0]["timestamp"][:10] if timeline else None,
+           "session": measured["session"], "components": measured["components"], "quality": {}}
+    data = load(path)
+    for old in data["runs"]:
+        if (old["version"], old["scenario"], old["mode"]) == (version, scenario, mode):
+            run["quality"] = old.get("quality", {})
+            data["runs"].remove(old)
+            break
+    data["runs"].append(run)
+    _write(data, path)
+    return run
+
+
+def set_verdict(version, scenario, component_name, first_try, corrections, issues, note="", mode="clean",
+                path=RESULTS):
+    """The creator's verdict on a finished component: approved at the first try or after some corrections, and
+    how many problems the final document still had."""
+    if component_name not in COMPONENTS:
+        raise NotFound(f"componente desconocido: {component_name}")
+    data = load(path)
+    run = next((r for r in data["runs"] if (r["version"], r["scenario"], r["mode"]) == (version, scenario, mode)), None)
+    if run is None:
+        raise NotFound(f"no hay medición de {version} / {scenario} / {mode}")
+    run["quality"][component_name] = {"first_try": first_try, "corrections": corrections, "issues": issues,
+                                      "note": note}
+    _write(data, path)
+    return run
+
+
 def main(argv):
-    if len(argv) == 2 and argv[0] == "collect":
-        print(json.dumps(measure(*read_session(argv[1])), ensure_ascii=False, indent=2))
+    import argparse
+    parser = argparse.ArgumentParser(prog="metrics.py", description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    c = sub.add_parser("collect", help="print the measurement of a session as JSON")
+    c.add_argument("session")
+    c.add_argument("--version", help="also keep it as the run of this plugin version")
+    c.add_argument("--scenario", default="manual", help="scenario name (default: manual)")
+    c.add_argument("--results", default=str(RESULTS))
+    v = sub.add_parser("verdict", help="keep the creator's quality verdict on a finished component")
+    v.add_argument("--version", required=True)
+    v.add_argument("--scenario", required=True)
+    v.add_argument("--component", required=True, choices=sorted(COMPONENTS))
+    v.add_argument("--first-try", required=True, choices=["yes", "no"])
+    v.add_argument("--corrections", type=int, default=0)
+    v.add_argument("--issues", type=int, default=0, help="problems left in the final document")
+    v.add_argument("--note", default="")
+    v.add_argument("--mode", default="clean", choices=["clean", "gentle-ai"])
+    v.add_argument("--results", default=str(RESULTS))
+    r = sub.add_parser("report", help="write benchmarks/report.html and the README summary")
+    r.add_argument("--results", default=str(RESULTS))
+    r.add_argument("--html", default=str(ROOT / "benchmarks" / "report.html"))
+    r.add_argument("--readme", default=str(ROOT / "README.md"))
+    args = parser.parse_args(argv)
+    if args.command == "collect":
+        if args.version:
+            out = record(args.session, args.version, args.scenario, args.results)
+        else:
+            out = measure(*read_session(args.session))
+        print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
-    print(__doc__.split("\n\n")[-1])
-    return 64
+    if args.command == "verdict":
+        try:
+            set_verdict(args.version, args.scenario, args.component, args.first_try == "yes", args.corrections,
+                        args.issues, args.note, args.mode, args.results)
+        except NotFound as missing:
+            print(missing, file=sys.stderr)
+            return 3
+        return 0
+    import benchmark_report
+    runs = load(args.results)["runs"]
+    benchmark_report.write_html(runs, args.html)
+    benchmark_report.update_readme(runs, args.readme)
+    print(args.html)
+    return 0
 
 
 if __name__ == "__main__":
