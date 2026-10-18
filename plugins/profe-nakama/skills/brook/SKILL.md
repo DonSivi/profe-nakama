@@ -33,7 +33,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **About 30 minutes,** varied in structure and modality (blueprint «Variety»).
 - **Zero materials by default;** simple, cheap, common classroom materials only when the practice needs them, always listed in plain words.
 - **Rubric:** adapted to the practice (Logrado 3 / En proceso 2 / No logrado 0, or participation-based for whole-class games), never ambiguous, on its own final page, never more than one page. The answers go on a page after it.
-- **Headings exactly as the teacher's sample** (blueprint «The user's sample practice»).
+- **Headings exactly as the blueprint** (references/practice-template.md); there is no sample file.
 - **Scope fidelity:** every item uses only concepts traceable to a manifest row of the same theme, as the Antología teaches it.
 - **Before showing any practice,** run `scripts/check_pages.py <file.docx>`: no table split across pages, no gap over 15 % left by a block that jumped pages, no page under 20 % content.
 - **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
@@ -43,7 +43,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 1. Propose three alternatives for the learning outcome and stop.
 2. Write the chosen practice's spec (JSON) in the topic's hidden folder and build it with `scripts/practice_docx.py`.
 3. Run `scripts/check_pages.py` and `python3 scripts/language.py --check <file>`; fix by content decisions, never by padding.
-4. Compare it against the teacher's sample element by element, then show it and stop for approval.
+4. Check it against the blueprint element by element, then show it and stop for approval.
 5. On approval, hand back to luffy.
 
 ## Output

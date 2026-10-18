@@ -14,19 +14,18 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 - A practice is simple and directly reinforces what the slides and book taught: short clear instructions and what the student must answer. Keep it simple enough that a student who followed the slides understands it at first reading; if the teacher would not understand it immediately, it is wrong.
 - Use concrete, everyday questions tied directly to what the theme taught; no abstract case files, invented technical forms or jargon.
 - About 30 minutes (one practice per learning outcome).
-- Copy the headings and layout of the user's sample practice in `assets/user-sample/` exactly; never add sections or fields it lacks (materials, time distribution, evidence tables, «Nombre»/«Sección» lines).
+- Use exactly the headings, order and layout written in this blueprint; never add sections or fields it does not list (materials, time distribution, evidence tables, «Nombre»/«Sección» lines). There is no sample file: every rule is written here and in `scripts/practice_docx.py` (creator, 2026-10-17).
 - Build every practice on `assets/practice-template.docx` with `scripts/practice_docx.py`; the exact header layout (MEP logo on the left margin, crest on the right margin, no text box; margins) is fixed below. Never rebuild a header from scratch, drop its logos or let any header image cover or wash out body text: the logos are transparent (no white box, no full-page watermark) and the body starts below them.
 - Answer lines need both bottom and «between» paragraph borders, or Word draws a single line.
-- Before delivering, compare the result against the sample element by element: header, images, field lines, headings, order.
-- When the user provides a sample file, store a copy in the teacher's preferences folder, `~/.profe-nakama/preferences/samples/`, so it is never lost; never inside the plugin, which is replaced on every update and never changes because of a user (creator, 2026-10-16). A stored sample of the teacher wins over the bundled `assets/user-sample/` sample.
+- Before delivering, check the result against this blueprint element by element: header, images, field lines, headings, order.
+- When the teacher shares a document of their own as a model, never store it: write each difference from this blueprint as a preference line ([preferences](../../luffy/references/preferences.md)), confirm them with the teacher, and build from the rules (creator, 2026-10-17).
 - Zero materials by default (sheet, notebook, pencil, board): activities need only the printed activity sheet, notebook, pencil/pen and classroom board.
 - **Scope fidelity:** every item uses only the theme's own essential points as taught in the book (see [quality checks](../../luffy/references/quality-checks.md) gate 2).
 - Rubric rules and checks: see «Rúbricas» below and [quality checks](../../luffy/references/quality-checks.md) gate 3.
 - Report checks honestly.
 
-## The user's sample practice
+## Fixed choices (creator)
 
-The user's own sample is stored at [user-sample/sample-practice.docx](../../../assets/user-sample/sample-practice.docx), with its answer document at [user-sample/sample-practice-solution.docx](../../../assets/user-sample/sample-practice-solution.docx). Open and follow its headings, order and table layout. The user's adjustments to that sample:
 - write «Práctica», never «Proyecto»;
 - no semester;
 - reference the unit's learning outcome (resultado de aprendizaje) in its slot;
@@ -49,9 +48,9 @@ The template [practice-template.docx](../../../assets/practice-template.docx) ho
 
 The same header goes on the student book: `scripts/header.py` copies it from this template into any document, so the book and the practices never drift apart.
 
-## Page 1 onward: the practice (same headings as the sample)
+## Page 1 onward: the practice
 
-1. «Práctica N – RA<n>», centered, 16 pt bold (creator, 2026-10-13). Then the student data block, as in the teacher's sample: bold labels, two aligned columns, long blanks drawn with underscore tab leaders so every blank has the same generous width:
+1. «Práctica N – RA<n>», centered, 16 pt bold (creator, 2026-10-13). Then the student data block: bold labels, two aligned columns, long blanks drawn with underscore tab leaders so every blank has the same generous width:
    - «Unidad de estudio: <literal unit>»;
    - «Total de puntos: <3 × rubric rows> puntos» | «Puntos obtenidos: ________»;
    - «Porcentaje obtenido: ________» | «Nota obtenida: ________»;
@@ -81,7 +80,7 @@ Rubric last row: «Total: <N> puntos» only, never a blank like «___ / N»; the
 
 ## Additional page after the rubric: «Respuestas correctas»
 
-Page break. The expected answer for every item, numbered like the exercises, derived only from the theme's book text (the sample's solution document shows the tone: a reference model for the teacher).
+Page break. The expected answer for every item, numbered like the exercises, derived only from the theme's book text, written as a reference model for the teacher: a different correct answer is also valid.
 
 ## Varying the answer format
 

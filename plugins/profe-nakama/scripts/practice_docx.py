@@ -1,4 +1,4 @@
-"""Build a practice DOCX in the user's sample format from a JSON spec.
+"""Build a practice DOCX from a JSON spec, following the blueprint in skills/brook/references/practice-template.md.
 
 Usage: PYTHONPATH=<python-docx deps> python3 practice_docx.py spec.json output.docx
 The spec must include «colegio» and «docente» (asked once when the job starts).
@@ -32,9 +32,8 @@ J = WD_ALIGN_PARAGRAPH.JUSTIFY
 C = WD_ALIGN_PARAGRAPH.CENTER
 L = WD_ALIGN_PARAGRAPH.LEFT
 HEADER_FILL = "D9D9D9"  # formal: bold text on light grey, no colours
-# Built from the user's sample and their own layout adjustments: header with the MEP and
-# government logos (transparent, behind the text), a text box with the school and teacher names,
-# and the school crest; page size and margins. Only {{COLEGIO}} and {{DOCENTE}} change per job.
+# Header with the MEP and government logos (transparent, behind the text) and the school crest;
+# page size and margins.
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "practice-template.docx"
 
 
@@ -293,7 +292,7 @@ def rubric_rows(spec):
 
 
 def student_block(doc, unit, total):
-    """Student data block as in the teacher's sample (creator, 2026-10-13), shared by practices and projects:
+    """Student data block (creator, 2026-10-13), shared by practices and projects:
     two aligned columns, long blanks drawn with underscore tab leaders across the full text width,
     no «Valor», no learning outcome, no objective."""
     sec = doc.sections[0]
