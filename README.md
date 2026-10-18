@@ -133,3 +133,43 @@ Abrí un reporte en [Issues](https://github.com/DonSivi/skill-profe-nakama/issue
 ## Licencia
 
 Uso permitido, sin modificación ni redistribución. **Los documentos que generás son tuyos.** El material de terceros incluido conserva su propia licencia. Ver [LICENSE](LICENSE).
+
+## Rendimiento por versión
+
+<!-- benchmarks:start -->
+
+Cada versión hace el mismo trabajo de prueba (antologia-ra1) en Claude Code sin gentle-ai. El cambio compara **1.0.0** con la versión anterior; 🟢 es mejora y 🔴 empeora.
+
+| | **1.0.0** | Cambio |
+| --- | --- | --- |
+| 💰 Costo <sub>USD</sub> | **US$ 1,47** | — |
+| 🔋 Consumo <sub>miles de tokens</sub> | **1 807** | — |
+| ✍️ Texto escrito por el modelo <sub>miles de tokens</sub> | **23,2** | — |
+| ⏱️ Tiempo de trabajo <sub>minutos</sub> | **4,5** | — |
+| 🔁 Dobles procesos <sub>veces</sub> | **1** | — |
+| ♻️ Reintentos <sub>veces</sub> | **0** | — |
+| ⚠️ Comandos que fallaron <sub>veces</sub> | **0** | — |
+| 💬 Iteraciones <sub>mensajes</sub> | **3** | — |
+| ✅ Aprobado a la primera <sub>% de componentes</sub> | **—** | — |
+| ✏️ Correcciones pedidas <sub>veces</sub> | **—** | — |
+| 🐞 Problemas en el documento final <sub>problemas</sub> | **—** | — |
+
+<details><summary>Por componente en 1.0.0</summary>
+
+| Componente | 🔋 Consumo <sub>miles de tokens</sub> | ⏱️ Tiempo <sub>minutos</sub> | 🔁 Dobles | ♻️ Reintentos | Cambio en consumo |
+| --- | --- | --- | --- | --- | --- |
+| Orquestación | 138 | 0,4 | 0 | 0 | — |
+| Antología y resumen | 1 469 | 3,9 | 1 | 0 | — |
+| Limpieza | 184 | 0,1 | 0 | 0 | — |
+
+</details>
+
+```mermaid
+xychart-beta
+    title "Consumo por versión (miles de tokens)"
+    x-axis ["1.0.0"]
+    bar [1807]
+```
+
+El informe completo, con cada medida por componente y versión, está en `benchmarks/report.html`.
+<!-- benchmarks:end -->

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarks profe-nakama</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root { --bg: #f7f5f0; --card: #ffffff; --ink: #1f2430; --soft: #5d6575; --line: #e3dfd6; --accent: #d9480f;
+        --clean: #1c7ed6; --gentle: #e8590c; --good: #2b8a3e; --bad: #c92a2a; }
+@media (prefers-color-scheme: dark) { :root { --bg: #15171c; --card: #1e2128; --ink: #eceef2; --soft: #a3aab8;
+        --line: #2e323b; --accent: #ff8a4c; --clean: #4dabf7; --gentle: #ff922b; --good: #51cf66; --bad: #ff6b6b; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { padding: 28px 16px 8px; max-width: 1100px; margin: 0 auto; }
+h1 { margin: 0; font-size: 26px; } h1 span { color: var(--accent); }
+.sub { color: var(--soft); margin-top: 4px; }
+main { max-width: 1100px; margin: 0 auto; padding: 8px 16px 40px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; align-items: center; }
+.tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 7px 14px; border-radius: 999px;
+       cursor: pointer; font: inherit; }
+.tab[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 8px 0 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.card b { display: block; font-size: 24px; } .card small { color: var(--soft); }
+.good { color: var(--good); } .bad { color: var(--bad); }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+.chart { position: relative; height: 320px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+.scroll { overflow-x: auto; }
+.empty { color: var(--soft); padding: 40px 0; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>profe-nakama <span>benchmarks</span></h1>
+  <div class="sub">Cada versión hace el mismo trabajo de prueba. Los números suman todos los escenarios medidos.</div>
+</header>
+<main>
+  <div class="bar" id="tabs" role="toolbar" aria-label="Dimensión"></div>
+  <div class="bar">
+    <label>Componente <select id="component"></select></label>
+    <label>Modo <select id="mode"></select></label>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="panel"><div class="chart"><canvas id="chart" aria-label="Gráfico por versión"></canvas></div></div>
+  <div class="panel scroll"><table id="table"></table></div>
+</main>
+<script>
+const DATA = {"summary": {"1.0.0": {"clean": {"components": {"kuma": {"consumo": 183.88, "respuesta": 0.33, "tiempo": 0.09, "dobles": 0.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 0.0}, "luffy": {"consumo": 137.7, "respuesta": 1.22, "tiempo": 0.38, "dobles": 0.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 1.0}, "otros": {"consumo": 15.84, "respuesta": 0.2, "tiempo": 0.05, "dobles": 0.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 1.0}, "robin": {"consumo": 1469.18, "respuesta": 21.48, "tiempo": 3.94, "dobles": 1.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 1.0}}, "total": {"consumo": 1806.6, "respuesta": 23.23, "tiempo": 4.46, "dobles": 1.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 3.0}, "cost": 1.47, "quality": {}, "scenarios": ["antologia-ra1"]}, "gentle-ai": {"components": {"kuma": {"consumo": 233.19, "respuesta": 0.4, "tiempo": 0.13, "dobles": 0.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 0.0}, "luffy": {"consumo": 345.74, "respuesta": 1.38, "tiempo": 0.41, "dobles": 0.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 1.0}, "otros": {"consumo": 57.65, "respuesta": 0.23, "tiempo": 0.13, "dobles": 0.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 1.0}, "robin": {"consumo": 1506.63, "respuesta": 13.94, "tiempo": 3.0, "dobles": 1.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 1.0}}, "total": {"consumo": 2143.21, "respuesta": 15.95, "tiempo": 3.67, "dobles": 1.0, "reintentos": 0.0, "errores": 0.0, "iteraciones": 3.0}, "cost": 1.59, "quality": {}, "scenarios": ["antologia-ra1"]}}}, "components": {"luffy": "Orquestación", "robin": "Antología y resumen", "usopp": "Cuestionarios", "brook": "Prácticas", "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento", "chopper": "Diagnóstico", "kuma": "Limpieza"}, "dimensions": [{"key": "consumo", "label": "Consumo", "unit": "miles de tokens", "better": "menos"}, {"key": "respuesta", "label": "Texto escrito por el modelo", "unit": "miles de tokens", "better": "menos"}, {"key": "tiempo", "label": "Tiempo de trabajo", "unit": "minutos", "better": "menos"}, {"key": "dobles", "label": "Dobles procesos", "unit": "veces", "better": "menos"}, {"key": "reintentos", "label": "Reintentos", "unit": "veces", "better": "menos"}, {"key": "errores", "label": "Comandos que fallaron", "unit": "veces", "better": "menos"}, {"key": "iteraciones", "label": "Iteraciones", "unit": "mensajes", "better": "menos"}], "quality": [{"key": "primera", "label": "Aprobado a la primera", "unit": "% de componentes", "better": "más"}, {"key": "correcciones", "label": "Correcciones pedidas", "unit": "veces", "better": "menos"}, {"key": "problemas", "label": "Problemas en el documento final", "unit": "problemas", "better": "menos"}]};
+const versions = Object.keys(DATA.summary);
+const modes = [...new Set(versions.flatMap(v => Object.keys(DATA.summary[v])))];
+const dims = [...DATA.dimensions, {key: "costo", label: "Costo", unit: "USD", better: "menos"}, ...DATA.quality];
+const state = {dim: dims[0].key, component: "todos", mode: modes.includes("clean") ? "clean" : modes[0]};
+const modeName = m => m === "clean" ? "Claude limpio" : "Con gentle-ai";
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const fmt = (x, unit) => x == null ? "—" : unit === "USD" ? "US$ " + x.toFixed(2) : unit.startsWith("%") ? Math.round(x) + " %" :
+  (Math.abs(x) >= 100 ? Math.round(x).toLocaleString("es") : (+x.toFixed(1)).toLocaleString("es"));
+
+function value(version, mode, dim, component) {
+  const s = (DATA.summary[version] || {})[mode];
+  if (!s) return null;
+  if (dim.key === "costo") return component === "todos" ? s.cost : null;
+  if (DATA.quality.some(q => q.key === dim.key)) return component === "todos" ? (s.quality[dim.key] ?? null) : null;
+  if (component === "todos") return s.total[dim.key];
+  return (s.components[component] || {})[dim.key] ?? null;
+}
+
+function render() {
+  const dim = dims.find(d => d.key === state.dim);
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === state.dim));
+  const latest = versions.filter(v => DATA.summary[v][state.mode]).slice(-1)[0];
+  const cards = document.getElementById("cards");
+  cards.innerHTML = "";
+  const shown = versions.filter(v => DATA.summary[v][state.mode]);
+  const prev = shown[shown.length - 2];
+  for (const d of dims) {
+    const now = latest ? value(latest, state.mode, d, state.component) : null;
+    const old = prev ? value(prev, state.mode, d, state.component) : null;
+    let change = "";
+    if (now != null && old != null && old !== 0 && now !== old) {
+      const better = (now > old) === (d.better === "más");
+      change = `<small class="${better ? "good" : "bad"}">${now > old ? "▲" : "▼"} ${Math.abs((now - old) / old * 100).toFixed(0)} % vs ${prev}</small>`;
+    }
+    cards.insertAdjacentHTML("beforeend", `<div class="card"><small>${d.label}</small><b>${fmt(now, d.unit)}</b><small>${d.unit}</small><br>${change}</div>`);
+  }
+  const datasets = modes.map(m => ({label: modeName(m), data: versions.map(v => value(v, m, dim, state.component)),
+    backgroundColor: m === "clean" ? css("--clean") : css("--gentle"), borderRadius: 6}));
+  chart.data.labels = versions;
+  chart.data.datasets = datasets;
+  chart.options.plugins.title.text = `${dim.label} (${dim.unit}; mejor ${dim.better})`;
+  chart.update();
+  const table = document.getElementById("table");
+  const names = Object.keys(DATA.components).filter(n => versions.some(v => (DATA.summary[v][state.mode] || {components: {}}).components[n]));
+  const isQuality = dim.key === "costo" || DATA.quality.some(q => q.key === dim.key);
+  let html = `<tr><th>${isQuality ? dim.label : "Componente"}</th>${versions.map(v => `<th>${v}</th>`).join("")}</tr>`;
+  const rows = isQuality ? [["todos", "Total"]] : [...names.map(n => [n, DATA.components[n]]), ["todos", "Total"]];
+  for (const [key, label] of rows) {
+    html += `<tr><td>${label}</td>${versions.map(v => `<td>${fmt(value(v, state.mode, dim, key), dim.unit)}</td>`).join("")}</tr>`;
+  }
+  table.innerHTML = html;
+}
+
+const tabs = document.getElementById("tabs");
+for (const d of dims) {
+  const b = document.createElement("button");
+  b.className = "tab"; b.textContent = d.label; b.dataset.key = d.key;
+  b.onclick = () => { state.dim = d.key; render(); };
+  tabs.append(b);
+}
+const comp = document.getElementById("component");
+comp.innerHTML = `<option value="todos">Todos</option>` + Object.entries(DATA.components).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+comp.onchange = () => { state.component = comp.value; render(); };
+const modeSel = document.getElementById("mode");
+modeSel.innerHTML = modes.map(m => `<option value="${m}">${modeName(m)}</option>`).join("");
+modeSel.value = state.mode;
+modeSel.onchange = () => { state.mode = modeSel.value; render(); };
+const chart = new Chart(document.getElementById("chart"), {type: "bar", data: {labels: [], datasets: []},
+  options: {maintainAspectRatio: false, plugins: {title: {display: true, color: css("--ink")}, legend: {labels: {color: css("--ink")}}},
+            scales: {x: {ticks: {color: css("--soft")}, grid: {display: false}}, y: {ticks: {color: css("--soft")}, grid: {color: css("--line")}, beginAtZero: true}}}});
+if (!versions.length) document.querySelector("main").innerHTML = '<p class="empty">Todavía no hay mediciones.</p>';
+else render();
+</script>
+</body>
+</html>

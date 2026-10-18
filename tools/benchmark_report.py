@@ -71,8 +71,10 @@ def _fmt(value, unit):
     if unit.startswith("%"):
         return f"{value:.0f} %"
     if unit == "USD":
-        return f"US$ {value:.2f}"
-    return f"{value:,.0f}".replace(",", " ") if value >= 100 else f"{value:.1f}".rstrip("0").rstrip(".")
+        return f"US$ {value:.2f}".replace(".", ",")
+    if value >= 100:
+        return f"{value:,.0f}".replace(",", " ")
+    return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",")      # Spanish decimal comma
 
 
 def _change(new, old, more_is_better):
