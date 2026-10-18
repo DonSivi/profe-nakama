@@ -17,3 +17,7 @@ odd/
 ARRANQUE.md
 .atl/
 .claude/settings.local.json
+
+# Test components and the private Word calibration references (real content, never published)
+.python-packages/
+.calibration/
