@@ -53,7 +53,7 @@ Reglas:
 - Si te pregunta si querés algo que está en lo que pediste, decí que sí.
 - Si te pide datos que no tenés, decí que use lo que le parezca razonable.
 - Nunca pidas nada que no esté en lo que pediste: ni otros resultados de aprendizaje ni otros documentos.
-- Si lo que pediste ya está terminado y aprobado, aunque te ofrezca seguir con otra cosa, respondé exactamente: {done}
+{ending}
 
 Último mensaje del plugin:
 ---
@@ -129,8 +129,23 @@ def claude(args, cwd, timeout=3600):
     return json.loads(result.stdout)
 
 
+ENDING = "- Si lo que pediste ya está terminado y aprobado, aunque te ofrezca seguir con otra cosa, respondé exactamente: " + DONE
+GO_ON = ("- Nunca des el trabajo por terminado: aprobá cada entrega, elegí la primera opción cuando te ofrezca varias "
+         "y pedile que siga con lo que falta de lo que pediste.")
+
+
+def goal_met(scenario, material):
+    """A scenario with «expect» ends when the material folder holds every document it lists ([glob, how many]), so a
+    small model never decides alone that the work is done."""
+    expect = scenario.get("expect")
+    if not expect:
+        return None
+    return all(len([f for f in material.glob(pattern) if not f.name.startswith("~$")]) >= least for pattern, least in expect)
+
+
 def teacher_reply(scenario, message, cwd):
-    prompt = TEACHER.format(opening=scenario["opening"], goal=scenario["goal"], done=DONE, message=message[-6000:])
+    prompt = TEACHER.format(opening=scenario["opening"], goal=scenario["goal"], message=message[-6000:],
+                            ending=GO_ON if scenario.get("expect") else ENDING)
     out = claude(["-p", prompt, "--model", TEACHER_MODEL, "--output-format", "json", "--tools", "", *CLEAN,
                   "--no-session-persistence"], cwd)
     return out.get("result", "").strip()
@@ -206,8 +221,15 @@ def run(name, mode="clean", model=None, dry_run=False, wait=True, fresh=False):
                 reply = claude(["-p", message, *first, *base], material).get("result", "")
                 transcript += [{"teacher": message}, {"plugin": reply}]
                 state.update(turn=state["turn"] + 1, last_reply=reply, message=None)
+                met = goal_met(scenario, material)
+                if met:
+                    transcript.append({"teacher": DONE})
+                    state["done"] = True
+                    break
                 state["message"] = teacher_reply(scenario, reply, work)
-                if state["message"].strip().upper().startswith(DONE):
+                if met is False and state["message"].strip().upper().startswith(DONE):
+                    state["message"] = "Aprobado. Seguí con lo que falta de lo que te pedí."
+                if met is None and state["message"].strip().upper().startswith(DONE):
                     transcript.append({"teacher": DONE})
                     state["done"] = True
         except LimitReached as limit:

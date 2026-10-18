@@ -44,6 +44,8 @@ class HiddenFolder(unittest.TestCase):
         def fake_claude(args, cwd, timeout=3600):
             seen["profile"] = json.loads((self.hidden / "preferences" / "profile.json").read_text(encoding="utf-8"))
             (self.hidden / "topics" / "Tema").mkdir(parents=True)
+            (Path(cwd) / "antología").mkdir()
+            (Path(cwd) / "antología" / "Antología.docx").write_text("x", encoding="utf-8")
             return {"result": "Listo."}
 
         with mock.patch.object(benchmark_run, "claude", fake_claude), \
@@ -85,8 +87,7 @@ class HiddenFolder(unittest.TestCase):
         def limited(args, cwd, timeout=3600):
             calls.append(args)
             if len(calls) == 1:
-                (Path(cwd) / "antología").mkdir()
-                (Path(cwd) / "antología" / "RA1.docx").write_text("hecho", encoding="utf-8")
+                (Path(cwd) / "borrador.md").write_text("hecho", encoding="utf-8")
                 (self.hidden / "topics" / "Tema").mkdir(parents=True)
                 return {"result": "Listo el RA 1."}
             raise benchmark_run.LimitReached("You've hit your session limit", None)
@@ -99,15 +100,17 @@ class HiddenFolder(unittest.TestCase):
         self.assertTrue(paused["paused"])
         self.assertEqual(self.real_profile(), {"teacher": "real"})
         self.assertFalse(self.aside.exists())
-        self.assertEqual((kept / "material" / "antología" / "RA1.docx").read_text(encoding="utf-8"), "hecho")
+        self.assertEqual((kept / "material" / "borrador.md").read_text(encoding="utf-8"), "hecho")
         state = json.loads((kept / "state.json").read_text(encoding="utf-8"))
         self.assertEqual(state["turn"], 1)
 
         seen = {}
 
         def goes_on(args, cwd, timeout=3600):
+            (Path(cwd) / "antología").mkdir(exist_ok=True)
+            (Path(cwd) / "antología" / "Antología.docx").write_text("x", encoding="utf-8")
             seen["args"], seen["topic"] = args, (self.hidden / "topics" / "Tema").is_dir()
-            seen["doc"] = (Path(cwd) / "antología" / "RA1.docx").exists()
+            seen["doc"] = (Path(cwd) / "borrador.md").exists()
             return {"result": "Todo listo."}
 
         with mock.patch.object(benchmark_run, "claude", goes_on), \
@@ -121,6 +124,25 @@ class HiddenFolder(unittest.TestCase):
         self.assertTrue(seen["topic"] and seen["doc"])
         self.assertFalse((kept / "state.json").exists())
         self.assertEqual(self.real_profile(), {"teacher": "real"})
+
+    def test_the_run_ends_when_the_documents_exist_not_when_the_teacher_says_so(self):
+        sent = []
+
+        def plugin(args, cwd, timeout=3600):
+            sent.append(args[1])
+            if len(sent) == 3:
+                (Path(cwd) / "antología").mkdir()
+                (Path(cwd) / "antología" / "Antología.docx").write_text("x", encoding="utf-8")
+            return {"result": "¿Aprueba?"}
+
+        with mock.patch.object(benchmark_run, "claude", plugin), \
+                mock.patch.object(benchmark_run, "teacher_reply", lambda *a: "FIN"), \
+                mock.patch.object(benchmark_run.metrics, "record", lambda *a: {"mode": "clean", "session": {"cost_usd": 0}}), \
+                mock.patch.object(benchmark_run, "session_file", lambda sid: Path("x")):
+            result = benchmark_run.run("antologia-ra1")
+        self.assertTrue(result["finished"])
+        self.assertEqual(result["turns"], 3)
+        self.assertNotIn("FIN", sent)
 
     def test_a_failed_run_keeps_what_it_made(self):
         def broken(args, cwd, timeout=3600):
