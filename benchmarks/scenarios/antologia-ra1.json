@@ -1,10 +1,20 @@
 {
   "name": "antologia-ra1",
   "description": "La Antología del resultado de aprendizaje 1 de una unidad inventada, desde cero.",
-  "components": ["luffy", "robin", "kuma"],
-  "files": {"programa.md": "programa-redes-domesticas.md"},
-  "profile": {"teacher": "Nombre del docente", "school": "Liceo de Prueba"},
+  "components": [
+    "luffy",
+    "robin",
+    "kuma"
+  ],
+  "files": {
+    "programa.md": "programa-redes-domesticas.md"
+  },
+  "profile": {
+    "teacher": "Nombre del docente",
+    "school": "Liceo de Prueba"
+  },
   "opening": "Hola. Quiero armar el material de la unidad «Redes domésticas seguras». El programa está en el archivo programa.md de esta carpeta. Por ahora solo la Antología del resultado de aprendizaje 1.",
   "goal": "La Antología del resultado de aprendizaje 1 quedó generada como documento de Word y el docente la aprobó.",
-  "max_turns": 30
+  "max_turns": 30,
+  "learning_outcomes": 1
 }

@@ -1,0 +1,26 @@
+{
+  "name": "unidad-completa",
+  "description": "El paquete completo de una unidad inventada de 7 resultados de aprendizaje, desde cero: Antología, cuestionarios, prácticas, resumen, presentación, proyecto, examen y planeamiento.",
+  "components": [
+    "luffy",
+    "robin",
+    "usopp",
+    "brook",
+    "nami",
+    "sanji",
+    "zoro",
+    "franky",
+    "kuma"
+  ],
+  "files": {
+    "programa.md": "programa-redes-domesticas.md"
+  },
+  "profile": {
+    "teacher": "Nombre del docente",
+    "school": "Liceo de Prueba"
+  },
+  "opening": "Hola. Quiero armar el material completo de la unidad «Redes domésticas seguras», con sus 7 resultados de aprendizaje. El programa está en el archivo programa.md de esta carpeta. Quiero todo el paquete: la Antología, los cuestionarios, las prácticas, el resumen de la Antología, la presentación, el proyecto, el examen y el planeamiento.",
+  "goal": "Quedaron generados y aprobados todos los documentos de los 7 resultados de aprendizaje: la Antología, los cuestionarios, las prácticas, el resumen, la presentación, el proyecto, el examen y el planeamiento.",
+  "max_turns": 200,
+  "learning_outcomes": 7
+}

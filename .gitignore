@@ -23,3 +23,7 @@ ARRANQUE.md
 
 # Benchmark runs: generated documents for the quality review (tools/benchmark_run.py)
 benchmarks/output/
+
+# Design tooling work files (impeccable, taste)
+.impeccable/
+.taste-skill/

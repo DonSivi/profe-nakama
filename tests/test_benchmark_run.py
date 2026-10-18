@@ -79,6 +79,71 @@ class HiddenFolder(unittest.TestCase):
         self.assertEqual(trashed, [self.hidden])
         self.assertFalse(self.aside.exists())
 
+    def test_a_usage_limit_keeps_the_work_gives_the_folder_back_and_the_next_run_goes_on(self):
+        calls = []
+
+        def limited(args, cwd, timeout=3600):
+            calls.append(args)
+            if len(calls) == 1:
+                (Path(cwd) / "antología").mkdir()
+                (Path(cwd) / "antología" / "RA1.docx").write_text("hecho", encoding="utf-8")
+                (self.hidden / "topics" / "Tema").mkdir(parents=True)
+                return {"result": "Listo el RA 1."}
+            raise benchmark_run.LimitReached("You've hit your session limit", None)
+
+        with mock.patch.object(benchmark_run, "claude", limited), \
+                mock.patch.object(benchmark_run, "teacher_reply", lambda *a: "Aprobado."), \
+                contextlib.redirect_stderr(io.StringIO()):
+            paused = benchmark_run.run("antologia-ra1", wait=False)
+        kept = self.output / "1.0.0" / "antologia-ra1-clean"
+        self.assertTrue(paused["paused"])
+        self.assertEqual(self.real_profile(), {"teacher": "real"})
+        self.assertFalse(self.aside.exists())
+        self.assertEqual((kept / "material" / "antología" / "RA1.docx").read_text(encoding="utf-8"), "hecho")
+        state = json.loads((kept / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["turn"], 1)
+
+        seen = {}
+
+        def goes_on(args, cwd, timeout=3600):
+            seen["args"], seen["topic"] = args, (self.hidden / "topics" / "Tema").is_dir()
+            seen["doc"] = (Path(cwd) / "antología" / "RA1.docx").exists()
+            return {"result": "Todo listo."}
+
+        with mock.patch.object(benchmark_run, "claude", goes_on), \
+                mock.patch.object(benchmark_run, "teacher_reply", lambda *a: "FIN"), \
+                mock.patch.object(benchmark_run.metrics, "record", lambda *a: {"mode": "clean", "session": {"cost_usd": 0}}), \
+                mock.patch.object(benchmark_run, "session_file", lambda sid: Path("x")):
+            done = benchmark_run.run("antologia-ra1")
+        self.assertTrue(done["finished"])
+        self.assertEqual(done["turns"], 2)
+        self.assertIn("--resume", seen["args"])
+        self.assertTrue(seen["topic"] and seen["doc"])
+        self.assertFalse((kept / "state.json").exists())
+        self.assertEqual(self.real_profile(), {"teacher": "real"})
+
+    def test_a_failed_run_keeps_what_it_made(self):
+        def broken(args, cwd, timeout=3600):
+            (Path(cwd) / "a.docx").write_text("x", encoding="utf-8")
+            raise RuntimeError("claude terminó con 1")
+
+        with mock.patch.object(benchmark_run, "claude", broken), self.assertRaises(RuntimeError):
+            benchmark_run.run("antologia-ra1")
+        self.assertTrue((self.output / "1.0.0" / "antologia-ra1-clean" / "material" / "a.docx").exists())
+
+
+class ResetTime(unittest.TestCase):
+    def test_the_reset_time_is_read_from_the_limit_message(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo("America/Costa_Rica")
+        at = benchmark_run.reset_time("You've hit your session limit · resets 3:20pm (America/Costa_Rica)",
+                                      datetime(2026, 10, 18, 11, 47, tzinfo=zone))
+        self.assertEqual(at, datetime(2026, 10, 18, 15, 20, tzinfo=zone))
+        late = benchmark_run.reset_time("resets 9am (America/Costa_Rica)", datetime(2026, 10, 18, 22, 0, tzinfo=zone))
+        self.assertEqual(late, datetime(2026, 10, 19, 9, 0, tzinfo=zone))
+        self.assertIsNone(benchmark_run.reset_time("otro error"))
+
 
 if __name__ == "__main__":
     unittest.main()
