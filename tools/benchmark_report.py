@@ -510,7 +510,7 @@ function home() {
   const total = cur.releido + cur.nuevo, reread = Math.round(cur.releido / total * 100);
   document.getElementById("insight").innerHTML = `<mark>El ${reread} % de lo que procesó Claude fue volver a leer la conversación</mark>: ` +
     "cada vez que responde, relee todo lo anterior. Por eso conviene que Luffy le pase cada RA a un ayudante que empiece de cero.";
-  const name = n => D.roles[n] || n, who = n => D.crew[n] || n;
+  const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
   const shades = ["--red", "--ink", "--ink-3", "--tone", "--tone-2"];
   const rank = k => Object.entries(cur.skills).sort((a, b) => (b[1][k] || 0) - (a[1][k] || 0));
   function bars(k, unit) {
@@ -545,7 +545,7 @@ function home() {
   };
   document.getElementById("detail").innerHTML = M.map(m => { const [h, cap, body] = cards[m.key];
     return `<div class="card"><h2>${icon(m.key, "ic sm")}${h}</h2><p class="cap">${cap}</p>${body}</div>`; }).join("");
-  document.getElementById("crew").innerHTML = "<thead><tr><th>Componente</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
+  document.getElementById("crew").innerHTML = "<thead><tr><th>Integrante</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
     rank("costo").map(([n, s]) => `<tr><td><b>${name(n)}</b><small>${who(n)}</small></td><td>${fmt(s.costo * f, "USD")}</td><td>${fmt(s.consumo * f, "M")}</td>` +
       `<td>${fmt(s.tiempo * f, "min")}</td><td class="${s.dobles ? "warn" : ""}">${s.dobles ? fmt(s.dobles * f, "veces") : "—"}</td>` +
       `<td class="${s.tropiezos ? "warn" : ""}">${s.tropiezos ? fmt(s.tropiezos * f, "veces") : "—"}</td></tr>`).join("") + "</tbody>";
