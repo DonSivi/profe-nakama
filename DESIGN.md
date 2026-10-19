@@ -8,30 +8,29 @@ Used today by the benchmarks dashboard (`tools/benchmark_report.py` → `benchma
 
 The teacher's apple, drawn as a Devil Fruit with its spirals, with a red leaf. File: `brand/fruta-del-saber.svg`.
 
-- The colours are tokens. `--mark-ink` sets the apple and the stem, and `--mark-paper` sets the spirals. Swap the two on dark grounds. The leaf is always `#d62b1f`.
+- The colours are tokens. `--mark-ink` sets the apple and the stem, and `--mark-paper` sets the spirals. The leaf is always `#d62b1f`.
 - Minimum size is 20 px. The spirals are drawn from a formula: twelve curls on four rows, with the same margin top and bottom. Regenerate them instead of editing points by hand.
 - Wordmark: «profe-nakama» in lower case, Dela Gothic One, set beside the apple.
 - Never use skulls, compasses, Poneglyphs, the straw hat or any Jolly Roger. The creator rejected all of them.
 
 ## Colour
 
-The base is black, white and greys, and colour only helps someone decide. The three accents come from Luffy's outfit.
+Black, white and greys; one red. Light mode only (creator, 2026-10-18: the dark version and the blue and yellow accents were rejected).
 
-| Role | Light | Dark | Use |
-| --- | --- | --- | --- |
-| Paper | `#fbfbf9` | `#121212` | page ground |
-| Panel | `#ffffff` | `#1a1a1a` | cards and tables |
-| Ink | `#141414` | `#f2f2ee` | text, panel outlines, the current version's point |
-| Ink 2 / Ink 3 | `#4f4f4c` / `#8a8a86` | `#b9b9b3` / `#85857f` | secondary text, notes |
-| Tone / Tone 2 | `#cfcfcb` / `#ececE8` | `#3b3b38` / `#262624` | bar tracks, minor fills, chart shades |
-| Red (vest) | `#d62b1f` | `#ff6b5e` | worse, needs attention: a measure that got worse, repeated work, errors |
-| Blue (shorts) | `#2f5bb7` | `#7ea2ff` | better: what improved, or a positive highlight. Use it sparingly |
-| Yellow (sash) | `#f6c945` | `#f6c945` | a highlighter only: the key sentence, the best value in a table, focus rings, the «new text» segment |
+| Role | Value | Use |
+| --- | --- | --- |
+| Paper | `#fbfbf9` | page ground |
+| Panel | `#ffffff` | cards and tables |
+| Ink | `#141414` | text, panel outlines, lines; better and worse are written in ink |
+| Ink 2 / Ink 3 | `#4f4f4c` / `#8a8a86` | secondary text, notes |
+| Tone / Tone 2 | `#cfcfcb` / `#ececE8` | bar tracks, minor fills, chart shades, segments that stayed the same |
+| Red | `#d62b1f` | what stands out in a chart, good or bad: the current version's point, the largest share, the key figure in a sentence, the best value in a table, repeated work or errors; the apple's leaf |
 
 Rules:
-- Never give each skill a colour, and never use blue as the brand colour.
-- Better and worse also carry words and arrows («▼ 12 % mejor»), never colour alone.
-- Inside a chart, grey shades rank values. Ink marks the largest share or the current version.
+- Never give each skill a colour; never add blue or yellow accents.
+- Better and worse are read in words and arrows («▼ 12 % mejor», «▲ 8 % peor»), always in ink. Red is not «worse»: it marks what stands out (creator, 2026-10-18).
+- In charts, grey shades rank values; red marks the one thing that stands out.
+- No warning banners on the page: when something shown is an example, it is said outside the page.
 
 ## Type
 
@@ -63,7 +62,7 @@ Each measure has its own symbol, drawn as 24 px line icons in ink with a 1.9 str
 
 Pick the chart for the data, not for the identity.
 - **One version on its own** (home): a donut for shares, horizontal bars for time per skill, a hatched meter for re-read against new text, and a table for the crew. No other version appears in these charts.
-- **Versions over time** (Comparar versiones): line charts, one per measure, for the last five comparable versions. A segment is blue where it improved, red where it got worse and grey where it stayed the same. The current version is the large ink point, and the values sit on the points. Each chart ends with one sentence saying what changed. A table holds every number, with the best value of each measure highlighted in yellow.
+- **Versions over time** (Comparar versiones): line charts, one per measure, for the last five comparable versions. The line is ink; the current version is the red point with its value in red, and the values sit on the points. Each chart ends with one sentence saying what changed. A table holds every number, with the best value of each measure in red.
 - Never invent versions. With a single measured version, the comparison view says so and shows nothing made up.
 
 ## Voice

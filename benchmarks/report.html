@@ -11,24 +11,18 @@
 <style>
 :root {
   --paper: #fbfbf9; --panel: #ffffff; --ink: #141414; --ink-2: #4f4f4c; --ink-3: #8a8a86; --tone: #cfcfcb; --tone-2: #ececE8;
-  --red: #d62b1f; --blue: #2f5bb7; --yellow: #f6c945; --mark-ink: #141414; --mark-paper: #ffffff; color-scheme: light;
+  --red: #d62b1f; --mark-ink: #141414; --mark-paper: #ffffff; color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --paper: #121212; --panel: #1a1a1a; --ink: #f2f2ee; --ink-2: #b9b9b3; --ink-3: #85857f;
-    --tone: #3b3b38; --tone-2: #262624; --red: #ff6b5e; --blue: #7ea2ff; --yellow: #f6c945; --mark-ink: #f2f2ee; --mark-paper: #1a1a1a; color-scheme: dark; }
-}
-:root[data-theme="dark"] { --paper: #121212; --panel: #1a1a1a; --ink: #f2f2ee; --ink-2: #b9b9b3; --ink-3: #85857f;
-  --tone: #3b3b38; --tone-2: #262624; --red: #ff6b5e; --blue: #7ea2ff; --yellow: #f6c945; --mark-ink: #f2f2ee; --mark-paper: #1a1a1a; color-scheme: dark; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 "Zen Kaku Gothic New", system-ui, sans-serif;
   font-variant-numeric: tabular-nums; }
-::selection { background: var(--yellow); color: #141414; }
+::selection { background: var(--ink); color: var(--paper); }
 .disp { font-family: "Dela Gothic One", system-ui, sans-serif; font-weight: 400; letter-spacing: -.01em; }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
-:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 a { color: inherit; }
-mark { background: linear-gradient(transparent 55%, var(--yellow) 55%); color: inherit; padding: 0 2px; }
+mark { background: none; color: var(--red); font-weight: 700; }
 
 .bar { display: flex; align-items: center; gap: 12px; padding-top: 22px; padding-bottom: 22px; flex-wrap: wrap; }
 .bar .mark { width: 40px; height: 40px; }
@@ -60,7 +54,7 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
 .tv { font-family: "Dela Gothic One", system-ui, sans-serif; font-size: 34px; line-height: 1.1; display: block; margin: 4px 0 2px; }
 .tn { color: var(--ink-3); font-size: 14px; display: block; }
 .delta { display: block; font-weight: 700; font-size: 14.5px; margin-top: 8px; color: var(--ink-2); }
-.delta.good { color: var(--blue); } .delta.bad { color: var(--red); }
+.delta.good, .delta.bad { color: var(--ink); }
 
 .insight { font-size: 19px; margin: 34px 0 0; max-width: 75ch; }
 .row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 14px; margin-top: 20px; }
@@ -75,10 +69,10 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
 .hbars { display: grid; gap: 10px; }
 .hb { display: grid; grid-template-columns: 70px 1fr 64px; gap: 10px; align-items: center; font-size: 14.5px; }
 .hb .tr { height: 14px; background: var(--tone-2); } .hb .tr i { display: block; height: 100%; background: var(--tone); }
-.hb.top .tr i { background: var(--ink); } .hb b { text-align: right; }
+.hb.top .tr i { background: var(--red); } .hb b { text-align: right; }
 .meter { display: flex; gap: 4px; height: 30px; margin-top: 6px; }
 .meter b { background: repeating-linear-gradient(45deg, var(--ink) 0 1.5px, transparent 1.5px 6px); border: 2px solid var(--ink); }
-.meter i { background: var(--yellow); border: 2px solid var(--ink); min-width: 12px; }
+.meter i { background: var(--red); border: 2px solid var(--ink); min-width: 12px; }
 .ml { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-top: 8px; }
 
 .block { margin-top: 44px; }
@@ -97,18 +91,18 @@ table.crew { width: 100%; border-collapse: collapse; background: var(--panel); b
 .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 26px; }
 .summary div { border: 2.5px solid var(--ink); background: var(--panel); padding: 16px 20px; }
 .summary b { display: block; font-size: 17px; }
-.summary .good b { color: var(--blue); } .summary .bad b { color: var(--red); }
+.summary b { color: var(--ink); }
 .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
 .chart { position: relative; height: 190px; }
 .verdict { font-weight: 700; font-size: 14.5px; margin: 10px 0 0; }
-.verdict.good { color: var(--blue); } .verdict.bad { color: var(--red); }
+.verdict.good, .verdict.bad { color: var(--ink); }
 .key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--ink-2); margin-top: 14px; }
 .key i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: 4px; margin-right: 6px; }
 table.all { width: 100%; border-collapse: collapse; background: var(--panel); border: 2.5px solid var(--ink); margin-top: 14px; }
 .all th, .all td { padding: 11px 14px; text-align: right; border-bottom: 1px solid var(--tone); }
 .all th { border-bottom: 2.5px solid var(--ink); font-size: 14px; }
 .all th:first-child, .all td:first-child { text-align: left; }
-.all .best span { background: linear-gradient(transparent 50%, var(--yellow) 50%); padding: 0 3px; font-weight: 700; color: var(--ink); }
+.all .best span { font-weight: 700; color: var(--red); }
 .note { color: var(--ink-3); font-size: 14px; margin-top: 12px; }
 footer { padding-top: 30px; padding-bottom: 48px; display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 14px; flex-wrap: wrap; }
 footer .mark { width: 28px; height: 28px; }
@@ -126,7 +120,7 @@ footer .mark { width: 28px; height: 28px; }
 <body>
 <header class="wrap bar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" class="mark" role="img" aria-label="profe-nakama"><clipPath id="pn-cut0"><path d="M120 66c-14-10-30-14-46-10-30 8-46 38-42 74 5 44 34 86 64 86 10 0 16-5 24-5s14 5 24 5c30 0 59-42 64-86 4-36-12-66-42-74-16-4-32 0-46 10z"/></clipPath><path d="M120 66c-14-10-30-14-46-10-30 8-46 38-42 74 5 44 34 86 64 86 10 0 16-5 24-5s14 5 24 5c30 0 59-42 64-86 4-36-12-66-42-74-16-4-32 0-46 10z" fill="var(--mark-ink, #141414)"/><g clip-path="url(#pn-cut0)" fill="none" stroke="var(--mark-paper, #fbfbf9)" stroke-width="5" stroke-linecap="round"><path d="M94.5 88.0 L93.7 91.5 L92.2 94.7 L89.9 97.3 L87.1 99.2 L84.0 100.3 L80.8 100.6 L77.7 100.1 L74.9 98.9 L72.5 97.0 L70.8 94.7 L69.7 92.1 L69.3 89.4 L69.6 86.7 L70.5 84.3 L72.0 82.2 L73.9 80.6 L76.1 79.6 L78.3 79.2 L80.5 79.4 L82.6 80.1 L84.3 81.2 L85.6 82.7 L86.5 84.4 L86.9 86.2 L86.8 88.0 L86.3 89.6 L85.4 91.0 L84.3 92.0 L83.0 92.7 L81.6 93.0 L80.3 92.9 L79.1 92.6 L78.2 91.9 L77.4 91.1 L77.0 90.2 L76.8 89.3 L76.9 88.4 L77.2 87.7 L77.7 87.1 L78.2 86.7"/><path d="M123.9 102.0 L120.3 102.2 L116.8 101.5 L113.7 100.0 L111.1 97.8 L109.2 95.2 L108.0 92.1 L107.7 89.0 L108.1 86.0 L109.3 83.2 L111.1 80.9 L113.3 79.1 L115.8 78.0 L118.5 77.6 L121.1 77.9 L123.5 78.7 L125.5 80.1 L127.0 82.0 L128.0 84.0 L128.5 86.2 L128.3 88.4 L127.7 90.3 L126.6 92.0 L125.2 93.3 L123.5 94.2 L121.8 94.5 L120.1 94.5 L118.6 94.0 L117.3 93.2 L116.3 92.1 L115.6 90.9 L115.3 89.6 L115.4 88.4 L115.7 87.3 L116.3 86.4 L117.1 85.7 L117.9 85.3 L118.8 85.1 L119.6 85.2 L120.3 85.5 L120.8 86.0"/><path d="M147.6 95.5 L146.4 92.1 L146.1 88.5 L146.7 85.1 L148.1 82.1 L150.2 79.5 L152.8 77.6 L155.7 76.4 L158.8 76.0 L161.7 76.4 L164.5 77.5 L166.7 79.2 L168.5 81.3 L169.6 83.8 L170.0 86.3 L169.8 88.9 L169.0 91.2 L167.7 93.1 L166.0 94.7 L164.0 95.7 L161.9 96.1 L159.8 96.0 L157.9 95.4 L156.3 94.4 L155.0 93.1 L154.2 91.5 L153.8 89.9 L153.8 88.2 L154.3 86.8 L155.0 85.5 L156.0 84.6 L157.2 83.9 L158.4 83.6 L159.6 83.7 L160.6 84.0 L161.4 84.6 L162.1 85.3 L162.4 86.1 L162.6 86.9 L162.4 87.6 L162.2 88.2"/><path d="M61.9 138.0 L58.3 138.2 L54.8 137.5 L51.7 136.0 L49.1 133.8 L47.2 131.2 L46.0 128.1 L45.7 125.0 L46.1 122.0 L47.3 119.2 L49.1 116.9 L51.3 115.1 L53.8 114.0 L56.5 113.6 L59.1 113.9 L61.5 114.7 L63.5 116.1 L65.0 118.0 L66.0 120.0 L66.5 122.2 L66.3 124.4 L65.7 126.3 L64.6 128.0 L63.2 129.3 L61.5 130.2 L59.8 130.5 L58.1 130.5 L56.6 130.0 L55.3 129.2 L54.3 128.1 L53.6 126.9 L53.3 125.6 L53.4 124.4 L53.7 123.3 L54.3 122.4 L55.1 121.7 L55.9 121.3 L56.8 121.1 L57.6 121.2 L58.3 121.5 L58.8 122.0"/><path d="M86.6 131.5 L85.4 128.1 L85.1 124.5 L85.7 121.1 L87.1 118.1 L89.2 115.5 L91.8 113.6 L94.7 112.4 L97.8 112.0 L100.7 112.4 L103.5 113.5 L105.7 115.2 L107.5 117.3 L108.6 119.8 L109.0 122.3 L108.8 124.9 L108.0 127.2 L106.7 129.1 L105.0 130.7 L103.0 131.7 L100.9 132.1 L98.8 132.0 L96.9 131.4 L95.3 130.4 L94.0 129.1 L93.2 127.5 L92.8 125.9 L92.8 124.2 L93.3 122.8 L94.0 121.5 L95.0 120.6 L96.2 119.9 L97.4 119.6 L98.6 119.7 L99.6 120.0 L100.4 120.6 L101.1 121.3 L101.4 122.1 L101.6 122.9 L101.4 123.6 L101.2 124.2"/><path d="M130.5 114.0 L133.4 112.0 L136.8 110.8 L140.2 110.4 L143.5 111.0 L146.6 112.3 L149.1 114.3 L151.0 116.8 L152.2 119.6 L152.6 122.6 L152.3 125.5 L151.3 128.1 L149.7 130.4 L147.7 132.1 L145.3 133.2 L142.8 133.7 L140.4 133.5 L138.1 132.8 L136.2 131.5 L134.7 129.9 L133.7 128.0 L133.2 126.0 L133.3 124.0 L133.8 122.1 L134.8 120.5 L136.1 119.3 L137.5 118.5 L139.1 118.1 L140.7 118.1 L142.1 118.5 L143.3 119.3 L144.2 120.2 L144.8 121.3 L145.0 122.4 L145.0 123.5 L144.7 124.5 L144.2 125.3 L143.5 125.8 L142.8 126.2 L142.0 126.3 L141.4 126.1"/><path d="M188.8 111.2 L191.6 113.5 L193.6 116.4 L194.8 119.6 L195.2 123.0 L194.8 126.2 L193.5 129.2 L191.6 131.7 L189.2 133.6 L186.5 134.8 L183.6 135.3 L180.8 135.0 L178.2 134.1 L176.0 132.6 L174.2 130.6 L173.1 128.3 L172.6 125.9 L172.7 123.6 L173.4 121.4 L174.6 119.5 L176.2 118.0 L178.0 117.0 L180.0 116.6 L181.9 116.6 L183.7 117.1 L185.2 118.0 L186.4 119.2 L187.2 120.6 L187.6 122.1 L187.5 123.6 L187.2 124.9 L186.5 126.0 L185.6 126.9 L184.6 127.5 L183.5 127.7 L182.5 127.7 L181.6 127.4 L180.9 126.9 L180.4 126.3 L180.1 125.6 L180.0 125.0"/><path d="M65.6 167.5 L64.4 164.1 L64.1 160.5 L64.7 157.1 L66.1 154.1 L68.2 151.5 L70.8 149.6 L73.7 148.4 L76.8 148.0 L79.7 148.4 L82.5 149.5 L84.7 151.2 L86.5 153.3 L87.6 155.8 L88.0 158.3 L87.8 160.9 L87.0 163.2 L85.7 165.1 L84.0 166.7 L82.0 167.7 L79.9 168.1 L77.8 168.0 L75.9 167.4 L74.3 166.4 L73.0 165.1 L72.2 163.5 L71.8 161.9 L71.8 160.2 L72.3 158.8 L73.0 157.5 L74.0 156.6 L75.2 155.9 L76.4 155.6 L77.6 155.7 L78.6 156.0 L79.4 156.6 L80.1 157.3 L80.4 158.1 L80.6 158.9 L80.4 159.6 L80.2 160.2"/><path d="M109.5 150.0 L112.4 148.0 L115.8 146.8 L119.2 146.4 L122.5 147.0 L125.6 148.3 L128.1 150.3 L130.0 152.8 L131.2 155.6 L131.6 158.6 L131.3 161.5 L130.3 164.1 L128.7 166.4 L126.7 168.1 L124.3 169.2 L121.8 169.7 L119.4 169.5 L117.1 168.8 L115.2 167.5 L113.7 165.9 L112.7 164.0 L112.2 162.0 L112.3 160.0 L112.8 158.1 L113.8 156.5 L115.1 155.3 L116.5 154.5 L118.1 154.1 L119.7 154.1 L121.1 154.5 L122.3 155.3 L123.2 156.2 L123.8 157.3 L124.0 158.4 L124.0 159.5 L123.7 160.5 L123.2 161.3 L122.5 161.8 L121.8 162.2 L121.0 162.3 L120.4 162.1"/><path d="M168.8 147.2 L171.6 149.5 L173.6 152.4 L174.8 155.6 L175.2 159.0 L174.8 162.2 L173.5 165.2 L171.6 167.7 L169.2 169.6 L166.5 170.8 L163.6 171.3 L160.8 171.0 L158.2 170.1 L156.0 168.6 L154.2 166.6 L153.1 164.3 L152.6 161.9 L152.7 159.6 L153.4 157.4 L154.6 155.5 L156.2 154.0 L158.0 153.0 L160.0 152.6 L161.9 152.6 L163.7 153.1 L165.2 154.0 L166.4 155.2 L167.2 156.6 L167.6 158.1 L167.5 159.6 L167.2 160.9 L166.5 162.0 L165.6 162.9 L164.6 163.5 L163.5 163.7 L162.5 163.7 L161.6 163.4 L160.9 162.9 L160.4 162.3 L160.1 161.6 L160.0 161.0"/><path d="M89.5 184.0 L92.4 182.0 L95.8 180.8 L99.2 180.4 L102.5 181.0 L105.6 182.3 L108.1 184.3 L110.0 186.8 L111.2 189.6 L111.6 192.6 L111.3 195.5 L110.3 198.1 L108.7 200.4 L106.7 202.1 L104.3 203.2 L101.8 203.7 L99.4 203.5 L97.1 202.8 L95.2 201.5 L93.7 199.9 L92.7 198.0 L92.2 196.0 L92.3 194.0 L92.8 192.1 L93.8 190.5 L95.1 189.3 L96.5 188.5 L98.1 188.1 L99.7 188.1 L101.1 188.5 L102.3 189.3 L103.2 190.2 L103.8 191.3 L104.0 192.4 L104.0 193.5 L103.7 194.5 L103.2 195.3 L102.5 195.8 L101.8 196.2 L101.0 196.3 L100.4 196.1"/><path d="M146.8 181.2 L149.6 183.5 L151.6 186.4 L152.8 189.6 L153.2 193.0 L152.8 196.2 L151.5 199.2 L149.6 201.7 L147.2 203.6 L144.5 204.8 L141.6 205.3 L138.8 205.0 L136.2 204.1 L134.0 202.6 L132.2 200.6 L131.1 198.3 L130.6 195.9 L130.7 193.6 L131.4 191.4 L132.6 189.5 L134.2 188.0 L136.0 187.0 L138.0 186.6 L139.9 186.6 L141.7 187.1 L143.2 188.0 L144.4 189.2 L145.2 190.6 L145.6 192.1 L145.5 193.6 L145.2 194.9 L144.5 196.0 L143.6 196.9 L142.6 197.5 L141.5 197.7 L140.5 197.7 L139.6 197.4 L138.9 196.9 L138.4 196.3 L138.1 195.6 L138.0 195.0"/></g><path d="M120 68c0-16 4-30 14-42" fill="none" stroke="var(--mark-ink, #141414)" stroke-width="9" stroke-linecap="round"/><path d="M134 36c10-18 32-24 52-16-6 22-28 32-52 16z" fill="#d62b1f"/></svg><span class="wm disp">profe-nakama</span>
   <nav class="tabs" aria-label="Vistas">
-    <a href="#version" data-view="home">Esta versión</a><a href="#comparar" data-view="compare">Comparar versiones</a><a href="#reales" data-view="real">Proyectos reales</a>
+    <a href="#version" data-view="home">Esta versión</a><a href="#comparar" data-view="compare">Comparar versiones</a>
   </nav>
 </header>
 
@@ -146,7 +140,7 @@ footer .mark { width: 28px; height: 28px; }
       <div class="card"><h2 id="time-h"></h2><p class="cap">Minutos de trabajo de cada integrante.</p><div class="hbars" id="time"></div></div>
       <div class="card"><h2 id="new-h"></h2><p class="cap" id="new-cap"></p><div class="meter" id="meter"></div><div class="ml" id="meter-l"></div></div>
     </div>
-    <div class="block"><h2>La tripulación en esta versión</h2><p class="cap">Cada skill del plugin es un integrante. En rojo, lo que hay que mirar: trabajo repetido o errores.</p>
+    <div class="block"><h2>La tripulación en esta versión</h2><p class="cap">Cada skill del plugin es un integrante. En rojo, lo que destaca: trabajo repetido o errores.</p>
       <div class="tablewrap"><table class="crew" id="crew"></table></div></div>
   </section>
 
@@ -155,16 +149,11 @@ footer .mark { width: 28px; height: 28px; }
     <div id="c-body"></div>
   </section>
 
-  <section class="view" id="real" aria-labelledby="h-real" hidden>
-    <div class="head"><h1 class="disp" id="h-real">Proyectos reales</h1>
-      <p class="lead">Temas completos hechos de cero con el plugin, midiendo cada sesión de principio a fin. Acá no hay estimaciones: es lo que costó de verdad.</p></div>
-    <div id="r-body"></div>
-  </section>
 </main>
 <footer class="wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" class="mark" role="img" aria-label="profe-nakama"><clipPath id="pn-cut1"><path d="M120 66c-14-10-30-14-46-10-30 8-46 38-42 74 5 44 34 86 64 86 10 0 16-5 24-5s14 5 24 5c30 0 59-42 64-86 4-36-12-66-42-74-16-4-32 0-46 10z"/></clipPath><path d="M120 66c-14-10-30-14-46-10-30 8-46 38-42 74 5 44 34 86 64 86 10 0 16-5 24-5s14 5 24 5c30 0 59-42 64-86 4-36-12-66-42-74-16-4-32 0-46 10z" fill="var(--mark-ink, #141414)"/><g clip-path="url(#pn-cut1)" fill="none" stroke="var(--mark-paper, #fbfbf9)" stroke-width="5" stroke-linecap="round"><path d="M94.5 88.0 L93.7 91.5 L92.2 94.7 L89.9 97.3 L87.1 99.2 L84.0 100.3 L80.8 100.6 L77.7 100.1 L74.9 98.9 L72.5 97.0 L70.8 94.7 L69.7 92.1 L69.3 89.4 L69.6 86.7 L70.5 84.3 L72.0 82.2 L73.9 80.6 L76.1 79.6 L78.3 79.2 L80.5 79.4 L82.6 80.1 L84.3 81.2 L85.6 82.7 L86.5 84.4 L86.9 86.2 L86.8 88.0 L86.3 89.6 L85.4 91.0 L84.3 92.0 L83.0 92.7 L81.6 93.0 L80.3 92.9 L79.1 92.6 L78.2 91.9 L77.4 91.1 L77.0 90.2 L76.8 89.3 L76.9 88.4 L77.2 87.7 L77.7 87.1 L78.2 86.7"/><path d="M123.9 102.0 L120.3 102.2 L116.8 101.5 L113.7 100.0 L111.1 97.8 L109.2 95.2 L108.0 92.1 L107.7 89.0 L108.1 86.0 L109.3 83.2 L111.1 80.9 L113.3 79.1 L115.8 78.0 L118.5 77.6 L121.1 77.9 L123.5 78.7 L125.5 80.1 L127.0 82.0 L128.0 84.0 L128.5 86.2 L128.3 88.4 L127.7 90.3 L126.6 92.0 L125.2 93.3 L123.5 94.2 L121.8 94.5 L120.1 94.5 L118.6 94.0 L117.3 93.2 L116.3 92.1 L115.6 90.9 L115.3 89.6 L115.4 88.4 L115.7 87.3 L116.3 86.4 L117.1 85.7 L117.9 85.3 L118.8 85.1 L119.6 85.2 L120.3 85.5 L120.8 86.0"/><path d="M147.6 95.5 L146.4 92.1 L146.1 88.5 L146.7 85.1 L148.1 82.1 L150.2 79.5 L152.8 77.6 L155.7 76.4 L158.8 76.0 L161.7 76.4 L164.5 77.5 L166.7 79.2 L168.5 81.3 L169.6 83.8 L170.0 86.3 L169.8 88.9 L169.0 91.2 L167.7 93.1 L166.0 94.7 L164.0 95.7 L161.9 96.1 L159.8 96.0 L157.9 95.4 L156.3 94.4 L155.0 93.1 L154.2 91.5 L153.8 89.9 L153.8 88.2 L154.3 86.8 L155.0 85.5 L156.0 84.6 L157.2 83.9 L158.4 83.6 L159.6 83.7 L160.6 84.0 L161.4 84.6 L162.1 85.3 L162.4 86.1 L162.6 86.9 L162.4 87.6 L162.2 88.2"/><path d="M61.9 138.0 L58.3 138.2 L54.8 137.5 L51.7 136.0 L49.1 133.8 L47.2 131.2 L46.0 128.1 L45.7 125.0 L46.1 122.0 L47.3 119.2 L49.1 116.9 L51.3 115.1 L53.8 114.0 L56.5 113.6 L59.1 113.9 L61.5 114.7 L63.5 116.1 L65.0 118.0 L66.0 120.0 L66.5 122.2 L66.3 124.4 L65.7 126.3 L64.6 128.0 L63.2 129.3 L61.5 130.2 L59.8 130.5 L58.1 130.5 L56.6 130.0 L55.3 129.2 L54.3 128.1 L53.6 126.9 L53.3 125.6 L53.4 124.4 L53.7 123.3 L54.3 122.4 L55.1 121.7 L55.9 121.3 L56.8 121.1 L57.6 121.2 L58.3 121.5 L58.8 122.0"/><path d="M86.6 131.5 L85.4 128.1 L85.1 124.5 L85.7 121.1 L87.1 118.1 L89.2 115.5 L91.8 113.6 L94.7 112.4 L97.8 112.0 L100.7 112.4 L103.5 113.5 L105.7 115.2 L107.5 117.3 L108.6 119.8 L109.0 122.3 L108.8 124.9 L108.0 127.2 L106.7 129.1 L105.0 130.7 L103.0 131.7 L100.9 132.1 L98.8 132.0 L96.9 131.4 L95.3 130.4 L94.0 129.1 L93.2 127.5 L92.8 125.9 L92.8 124.2 L93.3 122.8 L94.0 121.5 L95.0 120.6 L96.2 119.9 L97.4 119.6 L98.6 119.7 L99.6 120.0 L100.4 120.6 L101.1 121.3 L101.4 122.1 L101.6 122.9 L101.4 123.6 L101.2 124.2"/><path d="M130.5 114.0 L133.4 112.0 L136.8 110.8 L140.2 110.4 L143.5 111.0 L146.6 112.3 L149.1 114.3 L151.0 116.8 L152.2 119.6 L152.6 122.6 L152.3 125.5 L151.3 128.1 L149.7 130.4 L147.7 132.1 L145.3 133.2 L142.8 133.7 L140.4 133.5 L138.1 132.8 L136.2 131.5 L134.7 129.9 L133.7 128.0 L133.2 126.0 L133.3 124.0 L133.8 122.1 L134.8 120.5 L136.1 119.3 L137.5 118.5 L139.1 118.1 L140.7 118.1 L142.1 118.5 L143.3 119.3 L144.2 120.2 L144.8 121.3 L145.0 122.4 L145.0 123.5 L144.7 124.5 L144.2 125.3 L143.5 125.8 L142.8 126.2 L142.0 126.3 L141.4 126.1"/><path d="M188.8 111.2 L191.6 113.5 L193.6 116.4 L194.8 119.6 L195.2 123.0 L194.8 126.2 L193.5 129.2 L191.6 131.7 L189.2 133.6 L186.5 134.8 L183.6 135.3 L180.8 135.0 L178.2 134.1 L176.0 132.6 L174.2 130.6 L173.1 128.3 L172.6 125.9 L172.7 123.6 L173.4 121.4 L174.6 119.5 L176.2 118.0 L178.0 117.0 L180.0 116.6 L181.9 116.6 L183.7 117.1 L185.2 118.0 L186.4 119.2 L187.2 120.6 L187.6 122.1 L187.5 123.6 L187.2 124.9 L186.5 126.0 L185.6 126.9 L184.6 127.5 L183.5 127.7 L182.5 127.7 L181.6 127.4 L180.9 126.9 L180.4 126.3 L180.1 125.6 L180.0 125.0"/><path d="M65.6 167.5 L64.4 164.1 L64.1 160.5 L64.7 157.1 L66.1 154.1 L68.2 151.5 L70.8 149.6 L73.7 148.4 L76.8 148.0 L79.7 148.4 L82.5 149.5 L84.7 151.2 L86.5 153.3 L87.6 155.8 L88.0 158.3 L87.8 160.9 L87.0 163.2 L85.7 165.1 L84.0 166.7 L82.0 167.7 L79.9 168.1 L77.8 168.0 L75.9 167.4 L74.3 166.4 L73.0 165.1 L72.2 163.5 L71.8 161.9 L71.8 160.2 L72.3 158.8 L73.0 157.5 L74.0 156.6 L75.2 155.9 L76.4 155.6 L77.6 155.7 L78.6 156.0 L79.4 156.6 L80.1 157.3 L80.4 158.1 L80.6 158.9 L80.4 159.6 L80.2 160.2"/><path d="M109.5 150.0 L112.4 148.0 L115.8 146.8 L119.2 146.4 L122.5 147.0 L125.6 148.3 L128.1 150.3 L130.0 152.8 L131.2 155.6 L131.6 158.6 L131.3 161.5 L130.3 164.1 L128.7 166.4 L126.7 168.1 L124.3 169.2 L121.8 169.7 L119.4 169.5 L117.1 168.8 L115.2 167.5 L113.7 165.9 L112.7 164.0 L112.2 162.0 L112.3 160.0 L112.8 158.1 L113.8 156.5 L115.1 155.3 L116.5 154.5 L118.1 154.1 L119.7 154.1 L121.1 154.5 L122.3 155.3 L123.2 156.2 L123.8 157.3 L124.0 158.4 L124.0 159.5 L123.7 160.5 L123.2 161.3 L122.5 161.8 L121.8 162.2 L121.0 162.3 L120.4 162.1"/><path d="M168.8 147.2 L171.6 149.5 L173.6 152.4 L174.8 155.6 L175.2 159.0 L174.8 162.2 L173.5 165.2 L171.6 167.7 L169.2 169.6 L166.5 170.8 L163.6 171.3 L160.8 171.0 L158.2 170.1 L156.0 168.6 L154.2 166.6 L153.1 164.3 L152.6 161.9 L152.7 159.6 L153.4 157.4 L154.6 155.5 L156.2 154.0 L158.0 153.0 L160.0 152.6 L161.9 152.6 L163.7 153.1 L165.2 154.0 L166.4 155.2 L167.2 156.6 L167.6 158.1 L167.5 159.6 L167.2 160.9 L166.5 162.0 L165.6 162.9 L164.6 163.5 L163.5 163.7 L162.5 163.7 L161.6 163.4 L160.9 162.9 L160.4 162.3 L160.1 161.6 L160.0 161.0"/><path d="M89.5 184.0 L92.4 182.0 L95.8 180.8 L99.2 180.4 L102.5 181.0 L105.6 182.3 L108.1 184.3 L110.0 186.8 L111.2 189.6 L111.6 192.6 L111.3 195.5 L110.3 198.1 L108.7 200.4 L106.7 202.1 L104.3 203.2 L101.8 203.7 L99.4 203.5 L97.1 202.8 L95.2 201.5 L93.7 199.9 L92.7 198.0 L92.2 196.0 L92.3 194.0 L92.8 192.1 L93.8 190.5 L95.1 189.3 L96.5 188.5 L98.1 188.1 L99.7 188.1 L101.1 188.5 L102.3 189.3 L103.2 190.2 L103.8 191.3 L104.0 192.4 L104.0 193.5 L103.7 194.5 L103.2 195.3 L102.5 195.8 L101.8 196.2 L101.0 196.3 L100.4 196.1"/><path d="M146.8 181.2 L149.6 183.5 L151.6 186.4 L152.8 189.6 L153.2 193.0 L152.8 196.2 L151.5 199.2 L149.6 201.7 L147.2 203.6 L144.5 204.8 L141.6 205.3 L138.8 205.0 L136.2 204.1 L134.0 202.6 L132.2 200.6 L131.1 198.3 L130.6 195.9 L130.7 193.6 L131.4 191.4 L132.6 189.5 L134.2 188.0 L136.0 187.0 L138.0 186.6 L139.9 186.6 L141.7 187.1 L143.2 188.0 L144.4 189.2 L145.2 190.6 L145.6 192.1 L145.5 193.6 L145.2 194.9 L144.5 196.0 L143.6 196.9 L142.6 197.5 L141.5 197.7 L140.5 197.7 L139.6 197.4 L138.9 196.9 L138.4 196.3 L138.1 195.6 L138.0 195.0"/></g><path d="M120 68c0-16 4-30 14-42" fill="none" stroke="var(--mark-ink, #141414)" stroke-width="9" stroke-linecap="round"/><path d="M134 36c10-18 32-24 52-16-6 22-28 32-52 16z" fill="#d62b1f"/></svg><span>Se mide al cambiar de versión, con gentle-ai y un docente simulado que aprueba cada entrega. La calidad la revisa el creador.</span></footer>
 
 <script>
-const D = {"versions": [{"version": "1.0.0", "scenarios": ["antologia-ra1"], "costo": 1.59, "skills": {"kuma": {"consumo": 0.233, "tiempo": 0.135, "dobles": 0, "tropiezos": 0}, "luffy": {"consumo": 0.346, "tiempo": 0.408, "dobles": 0, "tropiezos": 0}, "otros": {"consumo": 0.058, "tiempo": 0.132, "dobles": 0, "tropiezos": 0}, "robin": {"consumo": 1.507, "tiempo": 2.997, "dobles": 1, "tropiezos": 0}}, "releido": 2019210, "nuevo": 123990, "work": "la Antología del resultado de aprendizaje 1 de una unidad inventada, desde cero", "ras": 1, "tiempo": 3.67, "consumo": 2.144, "dobles": 1, "tropiezos": 0, "primera": null}], "real": [], "crew": {"luffy": "Luffy", "robin": "Robin", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji", "zoro": "Zoro", "nami": "Nami", "franky": "Franky", "chopper": "Chopper", "kuma": "Kuma", "otros": "Otros"}, "roles": {"luffy": "Orquestación", "robin": "Antología y resumen", "usopp": "Cuestionarios", "brook": "Prácticas", "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento", "chopper": "Diagnóstico", "kuma": "Limpieza", "otros": "Arranque y lo que no es de una skill"}, "measures": [{"key": "costo", "name": "Costo", "q": "¿Cuánto cuesta?", "unit": "USD", "more": false, "explain": "Lo que gastó la prueba del plan de Claude, en dólares."}, {"key": "tiempo", "name": "Tiempo", "q": "¿Cuánto tarda?", "unit": "min", "more": false, "explain": "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."}, {"key": "consumo", "name": "Tokens", "q": "¿Cuánto procesa?", "unit": "millones de tokens", "more": false, "explain": "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). Es lo que más pesa en el costo."}, {"key": "dobles", "name": "Trabajo repetido", "q": "¿Repite trabajo?", "unit": "veces", "more": false, "explain": "Veces que volvió a hacer algo que ya había salido bien, como generar otra vez el mismo documento: esfuerzo de más."}, {"key": "tropiezos", "name": "Errores", "q": "¿Se tropieza?", "unit": "veces", "more": false, "explain": "Comandos que fallaron, más las veces que tuvo que reintentarlos."}, {"key": "primera", "name": "A la primera", "q": "¿Sale a la primera?", "unit": "%", "more": true, "explain": "Documentos que el creador aprobó sin pedir cambios, según su revisión."}]};
+const D = {"versions": [{"version": "1.0.0", "scenarios": ["antologia-ra1"], "costo": 1.59, "skills": {"kuma": {"consumo": 0.233, "tiempo": 0.135, "dobles": 0, "tropiezos": 0}, "luffy": {"consumo": 0.346, "tiempo": 0.408, "dobles": 0, "tropiezos": 0}, "otros": {"consumo": 0.058, "tiempo": 0.132, "dobles": 0, "tropiezos": 0}, "robin": {"consumo": 1.507, "tiempo": 2.997, "dobles": 1, "tropiezos": 0}}, "releido": 2019210, "nuevo": 123990, "work": "la Antología del resultado de aprendizaje 1 de una unidad inventada, desde cero", "ras": 1, "tiempo": 3.67, "consumo": 2.144, "dobles": 1, "tropiezos": 0, "primera": null}], "crew": {"luffy": "Luffy", "robin": "Robin", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji", "zoro": "Zoro", "nami": "Nami", "franky": "Franky", "chopper": "Chopper", "kuma": "Kuma", "otros": "Otros"}, "roles": {"luffy": "Orquestación", "robin": "Antología y resumen", "usopp": "Cuestionarios", "brook": "Prácticas", "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento", "chopper": "Diagnóstico", "kuma": "Limpieza", "otros": "Arranque y lo que no es de una skill"}, "measures": [{"key": "costo", "name": "Costo", "q": "¿Cuánto cuesta?", "unit": "USD", "more": false, "explain": "Lo que gastó la prueba del plan de Claude, en dólares."}, {"key": "tiempo", "name": "Tiempo", "q": "¿Cuánto tarda?", "unit": "min", "more": false, "explain": "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."}, {"key": "consumo", "name": "Tokens", "q": "¿Cuánto procesa?", "unit": "millones de tokens", "more": false, "explain": "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). Es lo que más pesa en el costo."}, {"key": "dobles", "name": "Trabajo repetido", "q": "¿Repite trabajo?", "unit": "veces", "more": false, "explain": "Veces que volvió a hacer algo que ya había salido bien, como generar otra vez el mismo documento: esfuerzo de más."}, {"key": "tropiezos", "name": "Errores", "q": "¿Se tropieza?", "unit": "veces", "more": false, "explain": "Comandos que fallaron, más las veces que tuvo que reintentarlos."}, {"key": "primera", "name": "A la primera", "q": "¿Sale a la primera?", "unit": "%", "more": true, "explain": "Documentos que el creador aprobó sin pedir cambios, según su revisión."}]};
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const ICONS = {
   costo: '<circle cx="12" cy="12" r="9.2"/><path d="M9.6 7.4h3.2a2.2 2.2 0 0 1 0 4.4H9.6zM9.6 11.8h3.7a2.3 2.3 0 0 1 0 4.6H9.6zM9.6 7.4v9M11 5.6v1.8M13 5.6v1.8M11 16.4v1.9M13 16.4v1.9"/>',
@@ -203,9 +192,9 @@ const prevAny = V.length > 1 ? V[V.length - 2] : null;
 const prev = cur ? [...V.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
 
 // ---- views
-const views = {home: "home", compare: "compare", real: "real"};
+const views = {home: "home", compare: "compare"};
 function show() {
-  const v = location.hash === "#comparar" ? "compare" : location.hash === "#reales" ? "real" : "home";
+  const v = location.hash === "#comparar" ? "compare" : "home";
   for (const id of Object.keys(views)) document.getElementById(id).hidden = id !== v;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   if (v === "compare") compare();
@@ -247,14 +236,14 @@ function home() {
   // money by skill
   const skills = Object.entries(cur.skills).sort((a, b) => b[1].consumo - a[1].consumo);
   const sum = skills.reduce((t, [, s]) => t + s.consumo, 0) || 1;
-  const shades = ["--ink", "--ink-2", "--ink-3", "--tone", "--tone-2"];
+  const shades = ["--red", "--ink", "--ink-3", "--tone", "--tone-2"];
   let off = 0; const R = 60, C = 2 * Math.PI * R;
   const arcs = skills.map(([n, s], i) => { const fr = s.consumo / sum, d = `<circle cx="75" cy="75" r="${R}" fill="none" stroke="var(${shades[Math.min(i, 4)]})" stroke-width="24" ` +
     `stroke-dasharray="${Math.max(fr * C - 2, 0.5)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 75 75)"/>`; off += fr; return d; }).join("");
   const top = skills[0];
   document.getElementById("money-h").innerHTML = icon("costo", "ic sm") + "¿En qué se fue el dinero?";
   document.getElementById("donut").innerHTML = `<svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte de cada integrante">${arcs}` +
-    `<text x="75" y="76" text-anchor="middle" font-size="26" font-family="Dela Gothic One" fill="var(--ink)">${Math.round(top[1].consumo / sum * 100)} %</text>` +
+    `<text x="75" y="76" text-anchor="middle" font-size="26" font-family="Dela Gothic One" fill="var(--red)">${Math.round(top[1].consumo / sum * 100)} %</text>` +
     `<text x="75" y="96" text-anchor="middle" font-size="13" fill="var(--ink-2)">${D.crew[top[0]] || top[0]}</text></svg>` +
     `<ul class="legend">${skills.map(([n, s], i) => `<li><i style="background:var(${shades[Math.min(i, 4)]})"></i><span>${D.crew[n] || n}</span><b>${Math.round(s.consumo / sum * 100)} %</b></li>`).join("")}</ul>`;
   // time by skill
@@ -287,40 +276,38 @@ function compare() {
   if (vs.length < 2) {
     lead.textContent = "Las últimas 5 versiones, juntas, con líneas que muestran qué mejoró y qué empeoró.";
     body.innerHTML = `<div class="empty"><h2>Todavía hay una sola versión medida</h2><p>Es la ${cur ? cur.version : "primera"}. ` +
-      "Cuando midas la próxima, acá aparecen las dos juntas: un gráfico de líneas por medida, en azul lo que mejoró y en rojo lo que empeoró, " +
+      "Cuando midas la próxima, acá aparecen las dos juntas: un gráfico de líneas por medida, con la versión actual en rojo, " +
       "con una frase que lo explica.</p><p>Nada de lo que se ve acá se inventa: solo aparecen versiones medidas de verdad.</p></div>";
     return;
   }
   const a = vs[vs.length - 2], b = vs[vs.length - 1], first = vs[0];
   lead.innerHTML = `Las ${vs.length} últimas versiones, sobre el mismo trabajo (${cur.work}) y por RA. Cada línea sigue una medida: ` +
-    "los tramos en <b style=\"color:var(--blue)\">azul</b> mejoraron y los tramos en <b style=\"color:var(--red)\">rojo</b> empeoraron.";
+    "el punto <b style=\"color:var(--red)\">rojo</b> es la versión actual, y debajo de cada gráfico una frase dice si mejoró o empeoró.";
   const better = [], worse = [];
   for (const m of M) { const c = change(per(b, m.key), per(a, m.key), m.more); if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
   const list = xs => xs.length ? xs.join(", ") : "nada";
   body.innerHTML = `<div class="summary"><div class="good"><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
     `<div class="bad"><b>Empeoró en la ${b.version}</b><span>${list(worse)}</span></div></div>` +
-    `<div class="key"><span><i style="color:var(--blue)"></i>Mejoró contra la versión anterior</span><span><i style="color:var(--red)"></i>Empeoró</span>` +
-    `<span><i style="color:var(--ink-3)"></i>Igual</span></div>` +
     `<div class="charts">${M.map(m => `<div class="card"><h2>${icon(m.key, "ic sm")}${m.name}${PER_RA.includes(m.key) ? " por RA" : ""}</h2>` +
       `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
       `<p class="verdict" id="v-${m.key}"></p></div>`).join("")}</div>` +
-    `<div class="block"><h2>Todos los números</h2><p class="cap">Por RA. Resaltada, la mejor versión de cada medida.</p><div class="tablewrap"><table class="all">` +
+    `<div class="block"><h2>Todos los números</h2><p class="cap">Por RA. En rojo, la mejor versión de cada medida.</p><div class="tablewrap"><table class="all">` +
     `<thead><tr><th>Medida</th>${vs.map(v => `<th>${v.version}</th>`).join("")}</tr></thead><tbody>` +
     M.map(m => { const xs = vs.map(v => per(v, m.key)), ok = xs.filter(x => x != null), best = ok.length ? (m.more ? Math.max(...ok) : Math.min(...ok)) : null;
       return `<tr><td>${m.name}</td>${xs.map(x => `<td class="${x != null && x === best && ok.length > 1 ? "best" : ""}"><span>${fmt(x, m.unit)}</span></td>`).join("")}</tr>`; }).join("") +
     "</tbody></table></div></div>" +
     (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : "");
-  const ink = css("--ink"), blue = css("--blue"), red = css("--red"), grey = css("--ink-3");
+  const ink = css("--ink"), red = css("--red"), grey = css("--tone");
   for (const m of M) {
     const xs = vs.map(v => per(v, m.key));
-    const tone = (p0, p1) => { const c = change(p1, p0, m.more); return !c || !c.cls ? grey : c.good ? blue : red; };
+    const tone = (p0, p1) => { const c = change(p1, p0, m.more); return ink; };
     charts.push(new Chart(document.getElementById(`c-${m.key}`), {type: "line",
       data: {labels: vs.map(v => v.version), datasets: [{data: xs, borderWidth: 3, tension: 0, spanGaps: true,
-        pointRadius: xs.map((_, i) => i === xs.length - 1 ? 6 : 4), pointBackgroundColor: xs.map((_, i) => i === xs.length - 1 ? ink : css("--panel")),
-        pointBorderColor: ink, pointBorderWidth: 2.5,
+        pointRadius: xs.map((_, i) => i === xs.length - 1 ? 6 : 4), pointBackgroundColor: xs.map((_, i) => i === xs.length - 1 ? red : css("--panel")),
+        pointBorderColor: xs.map((_, i) => i === xs.length - 1 ? red : ink), pointBorderWidth: 2.5,
         segment: {borderColor: c => tone(c.p0.parsed.y, c.p1.parsed.y)}}]},
       plugins: [{id: "labels", afterDatasetsDraw(chart) { const {ctx} = chart; chart.getDatasetMeta(0).data.forEach((pt, i) => {
-        if (xs[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = css("--ink"); ctx.textAlign = "center";
+        if (xs[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = i === xs.length - 1 ? red : css("--ink"); ctx.textAlign = "center";
         ctx.fillText(m.unit === "USD" ? num(xs[i], 2) : m.unit === "%" ? Math.round(xs[i]) + " %" : num(xs[i], xs[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
       options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 8, right: 8}},
         plugins: {legend: {display: false}, tooltip: {displayColors: false, backgroundColor: ink, titleColor: css("--panel"), bodyColor: css("--panel"),
@@ -337,18 +324,7 @@ function compare() {
   }
 }
 
-// ---- real projects
-function real() {
-  const rows = D ? D.real : [], box = document.getElementById("r-body");
-  if (!rows.length) { box.innerHTML = '<div class="empty"><h2>Todavía no mediste un proyecto real</h2><p>Cuando termines un tema completo con el plugin, ' +
-    "pedile a Claude que lo mida: suma todas las sesiones de ese tema y aparece acá, con su costo por RA.</p></div>"; return; }
-  box.innerHTML = '<div class="tablewrap"><table class="all"><thead><tr><th>Tema</th><th>Versión</th><th>RA</th><th>Costo</th><th>Costo por RA</th><th>Tiempo</th>' +
-    "<th>Tokens</th><th>A la primera</th></tr></thead><tbody>" + rows.map(r => `<tr><td>${r.name}</td><td>${r.version}</td><td>${r.ras}</td>` +
-    `<td>${fmt(r.costo, "USD")}</td><td>${fmt(r.costo / r.ras, "USD")}</td><td>${fmt(r.tiempo, "min")}</td><td>${fmt(r.consumo, "M")}</td>` +
-    `<td>${fmt(r.primera, "%")}</td></tr>`).join("") + "</tbody></table></div>";
-}
-home(); real(); show();
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { home(); if (!document.getElementById("compare").hidden) compare(); });
+home(); show();
 </script>
 </body>
 </html>

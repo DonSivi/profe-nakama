@@ -34,8 +34,6 @@ def summarize(runs):
     """{version: {mode: {"components": {name: {dimension: value}}, "total": {...}, "cost": usd, "quality": {...}}}}"""
     out = defaultdict(dict)
     for run in runs:
-        if run.get("kind") == "real":
-            continue
         slot = out[run["version"]].setdefault(run["mode"], {"components": defaultdict(lambda: defaultdict(float)),
                                                              "cost": 0.0, "verdicts": [], "scenarios": []})
         slot["scenarios"].append(run["scenario"])
@@ -198,7 +196,7 @@ def _versions(runs):
     """Every version measured with gentle-ai, in order, with the figures the dashboard draws (per version, per skill)."""
     by = {}
     for run in runs:
-        if run.get("kind") == "real" or run["mode"] != MODE:
+        if run["mode"] != MODE:
             continue
         v = by.setdefault(run["version"], {"version": run["version"], "scenarios": [], "costo": 0.0, "verdicts": [],
                                            "skills": {}, "releido": 0, "nuevo": 0})
@@ -229,32 +227,16 @@ def _versions(runs):
     return out
 
 
-def _real(runs):
-    """Real projects the creator built from scratch: every session of the topic, measured whole."""
-    out = []
-    for run in runs:
-        if run.get("kind") != "real":
-            continue
-        comps = run["components"].values()
-        verdicts = list(run.get("quality", {}).values())
-        out.append({"name": run["scenario"], "version": run["version"], "ras": run.get("learning_outcomes") or 1,
-                    "costo": round(run["session"].get("cost_usd") or 0.0, 2),
-                    "tiempo": round(sum(c["active_seconds"] for c in comps) / 60, 2),
-                    "consumo": round(sum(_tokens(c) for c in comps) / 1e6, 3),
-                    "primera": round(100 * sum(v["first_try"] for v in verdicts) / len(verdicts)) if verdicts else None})
-    return out
-
-
 def _logo():
     return (Path(__file__).resolve().parent.parent / "brand" / "fruta-del-saber.svg").read_text(encoding="utf-8").strip()
 
 
 def page(runs):
     """The benchmarks dashboard: the current version on its own, and the last five versions side by side."""
-    versions, real = _versions(runs), _real(runs)
+    versions = _versions(runs)
     data = None
-    if versions or real:
-        data = {"versions": versions, "real": real, "crew": CREW, "roles": ROLES,
+    if versions:
+        data = {"versions": versions, "crew": CREW, "roles": ROLES,
                 "measures": [{"key": k, "name": n, "q": q, "unit": u, "more": m, "explain": e}
                              for k, n, q, u, m, e in MEASURES]}
     title = f"Benchmarks de profe-nakama {versions[-1]['version']}" if versions else "Benchmarks de profe-nakama"
@@ -284,26 +266,18 @@ PAGE = """<!doctype html>
 <style>
 :root {
   --paper: #fbfbf9; --panel: #ffffff; --ink: #141414; --ink-2: #4f4f4c; --ink-3: #8a8a86; --tone: #cfcfcb; --tone-2: #ececE8;
-  --red: #d62b1f; --blue: #2f5bb7; --yellow: #f6c945; --mark-ink: #141414; --mark-paper: #ffffff; color-scheme: light;
+  --red: #d62b1f; --mark-ink: #141414; --mark-paper: #ffffff; color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --paper: #121212; --panel: #1a1a1a; --ink: #f2f2ee; --ink-2: #b9b9b3; --ink-3: #85857f;
-    --tone: #3b3b38; --tone-2: #262624; --red: #ff6b5e; --blue: #7ea2ff; --yellow: #f6c945; --mark-ink: #f2f2ee; --mark-paper: #1a1a1a; color-scheme: dark; }
-}
-:root[data-theme="dark"] { --paper: #121212; --panel: #1a1a1a; --ink: #f2f2ee; --ink-2: #b9b9b3; --ink-3: #85857f;
-  --tone: #3b3b38; --tone-2: #262624; --red: #ff6b5e; --blue: #7ea2ff; --yellow: #f6c945; --mark-ink: #f2f2ee; --mark-paper: #1a1a1a; color-scheme: dark; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 "Zen Kaku Gothic New", system-ui, sans-serif;
   font-variant-numeric: tabular-nums; }
-::selection { background: var(--yellow); color: #141414; }
+::selection { background: var(--ink); color: var(--paper); }
 .disp { font-family: "Dela Gothic One", system-ui, sans-serif; font-weight: 400; letter-spacing: -.01em; }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
-:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 a { color: inherit; }
-mark { background: linear-gradient(transparent 55%, var(--yellow) 55%); color: inherit; padding: 0 2px; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) mark { background: var(--yellow); color: #141414; } }
-:root[data-theme="dark"] mark { background: var(--yellow); color: #141414; }
+mark { background: none; color: var(--red); font-weight: 700; }
 
 .bar { display: flex; align-items: center; gap: 12px; padding-top: 22px; padding-bottom: 22px; flex-wrap: wrap; }
 .bar .mark { width: 40px; height: 40px; }
@@ -335,7 +309,7 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
 .tv { font-family: "Dela Gothic One", system-ui, sans-serif; font-size: 34px; line-height: 1.1; display: block; margin: 4px 0 2px; }
 .tn { color: var(--ink-3); font-size: 14px; display: block; }
 .delta { display: block; font-weight: 700; font-size: 14.5px; margin-top: 8px; color: var(--ink-2); }
-.delta.good { color: var(--blue); } .delta.bad { color: var(--red); }
+.delta.good, .delta.bad { color: var(--ink); }
 
 .insight { font-size: 19px; margin: 34px 0 0; max-width: 75ch; }
 .row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 14px; margin-top: 20px; }
@@ -350,10 +324,10 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
 .hbars { display: grid; gap: 10px; }
 .hb { display: grid; grid-template-columns: 70px 1fr 64px; gap: 10px; align-items: center; font-size: 14.5px; }
 .hb .tr { height: 14px; background: var(--tone-2); } .hb .tr i { display: block; height: 100%; background: var(--tone); }
-.hb.top .tr i { background: var(--ink); } .hb b { text-align: right; }
+.hb.top .tr i { background: var(--red); } .hb b { text-align: right; }
 .meter { display: flex; gap: 4px; height: 30px; margin-top: 6px; }
 .meter b { background: repeating-linear-gradient(45deg, var(--ink) 0 1.5px, transparent 1.5px 6px); border: 2px solid var(--ink); }
-.meter i { background: var(--yellow); border: 2px solid var(--ink); min-width: 12px; }
+.meter i { background: var(--red); border: 2px solid var(--ink); min-width: 12px; }
 .ml { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-top: 8px; }
 
 .block { margin-top: 44px; }
@@ -372,18 +346,18 @@ table.crew { width: 100%; border-collapse: collapse; background: var(--panel); b
 .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 26px; }
 .summary div { border: 2.5px solid var(--ink); background: var(--panel); padding: 16px 20px; }
 .summary b { display: block; font-size: 17px; }
-.summary .good b { color: var(--blue); } .summary .bad b { color: var(--red); }
+.summary b { color: var(--ink); }
 .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
 .chart { position: relative; height: 190px; }
 .verdict { font-weight: 700; font-size: 14.5px; margin: 10px 0 0; }
-.verdict.good { color: var(--blue); } .verdict.bad { color: var(--red); }
+.verdict.good, .verdict.bad { color: var(--ink); }
 .key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--ink-2); margin-top: 14px; }
 .key i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: 4px; margin-right: 6px; }
 table.all { width: 100%; border-collapse: collapse; background: var(--panel); border: 2.5px solid var(--ink); margin-top: 14px; }
 .all th, .all td { padding: 11px 14px; text-align: right; border-bottom: 1px solid var(--tone); }
 .all th { border-bottom: 2.5px solid var(--ink); font-size: 14px; }
 .all th:first-child, .all td:first-child { text-align: left; }
-.all .best span { background: linear-gradient(transparent 50%, var(--yellow) 50%); padding: 0 3px; font-weight: 700; color: var(--ink); }
+.all .best span { font-weight: 700; color: var(--red); }
 .note { color: var(--ink-3); font-size: 14px; margin-top: 12px; }
 footer { padding-top: 30px; padding-bottom: 48px; display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 14px; flex-wrap: wrap; }
 footer .mark { width: 28px; height: 28px; }
@@ -401,7 +375,7 @@ footer .mark { width: 28px; height: 28px; }
 <body>
 <header class="wrap bar">__LOGO__<span class="wm disp">profe-nakama</span>
   <nav class="tabs" aria-label="Vistas">
-    <a href="#version" data-view="home">Esta versión</a><a href="#comparar" data-view="compare">Comparar versiones</a><a href="#reales" data-view="real">Proyectos reales</a>
+    <a href="#version" data-view="home">Esta versión</a><a href="#comparar" data-view="compare">Comparar versiones</a>
   </nav>
 </header>
 
@@ -421,7 +395,7 @@ footer .mark { width: 28px; height: 28px; }
       <div class="card"><h2 id="time-h"></h2><p class="cap">Minutos de trabajo de cada integrante.</p><div class="hbars" id="time"></div></div>
       <div class="card"><h2 id="new-h"></h2><p class="cap" id="new-cap"></p><div class="meter" id="meter"></div><div class="ml" id="meter-l"></div></div>
     </div>
-    <div class="block"><h2>La tripulación en esta versión</h2><p class="cap">Cada skill del plugin es un integrante. En rojo, lo que hay que mirar: trabajo repetido o errores.</p>
+    <div class="block"><h2>La tripulación en esta versión</h2><p class="cap">Cada skill del plugin es un integrante. En rojo, lo que destaca: trabajo repetido o errores.</p>
       <div class="tablewrap"><table class="crew" id="crew"></table></div></div>
   </section>
 
@@ -430,11 +404,6 @@ footer .mark { width: 28px; height: 28px; }
     <div id="c-body"></div>
   </section>
 
-  <section class="view" id="real" aria-labelledby="h-real" hidden>
-    <div class="head"><h1 class="disp" id="h-real">Proyectos reales</h1>
-      <p class="lead">Temas completos hechos de cero con el plugin, midiendo cada sesión de principio a fin. Acá no hay estimaciones: es lo que costó de verdad.</p></div>
-    <div id="r-body"></div>
-  </section>
 </main>
 <footer class="wrap">__LOGO__<span>Se mide al cambiar de versión, con gentle-ai y un docente simulado que aprueba cada entrega. La calidad la revisa el creador.</span></footer>
 
@@ -478,9 +447,9 @@ const prevAny = V.length > 1 ? V[V.length - 2] : null;
 const prev = cur ? [...V.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
 
 // ---- views
-const views = {home: "home", compare: "compare", real: "real"};
+const views = {home: "home", compare: "compare"};
 function show() {
-  const v = location.hash === "#comparar" ? "compare" : location.hash === "#reales" ? "real" : "home";
+  const v = location.hash === "#comparar" ? "compare" : "home";
   for (const id of Object.keys(views)) document.getElementById(id).hidden = id !== v;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   if (v === "compare") compare();
@@ -522,14 +491,14 @@ function home() {
   // money by skill
   const skills = Object.entries(cur.skills).sort((a, b) => b[1].consumo - a[1].consumo);
   const sum = skills.reduce((t, [, s]) => t + s.consumo, 0) || 1;
-  const shades = ["--ink", "--ink-2", "--ink-3", "--tone", "--tone-2"];
+  const shades = ["--red", "--ink", "--ink-3", "--tone", "--tone-2"];
   let off = 0; const R = 60, C = 2 * Math.PI * R;
   const arcs = skills.map(([n, s], i) => { const fr = s.consumo / sum, d = `<circle cx="75" cy="75" r="${R}" fill="none" stroke="var(${shades[Math.min(i, 4)]})" stroke-width="24" ` +
     `stroke-dasharray="${Math.max(fr * C - 2, 0.5)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 75 75)"/>`; off += fr; return d; }).join("");
   const top = skills[0];
   document.getElementById("money-h").innerHTML = icon("costo", "ic sm") + "¿En qué se fue el dinero?";
   document.getElementById("donut").innerHTML = `<svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte de cada integrante">${arcs}` +
-    `<text x="75" y="76" text-anchor="middle" font-size="26" font-family="Dela Gothic One" fill="var(--ink)">${Math.round(top[1].consumo / sum * 100)} %</text>` +
+    `<text x="75" y="76" text-anchor="middle" font-size="26" font-family="Dela Gothic One" fill="var(--red)">${Math.round(top[1].consumo / sum * 100)} %</text>` +
     `<text x="75" y="96" text-anchor="middle" font-size="13" fill="var(--ink-2)">${D.crew[top[0]] || top[0]}</text></svg>` +
     `<ul class="legend">${skills.map(([n, s], i) => `<li><i style="background:var(${shades[Math.min(i, 4)]})"></i><span>${D.crew[n] || n}</span><b>${Math.round(s.consumo / sum * 100)} %</b></li>`).join("")}</ul>`;
   // time by skill
@@ -562,40 +531,38 @@ function compare() {
   if (vs.length < 2) {
     lead.textContent = "Las últimas 5 versiones, juntas, con líneas que muestran qué mejoró y qué empeoró.";
     body.innerHTML = `<div class="empty"><h2>Todavía hay una sola versión medida</h2><p>Es la ${cur ? cur.version : "primera"}. ` +
-      "Cuando midas la próxima, acá aparecen las dos juntas: un gráfico de líneas por medida, en azul lo que mejoró y en rojo lo que empeoró, " +
+      "Cuando midas la próxima, acá aparecen las dos juntas: un gráfico de líneas por medida, con la versión actual en rojo, " +
       "con una frase que lo explica.</p><p>Nada de lo que se ve acá se inventa: solo aparecen versiones medidas de verdad.</p></div>";
     return;
   }
   const a = vs[vs.length - 2], b = vs[vs.length - 1], first = vs[0];
   lead.innerHTML = `Las ${vs.length} últimas versiones, sobre el mismo trabajo (${cur.work}) y por RA. Cada línea sigue una medida: ` +
-    "los tramos en <b style=\\"color:var(--blue)\\">azul</b> mejoraron y los tramos en <b style=\\"color:var(--red)\\">rojo</b> empeoraron.";
+    "el punto <b style=\\"color:var(--red)\\">rojo</b> es la versión actual, y debajo de cada gráfico una frase dice si mejoró o empeoró.";
   const better = [], worse = [];
   for (const m of M) { const c = change(per(b, m.key), per(a, m.key), m.more); if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
   const list = xs => xs.length ? xs.join(", ") : "nada";
   body.innerHTML = `<div class="summary"><div class="good"><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
     `<div class="bad"><b>Empeoró en la ${b.version}</b><span>${list(worse)}</span></div></div>` +
-    `<div class="key"><span><i style="color:var(--blue)"></i>Mejoró contra la versión anterior</span><span><i style="color:var(--red)"></i>Empeoró</span>` +
-    `<span><i style="color:var(--ink-3)"></i>Igual</span></div>` +
     `<div class="charts">${M.map(m => `<div class="card"><h2>${icon(m.key, "ic sm")}${m.name}${PER_RA.includes(m.key) ? " por RA" : ""}</h2>` +
       `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
       `<p class="verdict" id="v-${m.key}"></p></div>`).join("")}</div>` +
-    `<div class="block"><h2>Todos los números</h2><p class="cap">Por RA. Resaltada, la mejor versión de cada medida.</p><div class="tablewrap"><table class="all">` +
+    `<div class="block"><h2>Todos los números</h2><p class="cap">Por RA. En rojo, la mejor versión de cada medida.</p><div class="tablewrap"><table class="all">` +
     `<thead><tr><th>Medida</th>${vs.map(v => `<th>${v.version}</th>`).join("")}</tr></thead><tbody>` +
     M.map(m => { const xs = vs.map(v => per(v, m.key)), ok = xs.filter(x => x != null), best = ok.length ? (m.more ? Math.max(...ok) : Math.min(...ok)) : null;
       return `<tr><td>${m.name}</td>${xs.map(x => `<td class="${x != null && x === best && ok.length > 1 ? "best" : ""}"><span>${fmt(x, m.unit)}</span></td>`).join("")}</tr>`; }).join("") +
     "</tbody></table></div></div>" +
     (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : "");
-  const ink = css("--ink"), blue = css("--blue"), red = css("--red"), grey = css("--ink-3");
+  const ink = css("--ink"), red = css("--red"), grey = css("--tone");
   for (const m of M) {
     const xs = vs.map(v => per(v, m.key));
-    const tone = (p0, p1) => { const c = change(p1, p0, m.more); return !c || !c.cls ? grey : c.good ? blue : red; };
+    const tone = (p0, p1) => { const c = change(p1, p0, m.more); return ink; };
     charts.push(new Chart(document.getElementById(`c-${m.key}`), {type: "line",
       data: {labels: vs.map(v => v.version), datasets: [{data: xs, borderWidth: 3, tension: 0, spanGaps: true,
-        pointRadius: xs.map((_, i) => i === xs.length - 1 ? 6 : 4), pointBackgroundColor: xs.map((_, i) => i === xs.length - 1 ? ink : css("--panel")),
-        pointBorderColor: ink, pointBorderWidth: 2.5,
+        pointRadius: xs.map((_, i) => i === xs.length - 1 ? 6 : 4), pointBackgroundColor: xs.map((_, i) => i === xs.length - 1 ? red : css("--panel")),
+        pointBorderColor: xs.map((_, i) => i === xs.length - 1 ? red : ink), pointBorderWidth: 2.5,
         segment: {borderColor: c => tone(c.p0.parsed.y, c.p1.parsed.y)}}]},
       plugins: [{id: "labels", afterDatasetsDraw(chart) { const {ctx} = chart; chart.getDatasetMeta(0).data.forEach((pt, i) => {
-        if (xs[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = css("--ink"); ctx.textAlign = "center";
+        if (xs[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = i === xs.length - 1 ? red : css("--ink"); ctx.textAlign = "center";
         ctx.fillText(m.unit === "USD" ? num(xs[i], 2) : m.unit === "%" ? Math.round(xs[i]) + " %" : num(xs[i], xs[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
       options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 8, right: 8}},
         plugins: {legend: {display: false}, tooltip: {displayColors: false, backgroundColor: ink, titleColor: css("--panel"), bodyColor: css("--panel"),
@@ -612,18 +579,7 @@ function compare() {
   }
 }
 
-// ---- real projects
-function real() {
-  const rows = D ? D.real : [], box = document.getElementById("r-body");
-  if (!rows.length) { box.innerHTML = '<div class="empty"><h2>Todavía no mediste un proyecto real</h2><p>Cuando termines un tema completo con el plugin, ' +
-    "pedile a Claude que lo mida: suma todas las sesiones de ese tema y aparece acá, con su costo por RA.</p></div>"; return; }
-  box.innerHTML = '<div class="tablewrap"><table class="all"><thead><tr><th>Tema</th><th>Versión</th><th>RA</th><th>Costo</th><th>Costo por RA</th><th>Tiempo</th>' +
-    "<th>Tokens</th><th>A la primera</th></tr></thead><tbody>" + rows.map(r => `<tr><td>${r.name}</td><td>${r.version}</td><td>${r.ras}</td>` +
-    `<td>${fmt(r.costo, "USD")}</td><td>${fmt(r.costo / r.ras, "USD")}</td><td>${fmt(r.tiempo, "min")}</td><td>${fmt(r.consumo, "M")}</td>` +
-    `<td>${fmt(r.primera, "%")}</td></tr>`).join("") + "</tbody></table></div>";
-}
-home(); real(); show();
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { home(); if (!document.getElementById("compare").hidden) compare(); });
+home(); show();
 </script>
 </body>
 </html>

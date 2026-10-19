@@ -33,7 +33,7 @@ A crew of specialised skills named after the One Piece crew (Luffy orchestrates;
 
 - All teacher-visible text is Spanish; internal names are English.
 - No real people's names in anything published; placeholders like «Nombre del docente».
-- Pages must work offline-first as single files opened from disk, in light and dark, on a phone.
+- Pages must work as single files opened from disk, in light mode, on a phone.
 - No sample or template files: everything is generated from code.
 
 ## Brand Commitments
@@ -45,7 +45,7 @@ A crew of specialised skills named after the One Piece crew (Luffy orchestrates;
 ## Evidence on Hand
 
 - `benchmarks/results.json`: real measurements of version 1.0.0 (one Antología RA scenario, clean and gentle-ai), and a full 7-RA unit run in progress (2026-10-18).
-- Identity (logo «la fruta del saber», manga ink system, Luffy colour roles): DESIGN.md, chosen by the creator on 2026-10-18.
+- Identity (logo «la fruta del saber», manga ink system: black, white, greys and one red): DESIGN.md, chosen by the creator on 2026-10-18.
 - No testimonials, users or adoption figures: never invent them.
 
 ## Product Principles
