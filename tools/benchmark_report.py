@@ -185,11 +185,20 @@ MEASURES = [
 # The crew: who does each component.
 CREW = {"luffy": "Luffy", "robin": "Robin", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji", "zoro": "Zoro",
         "nami": "Nami", "franky": "Franky", "chopper": "Chopper", "kuma": "Kuma", "otros": "Otros"}
-ROLES = dict(COMPONENTS, otros="Arranque y lo que no es de una skill")
+ROLES = dict(COMPONENTS, otros="Arranque")
 
 
 def _tokens(c):
     return c["input_tokens"] + c["output_tokens"] + c["cache_read_tokens"] + c["cache_write_tokens"]
+
+
+# Relative price of each kind of token (Claude's list prices keep these ratios across models): reading the conversation
+# again from the cache costs a tenth of new input, and writing costs five times new input.
+PRICE_WEIGHT = {"input_tokens": 1.0, "output_tokens": 5.0, "cache_read_tokens": 0.1, "cache_write_tokens": 1.25}
+
+
+def _price_weight(c):
+    return sum(c[k] * w for k, w in PRICE_WEIGHT.items())
 
 
 def _versions(runs):
@@ -203,18 +212,30 @@ def _versions(runs):
         v["scenarios"].append(run["scenario"])
         v["costo"] += run["session"].get("cost_usd") or 0.0
         v["verdicts"] += list(run.get("quality", {}).values())
+        for name, verdict in run.get("quality", {}).items():
+            v.setdefault("first", {})[name] = verdict.get("first_try")
         for name, c in run["components"].items():
-            s = v["skills"].setdefault(name, {"consumo": 0.0, "tiempo": 0.0, "dobles": 0, "tropiezos": 0})
+            s = v["skills"].setdefault(name, {"consumo": 0.0, "tiempo": 0.0, "dobles": 0, "tropiezos": 0, "peso": 0.0,
+                                              "releido": 0, "nuevo": 0})
             s["consumo"] += _tokens(c) / 1e6
             s["tiempo"] += c["active_seconds"] / 60
             s["dobles"] += c["duplicates"] + c["regenerated_documents"]
             s["tropiezos"] += c["tool_errors"] + c["retries"]
+            s["peso"] += _price_weight(c)
+            s["releido"] += c["cache_read_tokens"]
+            s["nuevo"] += c["input_tokens"] + c["output_tokens"] + c["cache_write_tokens"]
             v["releido"] += c["cache_read_tokens"]
             v["nuevo"] += c["input_tokens"] + c["output_tokens"] + c["cache_write_tokens"]
     out = []
     for key in sorted(by, key=version_key):
         v = by[key]
-        skills = {n: {k: round(x, 3) for k, x in s.items()} for n, s in v["skills"].items()}
+        weight = sum(s["peso"] for s in v["skills"].values()) or 1
+        first = v.pop("first", {})
+        skills = {}
+        for n, s in v["skills"].items():
+            skills[n] = {k: round(x, 3) for k, x in s.items() if k != "peso"}
+            skills[n]["costo"] = round(v["costo"] * s["peso"] / weight, 3)    # estimated: the session's cost shared by price weight
+            skills[n]["primera"] = first.get(n)
         verdicts = v.pop("verdicts")
         v.update(
             scenarios=sorted(v["scenarios"]), work=_work(sorted(v["scenarios"])), ras=_ras(v["scenarios"]),
@@ -290,7 +311,7 @@ mark { background: none; color: var(--red); font-weight: 700; }
 .view { padding-bottom: 40px; }
 .head { padding: 26px 0 8px; }
 h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
-.lead { font-size: 18px; color: var(--ink-2); margin: 0; max-width: 70ch; }
+.lead { font-size: 18px; color: var(--ink-2); margin: 0; max-width: 110ch; }
 .lead b { color: var(--ink); }
 .scale { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 22px; }
 .scale label { font-weight: 700; }
@@ -311,24 +332,29 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
 .delta { display: block; font-weight: 700; font-size: 14.5px; margin-top: 8px; color: var(--ink-2); }
 .delta.good, .delta.bad { color: var(--ink); }
 
-.insight { font-size: 19px; margin: 34px 0 0; max-width: 75ch; }
-.row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 14px; margin-top: 20px; }
+.insight { font-size: 19px; margin: 34px 0 0; }
+.row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 20px; }
 .card { background: var(--panel); border: 2.5px solid var(--ink); padding: 20px 22px; }
-.card h2, .block h2 { font-size: 18px; margin: 0 0 4px; font-weight: 700; font-family: inherit; }
-.cap { color: var(--ink-2); font-size: 14px; margin: 0 0 14px; }
-.donut-wrap { display: flex; gap: 18px; align-items: center; }
-.donut { width: 150px; height: 150px; flex: none; }
-.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14.5px; flex: 1; }
-.legend li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; }
+.card h2, .block h2 { font-size: 19px; margin: 0 0 6px; font-weight: 700; font-family: inherit; }
+.cap { color: var(--ink-2); font-size: 16px; margin: 0 0 14px; }
+.donut-wrap { display: grid; grid-template-columns: 130px 1fr; gap: 20px; align-items: center; }
+.donut { width: 130px; height: 130px; }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 15.5px; flex: 1; }
+.legend li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; } .legend b { white-space: nowrap; }
 .legend i { width: 12px; height: 12px; display: block; border: 1.5px solid var(--ink); }
 .hbars { display: grid; gap: 10px; }
-.hb { display: grid; grid-template-columns: 70px 1fr 64px; gap: 10px; align-items: center; font-size: 14.5px; }
+.hb { display: grid; grid-template-columns: 150px 1fr 74px; gap: 10px; align-items: center; font-size: 15.5px; }
+.hb span:first-child { line-height: 1.25; } .hb small { display: block; color: var(--ink-3); font-size: 13px; }
+.none { font-size: 16px; color: var(--ink-2); margin: 6px 0 0; }
+.none b { display: block; font-family: "Dela Gothic One", system-ui, sans-serif; font-weight: 400; font-size: 26px; color: var(--ink); margin-bottom: 4px; }
+.ticks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 15.5px; }
+.ticks li { display: flex; justify-content: space-between; gap: 12px; } .ticks b.no { color: var(--red); }
 .hb .tr { height: 14px; background: var(--tone-2); } .hb .tr i { display: block; height: 100%; background: var(--tone); }
 .hb.top .tr i { background: var(--red); } .hb b { text-align: right; }
 .meter { display: flex; gap: 4px; height: 30px; margin-top: 6px; }
 .meter b { background: repeating-linear-gradient(45deg, var(--ink) 0 1.5px, transparent 1.5px 6px); border: 2px solid var(--ink); }
 .meter i { background: var(--red); border: 2px solid var(--ink); min-width: 12px; }
-.ml { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-top: 8px; }
+.ml { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; margin-top: 8px; }
 
 .block { margin-top: 44px; }
 table.crew { width: 100%; border-collapse: collapse; background: var(--panel); border: 2.5px solid var(--ink); margin-top: 14px; }
@@ -336,7 +362,7 @@ table.crew { width: 100%; border-collapse: collapse; background: var(--panel); b
 .crew td { text-align: right; padding: 12px 16px; border-bottom: 1px solid var(--tone); }
 .crew tr:last-child td { border-bottom: 0; }
 .crew th:first-child, .crew td:first-child { text-align: left; }
-.crew td small { display: block; color: var(--ink-3); font-size: 13px; }
+.crew td small { display: block; color: var(--red); font-size: 15px; font-weight: 700; }
 .crew .warn { color: var(--red); font-weight: 700; }
 .tablewrap { overflow-x: auto; }
 
@@ -359,8 +385,8 @@ table.all { width: 100%; border-collapse: collapse; background: var(--panel); bo
 .all th:first-child, .all td:first-child { text-align: left; }
 .all .best span { font-weight: 700; color: var(--red); }
 .note { color: var(--ink-3); font-size: 14px; margin-top: 12px; }
-footer { padding-top: 30px; padding-bottom: 48px; display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 14px; flex-wrap: wrap; }
-footer .mark { width: 28px; height: 28px; }
+footer { margin-top: 64px; padding-top: 0; padding-bottom: 72px; display: flex; align-items: center; gap: 12px; }
+footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } footer .ver { color: var(--ink-2); font-size: 16px; margin-left: 4px; }
 
 @media (max-width: 980px) { .tiles, .charts { grid-template-columns: repeat(2, 1fr); } .row { grid-template-columns: 1fr; } }
 @media (max-width: 620px) {
@@ -368,14 +394,14 @@ footer .mark { width: 28px; height: 28px; }
   .tabs { margin-left: 0; width: 100%; }
   .tiles, .charts, .summary { grid-template-columns: 1fr; }
   .tv { font-size: 30px; }
-  .donut-wrap { flex-direction: column; align-items: flex-start; }
+  .donut-wrap { grid-template-columns: 1fr; } .hb { grid-template-columns: 120px 1fr 70px; }
 }
 </style>
 </head>
 <body>
 <header class="wrap bar">__LOGO__<span class="wm disp">profe-nakama</span>
   <nav class="tabs" aria-label="Vistas">
-    <a href="#version" data-view="home">Esta versión</a><a href="#comparar" data-view="compare">Comparar versiones</a>
+    <a href="#version" data-view="home" id="tab-home">Versión actual</a><a href="#comparar" data-view="compare">Benchmarks</a>
   </nav>
 </header>
 
@@ -390,22 +416,18 @@ footer .mark { width: 28px; height: 28px; }
     </div>
     <div class="tiles" id="tiles"></div>
     <p class="insight" id="insight"></p>
-    <div class="row">
-      <div class="card"><h2 id="money-h"></h2><p class="cap">Según los tokens que procesó cada integrante de la tripulación.</p><div class="donut-wrap" id="donut"></div></div>
-      <div class="card"><h2 id="time-h"></h2><p class="cap">Minutos de trabajo de cada integrante.</p><div class="hbars" id="time"></div></div>
-      <div class="card"><h2 id="new-h"></h2><p class="cap" id="new-cap"></p><div class="meter" id="meter"></div><div class="ml" id="meter-l"></div></div>
-    </div>
-    <div class="block"><h2>La tripulación en esta versión</h2><p class="cap">Cada skill del plugin es un integrante. En rojo, lo que destaca: trabajo repetido o errores.</p>
+    <div class="row" id="detail"></div>
+    <div class="block"><h2>La tripulación en esta versión</h2><p class="cap">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
       <div class="tablewrap"><table class="crew" id="crew"></table></div></div>
   </section>
 
   <section class="view" id="compare" aria-labelledby="h-compare" hidden>
-    <div class="head"><h1 class="disp" id="h-compare">Comparar versiones</h1><p class="lead" id="c-lead"></p></div>
+    <div class="head"><h1 class="disp" id="h-compare">Benchmarks</h1><p class="lead" id="c-lead"></p></div>
     <div id="c-body"></div>
   </section>
 
 </main>
-<footer class="wrap">__LOGO__<span>Se mide al cambiar de versión, con gentle-ai y un docente simulado que aprueba cada entrega. La calidad la revisa el creador.</span></footer>
+<footer class="wrap">__LOGO__<span class="wm disp">profe-nakama</span><span class="ver" id="foot-ver"></span></footer>
 
 <script>
 const D = __DATA__;
@@ -438,7 +460,7 @@ function change(now, old, more) {
   if (Math.abs(now - old) < 1e-9) return {cls: "", text: "igual"};
   const good = (now > old) === more;
   const amount = old === 0 ? (more ? "+" : "") + num(Math.abs(now - old), 1) : Math.round(Math.abs(now - old) / old * 100) + " %";
-  return {cls: good ? "good" : "bad", good, up: now > old, amount, text: `${now > old ? "▲" : "▼"} ${amount} ${good ? "mejor" : "peor"}`};
+  return {cls: good ? "good" : "bad", good, up: now > old, amount, text: `${good ? "Mejor" : "Peor"}: ${amount} ${now > old ? "más" : "menos"}`};
 }
 const same = (a, b) => a.scenarios.join("|") === b.scenarios.join("|");
 const V = D ? D.versions : [], M = D ? D.measures : [], byKey = Object.fromEntries(M.map(m => [m.key, m]));
@@ -486,37 +508,49 @@ function home() {
       `<span class="delta ${c ? c.cls : ""}">${delta}</span></div></div>`;
   }).join("");
   const total = cur.releido + cur.nuevo, reread = Math.round(cur.releido / total * 100);
-  document.getElementById("insight").innerHTML = `<mark>El ${reread} % de lo que procesó Claude fue releer la conversación</mark>; solo el ${100 - reread} % fue texto nuevo. ` +
-    "Por eso conviene que Luffy le pase cada RA a un ayudante con la memoria en blanco.";
-  // money by skill
-  const skills = Object.entries(cur.skills).sort((a, b) => b[1].consumo - a[1].consumo);
-  const sum = skills.reduce((t, [, s]) => t + s.consumo, 0) || 1;
+  document.getElementById("insight").innerHTML = `<mark>El ${reread} % de lo que procesó Claude fue volver a leer la conversación</mark>: ` +
+    "cada vez que responde, relee todo lo anterior. Por eso conviene que Luffy le pase cada RA a un ayudante que empiece de cero.";
+  const name = n => D.roles[n] || n, who = n => D.crew[n] || n;
   const shades = ["--red", "--ink", "--ink-3", "--tone", "--tone-2"];
-  let off = 0; const R = 60, C = 2 * Math.PI * R;
-  const arcs = skills.map(([n, s], i) => { const fr = s.consumo / sum, d = `<circle cx="75" cy="75" r="${R}" fill="none" stroke="var(${shades[Math.min(i, 4)]})" stroke-width="24" ` +
-    `stroke-dasharray="${Math.max(fr * C - 2, 0.5)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 75 75)"/>`; off += fr; return d; }).join("");
-  const top = skills[0];
-  document.getElementById("money-h").innerHTML = icon("costo", "ic sm") + "¿En qué se fue el dinero?";
-  document.getElementById("donut").innerHTML = `<svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte de cada integrante">${arcs}` +
-    `<text x="75" y="76" text-anchor="middle" font-size="26" font-family="Dela Gothic One" fill="var(--red)">${Math.round(top[1].consumo / sum * 100)} %</text>` +
-    `<text x="75" y="96" text-anchor="middle" font-size="13" fill="var(--ink-2)">${D.crew[top[0]] || top[0]}</text></svg>` +
-    `<ul class="legend">${skills.map(([n, s], i) => `<li><i style="background:var(${shades[Math.min(i, 4)]})"></i><span>${D.crew[n] || n}</span><b>${Math.round(s.consumo / sum * 100)} %</b></li>`).join("")}</ul>`;
-  // time by skill
-  const bytime = Object.entries(cur.skills).sort((a, b) => b[1].tiempo - a[1].tiempo);
-  const tmax = bytime[0][1].tiempo || 1;
-  document.getElementById("time-h").innerHTML = icon("tiempo", "ic sm") + "¿En qué se fue el tiempo?";
-  document.getElementById("time").innerHTML = bytime.map(([n, s], i) => `<div class="hb${i === 0 ? " top" : ""}"><span>${D.crew[n] || n}</span>` +
-    `<span class="tr"><i style="width:${Math.max(s.tiempo / tmax * 100, 2)}%"></i></span><b>${fmt(s.tiempo * f, "min")}</b></div>`).join("");
-  // new against re-read
-  document.getElementById("new-h").innerHTML = icon("consumo", "ic sm") + "¿Cuánto fue texto nuevo?";
-  document.getElementById("new-cap").textContent = `De ${fmt(cur.consumo * f, "M")} tokens procesados.`;
-  document.getElementById("meter").innerHTML = `<b style="flex:${reread}" title="Releído"></b><i style="flex:${100 - reread}" title="Nuevo"></i>`;
-  document.getElementById("meter-l").innerHTML = `<span><b>${reread} %</b> releído</span><span><b>${100 - reread} %</b> nuevo</span>`;
-  // the crew
-  document.getElementById("crew").innerHTML = "<thead><tr><th>Integrante</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
-    skills.map(([n, s]) => `<tr><td><b>${D.crew[n] || n}</b><small>${D.roles[n] || ""}</small></td><td>${fmt(s.consumo * f, "M")}</td>` +
+  const rank = k => Object.entries(cur.skills).sort((a, b) => (b[1][k] || 0) - (a[1][k] || 0));
+  function bars(k, unit) {
+    const rows = rank(k).filter(([, s]) => s[k] > 0), max = rows.length ? rows[0][1][k] : 1;
+    return `<div class="hbars">${rows.map(([n, s], i) => `<div class="hb${i === 0 ? " top" : ""}"><span>${name(n)}<small>${who(n)}</small></span>` +
+      `<span class="tr"><i style="width:${Math.max(s[k] / max * 100, 2)}%"></i></span><b>${fmt(s[k] * f, unit)}</b></div>`).join("")}</div>`;
+  }
+  function donut() {
+    const rows = rank("costo"), sum = rows.reduce((t, [, s]) => t + s.costo, 0) || 1;
+    let off = 0; const R = 60, C = 2 * Math.PI * R;
+    const arcs = rows.map(([, s], i) => { const fr = s.costo / sum, d = `<circle cx="75" cy="75" r="${R}" fill="none" stroke="var(${shades[Math.min(i, 4)]})" stroke-width="24" ` +
+      `stroke-dasharray="${Math.max(fr * C - 2, 0.5)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 75 75)"/>`; off += fr; return d; }).join("");
+    return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte del costo de cada componente">${arcs}` +
+      `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${Math.round(rows[0][1].costo / sum * 100)} %</text></svg>` +
+      `<ul class="legend">${rows.map(([n, s], i) => `<li><i style="background:var(${shades[Math.min(i, 4)]})"></i><span>${name(n)}</span><b>${fmt(s.costo * f, "USD")}</b></li>`).join("")}</ul></div>`;
+  }
+  function none(title, text) { return `<p class="none"><b>${title}</b>${text}</p>`; }
+  const reviewed = Object.entries(cur.skills).filter(([, s]) => s.primera != null);
+  const cards = {
+    costo: ["¿En qué se fue el dinero?", "Costo estimado de cada componente, según el tipo de tokens que usó.", donut()],
+    tiempo: ["¿En qué se fue el tiempo?", "Minutos de trabajo de cada componente.", bars("tiempo", "min")],
+    consumo: ["¿En qué se fueron los tokens?", `De ${fmt(cur.consumo * f, "M")} tokens, el ${reread} % fue releer la conversación y el ${100 - reread} % fue texto que Claude leyó o escribió por primera vez.`,
+      `<div class="meter" title="Releído y nuevo"><b style="flex:${reread}"></b><i style="flex:${100 - reread}"></i></div>` +
+      `<div class="ml"><span><b>${reread} %</b> releído</span><span><b>${100 - reread} %</b> nuevo</span></div><div style="height:16px"></div>${bars("consumo", "M")}`],
+    dobles: ["¿Dónde repitió trabajo?", "Veces que cada componente volvió a hacer algo que ya estaba bien.",
+      cur.dobles ? bars("dobles", "veces") : none("Ninguna repetición", "Ningún componente rehízo trabajo.")],
+    tropiezos: ["¿Dónde se tropezó?", "Comandos que fallaron y reintentos de cada componente.",
+      cur.tropiezos ? bars("tropiezos", "veces") : none("Ningún error", "Ningún comando falló.")],
+    primera: ["¿Dónde salió a la primera?", "Según tu revisión de cada documento.",
+      reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
+        : none("Falta tu revisión", "Cuando revises los documentos de esta versión, acá ves cuáles salieron bien a la primera.")],
+  };
+  document.getElementById("detail").innerHTML = M.map(m => { const [h, cap, body] = cards[m.key];
+    return `<div class="card"><h2>${icon(m.key, "ic sm")}${h}</h2><p class="cap">${cap}</p>${body}</div>`; }).join("");
+  document.getElementById("crew").innerHTML = "<thead><tr><th>Componente</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
+    rank("costo").map(([n, s]) => `<tr><td><b>${name(n)}</b><small>${who(n)}</small></td><td>${fmt(s.costo * f, "USD")}</td><td>${fmt(s.consumo * f, "M")}</td>` +
       `<td>${fmt(s.tiempo * f, "min")}</td><td class="${s.dobles ? "warn" : ""}">${s.dobles ? fmt(s.dobles * f, "veces") : "—"}</td>` +
       `<td class="${s.tropiezos ? "warn" : ""}">${s.tropiezos ? fmt(s.tropiezos * f, "veces") : "—"}</td></tr>`).join("") + "</tbody>";
+  document.getElementById("tab-home").textContent = `Versión actual ${cur.version}`;
+  document.getElementById("foot-ver").textContent = `versión ${cur.version}`;
 }
 document.getElementById("less").onclick = () => { ras = Math.max(1, ras - 1); home(); };
 document.getElementById("more").onclick = () => { ras = Math.min(20, ras + 1); home(); };
@@ -579,6 +613,7 @@ function compare() {
   }
 }
 
+if (location.hash !== "#version") history.replaceState(null, "", "#version");
 home(); show();
 </script>
 </body>
