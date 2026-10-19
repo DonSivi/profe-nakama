@@ -146,9 +146,9 @@ Cada versión hace el mismo trabajo de prueba (antologia-ra1) en Claude Code con
 | 🔋 Consumo <sub>miles de tokens</sub> | **2 143** | — |
 | ✍️ Texto escrito por el modelo <sub>miles de tokens</sub> | **15,9** | — |
 | ⏱️ Tiempo de trabajo <sub>minutos</sub> | **3,7** | — |
-| 🔁 Dobles procesos <sub>veces</sub> | **1** | — |
+| 🔁 Trabajo repetido <sub>veces</sub> | **1** | — |
 | ♻️ Reintentos <sub>veces</sub> | **0** | — |
-| ⚠️ Comandos que fallaron <sub>veces</sub> | **0** | — |
+| ⚠️ Errores <sub>veces</sub> | **0** | — |
 | 💬 Iteraciones <sub>mensajes</sub> | **3** | — |
 | ✅ Aprobado a la primera <sub>% de componentes</sub> | **—** | — |
 | ✏️ Correcciones pedidas <sub>veces</sub> | **—** | — |

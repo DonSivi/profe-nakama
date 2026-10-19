@@ -5,7 +5,9 @@ subagents of that session) and measures, for each component (the skill that was 
   consumption  tokens by kind and by model; the session cost in USD
   time         seconds of model and script work, without the time a person takes to answer
   retries      a failed tool call followed by another call of the same tool
-  duplicates   the same command run again after it already worked; a document generated more than once
+  rejections   a validator (check_pages, pptx_checks, diagnosis) that found a document breaking a rule
+  duplicates   the same command run again after it already worked (checking again is not one); a document
+               generated more than once
   iterations   messages from the person while that component was active
 
 Usage:
@@ -32,6 +34,8 @@ COMPONENTS = {
 }
 OTHER = "otros"          # work outside any profe-nakama skill (startup, the harness, other skills)
 SYSTEM_PROMPT = re.compile(r"^\s*<(task-notification|system-reminder|local-command|command-|bash-)")
+# The plugin's validators: they end with an error when a document breaks a rule, so the component has to redo it.
+CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis)\.py\b")
 DOCUMENT = re.compile(r"""scripts/\w+\.py\b.*?["']?([^"'\s]+\.(?:docx|pptx))["']?""")
 
 
@@ -79,7 +83,7 @@ def _human(r):
 
 def _blank():
     return {"messages": 0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
-            "tokens_by_model": {}, "tool_calls": 0, "tool_errors": 0, "retries": 0, "duplicates": 0,
+            "tokens_by_model": {}, "tool_calls": 0, "tool_errors": 0, "check_rejections": 0, "retries": 0, "duplicates": 0,
             "regenerated_documents": 0, "tool_seconds": 0.0, "active_seconds": 0.0, "iterations": 0}
 
 
@@ -138,13 +142,15 @@ def measure(timeline, everything=None):
                 if history and history[-1][1] and history[-1][0] == name:
                     c["retries"] += 1          # the previous call of this component failed and the same tool ran again
                 history.append((name, failed))
+                command = " ".join(str(args.get("command", "")).split()) if name == "Bash" else ""
                 if failed:
                     c["tool_errors"] += 1
+                    if CHECK.search(command):
+                        c["check_rejections"] += 1     # a validator found a document that breaks a rule
                     continue
                 if name == "Bash":
-                    command = " ".join(str(args.get("command", "")).split())
                     commands[(who, command)] += 1
-                    if commands[(who, command)] > 1:
+                    if commands[(who, command)] > 1 and not CHECK.search(command):
                         c["duplicates"] += 1
                     for doc in DOCUMENT.findall(command):
                         documents[(who, doc)] += 1

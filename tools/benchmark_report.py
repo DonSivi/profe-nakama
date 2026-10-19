@@ -17,9 +17,9 @@ DIMENSIONS = [
      lambda c: (c["input_tokens"] + c["output_tokens"] + c["cache_read_tokens"] + c["cache_write_tokens"]) / 1000, False),
     ("respuesta", "Texto escrito por el modelo", "miles de tokens", lambda c: c["output_tokens"] / 1000, False),
     ("tiempo", "Tiempo de trabajo", "minutos", lambda c: c["active_seconds"] / 60, False),
-    ("dobles", "Dobles procesos", "veces", lambda c: c["duplicates"] + c["regenerated_documents"], False),
+    ("dobles", "Trabajo repetido", "veces", lambda c: c["regenerated_documents"], False),
     ("reintentos", "Reintentos", "veces", lambda c: c["retries"], False),
-    ("errores", "Comandos que fallaron", "veces", lambda c: c["tool_errors"], False),
+    ("errores", "Errores", "veces", lambda c: c["tool_errors"] + c["duplicates"], False),
     ("iteraciones", "Iteraciones", "mensajes", lambda c: c["iterations"], False),
 ]
 QUALITY = [
@@ -176,9 +176,10 @@ MEASURES = [
      "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). "
      "Es lo que más pesa en el costo."),
     ("dobles", "Trabajo repetido", "¿Repite trabajo?", "veces", False,
-     "Veces que volvió a hacer algo que ya había salido bien, como generar otra vez el mismo documento: esfuerzo de más."),
+     "Documentos que se rehicieron: porque un validador los rechazó antes de entregarlos, o porque los rechazaste vos."),
     ("tropiezos", "Errores", "¿Se tropieza?", "veces", False,
-     "Comandos que fallaron, más las veces que tuvo que reintentarlos."),
+     "Documentos mal formateados o con reglas sin cumplir que encontró un validador, scripts que fallaron, "
+     "y trabajo que ya estaba bien y se hizo otra vez."),
     ("primera", "A la primera", "¿Sale a la primera?", "%", True,
      "Documentos que el creador aprobó sin pedir cambios, según su revisión."),
 ]
@@ -214,13 +215,18 @@ def _versions(runs):
         v["verdicts"] += list(run.get("quality", {}).values())
         for name, verdict in run.get("quality", {}).items():
             v.setdefault("first", {})[name] = verdict.get("first_try")
+            v.setdefault("corrections", {})[name] = verdict.get("corrections", 0)
         for name, c in run["components"].items():
             s = v["skills"].setdefault(name, {"consumo": 0.0, "tiempo": 0.0, "dobles": 0, "tropiezos": 0, "peso": 0.0,
-                                              "releido": 0, "nuevo": 0})
+                                              "releido": 0, "nuevo": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0,
+                                              "tuyos": 0})
             s["consumo"] += _tokens(c) / 1e6
             s["tiempo"] += c["active_seconds"] / 60
-            s["dobles"] += c["duplicates"] + c["regenerated_documents"]
-            s["tropiezos"] += c["tool_errors"] + c["retries"]
+            s["dobles"] += c["regenerated_documents"]
+            s["tropiezos"] += c["tool_errors"] + c["duplicates"]
+            s["rechazos"] += c.get("check_rejections", 0)
+            s["fallas"] += c["tool_errors"] - c.get("check_rejections", 0)
+            s["sobrantes"] += c["duplicates"]
             s["peso"] += _price_weight(c)
             s["releido"] += c["cache_read_tokens"]
             s["nuevo"] += c["input_tokens"] + c["output_tokens"] + c["cache_write_tokens"]
@@ -230,7 +236,12 @@ def _versions(runs):
     for key in sorted(by, key=version_key):
         v = by[key]
         weight = sum(s["peso"] for s in v["skills"].values()) or 1
-        first = v.pop("first", {})
+        first, corrections = v.pop("first", {}), v.pop("corrections", {})
+        for n, k in corrections.items():                    # a document you sent back is repeated work too
+            s = v["skills"].setdefault(n, {"consumo": 0.0, "tiempo": 0.0, "dobles": 0, "tropiezos": 0, "peso": 0.0,
+                                           "releido": 0, "nuevo": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "tuyos": 0})
+            s["dobles"] += k
+            s["tuyos"] += k
         skills = {}
         for n, s in v["skills"].items():
             skills[n] = {k: round(x, 3) for k, x in s.items() if k != "peso"}
@@ -385,7 +396,7 @@ table.all { width: 100%; border-collapse: collapse; background: var(--panel); bo
 .all th:first-child, .all td:first-child { text-align: left; }
 .all .best span { font-weight: 700; color: var(--red); }
 .note { color: var(--ink-3); font-size: 14px; margin-top: 12px; }
-footer { margin-top: 64px; padding-top: 0; padding-bottom: 72px; display: flex; align-items: center; gap: 12px; }
+footer.wrap { margin-top: 72px; padding-top: 0; padding-bottom: 80px; display: flex; align-items: center; justify-content: center; gap: 12px; }
 footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } footer .ver { color: var(--ink-2); font-size: 16px; margin-left: 4px; }
 
 @media (max-width: 980px) { .tiles, .charts { grid-template-columns: repeat(2, 1fr); } .row { grid-template-columns: 1fr; } }
@@ -453,14 +464,15 @@ function fmt(x, unit) {
 }
 const PER_RA = ["costo", "tiempo", "consumo", "dobles", "tropiezos"];
 const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Trabajo de Claude, sin las esperas", consumo: "Tokens leídos y escritos",
-  dobles: "Trabajo hecho dos veces", tropiezos: "Comandos fallidos y reintentos", primera: "Aprobado sin pedir cambios"};
+  dobles: "Documentos rehechos", tropiezos: "Documentos con errores y fallas", primera: "Aprobado sin pedir cambios"};
 const per = (v, k) => v[k] == null ? null : PER_RA.includes(k) ? v[k] / v.ras : v[k];
 function change(now, old, more) {
   if (now == null || old == null) return null;
   if (Math.abs(now - old) < 1e-9) return {cls: "", text: "igual"};
   const good = (now > old) === more;
   const amount = old === 0 ? (more ? "+" : "") + num(Math.abs(now - old), 1) : Math.round(Math.abs(now - old) / old * 100) + " %";
-  return {cls: good ? "good" : "bad", good, up: now > old, amount, text: `${good ? "Mejor" : "Peor"}: ${amount} ${now > old ? "más" : "menos"}`};
+  return {cls: good ? "good" : "bad", good, up: now > old, amount,
+    text: `${now > old ? "▲ Subió" : "▼ Bajó"} ${amount}: ${good ? "mejor" : "peor"}`};
 }
 const same = (a, b) => a.scenarios.join("|") === b.scenarios.join("|");
 const V = D ? D.versions : [], M = D ? D.measures : [], byKey = Object.fromEntries(M.map(m => [m.key, m]));
@@ -504,7 +516,7 @@ function home() {
     const delta = raw == null ? "Falta tu revisión de los documentos" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
       prevAny ? "Sin versión anterior comparable" : "Primera versión medida";
     return `<div class="tile${raw == null ? " pending" : ""}" title="${m.explain}">${icon(m.key)}<div><span class="tq">${m.q}</span>` +
-      `<span class="tv">${raw == null ? "Sin revisar" : fmt(val, m.unit)}</span><span class="tn">${NOTE[m.key]}</span>` +
+      `<span class="tv">${raw == null ? "Sin revisar" : fmt(val, m.unit)}</span><span class="tn">${m.key === "consumo" ? `${fmt(cur.nuevo / 1e6 * f, "M")} nuevos y ${fmt(cur.releido / 1e6 * f, "M")} releídos` : NOTE[m.key]}</span>` +
       `<span class="delta ${c ? c.cls : ""}">${delta}</span></div></div>`;
   }).join("");
   const total = cur.releido + cur.nuevo, reread = Math.round(cur.releido / total * 100);
@@ -528,17 +540,24 @@ function home() {
       `<ul class="legend">${rows.map(([n, s], i) => `<li><i style="background:var(${shades[Math.min(i, 4)]})"></i><span>${name(n)}</span><b>${fmt(s.costo * f, "USD")}</b></li>`).join("")}</ul></div>`;
   }
   function none(title, text) { return `<p class="none"><b>${title}</b>${text}</p>`; }
+  function why(k) {
+    const sum = key => Object.values(cur.skills).reduce((t, s) => t + (s[key] || 0), 0);
+    const parts = k === "dobles" ? [["rechazos", "rechazados por un validador"], ["tuyos", "rechazados por vos"]]
+      : [["rechazos", "con errores según un validador"], ["fallas", "scripts que fallaron"], ["sobrantes", "repetidos sin necesidad"]];
+    const said = parts.filter(([key]) => sum(key)).map(([key, text]) => `${fmt(sum(key) * f, "veces").toLowerCase()} ${text}`);
+    return said.length ? `<p class="cap" style="margin:14px 0 0">${said.join(", ")}.</p>` : "";
+  }
   const reviewed = Object.entries(cur.skills).filter(([, s]) => s.primera != null);
   const cards = {
-    costo: ["¿En qué se fue el dinero?", "Costo estimado de cada componente, según el tipo de tokens que usó.", donut()],
+    costo: ["¿En qué se fue el dinero?", "Costo estimado de crear cada componente.", donut()],
     tiempo: ["¿En qué se fue el tiempo?", "Minutos de trabajo de cada componente.", bars("tiempo", "min")],
-    consumo: ["¿En qué se fueron los tokens?", `De ${fmt(cur.consumo * f, "M")} tokens, el ${reread} % fue releer la conversación y el ${100 - reread} % fue texto que Claude leyó o escribió por primera vez.`,
+    consumo: ["¿En qué se fueron los tokens?", `${reread} % de los tokens se usaron en releer la conversación. ${100 - reread} % fue texto leído o escrito por primera vez.`,
       `<div class="meter" title="Releído y nuevo"><b style="flex:${reread}"></b><i style="flex:${100 - reread}"></i></div>` +
       `<div class="ml"><span><b>${reread} %</b> releído</span><span><b>${100 - reread} %</b> nuevo</span></div><div style="height:16px"></div>${bars("consumo", "M")}`],
-    dobles: ["¿Dónde repitió trabajo?", "Veces que cada componente volvió a hacer algo que ya estaba bien.",
-      cur.dobles ? bars("dobles", "veces") : none("Ninguna repetición", "Ningún componente rehízo trabajo.")],
-    tropiezos: ["¿Dónde se tropezó?", "Comandos que fallaron y reintentos de cada componente.",
-      cur.tropiezos ? bars("tropiezos", "veces") : none("Ningún error", "Ningún comando falló.")],
+    dobles: ["¿Dónde repitió trabajo?", "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazaste vos.",
+      cur.dobles ? bars("dobles", "veces") + why("dobles") : none("Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo.")],
+    tropiezos: ["¿Dónde se tropezó?", "Documentos con errores que encontró un validador, scripts que fallaron y trabajo que se hizo otra vez sin necesidad.",
+      cur.tropiezos ? bars("tropiezos", "veces") + why("tropiezos") : none("Ningún error", "Ningún validador encontró problemas y ningún script falló.")],
     primera: ["¿Dónde salió a la primera?", "Según tu revisión de cada documento.",
       reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
         : none("Falta tu revisión", "Cuando revises los documentos de esta versión, acá ves cuáles salieron bien a la primera.")],
@@ -562,21 +581,18 @@ function compare() {
   const body = document.getElementById("c-body"), lead = document.getElementById("c-lead");
   const vs = cur ? V.filter(v => same(v, cur)).slice(-5) : [];
   const left = cur ? V.filter(v => !same(v, cur)).map(v => v.version) : [];
-  if (vs.length < 2) {
-    lead.textContent = "Las últimas 5 versiones, juntas, con líneas que muestran qué mejoró y qué empeoró.";
-    body.innerHTML = `<div class="empty"><h2>Todavía hay una sola versión medida</h2><p>Es la ${cur ? cur.version : "primera"}. ` +
-      "Cuando midas la próxima, acá aparecen las dos juntas: un gráfico de líneas por medida, con la versión actual en rojo, " +
-      "con una frase que lo explica.</p><p>Nada de lo que se ve acá se inventa: solo aparecen versiones medidas de verdad.</p></div>";
-    return;
-  }
-  const a = vs[vs.length - 2], b = vs[vs.length - 1], first = vs[0];
+  if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; return; }
+  const single = vs.length < 2;
+  const a = single ? null : vs[vs.length - 2], b = vs[vs.length - 1], first = vs[0];
   lead.innerHTML = `Las ${vs.length} últimas versiones, sobre el mismo trabajo (${cur.work}) y por RA. Cada línea sigue una medida: ` +
     "el punto <b style=\\"color:var(--red)\\">rojo</b> es la versión actual, y debajo de cada gráfico una frase dice si mejoró o empeoró.";
   const better = [], worse = [];
-  for (const m of M) { const c = change(per(b, m.key), per(a, m.key), m.more); if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
+  for (const m of M) { const c = a ? change(per(b, m.key), per(a, m.key), m.more) : null; if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
   const list = xs => xs.length ? xs.join(", ") : "nada";
-  body.innerHTML = `<div class="summary"><div class="good"><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
-    `<div class="bad"><b>Empeoró en la ${b.version}</b><span>${list(worse)}</span></div></div>` +
+  if (single) lead.innerHTML = `Por ahora hay una sola versión medida: la <b>${b.version}</b> es el punto de partida. ` +
+    "Cada versión nueva se suma a estos gráficos, hasta las últimas 5, con el mismo trabajo y por RA.";
+  body.innerHTML = (single ? "" : `<div class="summary"><div class="good"><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
+    `<div class="bad"><b>Empeoró en la ${b.version}</b><span>${list(worse)}</span></div></div>`) +
     `<div class="charts">${M.map(m => `<div class="card"><h2>${icon(m.key, "ic sm")}${m.name}${PER_RA.includes(m.key) ? " por RA" : ""}</h2>` +
       `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
       `<p class="verdict" id="v-${m.key}"></p></div>`).join("")}</div>` +
@@ -601,11 +617,13 @@ function compare() {
       options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 8, right: 8}},
         plugins: {legend: {display: false}, tooltip: {displayColors: false, backgroundColor: ink, titleColor: css("--panel"), bodyColor: css("--panel"),
           callbacks: {title: c => "Versión " + c[0].label, label: c => fmt(c.parsed.y, m.unit) + (PER_RA.includes(m.key) ? " por RA" : "")}}},
-        scales: {x: {grid: {display: false}, border: {color: ink, width: 2}, ticks: {color: css("--ink-2"), font: {weight: 700}}},
+        scales: {x: {offset: single, grid: {display: false}, border: {color: ink, width: 2}, ticks: {color: css("--ink-2"), font: {weight: 700}}},
           y: {display: false, grace: "20%", beginAtZero: m.unit === "veces"}}}}));
-    const c = change(per(b, m.key), per(a, m.key), m.more), cf = change(per(b, m.key), per(first, m.key), m.more);
+    const c = a ? change(per(b, m.key), per(a, m.key), m.more) : null, cf = change(per(b, m.key), per(first, m.key), m.more);
     const el = document.getElementById(`v-${m.key}`);
     if (per(b, m.key) == null) { el.textContent = `La ${b.version} todavía no tiene revisión de calidad.`; continue; }
+    if (single) { const x = per(b, m.key);
+      el.textContent = `Punto de partida: ${fmt(x, m.unit).toLowerCase()}${PER_RA.includes(m.key) && x ? " por RA" : ""}.`; continue; }
     el.className = "verdict " + (c ? c.cls : "");
     el.textContent = !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que la ${a.version}.` :
       `${c.up ? "Subió" : "Bajó"} ${c.amount} contra la ${a.version}: ${c.good ? "mejoró" : "empeoró"}.` +

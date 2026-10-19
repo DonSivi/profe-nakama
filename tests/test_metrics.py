@@ -116,9 +116,24 @@ class Collect(unittest.TestCase):
 
     def test_a_command_that_already_worked_run_again_is_a_duplicate(self):
         s = Session()
-        s.run("zoro", "python3 scripts/check_pages.py examen.docx")
-        s.run("zoro", "python3   scripts/check_pages.py examen.docx")
+        s.run("zoro", "python3 scripts/stamp.py examen.docx")
+        s.run("zoro", "python3   scripts/stamp.py examen.docx")
         self.assertEqual(self.measure(s)["components"]["zoro"]["duplicates"], 1)
+
+    def test_a_validator_that_rejects_a_document_is_a_check_rejection(self):
+        s = Session()
+        s.run("brook", "python3 scripts/check_pages.py practicas/RA1/a.docx", error=True)
+        s.run("brook", "python3 scripts/practice_docx.py a.json practicas/RA1/a.docx")
+        s.run("brook", "python3 scripts/check_pages.py practicas/RA1/a.docx")
+        m = self.measure(s)["components"]["brook"]
+        self.assertEqual((m["check_rejections"], m["tool_errors"]), (1, 1))
+        self.assertEqual(m["duplicates"], 0)                 # checking again after a fix is not repeated work
+
+    def test_a_script_that_crashes_is_not_a_check_rejection(self):
+        s = Session()
+        s.run("nami", "python3 scripts/presentation_pptx.py spec.json out.pptx", error=True)
+        m = self.measure(s)["components"]["nami"]
+        self.assertEqual((m["check_rejections"], m["tool_errors"]), (0, 1))
 
     def test_a_document_generated_twice_is_regenerated(self):
         s = Session()
