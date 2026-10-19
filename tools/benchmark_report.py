@@ -71,7 +71,7 @@ def _fmt(value, unit):
     if value is None:
         return "—"
     if unit.startswith("%"):
-        return f"{value:.0f} %"
+        return f"{value:.0f}%"
     if unit == "USD":
         return f"US$ {value:.2f}".replace(".", ",")
     if value >= 100:
@@ -89,7 +89,7 @@ def _change(new, old, more_is_better):
         return ("🟢" if better else "🔴") + (" ▲" if new > old else " ▼")
     pct = (new - old) / old * 100
     better = (new > old) == more_is_better
-    return f"{'🟢' if better else '🔴'} {'▲' if pct > 0 else '▼'} {abs(pct):.0f} %"
+    return f"{'🟢' if better else '🔴'} {'▲' if pct > 0 else '▼'} {abs(pct):.0f}%"
 
 
 def readme_section(runs):
@@ -176,12 +176,12 @@ MEASURES = [
      "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). "
      "Es lo que más pesa en el costo."),
     ("dobles", "Trabajo repetido", "¿Repite trabajo?", "veces", False,
-     "Documentos que se rehicieron: porque un validador los rechazó antes de entregarlos, o porque los rechazaste vos."),
+     "Documentos que se rehicieron: porque un validador los rechazó antes de entregarlos, o porque fue rechazado por el usuario."),
     ("tropiezos", "Errores", "¿Se tropieza?", "veces", False,
      "Documentos mal formateados o con reglas sin cumplir que encontró un validador, scripts que fallaron, "
      "y trabajo que ya estaba bien y se hizo otra vez."),
     ("primera", "A la primera", "¿Sale a la primera?", "%", True,
-     "Documentos que el creador aprobó sin pedir cambios, según su revisión."),
+     "Documentos que el usuario aprobó sin pedir cambios, según su revisión."),
 ]
 # The crew: who does each component.
 CREW = {"luffy": "Luffy", "robin": "Robin", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji", "zoro": "Zoro",
@@ -209,9 +209,12 @@ def _versions(runs):
         if run["mode"] != MODE:
             continue
         v = by.setdefault(run["version"], {"version": run["version"], "scenarios": [], "costo": 0.0, "verdicts": [],
-                                           "skills": {}, "releido": 0, "nuevo": 0})
+                                           "skills": {}, "releido": 0, "nuevo": 0, "kinds": {}})
         v["scenarios"].append(run["scenario"])
         v["costo"] += run["session"].get("cost_usd") or 0.0
+        for c in run["components"].values():
+            for k in PRICE_WEIGHT:
+                v["kinds"][k] = v["kinds"].get(k, 0) + c[k]
         v["verdicts"] += list(run.get("quality", {}).values())
         for name, verdict in run.get("quality", {}).items():
             v.setdefault("first", {})[name] = verdict.get("first_try")
@@ -236,6 +239,7 @@ def _versions(runs):
     for key in sorted(by, key=version_key):
         v = by[key]
         weight = sum(s["peso"] for s in v["skills"].values()) or 1
+        v["kinds_cost"] = {k: round(v["costo"] * n * PRICE_WEIGHT[k] / weight, 3) for k, n in v["kinds"].items()}
         first, corrections = v.pop("first", {}), v.pop("corrections", {})
         for n, k in corrections.items():                    # a document you sent back is repeated work too
             s = v["skills"].setdefault(n, {"consumo": 0.0, "tiempo": 0.0, "dobles": 0, "tropiezos": 0, "peso": 0.0,
@@ -348,8 +352,8 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
 .card { background: var(--panel); border: 2.5px solid var(--ink); padding: 20px 22px; }
 .card h2, .block h2 { font-size: 19px; margin: 0 0 6px; font-weight: 700; font-family: inherit; }
 .cap { color: var(--ink-2); font-size: 16px; margin: 0 0 14px; }
-.donut-wrap { display: grid; grid-template-columns: 130px 1fr; gap: 20px; align-items: center; }
-.donut { width: 130px; height: 130px; }
+.donut-wrap { display: grid; justify-items: center; gap: 14px; }
+.donut { width: 150px; height: 150px; }
 .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 15.5px; flex: 1; }
 .legend li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; } .legend b { white-space: nowrap; }
 .legend i { width: 12px; height: 12px; display: block; border: 1.5px solid var(--ink); }
@@ -369,12 +373,17 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0 0 12px; }
 
 .block { margin-top: 44px; }
 table.crew { width: 100%; border-collapse: collapse; background: var(--panel); border: 2.5px solid var(--ink); margin-top: 14px; }
-.crew th { text-align: right; font-size: 14px; color: var(--ink-2); font-weight: 700; padding: 12px 16px; border-bottom: 2.5px solid var(--ink); }
+.crew th { text-align: right; font-size: 16px; color: var(--paper); background: var(--ink); font-weight: 700; padding: 12px 16px; }
 .crew td { text-align: right; padding: 12px 16px; border-bottom: 1px solid var(--tone); }
 .crew tr:last-child td { border-bottom: 0; }
 .crew th:first-child, .crew td:first-child { text-align: left; }
 .crew td small { display: block; color: var(--red); font-size: 15px; font-weight: 700; }
-.crew .warn { color: var(--red); font-weight: 700; }
+.crew .warn, .crew .top { color: var(--red); font-weight: 700; }
+.all td.now { font-weight: 700; } .all .worst span { color: var(--red); font-weight: 700; }
+table.mini { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 15px; }
+.mini th { text-align: right; font-weight: 700; color: var(--ink-2); padding: 0 0 6px; font-size: 14px; } .mini th:first-child, .mini td:first-child { text-align: left; }
+.mini td { text-align: right; padding: 5px 0; } .mini td i { display: inline-block; width: 12px; height: 12px; border: 1.5px solid var(--ink); margin-right: 8px; vertical-align: -1px; }
+.mini tr.top td { color: var(--red); font-weight: 700; }
 .tablewrap { overflow-x: auto; }
 
 .empty { background: var(--panel); border: 2.5px dashed var(--ink); padding: 28px 30px; margin-top: 26px; max-width: 78ch; }
@@ -392,7 +401,7 @@ table.crew { width: 100%; border-collapse: collapse; background: var(--panel); b
 .key i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: 4px; margin-right: 6px; }
 table.all { width: 100%; border-collapse: collapse; background: var(--panel); border: 2.5px solid var(--ink); margin-top: 14px; }
 .all th, .all td { padding: 11px 14px; text-align: right; border-bottom: 1px solid var(--tone); }
-.all th { border-bottom: 2.5px solid var(--ink); font-size: 14px; }
+.all th { background: var(--ink); color: var(--paper); font-size: 16px; font-weight: 700; }
 .all th:first-child, .all td:first-child { text-align: left; }
 .all .best span { font-weight: 700; color: var(--red); }
 .note { color: var(--ink-3); font-size: 14px; margin-top: 12px; }
@@ -420,7 +429,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
   <section class="view" id="home" aria-labelledby="h-home">
     <div class="head"><h1 class="disp" id="h-home">Benchmarks</h1><p class="lead" id="lead"></p>
       <div class="scale" id="scale" hidden>
-        <label for="ras">¿Cuántos RA tiene tu tema?</label>
+        <label for="ras">¿Cuántos RA tiene el tema?</label>
         <span class="stepper"><button type="button" id="less" aria-label="Un RA menos">−</button><output id="ras" aria-live="polite"></output><button type="button" id="more" aria-label="Un RA más">+</button></span>
         <span class="est" id="est"></span>
       </div>
@@ -456,13 +465,17 @@ const num = (x, d = 1) => x.toLocaleString("es-CR", {maximumFractionDigits: d});
 function fmt(x, unit) {
   if (x == null) return "—";
   if (unit === "USD") return "US$ " + x.toLocaleString("es-CR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  if (unit === "%") return Math.round(x) + " %";
+  if (unit === "%") return Math.round(x) + "%";
   if (unit === "veces") { const n = Math.round(x); return n === 0 ? "Ninguno" : n === 1 ? "1 vez" : num(n, 0) + " veces"; }
   if (unit === "min") { const all = Math.round(x * 60), m = Math.floor(all / 60), s = all % 60;
     return !m ? `${s} s` : s && m < 10 ? `${m} min ${s} s` : `${Math.round(x)} min`; }
+  if (x < 0.001) return num(Math.round(x * 1e6), 0);
+  if (x < 1) return num(Math.round(x * 1000), 0) + " K";
   return num(x, x < 10 ? 2 : 1) + " M";
 }
 const PER_RA = ["costo", "tiempo", "consumo", "dobles", "tropiezos"];
+const KINDS = [["cache_read_tokens", "Releído"], ["cache_write_tokens", "Guardado para releer"], ["input_tokens", "Leído nuevo"], ["output_tokens", "Escrito por el modelo"]];
+const KIND_NOTE = "Releer cuesta la décima parte de leer algo nuevo; escribir cuesta cinco veces más. El costo se reparte con esas proporciones de precio.";
 const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Trabajo de Claude, sin las esperas", consumo: "Tokens leídos y escritos",
   dobles: "Documentos rehechos", tropiezos: "Documentos con errores y fallas", primera: "Aprobado sin pedir cambios"};
 const per = (v, k) => v[k] == null ? null : PER_RA.includes(k) ? v[k] / v.ras : v[k];
@@ -470,7 +483,7 @@ function change(now, old, more) {
   if (now == null || old == null) return null;
   if (Math.abs(now - old) < 1e-9) return {cls: "", text: "igual"};
   const good = (now > old) === more;
-  const amount = old === 0 ? (more ? "+" : "") + num(Math.abs(now - old), 1) : Math.round(Math.abs(now - old) / old * 100) + " %";
+  const amount = old === 0 ? (more ? "+" : "") + num(Math.abs(now - old), 1) : Math.round(Math.abs(now - old) / old * 100) + "%";
   return {cls: good ? "good" : "bad", good, up: now > old, amount,
     text: `${now > old ? "▲ Subió" : "▼ Bajó"} ${amount}: ${good ? "mejor" : "peor"}`};
 }
@@ -513,14 +526,14 @@ function home() {
   document.getElementById("tiles").innerHTML = M.map(m => {
     const raw = cur[m.key], val = raw == null ? null : PER_RA.includes(m.key) ? raw * f : raw;
     const c = prev ? change(per(cur, m.key), per(prev, m.key), m.more) : null;
-    const delta = raw == null ? "Falta tu revisión de los documentos" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
+    const delta = raw == null ? "Falta revisión" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
       prevAny ? "Sin versión anterior comparable" : "Primera versión medida";
     return `<div class="tile${raw == null ? " pending" : ""}" title="${m.explain}">${icon(m.key)}<div><span class="tq">${m.q}</span>` +
-      `<span class="tv">${raw == null ? "Sin revisar" : fmt(val, m.unit)}</span><span class="tn">${m.key === "consumo" ? `${fmt(cur.nuevo / 1e6 * f, "M")} nuevos y ${fmt(cur.releido / 1e6 * f, "M")} releídos` : NOTE[m.key]}</span>` +
+      `<span class="tv">${raw == null ? "Sin revisar" : fmt(val, m.unit)}</span><span class="tn">${m.key === "consumo" ? `${fmt(cur.nuevo / 1e6 * f, "M")} nuevos, ${fmt(cur.releido / 1e6 * f, "M")} releídos` : NOTE[m.key]}</span>` +
       `<span class="delta ${c ? c.cls : ""}">${delta}</span></div></div>`;
   }).join("");
   const total = cur.releido + cur.nuevo, reread = Math.round(cur.releido / total * 100);
-  document.getElementById("insight").innerHTML = `<mark>El ${reread} % de lo que procesó Claude fue volver a leer la conversación</mark>: ` +
+  document.getElementById("insight").innerHTML = `<mark>El ${reread}% de lo que procesó Claude fue volver a leer la conversación</mark>: ` +
     "cada vez que responde, relee todo lo anterior. Por eso conviene que Luffy le pase cada RA a un ayudante que empiece de cero.";
   const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
   const shades = ["--red", "--ink", "--ink-3", "--tone", "--tone-2"];
@@ -536,13 +549,14 @@ function home() {
     const arcs = rows.map(([, s], i) => { const fr = s.costo / sum, d = `<circle cx="75" cy="75" r="${R}" fill="none" stroke="var(${shades[Math.min(i, 4)]})" stroke-width="24" ` +
       `stroke-dasharray="${Math.max(fr * C - 2, 0.5)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 75 75)"/>`; off += fr; return d; }).join("");
     return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte del costo de cada componente">${arcs}` +
-      `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${Math.round(rows[0][1].costo / sum * 100)} %</text></svg>` +
-      `<ul class="legend">${rows.map(([n, s], i) => `<li><i style="background:var(${shades[Math.min(i, 4)]})"></i><span>${name(n)}</span><b>${fmt(s.costo * f, "USD")}</b></li>`).join("")}</ul></div>`;
+      `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${Math.round(rows[0][1].costo / sum * 100)}%</text></svg>` +
+      `<table class="mini"><tbody>${rows.map(([n, s], i) => `<tr class="${i === 0 ? "top" : ""}"><td><i style="background:var(${shades[Math.min(i, 4)]})"></i>${name(n)}` +
+      `</td><td>${fmt(s.costo * f, "USD")}</td></tr>`).join("")}</tbody></table></div>`;
   }
   function none(title, text) { return `<p class="none"><b>${title}</b>${text}</p>`; }
   function why(k) {
     const sum = key => Object.values(cur.skills).reduce((t, s) => t + (s[key] || 0), 0);
-    const parts = k === "dobles" ? [["rechazos", "rechazados por un validador"], ["tuyos", "rechazados por vos"]]
+    const parts = k === "dobles" ? [["rechazos", "rechazados por un validador"], ["tuyos", "rechazados por el usuario"]]
       : [["rechazos", "con errores según un validador"], ["fallas", "scripts que fallaron"], ["sobrantes", "repetidos sin necesidad"]];
     const said = parts.filter(([key]) => sum(key)).map(([key, text]) => `${fmt(sum(key) * f, "veces").toLowerCase()} ${text}`);
     return said.length ? `<p class="cap" style="margin:14px 0 0">${said.join(", ")}.</p>` : "";
@@ -551,23 +565,27 @@ function home() {
   const cards = {
     costo: ["¿En qué se fue el dinero?", "Costo estimado de crear cada componente.", donut()],
     tiempo: ["¿En qué se fue el tiempo?", "Minutos de trabajo de cada componente.", bars("tiempo", "min")],
-    consumo: ["¿En qué se fueron los tokens?", `${reread} % de los tokens se usaron en releer la conversación. ${100 - reread} % fue texto leído o escrito por primera vez.`,
+    consumo: ["¿En qué se fueron los tokens?", `${reread}% releyendo conversación, ${100 - reread}% texto nuevo (leído o escrito).`,
       `<div class="meter" title="Releído y nuevo"><b style="flex:${reread}"></b><i style="flex:${100 - reread}"></i></div>` +
-      `<div class="ml"><span><b>${reread} %</b> releído</span><span><b>${100 - reread} %</b> nuevo</span></div><div style="height:16px"></div>${bars("consumo", "M")}`],
-    dobles: ["¿Dónde repitió trabajo?", "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazaste vos.",
+      `<div class="ml"><span><b>${reread}%</b> releído</span><span><b>${100 - reread}%</b> nuevo</span></div>` +
+      `<table class="mini"><thead><tr><th>Tipo de token</th><th>Tokens</th><th>Costo</th></tr></thead><tbody>` +
+      KINDS.map(([k, label]) => `<tr><td>${label}</td><td>${fmt(cur.kinds[k] / 1e6 * f, "M")}</td><td>${fmt(cur.kinds_cost[k] * f, "USD")}</td></tr>`).join("") +
+      `</tbody></table><p class="cap" style="margin:10px 0 0">${KIND_NOTE}</p><div style="height:14px"></div>${bars("consumo", "M")}`],
+    dobles: ["¿Dónde repitió trabajo?", "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque fue rechazado por el usuario.",
       cur.dobles ? bars("dobles", "veces") + why("dobles") : none("Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo.")],
     tropiezos: ["¿Dónde se tropezó?", "Documentos con errores que encontró un validador, scripts que fallaron y trabajo que se hizo otra vez sin necesidad.",
       cur.tropiezos ? bars("tropiezos", "veces") + why("tropiezos") : none("Ningún error", "Ningún validador encontró problemas y ningún script falló.")],
-    primera: ["¿Dónde salió a la primera?", "Según tu revisión de cada documento.",
+    primera: ["¿Dónde salió a la primera?", "Según la revisión del usuario de cada documento.",
       reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
-        : none("Falta tu revisión", "Cuando revises los documentos de esta versión, acá ves cuáles salieron bien a la primera.")],
+        : none("Falta revisión", "")],
   };
   document.getElementById("detail").innerHTML = M.map(m => { const [h, cap, body] = cards[m.key];
     return `<div class="card"><h2>${icon(m.key, "ic sm")}${h}</h2><p class="cap">${cap}</p>${body}</div>`; }).join("");
   document.getElementById("crew").innerHTML = "<thead><tr><th>Integrante</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
-    rank("costo").map(([n, s]) => `<tr><td><b>${name(n)}</b><small>${who(n)}</small></td><td>${fmt(s.costo * f, "USD")}</td><td>${fmt(s.consumo * f, "M")}</td>` +
-      `<td>${fmt(s.tiempo * f, "min")}</td><td class="${s.dobles ? "warn" : ""}">${s.dobles ? fmt(s.dobles * f, "veces") : "—"}</td>` +
-      `<td class="${s.tropiezos ? "warn" : ""}">${s.tropiezos ? fmt(s.tropiezos * f, "veces") : "—"}</td></tr>`).join("") + "</tbody>";
+    rank("costo").map(([n, s]) => { const hi = k => s[k] > 0 && s[k] === Math.max(...Object.values(cur.skills).map(x => x[k] || 0)) ? "top" : "";
+      return `<tr><td><b>${name(n)}</b><small>${who(n)}</small></td><td class="${hi("costo")}">${fmt(s.costo * f, "USD")}</td><td class="${hi("consumo")}">${fmt(s.consumo * f, "M")}</td>` +
+      `<td class="${hi("tiempo")}">${fmt(s.tiempo * f, "min")}</td><td class="${hi("dobles")}">${s.dobles ? fmt(s.dobles * f, "veces") : "—"}</td>` +
+      `<td class="${hi("tropiezos")}">${s.tropiezos ? fmt(s.tropiezos * f, "veces") : "—"}</td></tr>`; }).join("") + "</tbody>";
   document.getElementById("tab-home").textContent = `Versión actual ${cur.version}`;
   document.getElementById("foot-ver").textContent = `versión ${cur.version}`;
 }
@@ -596,10 +614,12 @@ function compare() {
     `<div class="charts">${M.map(m => `<div class="card"><h2>${icon(m.key, "ic sm")}${m.name}${PER_RA.includes(m.key) ? " por RA" : ""}</h2>` +
       `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
       `<p class="verdict" id="v-${m.key}"></p></div>`).join("")}</div>` +
-    `<div class="block"><h2>Todos los números</h2><p class="cap">Por RA. En rojo, la mejor versión de cada medida.</p><div class="tablewrap"><table class="all">` +
+    `<div class="block"><h2>Todos los números</h2><p class="cap">Por RA. En negrita, la versión actual; en rojo, el valor más alto de cada medida (en «A la primera», el más bajo).</p><div class="tablewrap"><table class="all">` +
     `<thead><tr><th>Medida</th>${vs.map(v => `<th>${v.version}</th>`).join("")}</tr></thead><tbody>` +
-    M.map(m => { const xs = vs.map(v => per(v, m.key)), ok = xs.filter(x => x != null), best = ok.length ? (m.more ? Math.max(...ok) : Math.min(...ok)) : null;
-      return `<tr><td>${m.name}</td>${xs.map(x => `<td class="${x != null && x === best && ok.length > 1 ? "best" : ""}"><span>${fmt(x, m.unit)}</span></td>`).join("")}</tr>`; }).join("") +
+    M.map(m => { const xs = vs.map(v => per(v, m.key)), ok = xs.filter(x => x != null), worst = ok.length ? (m.more ? Math.min(...ok) : Math.max(...ok)) : null;
+      return `<tr><td>${m.name}</td>${xs.map((x, i) => { const last = i === xs.length - 1, prevx = i ? xs[i - 1] : null;
+        const arrow = last && prevx != null && x != null && x !== prevx ? (x > prevx ? "▲ " : "▼ ") : "";
+        return `<td class="${last ? "now" : ""}${x != null && x === worst && ok.length > 1 ? " worst" : ""}"><span>${arrow}${fmt(x, m.unit)}</span></td>`; }).join("")}</tr>`; }).join("") +
     "</tbody></table></div></div>" +
     (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : "");
   const ink = css("--ink"), red = css("--red"), grey = css("--tone");
@@ -613,7 +633,7 @@ function compare() {
         segment: {borderColor: c => tone(c.p0.parsed.y, c.p1.parsed.y)}}]},
       plugins: [{id: "labels", afterDatasetsDraw(chart) { const {ctx} = chart; chart.getDatasetMeta(0).data.forEach((pt, i) => {
         if (xs[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = i === xs.length - 1 ? red : css("--ink"); ctx.textAlign = "center";
-        ctx.fillText(m.unit === "USD" ? num(xs[i], 2) : m.unit === "%" ? Math.round(xs[i]) + " %" : num(xs[i], xs[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
+        ctx.fillText(m.unit === "USD" ? num(xs[i], 2) : m.unit === "%" ? Math.round(xs[i]) + "%" : num(xs[i], xs[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
       options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 8, right: 8}},
         plugins: {legend: {display: false}, tooltip: {displayColors: false, backgroundColor: ink, titleColor: css("--panel"), bodyColor: css("--panel"),
           callbacks: {title: c => "Versión " + c[0].label, label: c => fmt(c.parsed.y, m.unit) + (PER_RA.includes(m.key) ? " por RA" : "")}}},

@@ -28,7 +28,7 @@ Black, white and greys; one red. Light mode only (creator, 2026-10-18: the dark 
 
 Rules:
 - Never give each skill a colour; never add blue or yellow accents.
-- Better and worse are read in words and arrows, always in ink: the arrow follows the number and the word says whether that is good («▼ Bajó 13 %: mejor que la 1.2.0», «▲ Subió 8 %: peor»). Red is not «worse»: it marks what stands out (creator, 2026-10-18).
+- Better and worse are read in words and arrows, always in ink: the arrow follows the number and the word says whether that is good («▼ Bajó 13%: mejor que la 1.2.0», «▲ Subió 8%: peor»). Red is not «worse»: it marks what stands out (creator, 2026-10-18).
 - In charts, grey shades rank values; red marks the one thing that stands out.
 - No warning banners on the page: when something shown is an example, it is said outside the page.
 
@@ -62,9 +62,11 @@ Each measure has its own symbol, drawn as 24 px line icons in ink with a 1.9 str
 
 Pick the chart for the data, not for the identity.
 - **One version on its own** (home): a donut for shares, horizontal bars for time per skill, a hatched meter for re-read against new text, and a table for the crew. No other version appears in these charts.
-- **Versions over time** (Comparar versiones): line charts, one per measure, for the last five comparable versions. The line is ink; the current version is the red point with its value in red, and the values sit on the points. Each chart ends with one sentence saying what changed. A table holds every number, with the best value of each measure in red.
+- **Versions over time** (Comparar versiones): line charts, one per measure, for the last five comparable versions. The line is ink; the current version is the red point with its value in red, and the values sit on the points. Each chart ends with one sentence saying what changed. A table holds every number: black header with white text, the current version in bold with an arrow against the previous one, and the highest value of each measure in red (the lowest for «A la primera»).
 - Never invent versions. With a single measured version, each chart shows its one point as the starting point.
 
 ## Voice
+
+Percentages never carry a space before the sign: «94%». Thousands of tokens are written with K («120 K»), millions with M («2,02 M»). Text never addresses the creator (no «vos», «tu»): it speaks of «el usuario».
 
 Plain Spanish for a teacher who does not program. Each figure says what it measures, whether more or less is better, and against which version it is compared. Estimates are labelled as estimates.

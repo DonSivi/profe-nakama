@@ -280,7 +280,7 @@ class Results(unittest.TestCase):
         header = next(line for line in section.splitlines() if line.startswith("| |"))
         self.assertEqual(header, "| | 1.1.0 | 1.2.0 | **2.0.0** | Cambio |".replace("| 1.1.0", "| 1.0.1 | 1.1.0"))
         output = next(line for line in section.splitlines() if "Texto escrito" in line)
-        self.assertIn("🟢 ▼ 33 %", output)                 # 2 000 tokens against 3 000, and less is better
+        self.assertIn("🟢 ▼ 33%", output)                 # 2 000 tokens against 3 000, and less is better
         self.assertIn('x-axis ["1.0.1", "1.1.0", "1.2.0", "2.0.0"]', section)
 
     def test_readme_section_is_replaced_and_the_rest_of_the_readme_kept(self):
