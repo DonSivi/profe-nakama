@@ -138,14 +138,14 @@ Uso permitido, sin modificación ni redistribución. **Los documentos que gener�
 
 <!-- benchmarks:start -->
 
-Cada versión hace el mismo trabajo de prueba (antologia-ra1) en Claude Code sin gentle-ai. El cambio compara **1.0.0** con la versión anterior; 🟢 es mejora y 🔴 empeora.
+Cada versión hace el mismo trabajo de prueba (antologia-ra1) en Claude Code con gentle-ai. El cambio compara **1.0.0** con la versión anterior; 🟢 es mejora y 🔴 empeora.
 
 | | **1.0.0** | Cambio |
 | --- | --- | --- |
-| 💰 Costo <sub>USD</sub> | **US$ 1,47** | — |
-| 🔋 Consumo <sub>miles de tokens</sub> | **1 807** | — |
-| ✍️ Texto escrito por el modelo <sub>miles de tokens</sub> | **23,2** | — |
-| ⏱️ Tiempo de trabajo <sub>minutos</sub> | **4,5** | — |
+| 💰 Costo <sub>USD</sub> | **US$ 1,59** | — |
+| 🔋 Consumo <sub>miles de tokens</sub> | **2 143** | — |
+| ✍️ Texto escrito por el modelo <sub>miles de tokens</sub> | **15,9** | — |
+| ⏱️ Tiempo de trabajo <sub>minutos</sub> | **3,7** | — |
 | 🔁 Dobles procesos <sub>veces</sub> | **1** | — |
 | ♻️ Reintentos <sub>veces</sub> | **0** | — |
 | ⚠️ Comandos que fallaron <sub>veces</sub> | **0** | — |
@@ -158,9 +158,9 @@ Cada versión hace el mismo trabajo de prueba (antologia-ra1) en Claude Code sin
 
 | Componente | 🔋 Consumo <sub>miles de tokens</sub> | ⏱️ Tiempo <sub>minutos</sub> | 🔁 Dobles | ♻️ Reintentos | Cambio en consumo |
 | --- | --- | --- | --- | --- | --- |
-| Orquestación | 138 | 0,4 | 0 | 0 | — |
-| Antología y resumen | 1 469 | 3,9 | 1 | 0 | — |
-| Limpieza | 184 | 0,1 | 0 | 0 | — |
+| Orquestación | 346 | 0,4 | 0 | 0 | — |
+| Antología y resumen | 1 507 | 3 | 1 | 0 | — |
+| Limpieza | 233 | 0,1 | 0 | 0 | — |
 
 </details>
 
@@ -168,7 +168,7 @@ Cada versión hace el mismo trabajo de prueba (antologia-ra1) en Claude Code sin
 xychart-beta
     title "Consumo por versión (miles de tokens)"
     x-axis ["1.0.0"]
-    bar [1807]
+    bar [2143]
 ```
 
 El informe completo, con cada medida por componente y versión, está en `benchmarks/report.html`.

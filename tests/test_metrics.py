@@ -237,7 +237,7 @@ class Results(unittest.TestCase):
 
     def test_measuring_a_version_again_replaces_it_and_keeps_the_verdicts(self):
         metrics.record(self.session(out=10), "1.0.0", "practica", self.results)
-        metrics.set_verdict("1.0.0", "practica", "brook", False, 2, 1, "faltó la rúbrica", path=self.results)
+        metrics.set_verdict("1.0.0", "practica", "brook", False, 2, 1, "faltó la rúbrica", mode="clean", path=self.results)
         metrics.record(self.session(out=99, name="again"), "1.0.0", "practica", self.results)
         runs = self.runs()
         self.assertEqual(len(runs), 1)
@@ -257,7 +257,7 @@ class Results(unittest.TestCase):
 
     def five_versions(self):
         for n, version in enumerate(["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"]):
-            metrics.record(self.session(out=1000 * (6 - n), name=version), version, "practica", self.results)
+            metrics.record(self.session(out=1000 * (6 - n), gentle=True, name=version), version, "practica", self.results)
         return metrics.load(self.results)["runs"]
 
     def test_readme_compares_the_latest_version_with_the_three_before_it(self):
@@ -290,18 +290,28 @@ class Results(unittest.TestCase):
         page = html.read_text(encoding="utf-8")
         self.assertIn("<title>Benchmarks de profe-nakama 2.0.0</title>", page)
         data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
-        self.assertEqual(data["versions"], ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
-        brook = data["series"]["2.0.0"]["clean"]["componentes"]["brook"]
+        self.assertEqual([v["version"] for v in data["versions"]], ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
+        brook = data["versions"][-1]["skills"]["brook"]
         self.assertEqual(brook["consumo"], round(2.152 / 1000, 3))             # millions of tokens
-        self.assertEqual(data["series"]["1.2.0"]["clean"]["costo"], 0.0)
+        self.assertEqual(data["versions"][3]["costo"], 0.0)
 
     def test_every_measure_carries_its_plain_explanation(self):
         page = benchmark_report.page(self.five_versions())
         data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
         self.assertEqual([m["name"] for m in data["measures"]],
-                         ["Costo", "Tiempo", "Consumo", "Repite trabajo", "Tropiezos", "A la primera"])
+                         ["Costo", "Tiempo", "Tokens", "Trabajo repetido", "Errores", "A la primera"])
         self.assertTrue(all(m["explain"] and m["q"].startswith("¿") for m in data["measures"]))
-        self.assertEqual(data["work"], {"clean": "practica"})          # a scenario without a description keeps its name
+        self.assertEqual(data["versions"][-1]["work"], "practica")     # a scenario without a description keeps its name
+
+    def test_the_dashboard_shows_only_gentle_ai_runs(self):
+        metrics.record(self.session(name="c"), "1.0.0", "practica", self.results)
+        metrics.record(self.session(out=50, gentle=True, name="g"), "1.0.0", "practica", self.results)
+        page = benchmark_report.page(self.runs())
+        data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
+        self.assertEqual(len(data["versions"]), 1)
+        self.assertAlmostEqual(data["versions"][0]["skills"]["brook"]["consumo"], round(52 / 1e6, 3))
+        self.assertIn("profe-nakama", page)
+        self.assertNotIn("__LOGO__", page)
 
     def test_the_dashboard_says_when_there_are_no_measurements(self):
         self.assertIn("const D = null;", benchmark_report.page([]))

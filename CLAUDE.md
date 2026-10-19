@@ -27,12 +27,12 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
 
 Miden consumo, tiempo, dobles procesos, reintentos, iteraciones y calidad de cada componente, versión contra versión. Son solo del creador: no forman parte del plugin. Se miden **solo al cambiar de versión**, como último paso antes de publicar (creador, 2026-10-17):
 
-1. Correr sin intervención los escenarios de los componentes que cambiaron (`python3 tools/benchmark_run.py <escenario>`; los escenarios están en `benchmarks/scenarios/`, sobre una unidad inventada). Si cambiaron reglas comunes (luffy), todos. Volver a medir la misma versión reemplaza su medición.
+1. Correr sin intervención los escenarios de los componentes que cambiaron (`python3 tools/benchmark_run.py <escenario>`, por ejemplo `unidad-completa`, el paquete entero de 7 RA; los escenarios están en `benchmarks/scenarios/`, sobre una unidad inventada). Si cambiaron reglas comunes (luffy), todos. Volver a medir la misma versión reemplaza su medición.
 2. Calidad: solo si la versión cambia reglas de un documento (MENOR o MAYOR), pedirle al creador que revise ese documento, que queda en `benchmarks/output/<versión>/`. Un veredicto por componente terminado; Claude lo propone y el creador lo confirma (`python3 tools/metrics.py verdict …`). Un arreglo (CORRECCIÓN) no pide revisión.
 3. `python3 tools/metrics.py report`: actualiza `benchmarks/report.html` y la sección «Rendimiento por versión» del README (la última versión contra las tres anteriores).
 4. Mientras corre un escenario, la carpeta oculta real del creador queda apartada; vuelve sola al terminar, también si falla.
 
-La comparación con y sin gentle-ai (`--mode gentle-ai`) se hace solo al principio: si la diferencia no es notable, se deja de medir (creador, 2026-10-17).
+Se mide solo con gentle-ai, el modo por defecto: la diferencia con Claude Code limpio fue mínima (creador, 2026-10-18). El tablero muestra la versión actual sola y, en otra vista, las últimas 5 versiones juntas.
 
 ## Versionado: `MAYOR.MENOR.CORRECCIÓN`
 

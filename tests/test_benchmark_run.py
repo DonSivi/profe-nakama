@@ -57,7 +57,7 @@ class HiddenFolder(unittest.TestCase):
         self.assertEqual(self.real_profile(), {"teacher": "real"})
         self.assertFalse(self.aside.exists())
         self.assertTrue(result["finished"])
-        kept = self.output / "1.0.0" / "antologia-ra1-clean"
+        kept = self.output / "1.0.0" / "antologia-ra1-gentle-ai"
         self.assertTrue((kept / "hidden" / "topics" / "Tema").is_dir())
         self.assertTrue((kept / "material" / "programa.md").exists())
 
@@ -96,7 +96,7 @@ class HiddenFolder(unittest.TestCase):
                 mock.patch.object(benchmark_run, "teacher_reply", lambda *a: "Aprobado."), \
                 contextlib.redirect_stderr(io.StringIO()):
             paused = benchmark_run.run("antologia-ra1", wait=False)
-        kept = self.output / "1.0.0" / "antologia-ra1-clean"
+        kept = self.output / "1.0.0" / "antologia-ra1-gentle-ai"
         self.assertTrue(paused["paused"])
         self.assertEqual(self.real_profile(), {"teacher": "real"})
         self.assertFalse(self.aside.exists())
@@ -151,7 +151,7 @@ class HiddenFolder(unittest.TestCase):
 
         with mock.patch.object(benchmark_run, "claude", broken), self.assertRaises(RuntimeError):
             benchmark_run.run("antologia-ra1")
-        self.assertTrue((self.output / "1.0.0" / "antologia-ra1-clean" / "material" / "a.docx").exists())
+        self.assertTrue((self.output / "1.0.0" / "antologia-ra1-gentle-ai" / "material" / "a.docx").exists())
 
 
 class ResetTime(unittest.TestCase):

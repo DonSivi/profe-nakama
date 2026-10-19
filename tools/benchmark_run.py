@@ -1,12 +1,12 @@
 """Run a benchmark scenario unattended and keep its measurement (creator only; never part of the plugin).
 
-  python3 tools/benchmark_run.py <scenario> [--mode clean|gentle-ai] [--model <model>] [--dry-run] [--no-wait] [--fresh]
+  python3 tools/benchmark_run.py <scenario> [--mode gentle-ai|clean] [--model <model>] [--dry-run] [--no-wait] [--fresh]
 
 A scenario (benchmarks/scenarios/<name>.json) is an invented unit and a teacher's request. The runner:
   1. sets the teacher's hidden folder (~/.profe-nakama) aside, so the run starts like a new teacher and never
      touches real data, and seeds a profile with placeholders («Nombre del docente», «Liceo de Prueba»);
-  2. opens Claude Code with this repository's plugin in an empty material folder, in clean mode (no user
-     settings, hooks, skills or MCP servers: no gentle-ai) or with the creator's full setup (gentle-ai);
+  2. opens Claude Code with this repository's plugin in an empty material folder, with the creator's full setup
+     (gentle-ai, the default since 2026-10-18) or in clean mode (no user settings, hooks, skills or MCP servers);
   3. answers each message as a teacher who approves everything, with a small model, until the scenario's goal
      is reached or its turn limit runs out;
   4. records the session in benchmarks/results.json for the plugin's current version and keeps the documents
@@ -174,7 +174,7 @@ def _keep(material, out, transcript):
     (out / "conversation.json").write_text(json.dumps(transcript, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def run(name, mode="clean", model=None, dry_run=False, wait=True, fresh=False):
+def run(name, mode="gentle-ai", model=None, dry_run=False, wait=True, fresh=False):
     """Run a scenario to its end. When the plan's usage limit runs out, everything made so far is kept in the output
     with a state file; the run waits for the limit to reset (or, with wait=False, stops) and goes on from there.
     Running it again later also goes on from a paused state, unless fresh=True."""
@@ -270,7 +270,7 @@ def datetime_now(like):
 def main(argv):
     parser = argparse.ArgumentParser(prog="benchmark_run.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("scenario", help="file name in benchmarks/scenarios, without .json")
-    parser.add_argument("--mode", default="clean", choices=["clean", "gentle-ai"])
+    parser.add_argument("--mode", default="gentle-ai", choices=["gentle-ai", "clean"])
     parser.add_argument("--model", help="model for the plugin session (default: Claude Code's default)")
     parser.add_argument("--dry-run", action="store_true", help="prepare and clean up without calling Claude")
     parser.add_argument("--no-wait", action="store_true",

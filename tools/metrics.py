@@ -218,7 +218,7 @@ def record(session, version, scenario, path=RESULTS):
     return run
 
 
-def set_verdict(version, scenario, component_name, first_try, corrections, issues, note="", mode="clean",
+def set_verdict(version, scenario, component_name, first_try, corrections, issues, note="", mode="gentle-ai",
                 path=RESULTS):
     """The creator's verdict on a finished component: approved at the first try or after some corrections, and
     how many problems the final document still had."""
@@ -251,7 +251,7 @@ def main(argv):
     v.add_argument("--corrections", type=int, default=0)
     v.add_argument("--issues", type=int, default=0, help="problems left in the final document")
     v.add_argument("--note", default="")
-    v.add_argument("--mode", default="clean", choices=["clean", "gentle-ai"])
+    v.add_argument("--mode", default="gentle-ai", choices=["gentle-ai", "clean"])
     v.add_argument("--results", default=str(RESULTS))
     r = sub.add_parser("report", help="write benchmarks/report.html and the README summary")
     r.add_argument("--results", default=str(RESULTS))
