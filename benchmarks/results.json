@@ -1237,7 +1237,38 @@
      }
     }
    },
-   "quality": {},
+   "quality": {
+    "robin": {
+     "first_try": false,
+     "corrections": 2,
+     "issues": 0,
+     "note": "Antología: tablas cortadas entre páginas 24-25 y 28-29"
+    },
+    "brook": {
+     "first_try": false,
+     "corrections": 5,
+     "issues": 0,
+     "note": "Prácticas: nombres de casos con patrón de IA"
+    },
+    "nami": {
+     "first_try": false,
+     "corrections": 24,
+     "issues": 0,
+     "note": "Presentación: portada, imágenes, ciudades, ritmo, tablas, animación y cantidad de diapositivas"
+    },
+    "sanji": {
+     "first_try": false,
+     "corrections": 8,
+     "issues": 0,
+     "note": "Proyecto: páginas en blanco y títulos de casos"
+    },
+    "zoro": {
+     "first_try": false,
+     "corrections": 2,
+     "issues": 0,
+     "note": "Examen: título del caso y tabla sin centrar ni total"
+    }
+   },
    "beta": true,
    "beta_reason": "El reparto entre skills es impreciso (la mayoría de los mensajes no dicen qué skill trabajaba) y la forma de contar los rechazos de los validadores cambió durante la medición."
   }
