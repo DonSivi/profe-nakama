@@ -159,7 +159,7 @@ Cada versión hace el mismo trabajo de prueba (antologia-ra1) en Claude Code con
 | Componente | 🔋 Consumo <sub>miles de tokens</sub> | ⏱️ Tiempo <sub>minutos</sub> | 🔁 Dobles | ♻️ Reintentos | Cambio en consumo |
 | --- | --- | --- | --- | --- | --- |
 | Orquestación | 346 | 0,4 | 0 | 0 | — |
-| Antología y resumen | 1 507 | 3 | 1 | 0 | — |
+| Antología | 1 507 | 3 | 1 | 0 | — |
 | Limpieza | 233 | 0,1 | 0 | 0 | — |
 
 </details>

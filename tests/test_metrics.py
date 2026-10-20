@@ -31,20 +31,29 @@ class Session:
     def human(self, text, after=1):
         self.records.append({"type": "user", "timestamp": self._ts(after), "message": {"role": "user", "content": text}})
 
-    def say(self, skill, out=10, model="claude-opus-5-5", tool=None, blocks=1, after=1):
+    def say(self, skill, out=10, model="claude-opus-5-5", tool=None, blocks=1, after=1, effort=None, thinking=None):
         """An assistant message; streamed as `blocks` records that share one message id and one usage."""
         self.n += 1
         usage = {"input_tokens": 2, "output_tokens": out, "cache_read_input_tokens": 100,
                  "cache_creation_input_tokens": 50}
+        if thinking is not None:
+            usage["output_tokens_details"] = {"thinking_tokens": thinking}
         ts = self._ts(after)
         for b in range(blocks):
             content = [{"type": "text", "text": "…"}]
             if tool and b == blocks - 1:
                 name, args = tool
                 content = [{"type": "tool_use", "id": f"tu{self.n}", "name": name, "input": args}]
-            self.records.append({"type": "assistant", "timestamp": ts, "attributionSkill": skill, "version": "2.1.300",
-                                 "message": {"id": f"msg{self.n}", "model": model, "usage": usage, "content": content}})
+            record = {"type": "assistant", "timestamp": ts, "attributionSkill": skill, "version": "2.1.300",
+                      "message": {"id": f"msg{self.n}", "model": model, "usage": usage, "content": content}}
+            if effort:
+                record["effort"] = effort
+            self.records.append(record)
         return f"tu{self.n}"
+
+    def use(self, skill, name, args, error=False, took=1):
+        """A tool call of any kind (Read, Write…) and its result."""
+        self.result(self.say(skill, tool=(name, args)), error=error, after=took)
 
     def result(self, tool_id, error=False, after=1):
         self.records.append({"type": "user", "timestamp": self._ts(after), "message": {"role": "user", "content": [
@@ -214,6 +223,43 @@ class Collect(unittest.TestCase):
             "type": "instructions", "files": [{"content": "# Agent Teams Lite — Orchestrator Instructions"}]}})
         self.assertTrue(self.measure(s)["session"]["gentle_ai"])
 
+    def test_robins_summary_work_belongs_to_clover(self):
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", out=30)                                      # the Antología
+        s.run("profe-nakama:robin", "python3 scripts/anthology_docx.py book.md antología/Antología.docx")
+        s.human("¿Deseas generar el resumen? Sí")
+        s.use("profe-nakama:robin", "Read", {"file_path": "/plugin/skills/robin/references/summary.md"})
+        s.say("profe-nakama:robin", out=7)                     # still the summary, though Claude Code says robin
+        s.run(None, 'python3 scripts/summary_docx.py s.json "resumen/Resumen Unidad.docx"')
+        s.say("profe-nakama:luffy", out=5)                     # another skill: clover's work ends
+        s.say("profe-nakama:robin", out=3)                     # robin again, for the Antología
+        m = self.measure(s)["components"]
+        self.assertEqual(m["robin"]["output_tokens"], 30 + 10 + 3)
+        self.assertEqual(m["clover"]["output_tokens"], 10 + 7 + 10)
+        self.assertEqual((m["clover"]["tool_calls"], m["clover"]["iterations"]), (2, 0))
+        self.assertEqual(m["luffy"]["output_tokens"], 5)
+        self.assertEqual(metrics.COMPONENTS["clover"], "Resumen")
+
+    def test_a_summary_path_starts_clover_only_from_robin(self):
+        s = Session()
+        s.run("profe-nakama:chopper", "python3 scripts/check_pages.py resumen/Resumen.docx")   # chopper reviewing it
+        s.run("profe-nakama:robin", "ls resumen/")
+        m = self.measure(s)["components"]
+        self.assertEqual(sorted(m), ["chopper", "clover"])
+
+    def test_model_effort_and_thinking_are_kept_per_component(self):
+        s = Session()
+        s.say("profe-nakama:robin", effort="medium", thinking=12, blocks=2)    # one message, counted once
+        s.say("profe-nakama:robin", effort="high", thinking=8)
+        s.say("profe-nakama:robin", model="claude-haiku-5-5", effort="medium")
+        s.say("profe-nakama:luffy", model="<synthetic>")                          # an API error, not a model
+        m = self.measure(s)["components"]
+        self.assertEqual(m["robin"]["models"], {"claude-opus-5-5": 2, "claude-haiku-5-5": 1})
+        self.assertEqual(m["robin"]["efforts"], {"medium": 2, "high": 1})
+        self.assertEqual(m["robin"]["thinking_tokens"], 20)
+        self.assertEqual((m["luffy"]["models"], m["luffy"]["efforts"]), ({}, {}))
+
     def test_cli_prints_the_measurement(self):
         s = Session()
         s.say("kuma", out=9)
@@ -303,7 +349,8 @@ class Results(unittest.TestCase):
             code = metrics.main(["report", "--results", str(self.results), "--html", str(html), "--readme", str(readme)])
         self.assertEqual(code, 0)
         page = html.read_text(encoding="utf-8")
-        self.assertIn("<title>Benchmarks de profe-nakama 2.0.0</title>", page)
+        self.assertIn("<title>profe-nakama</title>", page)
+        self.assertIn('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,', page)
         data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
         self.assertEqual([v["version"] for v in data["versions"]], ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
         brook = data["versions"][-1]["skills"]["brook"]
@@ -327,6 +374,52 @@ class Results(unittest.TestCase):
         self.assertAlmostEqual(data["versions"][0]["skills"]["brook"]["consumo"], round(52 / 1e6, 3))
         self.assertIn("profe-nakama", page)
         self.assertNotIn("__LOGO__", page)
+
+    def data(self, runs, highlights=None):
+        page = benchmark_report.page(runs, highlights)
+        return json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
+
+    def test_a_version_shows_its_highlight_and_nothing_when_it_has_none(self):
+        data = self.data(self.five_versions(), {"2.0.0": "Clover se suma a la tripulación."})
+        self.assertEqual(data["versions"][-1]["highlight"], "Clover se suma a la tripulación.")
+        self.assertIsNone(data["versions"][0]["highlight"])
+
+    def test_token_kinds_add_up_context_input_and_output_with_their_cost(self):
+        s = Session()
+        s.say("robin", out=10)              # 2 input, 10 output, 100 cache read, 50 cache write
+        metrics.record(s.save(self.tmp), "1.0.0", "practica", self.results)
+        runs = self.runs()
+        runs[0]["mode"], runs[0]["session"]["cost_usd"] = "gentle-ai", 1.0
+        v = self.data(runs, {})["versions"][0]
+        self.assertEqual({k: x["tokens"] for k, x in v["tipos"].items()}, {"contexto": 100, "entrada": 52, "salida": 10})
+        weight = 100 * 0.1 + 50 * 1.25 + 2 * 1.0 + 10 * 5.0
+        self.assertAlmostEqual(v["tipos"]["salida"]["costo"], round(50 / weight, 3))
+        self.assertAlmostEqual(sum(x["costo"] for x in v["tipos"].values()), 1.0, places=2)
+
+    def test_model_and_effort_reach_the_dashboard_and_old_runs_still_render(self):
+        s = Session()
+        s.say("profe-nakama:robin", effort="medium", thinking=5)
+        metrics.record(s.save(self.tmp), "1.1.0", "practica", self.results)
+        runs = self.runs()
+        old = json.loads(json.dumps(runs[0]))
+        old["version"] = "1.0.0"
+        for c in old["components"].values():          # measured before 2026-10-19: no model, effort or thinking
+            for k in ("models", "efforts", "thinking_tokens"):
+                c.pop(k)
+        for r in (old, runs[0]):
+            r["mode"] = "gentle-ai"
+        versions = self.data([old, runs[0]], {})["versions"]
+        self.assertEqual(versions[0]["skills"]["robin"]["models"], {})
+        robin = versions[1]["skills"]["robin"]
+        self.assertEqual((robin["models"], robin["efforts"], robin["thinking"]), ({"claude-opus-5-5": 1}, {"medium": 1}, 5))
+
+    def test_the_skills_screen_has_every_skill_with_its_icon(self):
+        page = benchmark_report.page([])
+        skills = json.loads(page.split("const SK = ", 1)[1].split(";\nconst reduce", 1)[0])["list"]
+        self.assertEqual([s["key"] for s in skills], ["luffy", "robin", "clover", "usopp", "brook", "sanji", "zoro", "nami",
+                                                      "franky", "chopper", "kuma"])
+        self.assertTrue(all(s["icon"]["d"] and s["does"] and s["makes"] and s["op"] and s["talks"] for s in skills))
+        self.assertEqual(set(benchmark_report.CREW) - {"otros"}, set(metrics.COMPONENTS))
 
     def test_the_dashboard_says_when_there_are_no_measurements(self):
         self.assertIn("const D = null;", benchmark_report.page([]))

@@ -11,6 +11,7 @@ The teacher's apple, drawn as a Devil Fruit with its spirals, with a red leaf. F
 - The colours are tokens. `--mark-ink` sets the apple and the stem, and `--mark-paper` sets the spirals. The leaf is always `#d62b1f`.
 - Minimum size is 20 px. The spirals are drawn from a formula: twelve curls on four rows, with the same margin top and bottom. Regenerate them instead of editing points by hand.
 - Wordmark: «profe-nakama» in lower case, Dela Gothic One, set beside the apple.
+- Favicon: the same SVG, inlined as a data URI; its colour tokens fall back to ink and paper. The page title is «profe-nakama».
 - Never use skulls, compasses, Poneglyphs, the straw hat or any Jolly Roger. The creator rejected all of them.
 
 ## Colour
@@ -64,6 +65,21 @@ Pick the chart for the data, not for the identity.
 - **One version on its own** (home): a donut for shares, horizontal bars for time per skill, a hatched meter for re-read against new text, and a table for the crew. No other version appears in these charts.
 - **Versions over time** (Comparar versiones): line charts, one per measure, for the last five comparable versions. The line is ink; the current version is the red point with its value in red, and the values sit on the points. Each chart ends with one sentence saying what changed. A table holds every number: black header with white text, the current version in bold with an arrow against the previous one, and the highest value of each measure in red (the lowest for «A la primera»).
 - Never invent versions. With a single measured version, each chart shows its one point as the starting point.
+- **Home detail cards:** eight cards in four columns and two rows, one column per subject (money, time, tokens, quality), all the same height; two columns, then one, on narrow screens. Lists show the top five; the rest is in the card's detail. Tokens and money never share a card. Ranking colours: red for the largest, then greys getting lighter.
+- **Money key:** a dotted leader line joins each skill to its value; hovering a slice lights its row, and the other way round.
+- **Token kinds:** Contexto (the conversation reprocessed on each reply, hatched), Entrada (what is new) and Salida (what the model writes, thinking included).
+
+## Interaction and motion
+
+- **Explanations** live behind an info icon (a 1.9-stroke circled «i») with an ink tooltip, never as exposed text.
+- **Tiles and cards open a detail:** on hover they rise 3 px, their outline thickens by 1.5 px of ink and an open icon appears; Enter or Space opens them too. The detail is a square panel over a blurred backdrop, with a close button, ESC, a focus trap and focus returned to its opener. It repeats the figures in full and ends with a table: the current version first, in red, then the other versions, all at the chosen number of RA.
+- **One RA selector** for every screen: changing it counts each number up or down and moves the line charts.
+- **Tables answer the pointer:** a row gets a tone-2 background and its first cell an ink underline; key rows inside a detail are focusable and get the same treatment.
+- Timing: 150–320 ms, `cubic-bezier(0.23, 1, 0.32, 1)` (never ease-in); entrances only inside the detail (bars grow, the donut turns in). With reduced motion, movement is removed and numbers jump to their value.
+
+## Skills screen
+
+One panel per skill, with an icon from an open library (Material Design Icons; Chopper's deer from game-icons.net, credited on the page), filled in paper on an ink square. Each panel says what the skill does, what it creates, who it talks to (chips that jump to that panel) and its link to the One Piece character; Luffy's panel spans the row and shows the order of a job. A planned skill has a dashed outline and a red «Próximamente» tag. When measured, the model and effort of the current version are shown.
 
 ## Voice
 

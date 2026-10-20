@@ -9,6 +9,9 @@ subagents of that session) and measures, for each component (the skill that was 
   duplicates   the same command run again after it already worked (checking again is not one); a document
                generated more than once
   iterations   messages from the person while that component was active
+  models       the model of each message, its effort level and its thinking tokens
+Robin's work on the summary of the Antología is clover's (component «Resumen»): it starts when robin touches the
+summary (its rules, its script or the resumen/ folder) and lasts until another skill becomes active.
 
 Usage:
   python3 tools/metrics.py collect <session.jsonl> [--version 1.0.0 --scenario <name>]
@@ -28,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 
 COMPONENTS = {
-    "luffy": "Orquestación", "robin": "Antología y resumen", "usopp": "Cuestionarios", "brook": "Prácticas",
+    "luffy": "Orquestación", "robin": "Antología", "clover": "Resumen", "usopp": "Cuestionarios", "brook": "Prácticas",
     "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento",
     "chopper": "Diagnóstico", "kuma": "Limpieza",
 }
@@ -36,6 +39,9 @@ OTHER = "otros"          # work outside any profe-nakama skill (startup, the har
 SYSTEM_PROMPT = re.compile(r"^\s*<(task-notification|system-reminder|local-command|command-|bash-)")
 # The plugin's validators: they end with an error when a document breaks a rule, so the component has to redo it.
 CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis)\.py\b")
+# Robin working on the summary: its rules, its generator, or a path in the summary's folder.
+SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\"'/])resumen/")
+NOT_A_MODEL = {"<synthetic>", "?"}       # records Claude Code writes for an API error
 DOCUMENT = re.compile(r"""scripts/\w+\.py\b.*?["']?([^"'\s]+\.(?:docx|pptx))["']?""")
 
 
@@ -84,7 +90,18 @@ def _human(r):
 def _blank():
     return {"messages": 0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
             "tokens_by_model": {}, "tool_calls": 0, "tool_errors": 0, "check_rejections": 0, "retries": 0, "duplicates": 0,
-            "regenerated_documents": 0, "tool_seconds": 0.0, "active_seconds": 0.0, "iterations": 0}
+            "regenerated_documents": 0, "tool_seconds": 0.0, "active_seconds": 0.0, "iterations": 0,
+            "models": {}, "efforts": {}, "thinking_tokens": 0}
+
+
+def _summary_work(message):
+    """Whether an assistant message calls a tool on the summary of the Antología."""
+    for block in message.get("content") or []:
+        if block.get("type") == "tool_use":
+            args = block.get("input") or {}
+            if any(SUMMARY.search(str(args.get(k, ""))) for k in ("command", "file_path", "path", "notebook_path")):
+                return True
+    return False
 
 
 def measure(timeline, everything=None):
@@ -100,8 +117,10 @@ def measure(timeline, everything=None):
             # Claude Code names the skill only in the turn that loaded it: a message without one stays with the
             # last component; a message of another skill is not profe-nakama's work.
             skill = r.get("attributionSkill")
-            if skill:
-                current = component(skill)
+            if skill and not (current == "clover" and component(skill) == "robin"):
+                current = component(skill)      # clover is robin at work on the summary: robin's turn goes on
+        if kind == "assistant" and current == "robin" and _summary_work(r.get("message") or {}):
+            current = "clover"
         owner = current
         if kind in ("assistant", "user"):
             # Time between two messages belongs to whoever worked in it. The wait before a new turn (a person's
@@ -126,6 +145,12 @@ def measure(timeline, everything=None):
                 model = msg.get("model", "?")
                 c["tokens_by_model"][model] = c["tokens_by_model"].get(model, 0) + u.get("input_tokens", 0) + \
                     u.get("output_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+                if model not in NOT_A_MODEL:
+                    c["models"][model] = c["models"].get(model, 0) + 1
+                    effort = r.get("effort")
+                    if effort:
+                        c["efforts"][effort] = c["efforts"].get(effort, 0) + 1
+                c["thinking_tokens"] += (u.get("output_tokens_details") or {}).get("thinking_tokens", 0)
             for block in msg.get("content") or []:
                 if block.get("type") == "tool_use":
                     tools[block["id"]] = (owner, block["name"], block.get("input") or {}, _time(r))
