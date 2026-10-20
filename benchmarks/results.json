@@ -96,6 +96,11 @@
     "cost_usd": 1.5869,
     "active_seconds": 220.3,
     "gentle_ai": true,
+    "attribution": {
+     "named": 17,
+     "document": 1,
+     "carried": 5
+    },
     "claude_code": "2.1.302"
    },
    "components": {
@@ -114,6 +119,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 0.2,
      "active_seconds": 8.2,
      "iterations": 0,
@@ -140,6 +146,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 1.5,
      "active_seconds": 24.5,
      "iterations": 1,
@@ -166,6 +173,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 0.1,
      "active_seconds": 7.8,
      "iterations": 1,
@@ -191,7 +199,8 @@
      "check_rejections": 0,
      "retries": 0,
      "duplicates": 0,
-     "regenerated_documents": 1,
+     "regenerated_documents": 0,
+     "rebuilds": 1,
      "tool_seconds": 5.2,
      "active_seconds": 179.8,
      "iterations": 1,
@@ -218,6 +227,7 @@
       "retries": 0,
       "duplicates": 0,
       "regenerated_documents": 0,
+      "rebuilds": 0,
       "tool_seconds": 0.0,
       "active_seconds": 7.8,
       "iterations": 1
@@ -239,6 +249,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 0.2,
         "active_seconds": 8.2,
         "iterations": 0
@@ -255,6 +266,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.5,
         "active_seconds": 24.5,
         "iterations": 1
@@ -271,6 +283,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 0.1,
         "active_seconds": 0.0,
         "iterations": 0
@@ -286,7 +299,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 1,
+        "regenerated_documents": 0,
+        "rebuilds": 1,
         "tool_seconds": 5.2,
         "active_seconds": 179.8,
         "iterations": 1
@@ -307,6 +321,11 @@
     "cost_usd": 80.9381,
     "active_seconds": 7497.6,
     "gentle_ai": true,
+    "attribution": {
+     "named": 45,
+     "document": 21,
+     "carried": 320
+    },
     "claude_code": "2.1.303"
    },
    "components": {
@@ -325,6 +344,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 17.4,
      "active_seconds": 706.2,
      "iterations": 9,
@@ -351,6 +371,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 15.0,
      "active_seconds": 222.7,
      "iterations": 1,
@@ -377,6 +398,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 1.1,
      "active_seconds": 92.4,
      "iterations": 0,
@@ -403,6 +425,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 0.5,
      "active_seconds": 15.8,
      "iterations": 1,
@@ -429,6 +452,7 @@
      "retries": 2,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 1.9,
      "active_seconds": 47.5,
      "iterations": 2,
@@ -455,7 +479,8 @@
      "check_rejections": 0,
      "retries": 5,
      "duplicates": 0,
-     "regenerated_documents": 3,
+     "regenerated_documents": 0,
+     "rebuilds": 3,
      "tool_seconds": 2518.4,
      "active_seconds": 4258.3,
      "iterations": 19,
@@ -482,6 +507,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 0.1,
      "active_seconds": 5.4,
      "iterations": 1,
@@ -508,7 +534,8 @@
      "check_rejections": 0,
      "retries": 0,
      "duplicates": 0,
-     "regenerated_documents": 23,
+     "regenerated_documents": 0,
+     "rebuilds": 17,
      "tool_seconds": 380.5,
      "active_seconds": 1294.0,
      "iterations": 8,
@@ -535,6 +562,7 @@
      "retries": 0,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 7.6,
      "active_seconds": 178.8,
      "iterations": 8,
@@ -561,6 +589,7 @@
      "retries": 1,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 8.3,
      "active_seconds": 470.2,
      "iterations": 12,
@@ -588,6 +617,7 @@
      "retries": 2,
      "duplicates": 0,
      "regenerated_documents": 0,
+     "rebuilds": 0,
      "tool_seconds": 6.5,
      "active_seconds": 206.3,
      "iterations": 5,
@@ -614,6 +644,7 @@
       "retries": 2,
       "duplicates": 0,
       "regenerated_documents": 0,
+      "rebuilds": 0,
       "tool_seconds": 1.6,
       "active_seconds": 41.0,
       "iterations": 2
@@ -630,6 +661,7 @@
       "retries": 0,
       "duplicates": 0,
       "regenerated_documents": 0,
+      "rebuilds": 0,
       "tool_seconds": 0.1,
       "active_seconds": 5.4,
       "iterations": 1
@@ -651,6 +683,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 2.7,
         "active_seconds": 156.2,
         "iterations": 2
@@ -667,6 +700,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 0.5,
         "active_seconds": 15.8,
         "iterations": 1
@@ -683,6 +717,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 0.3,
         "active_seconds": 6.5,
         "iterations": 0
@@ -698,7 +733,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 1,
+        "regenerated_documents": 0,
+        "rebuilds": 1,
         "tool_seconds": 6.5,
         "active_seconds": 216.9,
         "iterations": 1
@@ -715,6 +751,7 @@
         "retries": 1,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.6,
         "active_seconds": 58.0,
         "iterations": 0
@@ -736,6 +773,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 2.2,
         "active_seconds": 92.8,
         "iterations": 1
@@ -751,7 +789,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 2,
+        "regenerated_documents": 0,
+        "rebuilds": 1,
         "tool_seconds": 12.3,
         "active_seconds": 132.7,
         "iterations": 1
@@ -768,6 +807,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.1,
         "active_seconds": 90.9,
         "iterations": 2
@@ -789,6 +829,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.6,
         "active_seconds": 55.8,
         "iterations": 1
@@ -804,7 +845,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 2,
+        "regenerated_documents": 0,
+        "rebuilds": 1,
         "tool_seconds": 18.7,
         "active_seconds": 128.2,
         "iterations": 1
@@ -821,6 +863,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.2,
         "active_seconds": 71.9,
         "iterations": 2
@@ -842,6 +885,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 2.0,
         "active_seconds": 93.3,
         "iterations": 1
@@ -857,7 +901,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 4,
+        "regenerated_documents": 0,
+        "rebuilds": 3,
         "tool_seconds": 38.9,
         "active_seconds": 149.5,
         "iterations": 1
@@ -874,6 +919,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.2,
         "active_seconds": 62.4,
         "iterations": 2
@@ -895,6 +941,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 2.3,
         "active_seconds": 74.8,
         "iterations": 1
@@ -910,7 +957,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 6,
+        "regenerated_documents": 0,
+        "rebuilds": 5,
         "tool_seconds": 94.7,
         "active_seconds": 240.4,
         "iterations": 2
@@ -927,6 +975,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.1,
         "active_seconds": 58.9,
         "iterations": 2
@@ -948,6 +997,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.9,
         "active_seconds": 55.4,
         "iterations": 1
@@ -963,7 +1013,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 4,
+        "regenerated_documents": 0,
+        "rebuilds": 3,
         "tool_seconds": 75.6,
         "active_seconds": 184.0,
         "iterations": 1
@@ -980,6 +1031,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.1,
         "active_seconds": 67.1,
         "iterations": 2
@@ -1001,6 +1053,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 4.7,
         "active_seconds": 177.9,
         "iterations": 2
@@ -1016,7 +1069,8 @@
         "check_rejections": 0,
         "retries": 0,
         "duplicates": 0,
-        "regenerated_documents": 4,
+        "regenerated_documents": 0,
+        "rebuilds": 3,
         "tool_seconds": 133.7,
         "active_seconds": 242.4,
         "iterations": 1
@@ -1033,6 +1087,7 @@
         "retries": 0,
         "duplicates": 0,
         "regenerated_documents": 0,
+        "rebuilds": 0,
         "tool_seconds": 1.0,
         "active_seconds": 61.1,
         "iterations": 2
@@ -1053,6 +1108,7 @@
       "retries": 0,
       "duplicates": 0,
       "regenerated_documents": 0,
+      "rebuilds": 0,
       "tool_seconds": 15.0,
       "active_seconds": 222.7,
       "iterations": 1
@@ -1069,6 +1125,7 @@
       "retries": 0,
       "duplicates": 0,
       "regenerated_documents": 0,
+      "rebuilds": 0,
       "tool_seconds": 1.1,
       "active_seconds": 92.4,
       "iterations": 0
@@ -1084,7 +1141,8 @@
       "check_rejections": 0,
       "retries": 5,
       "duplicates": 0,
-      "regenerated_documents": 3,
+      "regenerated_documents": 0,
+      "rebuilds": 3,
       "tool_seconds": 2518.4,
       "active_seconds": 4258.3,
       "iterations": 19
@@ -1101,6 +1159,7 @@
       "retries": 0,
       "duplicates": 0,
       "regenerated_documents": 0,
+      "rebuilds": 0,
       "tool_seconds": 7.6,
       "active_seconds": 178.8,
       "iterations": 8
@@ -1117,6 +1176,7 @@
       "retries": 2,
       "duplicates": 0,
       "regenerated_documents": 0,
+      "rebuilds": 0,
       "tool_seconds": 6.5,
       "active_seconds": 206.3,
       "iterations": 5

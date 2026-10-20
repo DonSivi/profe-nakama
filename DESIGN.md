@@ -80,7 +80,9 @@ Pick the chart for the data, not for the identity.
 
 ## Skills screen
 
-One panel per skill, with an icon from an open library (Material Design Icons; Chopper's deer from MingCute, both Apache-2.0, noted in `tools/skill_icons.py` only), in paper on an ink square. Each panel says what the skill does, what it creates, who it talks to (icon and name, unboxed, jumping to that panel) and its link to the One Piece character. The component line and the measured model and effort («Opus 5.5 · esfuerzo medio») are in red. Luffy's panel spans the row and shows the order of a job: big Dela Gothic step numbers joined by a dotted line, each with its skills (icon and name) and one line of what happens. A planned skill has a dashed outline and a red «Próximamente» tag.
+Luffy's card and «El orden de un trabajo» (its own card and title) share the first row, half and half, at the same height; the other skills follow three to a row, equal height per row (two, then one, on narrow screens). A card shows only what the skill does (one or two lines), what it creates, who it talks to (icon and name, unboxed, jumping to that card) and its model badge; the One Piece link and the details open in the skill's detail, with the same modal as the home. Icons come from open libraries (Material Design Icons; Chopper's deer from MingCute, both Apache-2.0, noted in `tools/skill_icons.py` only), in paper on an ink square. The component line is red.
+
+**Model badge:** an ink-outlined box with the model's name in Dela Gothic One, its effort on a four-step scale (bajo, medio, alto, máximo) with the active step filled in red, and the reasoning tokens as a small figure; dashed and grey when nothing was measured. The order of a job uses big Dela Gothic step numbers joined by a dotted line, each with its skills and one line of what happens. A planned skill has a dashed outline and a red «Próximamente» tag.
 
 ## Voice
 

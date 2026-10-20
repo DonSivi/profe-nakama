@@ -201,63 +201,63 @@ TOKEN_KINDS = [
      "Lo que escribe el modelo, su razonamiento incluido."),
 ]
 
-# What each skill is, for the «Skills» screen, from plugins/profe-nakama/skills/<name>/SKILL.md (clover is planned).
+# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is planned).
 SKILLS = [
-    {"key": "luffy", "role": "Capitán", "makes": "Ningún documento: dirige el trabajo",
+    {"key": "luffy", "role": "Capitán", "short": "Abre cada tema, sabe qué paso sigue y le pasa cada documento a su dueño.", "makes": "Ningún documento: dirige el trabajo",
      "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo "
              "hace. Guarda las reglas que comparten todos los documentos.",
      "talks": ["robin", "usopp", "brook", "nami", "sanji", "zoro", "franky", "chopper", "kuma"],
      "talks_text": "Con el docente y con toda la tripulación: llama a cada skill y recibe el control cuando termina.",
      "op": "El capitán no navega solo: su fuerza es su tripulación. Luffy sabe a quién llamar en cada isla."},
-    {"key": "robin", "role": "Antología", "makes": "La Antología, el libro del estudiante",
+    {"key": "robin", "role": "Antología", "short": "Escribe la Antología un RA a la vez, con la aprobación del docente en cada uno.", "makes": "La Antología, el libro del estudiante",
      "does": "Escribe la Antología un RA a la vez y espera la aprobación del docente antes de seguir con el siguiente.",
      "talks": ["luffy", "usopp", "brook", "nami", "clover"],
      "talks_text": "La llama Luffy. Usopp y Brook trabajan sobre cada RA que ella termina; Nami y Clover, sobre la Antología aprobada.",
      "op": "Nico Robin es la arqueóloga que lee lo que nadie más puede, y sus manos brotan donde hagan falta."},
-    {"key": "clover", "role": "Resumen", "makes": "El resumen de la Antología", "soon": True,
+    {"key": "clover", "role": "Resumen", "short": "Hará el resumen de la Antología cuando esté aprobada completa.", "makes": "El resumen de la Antología", "soon": True,
      "does": "Hará el resumen cuando la Antología esté aprobada completa, solo con su propio texto. Mientras tanto lo "
              "hace Robin, y los benchmarks ya lo miden aparte.",
      "talks": ["luffy", "robin"],
      "talks_text": "La llamará Luffy, y partirá de la Antología de Robin.",
      "op": "El profesor Clover de Ohara fue el maestro de Robin: nadie mejor para resumir el libro de su alumna."},
-    {"key": "usopp", "role": "Cuestionarios", "makes": "Un cuestionario por RA",
+    {"key": "usopp", "role": "Cuestionarios", "short": "Escribe diez preguntas con respuesta por tema y arma el cuestionario de cada RA.", "makes": "Un cuestionario por RA",
      "does": "Escribe diez preguntas con su respuesta por tema y arma el cuestionario de cada RA.",
      "talks": ["luffy", "robin"],
      "talks_text": "Luffy lo llama después de cada RA aprobado; pregunta sobre el texto de Robin.",
      "op": "El francotirador de la tripulación: con sus gafas, cada pregunta apunta a un tema preciso."},
-    {"key": "brook", "role": "Prácticas", "makes": "Las prácticas de cada RA, con rúbrica y respuestas",
+    {"key": "brook", "role": "Prácticas", "short": "Propone tres prácticas por RA y arma la elegida, con rúbrica y respuestas.", "makes": "Las prácticas de cada RA, con rúbrica y respuestas",
      "does": "Propone tres prácticas por RA y arma la que elige el docente, con su rúbrica y sus respuestas.",
      "talks": ["luffy", "robin"],
      "talks_text": "Luffy lo llama después de cada RA aprobado, junto con Usopp.",
      "op": "El músico sabe que se aprende ensayando: cada práctica es un ensayo, y la rúbrica, su partitura."},
-    {"key": "sanji", "role": "Proyecto", "makes": "Un documento de proyecto por grupo",
+    {"key": "sanji", "role": "Proyecto", "short": "Diseña el proyecto grupal paso a paso y arma un documento por grupo.", "makes": "Un documento de proyecto por grupo",
      "does": "Diseña paso a paso un proyecto grupal de investigación y arma un documento por grupo con una rúbrica común.",
      "talks": ["luffy"],
      "talks_text": "Luffy lo llama solo cuando el docente pide un proyecto.",
      "op": "El cocinero alimenta a toda la tripulación: el proyecto se cocina en grupo, con una receta común."},
-    {"key": "zoro", "role": "Examen", "makes": "El examen, con su tabla de distribución y su solucionario",
+    {"key": "zoro", "role": "Examen", "short": "Diseña y arma el examen de la unidad, escrito o de ejecución.", "makes": "El examen, con su tabla de distribución y su solucionario",
      "does": "Diseña y arma el examen de la unidad: escrito, o de ejecución cuando el contenido se domina en una herramienta.",
      "talks": ["luffy"],
      "talks_text": "Luffy lo llama solo cuando el docente pide un examen.",
      "op": "El espadachín vive para los duelos: el examen es el duelo de la unidad."},
-    {"key": "nami", "role": "Presentación", "makes": "La presentación de PowerPoint, editable",
+    {"key": "nami", "role": "Presentación", "short": "Arma la presentación de cada RA desde la Antología aprobada, con tres diseños para elegir.", "makes": "La presentación de PowerPoint, editable",
      "does": "Propone tres diseños, arma las diapositivas de cada RA desde la Antología aprobada, las anima y revisa "
              "cómo se ven.",
      "talks": ["luffy", "robin"],
      "talks_text": "Luffy la llama cuando la Antología, o la parte pedida, está aprobada.",
      "op": "La navegante dibuja los mapas: la presentación es el mapa que sigue la clase. Y no hay Nami sin mandarinas."},
-    {"key": "franky", "role": "Planeamiento", "makes": "El «Plan de práctica pedagógica» del MEP",
+    {"key": "franky", "role": "Planeamiento", "short": "Arma el planeamiento del MEP con el material que de verdad se hizo.", "makes": "El «Plan de práctica pedagógica» del MEP",
      "does": "Arma el planeamiento de la unidad con la plantilla del MEP, a partir del material que de verdad se hizo.",
      "talks": ["luffy"],
      "talks_text": "Luffy lo llama al final, cuando el resto del material existe.",
      "op": "El carpintero que construyó el barco: el planeamiento es la estructura sobre la que navega la unidad."},
-    {"key": "chopper", "role": "Diagnóstico", "makes": "Un diagnóstico del trabajo, por tipo de documento",
+    {"key": "chopper", "role": "Diagnóstico", "short": "Revisa un trabajo contra todas las reglas y diagnostica; nunca corrige por su cuenta.", "makes": "Un diagnóstico del trabajo, por tipo de documento",
      "does": "Revisa un trabajo contra todas las reglas del plugin y la versión con que se hizo cada documento. "
              "Diagnostica; nunca corrige por su cuenta.",
      "talks": ["luffy"],
      "talks_text": "Habla con el docente; las correcciones que él acepta se las pasa a Luffy, que las reparte entre los dueños.",
      "op": "El médico de la tripulación, un reno: revisa, diagnostica y receta."},
-    {"key": "kuma", "role": "Limpieza", "makes": "Ningún documento: libera espacio",
+    {"key": "kuma", "role": "Limpieza", "short": "Borra los temporales al aprobar cada etapa y, si el docente lo pide, revisa el resto.", "makes": "Ningún documento: libera espacio",
      "does": "Borra los archivos temporales al aprobar cada etapa. Cuando el docente lo pide, revisa lo demás y lo manda "
              "a la Papelera solo si él lo aprueba.",
      "talks": ["luffy"],
@@ -600,39 +600,61 @@ table.vt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 
 .note { color: var(--ink-3); font-size: 14px; margin-top: 12px; }
 
 /* ---- the crew screen */
-.crewgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 28px; }
-.mate { background: var(--panel); border: 2.5px solid var(--ink); padding: 22px 22px 20px; display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 20px; }
+.crewgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-top: 28px; }
+.mate { grid-column: span 2; position: relative; background: var(--panel); border: 2.5px solid var(--ink); padding: 22px 22px 20px;
+  display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 20px; cursor: pointer; text-align: left; color: inherit;
+  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
+.mate.half { grid-column: span 3; }
+.mate.route-card { cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .mate:not(.route-card):hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--ink); }
+  .mate:not(.route-card):hover .open-ic { opacity: 1; transform: none; }
+}
+.mate:not(.route-card):active { transform: scale(.99); }
 .mate.soon { border-style: dashed; }
-.mate.captain { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px 36px; align-items: start; }
-.mate-h { display: flex; align-items: center; gap: 14px; }
+.mate-h, .m-skill { display: flex; align-items: center; gap: 14px; }
 .badge { width: 58px; height: 58px; flex: none; display: grid; place-items: center; background: var(--ink); }
 .badge svg { width: 36px; height: 36px; color: var(--paper); }
-.mate.soon .badge { background: var(--panel); border: 2.5px dashed var(--ink); } .mate.soon .badge svg { color: var(--ink); }
-.mate h2 { font-size: 26px; line-height: 1.05; margin: 0; }
-.mate .role { display: block; font-weight: 700; font-size: 15px; margin-top: 4px; }
-.tag { display: inline-block; font-family: "Zen Kaku Gothic New", system-ui, sans-serif; letter-spacing: 0; margin-left: 8px; padding: 1px 8px; border: 2px solid var(--red); color: var(--red); font-size: 12.5px; font-weight: 700; vertical-align: 2px; }
+.soon .badge { background: var(--panel); border: 2.5px dashed var(--ink); } .soon .badge svg { color: var(--ink); }
+.mate h2, .m-body .m-skill h3 { font-size: 26px; line-height: 1.05; margin: 0; }
+.mate .role, .m-skill .role { display: block; font-weight: 700; font-size: 15px; margin-top: 4px; color: var(--red); }
+.tag { display: inline-block; font-family: "Zen Kaku Gothic New", system-ui, sans-serif; letter-spacing: 0; margin-left: 8px; padding: 1px 8px;
+  border: 2px solid var(--red); color: var(--red); font-size: 12.5px; font-weight: 700; vertical-align: 2px; }
 .mate p { margin: 0; }
 .facts { margin: 0; display: grid; gap: 10px; font-size: 15px; }
 .facts dt { font-weight: 700; font-size: 13.5px; color: var(--ink-2); }
 .facts dd { margin: 2px 0 0; }
-.facts dd.op { font-style: normal; border-top: 2px dotted var(--ink-3); padding-top: 10px; margin-top: 4px; }
-.mates { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 4px; }
-.mate-link { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink); cursor: pointer;
+.mates { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.mate-link { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink);
   font: 700 15px/1.4 "Zen Kaku Gothic New", system-ui, sans-serif; text-decoration: underline 2px transparent; text-underline-offset: 4px;
   transition: text-decoration-color 160ms var(--ease-out); }
+button.mate-link { cursor: pointer; }
 .mate-link svg { width: 18px; height: 18px; flex: none; }
-.mate-link:hover, .mate-link:focus-visible { text-decoration-color: var(--ink); }
-.measured { font-size: 15px; color: var(--ink-2); margin-top: auto !important; padding-top: 4px; }
-.measured b { color: var(--red); }
-.mate .role { color: var(--red); }
-.mate-col { display: grid; gap: 14px; }
-.route-h { margin: 0 0 14px; font-size: 16px; }
+button.mate-link:hover, button.mate-link:focus-visible { text-decoration-color: var(--ink); }
+/* the model badge: the model, its effort on a four-step scale with the active step in red, and its reasoning */
+.mb { margin-top: auto; display: grid; grid-template-columns: minmax(0, auto) minmax(150px, 1fr); align-items: center; gap: 8px 16px;
+  border: 2px solid var(--ink); padding: 10px 12px; }
+.mb.none { border-style: dashed; color: var(--ink-3); grid-template-columns: 1fr; font-size: 14px; }
+.mb-name { font: 400 17px/1.15 "Dela Gothic One", system-ui, sans-serif; }
+.mb-name small { display: block; font: 700 12.5px/1.3 "Zen Kaku Gothic New", system-ui, sans-serif; color: var(--ink-2); margin-top: 2px; }
+.mb-scale { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 3px; }
+.mb-scale i { display: block; height: 10px; border: 1.5px solid var(--ink); }
+.mb-scale i.on { background: var(--red); border-color: var(--red); }
+.mb-scale span { font-size: 11.5px; line-height: 1.2; color: var(--ink-3); text-align: center; margin-top: 4px; }
+.mb-scale span.on { color: var(--red); font-weight: 700; }
+.mb-think { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--tone); padding-top: 6px; }
+.mb-think b { color: var(--ink); }
+.route-h { margin: 0; font-size: 22px; line-height: 1.2; }
 .route { list-style: none; margin: 0; padding: 0; counter-reset: step; }
-.route li { position: relative; display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; padding-bottom: 16px; }
-.route li::before { counter-increment: step; content: counter(step); grid-row: 1 / span 2; font: 400 26px/1 "Dela Gothic One", system-ui, sans-serif; color: var(--ink); text-align: right; padding-top: 2px; }
+.route li { position: relative; display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; padding-bottom: 14px; }
+.route li::before { counter-increment: step; content: counter(step); grid-row: 1 / span 2; font: 400 26px/1 "Dela Gothic One", system-ui, sans-serif;
+  color: var(--ink); text-align: right; padding-top: 2px; }
 .route li:not(:last-child)::after { content: ""; position: absolute; left: 58px; top: 30px; bottom: 4px; border-left: 2px dotted var(--ink-3); }
-.route .who .mates { margin: 0; } .route .who { padding-left: 14px; }
-.route .what { padding-left: 14px; font-size: 15px; color: var(--ink-2); }
+.route .who, .route .what { padding-left: 14px; }
+.route .what { font-size: 15px; color: var(--ink-2); }
+.m-op { border-top: 2px dotted var(--ink-3); padding-top: 14px; }
+@media (max-width: 1100px) { .crewgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mate, .mate.half { grid-column: span 1; } }
+@media (max-width: 760px) { .crewgrid { grid-template-columns: 1fr; } }
 
 /* ---- the detail modal */
 dialog.modal { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 2.5px solid var(--ink); background: var(--panel);
@@ -661,13 +683,12 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 
 @media (max-width: 1100px) {
   .detail { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-flow: row; grid-auto-rows: 1fr; }
-  .crewgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 980px) { .tiles, .charts { grid-template-columns: repeat(2, 1fr); } .mate.captain { grid-template-columns: 1fr; } }
+@media (max-width: 980px) { .tiles, .charts { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) {
   .wrap { padding: 0 16px; }
   .tabs { margin-left: 0; width: 100%; }
-  .tiles, .charts, .summary, .detail, .crewgrid { grid-template-columns: 1fr; }
+  .tiles, .charts, .summary, .detail { grid-template-columns: 1fr; }
   .detail { grid-auto-rows: auto; }
   .tv { font-size: 30px; }
   .lead { font-size: 17px; }
@@ -1160,27 +1181,48 @@ function compare() {
   }
 }
 
-// ---- the crew: what each skill does, what it makes, who it talks to, and its character
+// ---- the crew: one card per skill (what it does, what it creates, who it talks to, the model it ran with); the rest in its detail
+const STEPS = [["low", "bajo"], ["medium", "medio"], ["high", "alto"], ["max", "máximo"]];
+const STEP_OF = {low: 0, medium: 1, high: 2, xhigh: 2, max: 3};
+function modelBadge(k) {
+  const s = cur && cur.meta[k], models = Object.entries((s && s.models) || {}).sort((a, b) => b[1] - a[1]);
+  if (!models.length) return `<div class="mb none">Modelo y esfuerzo: todavía sin medir.</div>`;
+  const label = m => { const x = /claude-([a-z]+)-(\d+)-(\d+)/.exec(m); return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; };
+  const effort = Object.entries(s.efforts || {}).sort((a, b) => b[1] - a[1])[0];
+  const on = effort ? STEP_OF[effort[0]] : null, word = effort ? EFFORT[effort[0]] || effort[0] : null;
+  const scale = `<div class="mb-scale" role="img" aria-label="Esfuerzo ${word || "sin medir"}">${STEPS.map((_, i) => `<i class="${i === on ? "on" : ""}"></i>`).join("")}` +
+    STEPS.map(([key, w], i) => `<span class="${i === on ? "on" : ""}">${i === on && effort[0] === "xhigh" ? "muy alto" : w}</span>`).join("") + "</div>";
+  return `<div class="mb"><span class="mb-name">${[...new Set(models.map(([m]) => label(m)))].join(" + ")}<small>esfuerzo ${word || "sin medir"}</small></span>${scale}` +
+    `<span class="mb-think">Razonamiento: <b>${s.thinking ? fmt(s.thinking / 1e6, "M") : "0"}</b> tokens en la ${cur.version}</span></div>`;
+}
 function crewView() {
-  const mates = keys => `<span class="mates">${keys.map(k => `<button type="button" class="mate-link" data-go="${k}">${skIcon(k)}${SKI[k].name}</button>`).join("")}</span>`;
-  const measured = k => { const t = cur && modelText(cur.meta[k]); if (!t) return "";
-    const s = cur.meta[k], think = s.thinking ? ` · razonamiento: ${fmt(s.thinking / 1e6, "M")} tokens` : "";
-    return `<p class="measured">En la ${cur.version}: <b>${t}</b>${think}</p>`; };
-  const facts = s => `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${mates(s.talks)}${s.talks_text}</dd></div>` +
-    `<div><dt>En One Piece</dt><dd class="op">${s.op}</dd></div></dl>`;
-  const head = s => `<div class="mate-h"><span class="badge">${skIcon(s.key)}</span><div><h2 class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</h2>` +
-    `<span class="role">${s.key === "luffy" ? s.role : "Componente: " + s.role}</span></div></div>`;
+  const links = keys => `<span class="mates">${keys.map(k => `<button type="button" class="mate-link" data-go="${k}">${skIcon(k)}${SKI[k].name}</button>`).join("")}</span>`;
+  const plain = keys => `<span class="mates">${keys.map(k => `<span class="mate-link">${skIcon(k)}${SKI[k].name}</span>`).join("")}</span>`;
+  const head = (s, tagName = "h2") => `<span class="badge">${skIcon(s.key)}</span><div><${tagName} class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</${tagName}>` +
+    `<span class="role">${s.key === "luffy" ? s.role : "Componente: " + s.role}</span></div>`;
+  const card = s => `<article class="mate${s.soon ? " soon" : ""}${s.key === "luffy" ? " half" : ""}" id="skill-${s.key}" data-skill="${s.key}" role="button" tabindex="0" aria-haspopup="dialog">` +
+    `<div class="mate-h">${head(s)}</div>${OPEN}<p class="does">${s.short}</p>` +
+    `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${links(s.talks)}</dd></div></dl>${modelBadge(s.key)}</article>`;
   const ROUTE = [[["luffy"], "Abre el tema con el asistente de inicio."], [["robin"], "Escribe la Antología, un RA a la vez."],
     [["usopp", "brook"], "Después de cada RA aprobado: su cuestionario y su práctica."], [["clover", "nami"], "Con la Antología aprobada: el resumen y la presentación."],
     [["sanji", "zoro"], "Solo si el docente los pide: el proyecto y el examen."], [["franky"], "Al final, el planeamiento con lo que de verdad se hizo."],
     [["chopper", "kuma"], "Siempre a mano: el diagnóstico cuando se pide, y la limpieza después de cada etapa."]];
-  document.getElementById("mates").innerHTML = SK.list.map(s => s.key === "luffy"
-    ? `<article class="mate captain" id="skill-luffy"><div class="mate-col">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</div>` +
-      `<div><h3 class="route-h">El orden de un trabajo</h3><ol class="route">${ROUTE.map(([ks, t]) => `<li><span class="who">${mates(ks)}</span><span class="what">${t}</span></li>`).join("")}</ol></div></article>`
-    : `<article class="mate${s.soon ? " soon" : ""}" id="skill-${s.key}">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</article>`).join("");
-  document.getElementById("mates").addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (!b) return;
-    const el = document.getElementById("skill-" + b.dataset.go);
-    el.scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"}); el.setAttribute("tabindex", "-1"); el.focus({preventScroll: true}); });
+  const route = `<article class="mate half route-card" aria-labelledby="h-route"><h2 class="route-h" id="h-route">El orden de un trabajo</h2>` +
+    `<ol class="route">${ROUTE.map(([ks, t]) => `<li><span class="who">${links(ks)}</span><span class="what">${t}</span></li>`).join("")}</ol></article>`;
+  const list = SK.list.map(card);
+  list.splice(1, 0, route);
+  const box = document.getElementById("mates");
+  box.innerHTML = list.join("");
+  const go = k => { const el = document.getElementById("skill-" + k);
+    el.scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"}); el.focus({preventScroll: true}); };
+  const detail = el => { const s = SKI[el.dataset.skill];
+    openModal(s.name, "", `<div class="m-skill${s.soon ? " soon" : ""}"><span class="badge">${skIcon(s.key)}</span><span class="role">${s.key === "luffy" ? s.role : "Componente: " + s.role}${s.soon ? " · próximamente" : ""}</span></div><p>${s.does}</p>` +
+      `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${plain(s.talks)}${s.talks_text}</dd></div></dl>` +
+      `<p class="m-op"><b>En One Piece.</b> ${s.op}</p>${modelBadge(s.key)}`); };
+  box.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) { e.stopPropagation(); go(b.dataset.go); return; }
+    const el = e.target.closest("[data-skill]"); if (el) detail(el); });
+  box.addEventListener("keydown", e => { const el = e.target.closest("[data-skill]");
+    if (el && e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); detail(el); } });
 }
 
 if (!VIEWS[location.hash]) history.replaceState(null, "", "#version");

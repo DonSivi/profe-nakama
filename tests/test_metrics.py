@@ -144,12 +144,56 @@ class Collect(unittest.TestCase):
         m = self.measure(s)["components"]["nami"]
         self.assertEqual((m["check_rejections"], m["tool_errors"]), (0, 1))
 
-    def test_a_document_generated_twice_is_regenerated(self):
+    def test_a_document_rebuilt_with_no_rejection_in_between_is_a_rebuild_not_repeated_work(self):
         s = Session()
         s.run("brook", 'python3 scripts/practice_docx.py v1.json "practicas/RA1/Práctica 1.docx"')
         s.run("brook", 'python3 scripts/practice_docx.py v2.json "practicas/RA1/Práctica 1.docx"')
         m = self.measure(s)["components"]["brook"]
-        self.assertEqual((m["regenerated_documents"], m["duplicates"]), (1, 0))
+        self.assertEqual((m["regenerated_documents"], m["rebuilds"], m["duplicates"]), (0, 1, 0))
+
+    def test_a_document_rebuilt_after_a_validator_rejected_it_is_repeated_work(self):
+        s = Session()
+        s.run("brook", 'python3 scripts/practice_docx.py v1.json "practicas/RA1/Práctica 1.docx"')
+        s.run("brook", 'python3 scripts/check_pages.py "practicas/RA1/Práctica 1.docx"', error=True)
+        s.run("brook", 'python3 scripts/practice_docx.py v2.json "practicas/RA1/Práctica 1.docx"')
+        s.run("brook", 'python3 scripts/check_pages.py "practicas/RA1/Práctica 1.docx"')       # checking is no build
+        m = self.measure(s)["components"]["brook"]
+        self.assertEqual((m["regenerated_documents"], m["rebuilds"], m["check_rejections"]), (1, 0, 1))
+
+    def test_a_rejection_of_another_document_does_not_make_a_rebuild_repeated_work(self):
+        s = Session()
+        s.run("brook", "python3 scripts/practice_docx.py a.json practicas/RA1/a.docx")
+        s.run("brook", "python3 scripts/check_pages.py practicas/RA1/b.docx", error=True)
+        s.run("brook", "python3 scripts/practice_docx.py a.json practicas/RA1/a.docx")
+        m = self.measure(s)["components"]["brook"]
+        self.assertEqual((m["regenerated_documents"], m["rebuilds"]), (0, 1))
+
+    def test_documents_with_spaces_in_their_names_are_told_apart(self):
+        s = Session()
+        s.run("brook", 'python3 scripts/practice_docx.py a.json "practicas/RA1/Práctica de la red segura.docx"')
+        s.run("brook", 'python3 scripts/practice_docx.py b.json "practicas/RA1/Rúbrica de la red segura.docx"')
+        m = self.measure(s)["components"]
+        self.assertEqual(sum(c["rebuilds"] + c["regenerated_documents"] for c in m.values()), 0)
+
+    def test_the_antologia_rebuilt_after_new_content_is_neither(self):
+        s = Session()
+        build = 'python3 scripts/anthology_docx.py book.md "antología/Antología Unidad.docx"'
+        s.use("profe-nakama:robin", "Write", {"file_path": "/t/ra1.md", "content": "…"})
+        s.run("profe-nakama:robin", build)
+        s.use(None, "Write", {"file_path": "/t/ra2.md", "content": "…"})                   # RA2's text: new content
+        s.run(None, build)
+        s.run(None, "sd 'RA2 approved' tracker.md; echo RA3 started")                       # the segment advances
+        s.run(None, build)
+        m = self.measure(s)["components"]["robin"]
+        self.assertEqual((m["regenerated_documents"], m["rebuilds"]), (0, 0))
+
+    def test_each_message_says_how_its_skill_was_found(self):
+        s = Session()
+        s.say("profe-nakama:luffy")                                                # named by Claude Code
+        s.use(None, "Write", {"file_path": "/t/ra1.md", "content": "…"})            # by its document
+        s.say(None)                                                                # carried from the last one
+        s.say(None)
+        self.assertEqual(self.measure(s)["session"]["attribution"], {"named": 1, "document": 1, "carried": 2})
 
     def test_time_counts_work_but_not_the_time_a_person_takes_to_answer(self):
         s = Session()

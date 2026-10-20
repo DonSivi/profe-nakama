@@ -6,8 +6,11 @@ subagents of that session) and measures, for each component (the skill that was 
   time         seconds of model and script work, without the time a person takes to answer
   retries      a failed tool call followed by another call of the same tool
   rejections   a validator (check_pages, pptx_checks, diagnosis) that found a document breaking a rule
-  duplicates   the same command run again after it already worked (checking again is not one); a document
-               generated more than once
+  duplicates   the same command run again after it already worked (checking again is not one)
+  repeated     a document built again after a validator rejected its previous build (the user's rejections come
+               from the verdicts); built again after new content (a new RA part, or a new RA's text) it is the next
+               version; built again with neither in between it is a «rebuild», counted apart
+  attribution  how each message's skill was found: named by Claude Code, by the document it works on, or carried
   iterations   messages from the person while that component was active
   models       the model of each message, its effort level and its thinking tokens
 Work belongs to the skill whose document it touches (its script or its folder), else to the skill loaded last (by name
@@ -45,7 +48,15 @@ CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis)\.py\b")
 # Work on the summary: its rules, its generator, or a path in its folder (resumen/ for the teacher, summary/ in the topic).
 SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\"'/])(?:resumen|summary)/")
 NOT_A_MODEL = {"<synthetic>", "?"}       # records Claude Code writes for an API error
-DOCUMENT = re.compile(r"""scripts/\w+\.py\b.*?["']?([^"'\s]+\.(?:docx|pptx))["']?""")
+# A document a script works on: a quoted path may hold spaces («Antología Redes domésticas seguras.docx»).
+_DOCUMENT = re.compile(r"""scripts/\w+\.py\b.*?(?:"([^"]+\.(?:docx|pptx))"|'([^']+\.(?:docx|pptx))'|([^"'\s]+\.(?:docx|pptx)))""")
+
+
+def documents_in(command):
+    """The documents named in a script's command, full paths included."""
+    return [next(g for g in groups if g) for groups in _DOCUMENT.findall(command)]
+# The text of a new learning outcome: a document built again after it is the next version, not repeated work.
+RA_SOURCE = re.compile(r"(?:^|[\s\"'/>])ra\d+\.md\b")
 
 
 def read_session(path):
@@ -93,7 +104,7 @@ def _human(r):
 def _blank():
     return {"messages": 0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
             "tokens_by_model": {}, "tool_calls": 0, "tool_errors": 0, "check_rejections": 0, "retries": 0, "duplicates": 0,
-            "regenerated_documents": 0, "tool_seconds": 0.0, "active_seconds": 0.0, "iterations": 0,
+            "regenerated_documents": 0, "rebuilds": 0, "tool_seconds": 0.0, "active_seconds": 0.0, "iterations": 0,
             "models": {}, "efforts": {}, "thinking_tokens": 0}
 
 
@@ -115,7 +126,7 @@ RA_MARK = re.compile(r"\bRA ?(\d{1,2})\b|[Rr]esultado de aprendizaje (\d{1,2})\b
 # After the last outcome: the summary, the presentation, the project, the exam and the plan.
 CLOSING = {"clover", "nami", "sanji", "zoro", "franky"}
 SEGMENT_FIGURES = ("messages", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "tool_calls",
-                   "tool_errors", "check_rejections", "retries", "duplicates", "regenerated_documents", "tool_seconds",
+                   "tool_errors", "check_rejections", "retries", "duplicates", "regenerated_documents", "rebuilds", "tool_seconds",
                    "active_seconds", "iterations")
 
 
@@ -163,7 +174,12 @@ def measure(timeline, everything=None):
     loaded = None                   # the skill Claude Code loaded last
     segment = "arranque"
     seen_ids, tools, calls = set(), {}, defaultdict(list)
-    commands, documents = defaultdict(int), defaultdict(int)
+    commands = defaultdict(int)
+    # Each document built: the part of the run it was built in, the RA texts written by then, and whether a validator
+    # rejected it since. Building it again counts as repeated work only after a rejection; after new content (a new RA
+    # part, or a new RA's text) it is the next version; with nothing in between it is a «rebuild», kept apart.
+    documents, sources = {}, 0
+    found = {"named": 0, "document": 0, "carried": 0}       # how each message's skill was found
     prev = None
     for r in timeline:
         kind = r.get("type")
@@ -177,6 +193,8 @@ def measure(timeline, everything=None):
             owner = _owner(msg)
             if owner and current not in KEEP_THEIR_WORK:
                 current = owner
+            if msg.get("id") not in seen_ids:
+                found["document" if owner and current == owner else "named" if skill else "carried"] += 1
             if current in CLOSING:
                 segment = "cierre"
             elif segment != "cierre":
@@ -238,15 +256,26 @@ def measure(timeline, everything=None):
                     c["tool_errors"] += 1
                     if CHECK.search(command):
                         c["check_rejections"] += 1     # a validator found a document that breaks a rule
+                        named = documents_in(command) or [d for d, b in documents.items() if b["who"] == who]
+                        for doc in named:
+                            if doc in documents:
+                                documents[doc]["rejected"] = True
                     continue
+                path = str(args.get("file_path", "")) if name in ("Write", "Edit", "MultiEdit") else \
+                    command if name == "Bash" and ">" in command else ""
+                if RA_SOURCE.search(path):
+                    sources += 1
                 if name == "Bash":
                     commands[(who, command)] += 1
                     if commands[(who, command)] > 1 and not CHECK.search(command):
                         c["duplicates"] += 1
-                    for doc in DOCUMENT.findall(command):
-                        documents[(who, doc)] += 1
-                        if documents[(who, doc)] > 1:
+                    for doc in ([] if CHECK.search(command) else documents_in(command)):
+                        before = documents.get(doc)
+                        if before and before["rejected"]:
                             c["regenerated_documents"] += 1
+                        elif before and before["segment"] == seg and before["sources"] == sources:
+                            c["rebuilds"] += 1
+                        documents[doc] = {"who": who, "segment": seg, "sources": sources, "rejected": False}
     comps = defaultdict(_blank)
     for (_, name), c in parts.items():
         _merge(comps[name], c)
@@ -264,7 +293,7 @@ def measure(timeline, everything=None):
                         # headless runs write no turn times: then the components' own time
                         "active_seconds": round(sum(turns) / 1000 if turns else
                                                 sum(c["active_seconds"] for c in comps.values()), 1),
-                        "gentle_ai": uses_gentle_ai(everything),
+                        "gentle_ai": uses_gentle_ai(everything), "attribution": found,
                         "claude_code": next((r["version"] for r in everything if r.get("version")), None)},
             "components": {k: comps[k] for k in sorted(comps)},
             "segments": {"arranque": slim("arranque"),

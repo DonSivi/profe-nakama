@@ -146,7 +146,7 @@ Cada versión hace el mismo trabajo de prueba (antologia-ra1, unidad-completa) e
 | 🔋 Consumo <sub>miles de tokens</sub> | **182 224** | — |
 | ✍️ Texto escrito por el modelo <sub>miles de tokens</sub> | **447** | — |
 | ⏱️ Tiempo de trabajo <sub>minutos</sub> | **129** | — |
-| 🔁 Trabajo repetido <sub>veces</sub> | **27** | — |
+| 🔁 Trabajo repetido <sub>veces</sub> | **0** | — |
 | ♻️ Reintentos <sub>veces</sub> | **10** | — |
 | ⚠️ Errores <sub>veces</sub> | **12** | — |
 | 💬 Iteraciones <sub>mensajes</sub> | **69** | — |
@@ -159,13 +159,13 @@ Cada versión hace el mismo trabajo de prueba (antologia-ra1, unidad-completa) e
 | Componente | 🔋 Consumo <sub>miles de tokens</sub> | ⏱️ Tiempo <sub>minutos</sub> | 🔁 Dobles | ♻️ Reintentos | Cambio en consumo |
 | --- | --- | --- | --- | --- | --- |
 | Orquestación | 977 | 1,2 | 0 | 2 | — |
-| Antología | 13 766 | 24,6 | 24 | 0 | — |
+| Antología | 13 766 | 24,6 | 0 | 0 | — |
 | Resumen | 5 809 | 3,7 | 0 | 0 | — |
 | Cuestionarios | 8 897 | 7,8 | 0 | 1 | — |
 | Prácticas | 12 947 | 11,8 | 0 | 0 | — |
 | Proyecto | 18 572 | 3 | 0 | 0 | — |
 | Examen | 15 327 | 3,4 | 0 | 2 | — |
-| Presentación | 98 570 | 71 | 3 | 5 | — |
+| Presentación | 98 570 | 71 | 0 | 5 | — |
 | Planeamiento | 6 596 | 1,5 | 0 | 0 | — |
 | Limpieza | 647 | 0,4 | 0 | 0 | — |
 
