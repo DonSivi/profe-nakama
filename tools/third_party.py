@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TERCEROS = ROOT / "plugins" / "profe-nakama" / "third-party-skills"
-UA = {"User-Agent": "profe-nakama-maintenance (https://github.com/DonSivi/skill-profe-nakama)"}
+UA = {"User-Agent": "profe-nakama-maintenance (https://github.com/DonSivi/profe-nakama)"}
 
 # folder -> (owner/repo, path of the skill inside that repository, files that were copied)
 FUENTES = {

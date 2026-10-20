@@ -38,7 +38,7 @@ OPENVERSE = "https://api.openverse.org/v1/images/"
 UNSPLASH = "https://api.unsplash.com"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 # Identifies the tool to the image services, as their API policies ask; the contact is the public project page.
-UA = {"User-Agent": "profe-nakama (educational teaching materials; https://github.com/DonSivi/skill-profe-nakama)"}
+UA = {"User-Agent": "profe-nakama (educational teaching materials; https://github.com/DonSivi/profe-nakama)"}
 FREE = re.compile(r"^(CC0|Public domain|PD|CC BY(-SA)? [0-9.]+|Unsplash License)", re.I)
 
 

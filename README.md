@@ -49,7 +49,7 @@ La instalación tiene dos pasos y se hace **una sola vez**: agregar el catálogo
 Escribí estos dos comandos dentro de Claude Code:
 
 ```text
-/plugin marketplace add DonSivi/skill-profe-nakama
+/plugin marketplace add DonSivi/profe-nakama
 /plugin install profe-nakama@profe-nakama
 ```
 
@@ -58,12 +58,12 @@ El segundo abre la ficha del plugin: elegí **Install for you (user scope)** par
 ### En VS Code
 
 1. En el panel de Claude Code, escribí `/plugins` para abrir **Manage plugins**.
-2. En la pestaña **Marketplaces**, agregá `DonSivi/skill-profe-nakama`.
+2. En la pestaña **Marketplaces**, agregá `DonSivi/profe-nakama`.
 3. En la pestaña **Plugins**, buscá **profe-nakama**, presioná **Install** y elegí **Install for you**.
 
 ### En la app de escritorio
 
-1. Agregá el catálogo una vez: en una sesión de la pestaña **Code**, escribí `/plugin marketplace add DonSivi/skill-profe-nakama` en el cuadro de texto, como si fuera un mensaje.
+1. Agregá el catálogo una vez: en una sesión de la pestaña **Code**, escribí `/plugin marketplace add DonSivi/profe-nakama` en el cuadro de texto, como si fuera un mensaje.
 2. Presioná el botón **+** junto al cuadro de texto, elegí **Plugins** y luego **Add plugin**.
 3. Elegí **profe-nakama** y la opción para tu cuenta.
 
@@ -128,7 +128,7 @@ Tus documentos y tus preferencias en `~/.profe-nakama/` no se borran.
 
 ## Reportar un problema
 
-Abrí un reporte en [Issues](https://github.com/DonSivi/skill-profe-nakama/issues), contando qué estabas haciendo y qué pasó. El repositorio no acepta contribuciones de código.
+Abrí un reporte en [Issues](https://github.com/DonSivi/profe-nakama/issues), contando qué estabas haciendo y qué pasó. El repositorio no acepta contribuciones de código.
 
 ## Licencia
 
