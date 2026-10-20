@@ -558,6 +558,8 @@ dialog .donut { width: 180px; height: 180px; animation: donut-in 520ms var(--eas
 .split { display: flex; gap: 3px; height: 26px; }
 .split i { display: block; border: 2px solid var(--ink); min-width: 8px; transition: flex-grow 320ms var(--ease-out); }
 .split i.hatch { background-image: repeating-linear-gradient(45deg, rgba(20,20,20,.55) 0 1.5px, transparent 1.5px 6px); }
+.waffle { display: grid; grid-template-columns: repeat(20, 1fr); gap: 2px; margin-top: 16px; }
+.waffle i { aspect-ratio: 1; background: var(--ink); } .waffle i.u { background: var(--red); }
 .kinds { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; font-size: 15px; }
 .kinds li { display: flex; align-items: center; gap: 6px; padding: 1px 4px; margin: 0 -4px; }
 .kinds .sw { width: 11px; height: 11px; flex: none; border: 1.5px solid var(--ink); }
@@ -1056,6 +1058,17 @@ function why(w, k) {
   const said = parts.filter(([key]) => Math.round(total(key))).map(([key, text]) => `${nv(total(key), "veces", true)} ${text}`);
   return said.length ? `<p class="cap">${said.join(", ")}.</p>` : "";
 }
+function waffle(w) {
+  // Who rejected what was redone: 100 squares, each 1% (the user's share in red, the validators' in ink).
+  const user = sumSkills(w, "tuyos"), checks = Math.max(sumSkills(w, "dobles") - user, 0), all = user + checks || 1;
+  const red = Math.round(user / all * 100);
+  return `<div class="waffle" role="img" aria-label="${red}% rechazado por el usuario, ${100 - red}% por un validador">` +
+    Array.from({length: 100}, (_, i) => `<i class="${i < red ? "u" : ""}"></i>`).join("") + `</div>` +
+    `<ul class="kinds"><li class="${user >= checks ? "top" : ""}"><i class="sw" style="background-color:var(--red)"></i><span class="kn">El usuario</span>` +
+    `<b>${nv(user, "veces", true)}<small>${nv(user / all * 100, "%")}</small></b></li>` +
+    `<li class="${checks > user ? "top" : ""}"><i class="sw" style="background-color:var(--ink)"></i><span class="kn">Un validador</span>` +
+    `<b>${nv(checks, "veces", true)}<small>${nv(checks / all * 100, "%")}</small></b></li></ul>`;
+}
 const kindCols = (field, unit) => KINDS.map(k => ({label: k.name, unit, get: w => unit === "M" ? w.tipos[k.key][field] / 1e6 : w.tipos[k.key][field]}));
 const skillCol = (label, k, unit) => [{label, unit, get: w => w[k]}];
 const ticks = w => { const reviewed = Object.entries(w.skills).filter(([, s]) => s.primera != null);
@@ -1079,8 +1092,8 @@ const CARDS = [
   {ic: "consumo", q: "¿Cómo se repartieron los tokens?", tip: "Los tokens de cada tipo: contexto, entrada y salida. El contexto suele ser casi todo, porque se vuelve a procesar en cada respuesta.",
    body: w => kindsList(w, "tokens", "M"), full: w => kindsList(w, "tokens", "M"), cols: kindCols("tokens", "M")},
   {ic: "dobles", q: "¿Dónde repitió trabajo?", tip: "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazó el usuario.",
-   body: w => Math.round(w.dobles) ? bars(w, "dobles", "veces", 5) + why(w, "dobles") : none(...NO_REDO),
-   full: w => Math.round(w.dobles) ? bars(w, "dobles", "veces") + why(w, "dobles") : none(...NO_REDO),
+   body: w => Math.round(w.dobles) ? bars(w, "dobles", "veces", 3) + waffle(w) : none(...NO_REDO),
+   full: w => Math.round(w.dobles) ? bars(w, "dobles", "veces") + waffle(w) : none(...NO_REDO),
    more: w => hidden(w, "dobles"), cols: skillCol("Trabajo repetido", "dobles", "veces")},
   {ic: "primera", q: "¿Dónde salió a la primera?", tip: "Según la revisión que el usuario hace de cada documento.",
    body: ticks, full: ticks, cols: [{label: "A la primera", unit: "%", get: w => w.primera}]},

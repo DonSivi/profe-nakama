@@ -1267,6 +1267,24 @@
      "corrections": 2,
      "issues": 0,
      "note": "Examen: título del caso y tabla sin centrar ni total"
+    },
+    "usopp": {
+     "first_try": true,
+     "corrections": 0,
+     "issues": 0,
+     "note": "Sin rechazos en la revisión del creador (2026-10-20)"
+    },
+    "franky": {
+     "first_try": true,
+     "corrections": 0,
+     "issues": 0,
+     "note": "Sin rechazos en la revisión del creador (2026-10-20)"
+    },
+    "clover": {
+     "first_try": true,
+     "corrections": 0,
+     "issues": 0,
+     "note": "Sin rechazos en la revisión del creador (2026-10-20)"
     }
    },
    "beta": true,
