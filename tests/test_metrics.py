@@ -55,12 +55,12 @@ class Session:
         """A tool call of any kind (Read, Write…) and its result."""
         self.result(self.say(skill, tool=(name, args)), error=error, after=took)
 
-    def result(self, tool_id, error=False, after=1):
+    def result(self, tool_id, error=False, after=1, output="ok"):
         self.records.append({"type": "user", "timestamp": self._ts(after), "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": tool_id, "is_error": error, "content": "ok"}]}})
+            {"type": "tool_result", "tool_use_id": tool_id, "is_error": error, "content": [{"type": "text", "text": output}]}]}})
 
-    def run(self, skill, command, error=False, took=1):
-        self.result(self.say(skill, tool=("Bash", {"command": command})), error=error, after=took)
+    def run(self, skill, command, error=False, took=1, output="ok"):
+        self.result(self.say(skill, tool=("Bash", {"command": command})), error=error, after=took, output=output)
 
     def save(self, folder):
         path = Path(folder) / "session.jsonl"
@@ -174,6 +174,62 @@ class Collect(unittest.TestCase):
         s.run("brook", 'python3 scripts/practice_docx.py b.json "practicas/RA1/Rúbrica de la red segura.docx"')
         m = self.measure(s)["components"]
         self.assertEqual(sum(c["rebuilds"] + c["regenerated_documents"] for c in m.values()), 0)
+
+    # How the model really runs the validators: inside its own script, which ends well although the check failed.
+    PRACTICE = ('cd "$H/practices" && python3 - <<\'EOF\'\nimport json, subprocess\nfrom practice_docx import build\n'
+                'build(json.load(open("practica1_ra4.json")), "$M/prácticas/RA4/Práctica 1 RA4.docx")\n'
+                'subprocess.run(["python3", "scripts/check_pages.py", "$M/prácticas/RA4/Práctica 1 RA4.docx"])\nEOF')
+    PAGES = ("Ocupación estimada por página: 1 (texto): 43%, 2 (texto): 88%\n"
+             "FALLA página 1: hueco de 57% porque «Parte 1 – Los ocho mensajes» pasa entero a la página siguiente\n1 falla(s)")
+
+    def test_a_validator_failure_printed_by_a_script_that_ends_well_is_a_rejection(self):
+        s = Session()
+        s.run("profe-nakama:brook", self.PRACTICE, output=self.PAGES)
+        s.run(None, self.PRACTICE, output="Ocupación estimada por página: 1 (texto): 91%\nPASS")      # fixed and rebuilt
+        m = self.measure(s)["components"]["brook"]
+        self.assertEqual((m["check_rejections"], m["tool_errors"], m["regenerated_documents"]), (1, 0, 1))
+
+    def test_pptx_checks_counters_above_zero_are_a_rejection_and_zeros_are_not(self):
+        s = Session()
+        build = 'python3 scripts/presentation_pptx.py presentation/s.json "$M/presentación/Redes domésticas seguras.pptx"'
+        check = "Texto que no entra en su caja: {}\nTamaño de letra menor al mínimo: 0\nFormas encimadas o fuera de la diapositiva: {}\nFuentes incrustadas: Lexend"
+        s.run("profe-nakama:nami", build + " && python3 scripts/pptx_checks.py out.pptx", output=check.format(11, 2))
+        s.run(None, build + " && python3 scripts/pptx_checks.py out.pptx", output=check.format(0, 0))
+        s.run(None, build, output="ok")
+        m = self.measure(s)["components"]["nami"]
+        self.assertEqual((m["check_rejections"], m["regenerated_documents"], m["rebuilds"]), (1, 1, 1))
+
+    def test_a_deck_built_by_the_topics_own_build_script_and_rejected_is_rebuilt_as_repeated_work(self):
+        s = Session()
+        cmd = 'cd "$H/presentation" && python3 build_ra1.py /tmp/pn_figs/ra1.pptx && python3 "$S/pptx_checks.py" /tmp/pn_figs/ra1.pptx'
+        s.use("profe-nakama:nami", "Skill", {"skill": "profe-nakama:nami"})
+        s.run(None, cmd, output="Texto que no entra en su caja: 11\nFormas encimadas o fuera de la diapositiva: 25")
+        s.run(None, "cd presentation && sd 'size=16' 'size=18' diapositivas.py")
+        s.run(None, cmd, output="Texto que no entra en su caja: 0\nFuentes incrustadas: Lexend")
+        m = self.measure(s)["components"]["nami"]
+        self.assertEqual((m["check_rejections"], m["regenerated_documents"]), (1, 1))
+
+    def test_a_rejection_naming_no_document_falls_on_the_skills_last_built_document(self):
+        s = Session()
+        doc = '"$M/resumen/Resumen Redes domésticas seguras.docx"'
+        s.run("profe-nakama:robin", f"python3 scripts/summary_docx.py s.json {doc}")
+        s.run(None, "cd summary && python3 - <<'EOF'\nfrom check_pages import main\nmain(['out'])\nEOF",
+              output="FALLA página 6: hueco de 79% por el salto de página antes de «RESULTADO DE APRENDIZAJE»")
+        s.run(None, f"python3 scripts/summary_docx.py s.json {doc}")
+        m = self.measure(s)["components"]["clover"]
+        self.assertEqual((m["check_rejections"], m["regenerated_documents"]), (1, 1))
+
+    def test_a_diagnosis_with_findings_is_a_rejection(self):
+        s = Session()
+        s.run("profe-nakama:chopper", 'python3 scripts/diagnosis.py "$M"',
+              output="Diagnóstico de «Redes» (versión actual del plugin: 1.0.0)\n\nAntología: 2 hallazgo(s)\n\nPrácticas: todo bien")
+        s.run(None, 'python3 scripts/diagnosis.py "$M"', output="Antología: todo bien")
+        self.assertEqual(self.measure(s)["components"]["chopper"]["check_rejections"], 1)
+
+    def test_reading_a_validators_source_is_no_rejection(self):
+        s = Session()
+        s.run("profe-nakama:robin", "sed -n 60,200p scripts/summary_docx.py", output='    for p in problems:\n        print("FALLA", p)')
+        self.assertEqual(sum(c["check_rejections"] for c in self.measure(s)["components"].values()), 0)
 
     def test_the_antologia_rebuilt_after_new_content_is_neither(self):
         s = Session()
@@ -545,6 +601,32 @@ class Results(unittest.TestCase):
         v = self.data([run], {})["versions"][0]
         self.assertTrue(v["legacy"])
         self.assertEqual(v["ras"], 1)                      # a scenario without a file counts as one RA
+
+    def test_a_run_can_be_kept_as_beta(self):
+        metrics.record(self.session(gentle=True), "1.0.0", "practica", self.results, beta=True, beta_reason="Reparto impreciso.")
+        metrics.record(self.session(gentle=True, name="b"), "1.1.0", "practica", self.results)
+        runs = self.runs()
+        self.assertEqual([(r["beta"], r.get("beta_reason")) for r in runs], [(True, "Reparto impreciso."), (False, None)])
+        with contextlib.redirect_stdout(io.StringIO()):
+            metrics.main(["collect", str(self.session(gentle=True, name="c")), "--version", "1.2.0", "--scenario", "practica",
+                          "--beta", "--results", str(self.results)])
+        self.assertTrue(self.runs()[-1]["beta"])
+
+    def test_the_readme_shows_nothing_from_beta_runs(self):
+        metrics.record(self.session(gentle=True), "1.0.0", "practica", self.results, beta=True)
+        section = benchmark_report.readme_section(self.runs())
+        self.assertIn("Todavía no hay una versión estable medida.", section)
+        self.assertNotIn("1.0.0", section)
+
+    def test_beta_versions_are_marked_and_never_compared_with_stable_ones(self):
+        metrics.record(self.session(gentle=True), "1.0.0", "practica", self.results, beta=True, beta_reason="Reparto impreciso.")
+        metrics.record(self.session(gentle=True, name="b"), "1.1.0", "practica", self.results)
+        versions = self.data(self.runs(), {})["versions"]
+        self.assertEqual([(v["version"], v["beta"], v["beta_reason"]) for v in versions],
+                         [("1.0.0", True, "Reparto impreciso."), ("1.1.0", False, None)])
+        section = benchmark_report.readme_section(self.runs())
+        self.assertIn("**1.1.0**", section)
+        self.assertNotIn("1.0.0", section)
 
     def test_the_skills_screen_has_every_skill_with_its_icon(self):
         page = benchmark_report.page([])

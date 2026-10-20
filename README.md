@@ -137,46 +137,5 @@ Uso permitido, sin modificación ni redistribución. **Los documentos que gener�
 ## Rendimiento por versión
 
 <!-- benchmarks:start -->
-
-Cada versión hace el mismo trabajo de prueba (antologia-ra1, unidad-completa) en Claude Code con gentle-ai. El cambio compara **1.0.0** con la versión anterior; 🟢 es mejora y 🔴 empeora.
-
-| | **1.0.0** | Cambio |
-| --- | --- | --- |
-| 💰 Costo <sub>USD</sub> | **US$ 82,53** | — |
-| 🔋 Consumo <sub>miles de tokens</sub> | **182 224** | — |
-| ✍️ Texto escrito por el modelo <sub>miles de tokens</sub> | **447** | — |
-| ⏱️ Tiempo de trabajo <sub>minutos</sub> | **129** | — |
-| 🔁 Trabajo repetido <sub>veces</sub> | **0** | — |
-| ♻️ Reintentos <sub>veces</sub> | **10** | — |
-| ⚠️ Errores <sub>veces</sub> | **12** | — |
-| 💬 Iteraciones <sub>mensajes</sub> | **69** | — |
-| ✅ Aprobado a la primera <sub>% de componentes</sub> | **—** | — |
-| ✏️ Correcciones pedidas <sub>veces</sub> | **—** | — |
-| 🐞 Problemas en el documento final <sub>problemas</sub> | **—** | — |
-
-<details><summary>Por componente en 1.0.0</summary>
-
-| Componente | 🔋 Consumo <sub>miles de tokens</sub> | ⏱️ Tiempo <sub>minutos</sub> | 🔁 Dobles | ♻️ Reintentos | Cambio en consumo |
-| --- | --- | --- | --- | --- | --- |
-| Orquestación | 977 | 1,2 | 0 | 2 | — |
-| Antología | 13 766 | 24,6 | 0 | 0 | — |
-| Resumen | 5 809 | 3,7 | 0 | 0 | — |
-| Cuestionarios | 8 897 | 7,8 | 0 | 1 | — |
-| Prácticas | 12 947 | 11,8 | 0 | 0 | — |
-| Proyecto | 18 572 | 3 | 0 | 0 | — |
-| Examen | 15 327 | 3,4 | 0 | 2 | — |
-| Presentación | 98 570 | 71 | 0 | 5 | — |
-| Planeamiento | 6 596 | 1,5 | 0 | 0 | — |
-| Limpieza | 647 | 0,4 | 0 | 0 | — |
-
-</details>
-
-```mermaid
-xychart-beta
-    title "Consumo por versión (miles de tokens)"
-    x-axis ["1.0.0"]
-    bar [182224]
-```
-
-El informe completo, con cada medida por componente y versión, está en `benchmarks/report.html`.
+_Todavía no hay una versión estable medida._
 <!-- benchmarks:end -->

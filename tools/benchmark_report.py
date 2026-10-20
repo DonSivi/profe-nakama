@@ -21,7 +21,8 @@ DIMENSIONS = [
     ("tiempo", "Tiempo de trabajo", "minutos", lambda c: c["active_seconds"] / 60, False),
     ("dobles", "Trabajo repetido", "veces", lambda c: c["regenerated_documents"], False),
     ("reintentos", "Reintentos", "veces", lambda c: c["retries"], False),
-    ("errores", "Errores", "veces", lambda c: c["tool_errors"] + c["duplicates"], False),
+    ("errores", "Errores", "veces", lambda c: c["tool_errors"] - c.get("failed_checks", c.get("check_rejections", 0))
+     + c.get("check_rejections", 0) + c["duplicates"], False),
     ("iteraciones", "Iteraciones", "mensajes", lambda c: c["iterations"], False),
 ]
 QUALITY = [
@@ -95,9 +96,11 @@ def _change(new, old, more_is_better):
 
 
 def readme_section(runs):
-    summary = {v: m for v, m in summarize(runs).items() if MODE in m}
+    """The README's summary, from stable runs only: beta runs are references and are never published."""
+    stable = [r for r in runs if not r.get("beta")]
+    summary = {v: m for v, m in summarize(stable).items() if MODE in m}
     if not summary:
-        return f"{START}\n_Todavía no hay mediciones._\n{END}"
+        return f"{START}\n_Todavía no hay una versión estable medida._\n{END}"
     mode = _mode(summary)
     versions = [v for v in summary if mode in summary[v]][-4:]
     latest, before = versions[-1], (versions[-2] if len(versions) > 1 else None)
@@ -295,9 +298,12 @@ RAW_KINDS = {"releido": "cache_read_tokens", "guardado": "cache_write_tokens", "
 def _figures(c, cost_per_weight):
     """What the dashboard draws for one component in one part of a run (arranque, an RA, cierre)."""
     f = {"consumo": _tokens(c) / 1e6, "tiempo": c["active_seconds"] / 60, "dobles": c["regenerated_documents"],
-         "tropiezos": c["tool_errors"] + c["duplicates"], "rechazos": c.get("check_rejections", 0),
-         "fallas": c["tool_errors"] - c.get("check_rejections", 0), "sobrantes": c["duplicates"],
+         "rechazos": c.get("check_rejections", 0), "sobrantes": c["duplicates"],
+         # scripts that failed, apart from validators that ended with an error (counted as rejections); runs measured
+         # before 2026-10-20 only counted the rejections that ended with an error
+         "fallas": c["tool_errors"] - c.get("failed_checks", c.get("check_rejections", 0)),
          "costo": _price_weight(c) * cost_per_weight}       # estimated: the session's cost shared by price weight
+    f["tropiezos"] = f["rechazos"] + f["fallas"] + f["sobrantes"]     # «Errores»: rejected, failed or done again
     for short, raw in RAW_KINDS.items():
         f["t_" + short] = c[raw]
         f["c_" + short] = c[raw] * PRICE_WEIGHT[raw] * cost_per_weight
@@ -369,7 +375,8 @@ def _versions(runs, highlights=None):
                  for k, raw in (("contexto", ["releido"]), ("entrada", ["guardado", "entrada"]), ("salida", ["salida"]))}
         out.append({
             "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
-            "legacy": parts.pop("legacy"), "highlight": highlights.get(key) or None, "parts": parts, "meta": meta,
+            "legacy": parts.pop("legacy"), "highlight": highlights.get(key) or None,
+            "beta": bool(run.get("beta")), "beta_reason": run.get("beta_reason") if run.get("beta") else None, "parts": parts, "meta": meta,
             "skills": skills, "costo": round(cost, 2), "tipos": tipos,
             "tiempo": round(sum(s["tiempo"] for s in skills.values()), 2),
             "consumo": round(sum(s["consumo"] for s in skills.values()), 3),
@@ -478,6 +485,9 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
 .info { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; cursor: help; color: var(--ink-2); border-radius: 50%; }
 .info svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .info:hover, .info:focus-visible { color: var(--ink); }
+.betabox { display: inline-flex; align-items: center; gap: 4px; } .betabox:empty { display: none; }
+.beta { display: inline-block; border: 2.5px solid var(--ink); color: var(--red); background: var(--panel); padding: 3px 10px 4px;
+  font: 700 17px/1 "Zen Kaku Gothic New", system-ui, sans-serif; letter-spacing: .04em; }
 .titlerow .info { width: 34px; height: 34px; } .titlerow .info svg { width: 26px; height: 26px; }
 #tip { position: fixed; z-index: 1000; left: 0; top: 0; width: max-content; max-width: min(300px, calc(100vw - 16px)); margin: 0;
   background: var(--ink); color: var(--paper); font: 500 14px/1.5 "Zen Kaku Gothic New", system-ui, sans-serif; padding: 10px 12px;
@@ -711,7 +721,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 
 <main class="wrap">
   <section class="view" id="home" aria-labelledby="h-home">
-    <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
+    <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-beta" class="betabox"></span><span id="home-info"></span></div>
       <p class="lead" id="lead"></p><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
     <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
@@ -785,9 +795,13 @@ function change(now, old, more) {
 }
 const same = (a, b) => a.scenarios.join("|") === b.scenarios.join("|");
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
-const cur = V[V.length - 1];
-const prevAny = V.length > 1 ? V[V.length - 2] : null;
-const prev = cur ? [...V.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
+// Beta versions are references: never compared with stable ones. While there is no stable version, the betas show.
+const STABLE = V.filter(v => !v.beta), POOL = STABLE.length ? STABLE : V;
+const cur = POOL[POOL.length - 1];
+const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
+const prev = cur ? [...POOL.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
+const vname = v => v.version + (v.beta ? " beta" : "");
+const BETA_TIP = "Medición beta: sirve solo como referencia, no como los datos de una versión estable.";
 const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
 const SKI = Object.fromEntries(SK.list.map(s => [s.key, s]));
 const skIcon = (k, cls = "") => { const s = SKI[k]; if (!s) return "";
@@ -975,9 +989,9 @@ function opens(container, selector, open) {
 }
 // The versions that measured the same work, current first, each at the chosen number of RA.
 function versionTable(cols) {
-  const others = V.filter(v => v !== cur && same(v, cur)).reverse();
+  const others = POOL.filter(v => v !== cur && same(v, cur)).reverse();
   const rows = [cur, ...others].map(v => { const w = compose(v, N);
-    return `<tr class="${v === cur ? "now" : ""}"><td>${v.version}${v === cur ? " (actual)" : ""}</td>` +
+    return `<tr class="${v === cur ? "now" : ""}"><td>${vname(v)}${v === cur ? " (actual)" : ""}</td>` +
       cols.map(c => { const x = c.get(w); return `<td>${x == null ? "—" : nv(x, c.unit)}</td>`; }).join("") + "</tr>"; }).join("");
   return `<h3>En cada versión, para <span class="rasn">${N === 1 ? "1 RA" : N + " RA"}</span></h3><div class="tablewrap"><table class="vt"><thead><tr><th>Versión</th>` +
     cols.map(c => `<th>${c.label}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>` +
@@ -1103,13 +1117,14 @@ function home() {
 function homeOnce() {
   if (!cur) return home();
   document.getElementById("h-home").textContent = `Versión ${cur.version}`;
+  document.getElementById("home-beta").innerHTML = cur.beta ? `<span class="beta">beta</span>${info(BETA_TIP + (cur.beta_reason ? " " + cur.beta_reason : ""))}` : "";
   document.getElementById("lead").textContent = cur.highlight || "";
   document.getElementById("lead").hidden = !cur.highlight;
   document.getElementById("home-info").innerHTML = info(`Se midió ${cur.work}, con gentle-ai. ` +
     (prev ? `Cada «mejor» o «peor» es contra la ${prev.version}, la versión anterior.` :
      prevAny ? `La versión anterior, la ${prevAny.version}, midió otro trabajo, así que no se compara.` : "Es la primera versión medida: todavía no hay contra qué comparar."));
-  document.getElementById("tab-home").textContent = `Versión actual ${cur.version}`;
-  document.getElementById("foot-ver").textContent = `versión ${cur.version}`;
+  document.getElementById("tab-home").textContent = `Versión actual ${vname(cur)}`;
+  document.getElementById("foot-ver").textContent = `versión ${vname(cur)}`;
   opens(document.getElementById("tiles"), ".tile", t => {
     const m = M.find(x => x.key === t.dataset.key), w = W(), raw = w[m.key];
     openModal(m.name, icon(m.key, "ic sm"), `<p class="tq">${m.q}</p><p class="m-big">${raw == null ? "Sin revisar" : nv(raw, m.unit)}</p>` +
@@ -1126,14 +1141,15 @@ function homeOnce() {
 let charts = [], built = false, vs = [];
 function compare() {
   const body = document.getElementById("c-body"), lead = document.getElementById("c-lead");
-  vs = cur ? V.filter(v => same(v, cur)).slice(-5) : [];
-  const left = cur ? V.filter(v => !same(v, cur)).map(v => v.version) : [];
+  vs = cur ? POOL.filter(v => same(v, cur)).slice(-5) : [];
+  const left = cur ? POOL.filter(v => !same(v, cur)).map(v => v.version) : [];
   if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; built = true; return; }
   const ws = vs.map(v => compose(v, N)), single = vs.length < 2;
   const a = single ? null : ws[ws.length - 2], b = ws[ws.length - 1], first = ws[0];
-  lead.innerHTML = single ? `Por ahora hay una sola versión medida: la <b>${b.version}</b> es el punto de partida. ` +
+  lead.innerHTML = (cur.beta ? "Todavía no hay una versión estable medida: estos puntos son mediciones beta, solo como referencia. " : "") +
+    (single ? `Por ahora hay una sola versión medida: la <b>${vname(vs[vs.length - 1])}</b> es el punto de partida. ` +
     "Cada versión nueva se suma a estos gráficos, hasta las últimas 5, sobre el mismo trabajo."
-    : `Las ${vs.length} últimas versiones, sobre el mismo trabajo. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`;
+    : `Las ${vs.length} últimas versiones, sobre el mismo trabajo. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`);
   const better = [], worse = [];
   for (const m of M) { const c = a ? change(b[m.key], a[m.key], m.more) : null; if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
   const list = xs => xs.length ? xs.join(", ") : "nada";
@@ -1141,7 +1157,7 @@ function compare() {
   const verdict = m => {
     const c = a ? change(b[m.key], a[m.key], m.more) : null, cf = change(b[m.key], first[m.key], m.more);
     if (b[m.key] == null) return `La ${b.version} todavía no tiene revisión de calidad.`;
-    if (single) return `Punto de partida: ${nv(b[m.key], m.unit, true)}${m.unit === "%" ? "" : ` para ${ras}`}.`;
+    if (single) return `Punto de partida: ${nv(b[m.key], m.unit, m.unit === "veces")}${m.unit === "%" ? "" : ` para ${ras}`}.`;
     return !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que la ${a.version}.` :
       `${c.up ? "Subió" : "Bajó"} ${c.amount} contra la ${a.version}: ${c.good ? "mejoró" : "empeoró"}.` +
       (vs.length > 2 && cf && cf.cls ? ` Desde la ${first.version}, ${cf.up ? "subió" : "bajó"} ${cf.amount}.` : "");
@@ -1152,7 +1168,7 @@ function compare() {
       `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
       `<p class="verdict">${verdict(m)}</p></div>`).join("")}</div>` +
     `<div class="block"><h2>Todos los números</h2><p class="intro">Cada medida en las últimas versiones, para ${ras}.</p><div class="tablewrap"><table class="all">` +
-    `<thead><tr><th>Medida</th>${vs.map(v => `<th>${v.version}</th>`).join("")}</tr></thead><tbody>` +
+    `<thead><tr><th>Medida</th>${vs.map(v => `<th>${vname(v)}</th>`).join("")}</tr></thead><tbody>` +
     M.map(m => { const xs = ws.map(w => w[m.key]), ok = xs.filter(x => x != null), worst = ok.length ? (m.more ? Math.min(...ok) : Math.max(...ok)) : null;
       return `<tr><td>${m.name}</td>${xs.map((x, i) => { const last = i === xs.length - 1, prevx = i ? xs[i - 1] : null;
         const arrow = last && prevx != null && x != null && Math.abs(x - prevx) > 1e-9 ? (x > prevx ? "▲ " : "▼ ") : "";
@@ -1165,7 +1181,7 @@ function compare() {
   for (const m of M) {
     const n = vs.length;
     const chart = new Chart(document.getElementById(`c-${m.key}`), {type: "line",
-      data: {labels: vs.map(v => v.version), datasets: [{data: ws.map(w => w[m.key]), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: true,
+      data: {labels: vs.map(vname), datasets: [{data: ws.map(w => w[m.key]), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: true,
         pointRadius: vs.map((_, i) => i === n - 1 ? 6 : 4), pointBackgroundColor: vs.map((_, i) => i === n - 1 ? red : css("--panel")),
         pointBorderColor: vs.map((_, i) => i === n - 1 ? red : ink), pointBorderWidth: 2.5}]},
       plugins: [{id: "labels", afterDatasetsDraw(ch) { const {ctx} = ch, ys = ch.data.datasets[0].data; ch.getDatasetMeta(0).data.forEach((pt, i) => {

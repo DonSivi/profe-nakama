@@ -21,7 +21,9 @@ project, exam or plan work on): each part keeps its own figures per component, s
 
 Usage:
   python3 tools/metrics.py collect <session.jsonl> [--version 1.0.0 --scenario <name>]
+      [--beta [--beta-reason "…"]]
       print the measurement as JSON; with --version, keep it in benchmarks/results.json as that version's run
+      (--beta keeps it as a reference only: never compared with stable versions, never in the README)
       (clean or gentle-ai is detected from the session; measuring the same version again replaces it)
   python3 tools/metrics.py verdict --version 1.0.0 --scenario <name> --component robin --first-try no
       --corrections 2 --issues 0 [--note "…"] [--mode clean]
@@ -48,13 +50,32 @@ CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis)\.py\b")
 # Work on the summary: its rules, its generator, or a path in its folder (resumen/ for the teacher, summary/ in the topic).
 SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\"'/])(?:resumen|summary)/")
 NOT_A_MODEL = {"<synthetic>", "?"}       # records Claude Code writes for an API error
-# A document a script works on: a quoted path may hold spaces («Antología Redes domésticas seguras.docx»).
-_DOCUMENT = re.compile(r"""scripts/\w+\.py\b.*?(?:"([^"]+\.(?:docx|pptx))"|'([^']+\.(?:docx|pptx))'|([^"'\s]+\.(?:docx|pptx)))""")
+# Any document a command names, quoted (it may hold spaces) or not.
+ANY_DOCUMENT = re.compile(r""""([^"]+\.(?:docx|pptx))"|'([^']+\.(?:docx|pptx))'|([^"'\s=(]+\.(?:docx|pptx))\b""")
+# The plugin's generators, and the topic's own build scripts (build_ra1.py, build_deck.py): a command that runs or imports
+# one builds the documents it names, in a pipeline or a heredoc.
+GENERATOR = re.compile(r"\b(?:anthology_docx|finish_anthology|practice_docx|questionnaire_docx|summary_docx|exam_docx|"
+                       r"project_docx|teaching_plan_docx|presentation_pptx|pptx_merge|pptx_engine)\b|\bbuild_\w+\.py\b")
+# What the validators print when a document breaks a rule; the model often runs them from its own scripts, which end
+# well even when the check failed: check_pages «FALLA …», pptx_checks «<problem>: N», diagnosis «<category>: N hallazgo(s)».
+CHECK_FAILED = re.compile(r"(?m)^\s*(?:FALLA|FAIL)\b|^(?:Texto que no entra en su caja|Tamaño de letra menor al mínimo|"
+                          r"Formas encimadas o fuera de la diapositiva|Contenido no centrado en su contenedor|"
+                          r"Etiquetas fuera del borde de la pantalla|Términos fuera del alcance de la unidad|"
+                          r"Elementos que entran «con anterior»): [1-9]\d*\s*$|^[^\n:]+: [1-9]\d* hallazgo\(s\)\s*$")
 
 
-def documents_in(command):
-    """The documents named in a script's command, full paths included."""
-    return [next(g for g in groups if g) for groups in _DOCUMENT.findall(command)]
+def named_documents(command):
+    """Every document a command names, once each, in order."""
+    return list(dict.fromkeys(next(g for g in groups if g) for groups in ANY_DOCUMENT.findall(command)))
+
+
+def _result_text(block):
+    content = block.get("content")
+    if isinstance(content, list):
+        return "\n".join(c.get("text", "") for c in content if isinstance(c, dict))
+    return content if isinstance(content, str) else ""
+
+
 # The text of a new learning outcome: a document built again after it is the next version, not repeated work.
 RA_SOURCE = re.compile(r"(?:^|[\s\"'/>])ra\d+\.md\b")
 
@@ -104,7 +125,7 @@ def _human(r):
 def _blank():
     return {"messages": 0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
             "tokens_by_model": {}, "tool_calls": 0, "tool_errors": 0, "check_rejections": 0, "retries": 0, "duplicates": 0,
-            "regenerated_documents": 0, "rebuilds": 0, "tool_seconds": 0.0, "active_seconds": 0.0, "iterations": 0,
+            "regenerated_documents": 0, "rebuilds": 0, "failed_checks": 0, "tool_seconds": 0.0, "active_seconds": 0.0, "iterations": 0,
             "models": {}, "efforts": {}, "thinking_tokens": 0}
 
 
@@ -126,7 +147,7 @@ RA_MARK = re.compile(r"\bRA ?(\d{1,2})\b|[Rr]esultado de aprendizaje (\d{1,2})\b
 # After the last outcome: the summary, the presentation, the project, the exam and the plan.
 CLOSING = {"clover", "nami", "sanji", "zoro", "franky"}
 SEGMENT_FIGURES = ("messages", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "tool_calls",
-                   "tool_errors", "check_rejections", "retries", "duplicates", "regenerated_documents", "rebuilds", "tool_seconds",
+                   "tool_errors", "check_rejections", "failed_checks", "retries", "duplicates", "regenerated_documents", "rebuilds", "tool_seconds",
                    "active_seconds", "iterations")
 
 
@@ -178,7 +199,7 @@ def measure(timeline, everything=None):
     # Each document built: the part of the run it was built in, the RA texts written by then, and whether a validator
     # rejected it since. Building it again counts as repeated work only after a rejection; after new content (a new RA
     # part, or a new RA's text) it is the next version; with nothing in between it is a «rebuild», kept apart.
-    documents, sources = {}, 0
+    documents, sources, last_built = {}, 0, {}
     found = {"named": 0, "document": 0, "carried": 0}       # how each message's skill was found
     prev = None
     for r in timeline:
@@ -252,14 +273,19 @@ def measure(timeline, everything=None):
                     c["retries"] += 1          # the previous call of this component failed and the same tool ran again
                 history.append((name, failed))
                 command = " ".join(str(args.get("command", "")).split()) if name == "Bash" else ""
+                # A validator rejected a document: it ended with an error, or a script printed its failure.
+                rejected = name == "Bash" and ((failed and CHECK.search(command)) or CHECK_FAILED.search(_result_text(block)))
+
+                def reject():
+                    c["check_rejections"] += 1
+                    for doc in named_documents(command) or ([last_built[who]] if who in last_built else []):
+                        if doc in documents:
+                            documents[doc]["rejected"] = True
                 if failed:
                     c["tool_errors"] += 1
-                    if CHECK.search(command):
-                        c["check_rejections"] += 1     # a validator found a document that breaks a rule
-                        named = documents_in(command) or [d for d, b in documents.items() if b["who"] == who]
-                        for doc in named:
-                            if doc in documents:
-                                documents[doc]["rejected"] = True
+                    if rejected:
+                        c["failed_checks"] += 1
+                        reject()
                     continue
                 path = str(args.get("file_path", "")) if name in ("Write", "Edit", "MultiEdit") else \
                     command if name == "Bash" and ">" in command else ""
@@ -269,13 +295,18 @@ def measure(timeline, everything=None):
                     commands[(who, command)] += 1
                     if commands[(who, command)] > 1 and not CHECK.search(command):
                         c["duplicates"] += 1
-                    for doc in ([] if CHECK.search(command) else documents_in(command)):
-                        before = documents.get(doc)
-                        if before and before["rejected"]:
-                            c["regenerated_documents"] += 1
-                        elif before and before["segment"] == seg and before["sources"] == sources:
-                            c["rebuilds"] += 1
+                    built = named_documents(command) if GENERATOR.search(command) else []
+                    previous = [documents.get(doc) for doc in built]
+                    if any(b and b["rejected"] for b in previous):
+                        c["regenerated_documents"] += 1         # one redo per command, however many files it rebuilds
+                    elif any(b and b["segment"] == seg and b["sources"] == sources for b in previous):
+                        c["rebuilds"] += 1
+                    for doc in built:
                         documents[doc] = {"who": who, "segment": seg, "sources": sources, "rejected": False}
+                    if built:
+                        last_built[who] = built[0]
+                    if rejected:
+                        reject()
     comps = defaultdict(_blank)
     for (_, name), c in parts.items():
         _merge(comps[name], c)
@@ -334,16 +365,19 @@ def _write(data, path):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def record(session, version, scenario, path=RESULTS):
+def record(session, version, scenario, path=RESULTS, beta=False, beta_reason=None):
     """Measure a session and keep it as the run of that version, scenario and mode (clean or gentle-ai).
-    Measuring the same version again replaces its run; its quality verdicts are kept."""
+    Measuring the same version again replaces its run; its quality verdicts are kept. A beta run is kept only as a
+    reference: the reports never compare it with stable versions nor publish it."""
     timeline, everything = read_session(session)
     measured = measure(timeline, everything)
     mode = "gentle-ai" if measured["session"]["gentle_ai"] else "clean"
     run = {"version": version, "scenario": scenario, "mode": mode,
            "date": timeline[0]["timestamp"][:10] if timeline else None,
            "session": measured["session"], "components": measured["components"],
-           "segments": measured["segments"], "quality": {}}
+           "segments": measured["segments"], "quality": {}, "beta": bool(beta)}
+    if beta and beta_reason:
+        run["beta_reason"] = beta_reason
     data = load(path)
     for old in data["runs"]:
         if (old["version"], old["scenario"], old["mode"]) == (version, scenario, mode):
@@ -379,6 +413,8 @@ def main(argv):
     c.add_argument("session")
     c.add_argument("--version", help="also keep it as the run of this plugin version")
     c.add_argument("--scenario", default="manual", help="scenario name (default: manual)")
+    c.add_argument("--beta", action="store_true", help="keep it as a beta run: a reference, never a stable version")
+    c.add_argument("--beta-reason", help="why the run is beta, in Spanish")
     c.add_argument("--results", default=str(RESULTS))
     v = sub.add_parser("verdict", help="keep the creator's quality verdict on a finished component")
     v.add_argument("--version", required=True)
@@ -397,7 +433,7 @@ def main(argv):
     args = parser.parse_args(argv)
     if args.command == "collect":
         if args.version:
-            out = record(args.session, args.version, args.scenario, args.results)
+            out = record(args.session, args.version, args.scenario, args.results, args.beta, args.beta_reason)
         else:
             out = measure(*read_session(args.session))
         print(json.dumps(out, ensure_ascii=False, indent=2))
