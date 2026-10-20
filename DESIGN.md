@@ -71,15 +71,16 @@ Pick the chart for the data, not for the identity.
 
 ## Interaction and motion
 
-- **Explanations** live behind an info icon (a 1.9-stroke circled «i») with an ink tooltip, never as exposed text.
+- **Explanations** live behind an info icon (a 1.9-stroke circled «i») with an ink tooltip, never as exposed text. The tooltip floats above everything and is clamped to the viewport: centred under its icon, pushed in from either edge, and flipped above when there is no room below.
 - **Tiles and cards open a detail:** on hover they rise 3 px, their outline thickens by 1.5 px of ink and an open icon appears; Enter or Space opens them too. The detail is a square panel over a blurred backdrop, with a close button, ESC, a focus trap and focus returned to its opener. It repeats the figures in full and ends with a table: the current version first, in red, then the other versions, all at the chosen number of RA.
-- **One RA selector** for every screen: changing it counts each number up or down and moves the line charts.
-- **Tables answer the pointer:** a row gets a tone-2 background and its first cell an ink underline; key rows inside a detail are focusable and get the same treatment.
+- **One RA selector** for every screen, from 1 to the RAs really measured. The figure for N RAs is the arranque, the first N RAs measured and the cierre (its share, marked as estimated, when N is fewer than the RAs measured). Changing it counts each number up or down, slides the bars and the donut's slices, and moves the line charts.
+- **Section titles** (18–22 px bold) introduce each block; their intro text uses the lead style (18 px, Ink 2).
+- **Tables answer the pointer:** a row gets a tone-2 background and its first cell an ink underline (in the crew table, only the skill's name, never the component under it); key rows inside a detail are focusable and get the same treatment.
 - Timing: 150–320 ms, `cubic-bezier(0.23, 1, 0.32, 1)` (never ease-in); entrances only inside the detail (bars grow, the donut turns in). With reduced motion, movement is removed and numbers jump to their value.
 
 ## Skills screen
 
-One panel per skill, with an icon from an open library (Material Design Icons; Chopper's deer from game-icons.net, credited on the page), filled in paper on an ink square. Each panel says what the skill does, what it creates, who it talks to (chips that jump to that panel) and its link to the One Piece character; Luffy's panel spans the row and shows the order of a job. A planned skill has a dashed outline and a red «Próximamente» tag. When measured, the model and effort of the current version are shown.
+One panel per skill, with an icon from an open library (Material Design Icons; Chopper's deer from MingCute, both Apache-2.0, noted in `tools/skill_icons.py` only), in paper on an ink square. Each panel says what the skill does, what it creates, who it talks to (icon and name, unboxed, jumping to that panel) and its link to the One Piece character. The component line and the measured model and effort («Opus 5.5 · esfuerzo medio») are in red. Luffy's panel spans the row and shows the order of a job: big Dela Gothic step numbers joined by a dotted line, each with its skills (icon and name) and one line of what happens. A planned skill has a dashed outline and a red «Próximamente» tag.
 
 ## Voice
 

@@ -58,18 +58,15 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
 .stepper output { min-width: 38px; text-align: center; font-weight: 700; font-size: 17px; }
 .est { color: var(--ink-2); font-size: 14px; } .est.on { font-weight: 700; color: var(--ink); }
 
-/* ---- info icon with its tooltip */
-.info { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; cursor: help;
-  color: var(--ink-2); border-radius: 50%; }
+/* ---- info icon and its tooltip: one floating label kept inside the viewport */
+.info { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; cursor: help; color: var(--ink-2); border-radius: 50%; }
 .info svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .info:hover, .info:focus-visible { color: var(--ink); }
-.info::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: -6px; z-index: 30; width: max-content; max-width: min(300px, 78vw);
-  background: var(--ink); color: var(--paper); font: 500 14px/1.5 "Zen Kaku Gothic New", system-ui, sans-serif; text-align: left;
-  padding: 10px 12px; white-space: normal; pointer-events: none; opacity: 0; transform: translateY(-4px);
-  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out); }
-.info.left::after { right: auto; left: -6px; }
-.info:hover::after, .info:focus-visible::after { opacity: 1; transform: none; }
 .titlerow .info { width: 34px; height: 34px; } .titlerow .info svg { width: 26px; height: 26px; }
+#tip { position: fixed; z-index: 1000; left: 0; top: 0; width: max-content; max-width: min(300px, calc(100vw - 16px)); margin: 0;
+  background: var(--ink); color: var(--paper); font: 500 14px/1.5 "Zen Kaku Gothic New", system-ui, sans-serif; padding: 10px 12px;
+  pointer-events: none; opacity: 0; transform: translateY(-3px); transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out); }
+#tip.on { opacity: 1; transform: none; }
 
 /* ---- tiles and cards: panels that open a detail */
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 28px; }
@@ -94,7 +91,9 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
 .delta { display: block; font-weight: 700; font-size: 14.5px; margin-top: 8px; color: var(--ink-2); }
 .delta.good, .delta.bad { color: var(--ink); }
 
-.insight { font-size: 19px; margin: 34px 0 0; max-width: 90ch; }
+.sec { margin-top: 48px; }
+.sec h2, .block > h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
+.intro { font-size: 18px; line-height: 1.6; color: var(--ink-2); margin: 8px 0 0; max-width: 92ch; text-wrap: pretty; }
 .detail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, 1fr); grid-auto-flow: column;
   gap: 14px; margin-top: 20px; }
 .card { padding: 18px 18px 14px; display: flex; flex-direction: column; min-width: 0; }
@@ -125,7 +124,7 @@ dialog .tr i { transition: width 320ms var(--ease-out), transform 520ms var(--ea
 /* the money donut and its key */
 .donut-wrap { display: grid; justify-items: center; gap: 14px; }
 .donut { width: 132px; height: 132px; overflow: visible; }
-.seg { transition: stroke-width 180ms var(--ease-out), opacity 180ms var(--ease-out); }
+.seg { transition: stroke-width 180ms var(--ease-out), opacity 180ms var(--ease-out), stroke-dasharray 420ms var(--ease-out), stroke-dashoffset 420ms var(--ease-out); }
 .donut.hl .seg { opacity: .3; } .donut.hl .seg.on { opacity: 1; stroke-width: 30; }
 dialog .donut { width: 180px; height: 180px; animation: donut-in 520ms var(--ease-out); }
 @keyframes donut-in { from { transform: rotate(-60deg) scale(.92); opacity: 0; } }
@@ -143,12 +142,12 @@ dialog .donut { width: 180px; height: 180px; animation: donut-in 520ms var(--eas
 .kinds li { display: flex; align-items: center; gap: 6px; padding: 1px 4px; margin: 0 -4px; }
 .kinds .sw { width: 11px; height: 11px; flex: none; border: 1.5px solid var(--ink); }
 .kinds .info { width: 22px; height: 22px; } .kinds .info svg { width: 17px; height: 17px; }
+.detail .card-b { display: contents; }
 .kinds b { margin-left: auto; white-space: nowrap; } .kinds li.top b { color: var(--red); }
 .kinds small { color: var(--ink-3); font-size: 13px; margin-left: 6px; font-weight: 500; }
 
 /* ---- tables */
 .block { margin-top: 44px; }
-.block > h2 { font-size: 19px; margin-bottom: 6px; }
 .tablewrap { overflow-x: auto; }
 table.crew, table.all { width: 100%; border-collapse: collapse; background: var(--panel); border: 2.5px solid var(--ink); margin-top: 14px; }
 .crew th, .all th { text-align: right; font-size: 15.5px; color: var(--paper); background: var(--ink); font-weight: 700; padding: 12px 16px; white-space: nowrap; }
@@ -167,10 +166,10 @@ table.vt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 
 .vt tr.now td { color: var(--red); font-weight: 700; }
 /* rows answer the pointer: a tone step behind the row and its first cell underlined in ink */
 .crew tbody tr, .all tbody tr, .vt tbody tr, .key li, .kinds li { transition: background-color 180ms var(--ease-out); }
-.crew tbody td:first-child, .all tbody td:first-child, .vt tbody td:first-child, .key .kn, .kinds .kn {
+.crew tbody td:first-child b, .all tbody td:first-child, .vt tbody td:first-child, .key .kn, .kinds .kn {
   text-decoration: underline 2px; text-decoration-color: transparent; text-underline-offset: 4px; transition: text-decoration-color 180ms var(--ease-out); }
 .crew tbody tr:hover, .all tbody tr:hover, .vt tbody tr:hover, .key li:hover, .key li.on, .key li:focus-visible, .kinds li:hover { background-color: var(--tone-2); }
-.crew tbody tr:hover td:first-child, .all tbody tr:hover td:first-child, .vt tbody tr:hover td:first-child,
+.crew tbody tr:hover td:first-child b, .all tbody tr:hover td:first-child, .vt tbody tr:hover td:first-child,
 .key li:hover .kn, .key li.on .kn, .key li:focus-visible .kn, .kinds li:hover .kn { text-decoration-color: currentColor; }
 .key li:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
@@ -191,29 +190,33 @@ table.vt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 
 .mate.captain { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px 36px; align-items: start; }
 .mate-h { display: flex; align-items: center; gap: 14px; }
 .badge { width: 58px; height: 58px; flex: none; display: grid; place-items: center; background: var(--ink); }
-.badge svg { width: 36px; height: 36px; fill: var(--paper); }
-.mate.soon .badge { background: var(--panel); border: 2.5px dashed var(--ink); } .mate.soon .badge svg { fill: var(--ink); }
+.badge svg { width: 36px; height: 36px; color: var(--paper); }
+.mate.soon .badge { background: var(--panel); border: 2.5px dashed var(--ink); } .mate.soon .badge svg { color: var(--ink); }
 .mate h2 { font-size: 26px; line-height: 1.05; margin: 0; }
-.mate .role { display: block; color: var(--ink-2); font-weight: 700; font-size: 15px; margin-top: 4px; }
+.mate .role { display: block; font-weight: 700; font-size: 15px; margin-top: 4px; }
 .tag { display: inline-block; font-family: "Zen Kaku Gothic New", system-ui, sans-serif; letter-spacing: 0; margin-left: 8px; padding: 1px 8px; border: 2px solid var(--red); color: var(--red); font-size: 12.5px; font-weight: 700; vertical-align: 2px; }
 .mate p { margin: 0; }
 .facts { margin: 0; display: grid; gap: 10px; font-size: 15px; }
 .facts dt { font-weight: 700; font-size: 13.5px; color: var(--ink-2); }
 .facts dd { margin: 2px 0 0; }
 .facts dd.op { font-style: normal; border-top: 2px dotted var(--ink-3); padding-top: 10px; margin-top: 4px; }
-.mates { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border: 2px solid var(--ink); background: var(--panel); color: var(--ink);
-  font: 700 13.5px/1.4 "Zen Kaku Gothic New", system-ui, sans-serif; cursor: pointer; transition: background-color 160ms var(--ease-out), transform 120ms var(--ease-out); }
-.chip svg { width: 16px; height: 16px; fill: var(--ink); }
-.chip:hover { background: var(--tone-2); } .chip:active { transform: scale(.96); }
-.measured { font-size: 14px; color: var(--ink-2); margin-top: auto !important; padding-top: 4px; }
-.measured b { color: var(--ink); }
-.route { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: step; }
-.route li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; font-size: 15px; }
-.route li::before { counter-increment: step; content: counter(step); width: 34px; height: 34px; display: grid; place-items: center;
-  border: 2.5px solid var(--ink); font: 400 15px "Dela Gothic One", system-ui, sans-serif; }
-.route li > div { padding-top: 4px; } .route .mates { margin: 4px 0 0; }
-.credits { color: var(--ink-3); font-size: 13.5px; margin-top: 18px; }
+.mates { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 4px; }
+.mate-link { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink); cursor: pointer;
+  font: 700 15px/1.4 "Zen Kaku Gothic New", system-ui, sans-serif; text-decoration: underline 2px transparent; text-underline-offset: 4px;
+  transition: text-decoration-color 160ms var(--ease-out); }
+.mate-link svg { width: 18px; height: 18px; flex: none; }
+.mate-link:hover, .mate-link:focus-visible { text-decoration-color: var(--ink); }
+.measured { font-size: 15px; color: var(--ink-2); margin-top: auto !important; padding-top: 4px; }
+.measured b { color: var(--red); }
+.mate .role { color: var(--red); }
+.mate-col { display: grid; gap: 14px; }
+.route-h { margin: 0 0 14px; font-size: 16px; }
+.route { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.route li { position: relative; display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; padding-bottom: 16px; }
+.route li::before { counter-increment: step; content: counter(step); grid-row: 1 / span 2; font: 400 26px/1 "Dela Gothic One", system-ui, sans-serif; color: var(--ink); text-align: right; padding-top: 2px; }
+.route li:not(:last-child)::after { content: ""; position: absolute; left: 58px; top: 30px; bottom: 4px; border-left: 2px dotted var(--ink-3); }
+.route .who .mates { margin: 0; } .route .who { padding-left: 14px; }
+.route .what { padding-left: 14px; font-size: 15px; color: var(--ink-2); }
 
 /* ---- the detail modal */
 dialog.modal { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 2.5px solid var(--ink); background: var(--panel);
@@ -274,9 +277,9 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
     <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
       <p class="lead" id="lead"></p><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
-    <p class="insight" id="insight"></p>
+    <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
     <div class="detail" id="detail"></div>
-    <div class="block" id="crew-block"><h2>La tripulación en esta versión</h2><p class="cap">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
+    <div class="block" id="crew-block"><h2>La tripulación en esta versión</h2><p class="intro">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
       <div class="tablewrap"><table class="crew" id="crew"></table></div></div>
   </section>
 
@@ -289,11 +292,11 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
     <div class="head"><h1 class="disp" id="h-crew">La tripulación</h1>
       <p class="lead">Cada skill del plugin es un integrante de la tripulación y es dueña de un documento. Luffy dirige: llama a cada una cuando le toca y recibe el control cuando termina.</p></div>
     <div class="crewgrid" id="mates"></div>
-    <p class="credits" id="credits"></p>
   </section>
 </main>
 <footer class="wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" class="mark" role="img" aria-label="profe-nakama"><clipPath id="pn-cut1"><path d="M120 66c-14-10-30-14-46-10-30 8-46 38-42 74 5 44 34 86 64 86 10 0 16-5 24-5s14 5 24 5c30 0 59-42 64-86 4-36-12-66-42-74-16-4-32 0-46 10z"/></clipPath><path d="M120 66c-14-10-30-14-46-10-30 8-46 38-42 74 5 44 34 86 64 86 10 0 16-5 24-5s14 5 24 5c30 0 59-42 64-86 4-36-12-66-42-74-16-4-32 0-46 10z" fill="var(--mark-ink, #141414)"/><g clip-path="url(#pn-cut1)" fill="none" stroke="var(--mark-paper, #fbfbf9)" stroke-width="5" stroke-linecap="round"><path d="M94.5 88.0 L93.7 91.5 L92.2 94.7 L89.9 97.3 L87.1 99.2 L84.0 100.3 L80.8 100.6 L77.7 100.1 L74.9 98.9 L72.5 97.0 L70.8 94.7 L69.7 92.1 L69.3 89.4 L69.6 86.7 L70.5 84.3 L72.0 82.2 L73.9 80.6 L76.1 79.6 L78.3 79.2 L80.5 79.4 L82.6 80.1 L84.3 81.2 L85.6 82.7 L86.5 84.4 L86.9 86.2 L86.8 88.0 L86.3 89.6 L85.4 91.0 L84.3 92.0 L83.0 92.7 L81.6 93.0 L80.3 92.9 L79.1 92.6 L78.2 91.9 L77.4 91.1 L77.0 90.2 L76.8 89.3 L76.9 88.4 L77.2 87.7 L77.7 87.1 L78.2 86.7"/><path d="M123.9 102.0 L120.3 102.2 L116.8 101.5 L113.7 100.0 L111.1 97.8 L109.2 95.2 L108.0 92.1 L107.7 89.0 L108.1 86.0 L109.3 83.2 L111.1 80.9 L113.3 79.1 L115.8 78.0 L118.5 77.6 L121.1 77.9 L123.5 78.7 L125.5 80.1 L127.0 82.0 L128.0 84.0 L128.5 86.2 L128.3 88.4 L127.7 90.3 L126.6 92.0 L125.2 93.3 L123.5 94.2 L121.8 94.5 L120.1 94.5 L118.6 94.0 L117.3 93.2 L116.3 92.1 L115.6 90.9 L115.3 89.6 L115.4 88.4 L115.7 87.3 L116.3 86.4 L117.1 85.7 L117.9 85.3 L118.8 85.1 L119.6 85.2 L120.3 85.5 L120.8 86.0"/><path d="M147.6 95.5 L146.4 92.1 L146.1 88.5 L146.7 85.1 L148.1 82.1 L150.2 79.5 L152.8 77.6 L155.7 76.4 L158.8 76.0 L161.7 76.4 L164.5 77.5 L166.7 79.2 L168.5 81.3 L169.6 83.8 L170.0 86.3 L169.8 88.9 L169.0 91.2 L167.7 93.1 L166.0 94.7 L164.0 95.7 L161.9 96.1 L159.8 96.0 L157.9 95.4 L156.3 94.4 L155.0 93.1 L154.2 91.5 L153.8 89.9 L153.8 88.2 L154.3 86.8 L155.0 85.5 L156.0 84.6 L157.2 83.9 L158.4 83.6 L159.6 83.7 L160.6 84.0 L161.4 84.6 L162.1 85.3 L162.4 86.1 L162.6 86.9 L162.4 87.6 L162.2 88.2"/><path d="M61.9 138.0 L58.3 138.2 L54.8 137.5 L51.7 136.0 L49.1 133.8 L47.2 131.2 L46.0 128.1 L45.7 125.0 L46.1 122.0 L47.3 119.2 L49.1 116.9 L51.3 115.1 L53.8 114.0 L56.5 113.6 L59.1 113.9 L61.5 114.7 L63.5 116.1 L65.0 118.0 L66.0 120.0 L66.5 122.2 L66.3 124.4 L65.7 126.3 L64.6 128.0 L63.2 129.3 L61.5 130.2 L59.8 130.5 L58.1 130.5 L56.6 130.0 L55.3 129.2 L54.3 128.1 L53.6 126.9 L53.3 125.6 L53.4 124.4 L53.7 123.3 L54.3 122.4 L55.1 121.7 L55.9 121.3 L56.8 121.1 L57.6 121.2 L58.3 121.5 L58.8 122.0"/><path d="M86.6 131.5 L85.4 128.1 L85.1 124.5 L85.7 121.1 L87.1 118.1 L89.2 115.5 L91.8 113.6 L94.7 112.4 L97.8 112.0 L100.7 112.4 L103.5 113.5 L105.7 115.2 L107.5 117.3 L108.6 119.8 L109.0 122.3 L108.8 124.9 L108.0 127.2 L106.7 129.1 L105.0 130.7 L103.0 131.7 L100.9 132.1 L98.8 132.0 L96.9 131.4 L95.3 130.4 L94.0 129.1 L93.2 127.5 L92.8 125.9 L92.8 124.2 L93.3 122.8 L94.0 121.5 L95.0 120.6 L96.2 119.9 L97.4 119.6 L98.6 119.7 L99.6 120.0 L100.4 120.6 L101.1 121.3 L101.4 122.1 L101.6 122.9 L101.4 123.6 L101.2 124.2"/><path d="M130.5 114.0 L133.4 112.0 L136.8 110.8 L140.2 110.4 L143.5 111.0 L146.6 112.3 L149.1 114.3 L151.0 116.8 L152.2 119.6 L152.6 122.6 L152.3 125.5 L151.3 128.1 L149.7 130.4 L147.7 132.1 L145.3 133.2 L142.8 133.7 L140.4 133.5 L138.1 132.8 L136.2 131.5 L134.7 129.9 L133.7 128.0 L133.2 126.0 L133.3 124.0 L133.8 122.1 L134.8 120.5 L136.1 119.3 L137.5 118.5 L139.1 118.1 L140.7 118.1 L142.1 118.5 L143.3 119.3 L144.2 120.2 L144.8 121.3 L145.0 122.4 L145.0 123.5 L144.7 124.5 L144.2 125.3 L143.5 125.8 L142.8 126.2 L142.0 126.3 L141.4 126.1"/><path d="M188.8 111.2 L191.6 113.5 L193.6 116.4 L194.8 119.6 L195.2 123.0 L194.8 126.2 L193.5 129.2 L191.6 131.7 L189.2 133.6 L186.5 134.8 L183.6 135.3 L180.8 135.0 L178.2 134.1 L176.0 132.6 L174.2 130.6 L173.1 128.3 L172.6 125.9 L172.7 123.6 L173.4 121.4 L174.6 119.5 L176.2 118.0 L178.0 117.0 L180.0 116.6 L181.9 116.6 L183.7 117.1 L185.2 118.0 L186.4 119.2 L187.2 120.6 L187.6 122.1 L187.5 123.6 L187.2 124.9 L186.5 126.0 L185.6 126.9 L184.6 127.5 L183.5 127.7 L182.5 127.7 L181.6 127.4 L180.9 126.9 L180.4 126.3 L180.1 125.6 L180.0 125.0"/><path d="M65.6 167.5 L64.4 164.1 L64.1 160.5 L64.7 157.1 L66.1 154.1 L68.2 151.5 L70.8 149.6 L73.7 148.4 L76.8 148.0 L79.7 148.4 L82.5 149.5 L84.7 151.2 L86.5 153.3 L87.6 155.8 L88.0 158.3 L87.8 160.9 L87.0 163.2 L85.7 165.1 L84.0 166.7 L82.0 167.7 L79.9 168.1 L77.8 168.0 L75.9 167.4 L74.3 166.4 L73.0 165.1 L72.2 163.5 L71.8 161.9 L71.8 160.2 L72.3 158.8 L73.0 157.5 L74.0 156.6 L75.2 155.9 L76.4 155.6 L77.6 155.7 L78.6 156.0 L79.4 156.6 L80.1 157.3 L80.4 158.1 L80.6 158.9 L80.4 159.6 L80.2 160.2"/><path d="M109.5 150.0 L112.4 148.0 L115.8 146.8 L119.2 146.4 L122.5 147.0 L125.6 148.3 L128.1 150.3 L130.0 152.8 L131.2 155.6 L131.6 158.6 L131.3 161.5 L130.3 164.1 L128.7 166.4 L126.7 168.1 L124.3 169.2 L121.8 169.7 L119.4 169.5 L117.1 168.8 L115.2 167.5 L113.7 165.9 L112.7 164.0 L112.2 162.0 L112.3 160.0 L112.8 158.1 L113.8 156.5 L115.1 155.3 L116.5 154.5 L118.1 154.1 L119.7 154.1 L121.1 154.5 L122.3 155.3 L123.2 156.2 L123.8 157.3 L124.0 158.4 L124.0 159.5 L123.7 160.5 L123.2 161.3 L122.5 161.8 L121.8 162.2 L121.0 162.3 L120.4 162.1"/><path d="M168.8 147.2 L171.6 149.5 L173.6 152.4 L174.8 155.6 L175.2 159.0 L174.8 162.2 L173.5 165.2 L171.6 167.7 L169.2 169.6 L166.5 170.8 L163.6 171.3 L160.8 171.0 L158.2 170.1 L156.0 168.6 L154.2 166.6 L153.1 164.3 L152.6 161.9 L152.7 159.6 L153.4 157.4 L154.6 155.5 L156.2 154.0 L158.0 153.0 L160.0 152.6 L161.9 152.6 L163.7 153.1 L165.2 154.0 L166.4 155.2 L167.2 156.6 L167.6 158.1 L167.5 159.6 L167.2 160.9 L166.5 162.0 L165.6 162.9 L164.6 163.5 L163.5 163.7 L162.5 163.7 L161.6 163.4 L160.9 162.9 L160.4 162.3 L160.1 161.6 L160.0 161.0"/><path d="M89.5 184.0 L92.4 182.0 L95.8 180.8 L99.2 180.4 L102.5 181.0 L105.6 182.3 L108.1 184.3 L110.0 186.8 L111.2 189.6 L111.6 192.6 L111.3 195.5 L110.3 198.1 L108.7 200.4 L106.7 202.1 L104.3 203.2 L101.8 203.7 L99.4 203.5 L97.1 202.8 L95.2 201.5 L93.7 199.9 L92.7 198.0 L92.2 196.0 L92.3 194.0 L92.8 192.1 L93.8 190.5 L95.1 189.3 L96.5 188.5 L98.1 188.1 L99.7 188.1 L101.1 188.5 L102.3 189.3 L103.2 190.2 L103.8 191.3 L104.0 192.4 L104.0 193.5 L103.7 194.5 L103.2 195.3 L102.5 195.8 L101.8 196.2 L101.0 196.3 L100.4 196.1"/><path d="M146.8 181.2 L149.6 183.5 L151.6 186.4 L152.8 189.6 L153.2 193.0 L152.8 196.2 L151.5 199.2 L149.6 201.7 L147.2 203.6 L144.5 204.8 L141.6 205.3 L138.8 205.0 L136.2 204.1 L134.0 202.6 L132.2 200.6 L131.1 198.3 L130.6 195.9 L130.7 193.6 L131.4 191.4 L132.6 189.5 L134.2 188.0 L136.0 187.0 L138.0 186.6 L139.9 186.6 L141.7 187.1 L143.2 188.0 L144.4 189.2 L145.2 190.6 L145.6 192.1 L145.5 193.6 L145.2 194.9 L144.5 196.0 L143.6 196.9 L142.6 197.5 L141.5 197.7 L140.5 197.7 L139.6 197.4 L138.9 196.9 L138.4 196.3 L138.1 195.6 L138.0 195.0"/></g><path d="M120 68c0-16 4-30 14-42" fill="none" stroke="var(--mark-ink, #141414)" stroke-width="9" stroke-linecap="round"/><path d="M134 36c10-18 32-24 52-16-6 22-28 32-52 16z" fill="#d62b1f"/></svg><span class="wm disp">profe-nakama</span><span class="ver" id="foot-ver"></span></footer>
 
+<div id="tip" role="tooltip" hidden></div>
 <dialog class="modal" id="modal" aria-labelledby="m-title">
   <div class="m-head"><span id="m-icon"></span><h2 id="m-title"></h2>
     <button type="button" class="x" id="m-close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -301,9 +304,9 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 </dialog>
 
 <script>
-const D = {"versions": [{"version": "1.0.0", "scenarios": ["antologia-ra1"], "costo": 1.59, "skills": {"kuma": {"consumo": 0.233, "tiempo": 0.135, "dobles": 0, "tropiezos": 0, "releido": 230059, "nuevo": 3126, "rechazos": 0, "fallas": 0, "sobrantes": 0, "tuyos": 0, "models": {}, "efforts": {}, "thinking": 0, "costo": 0.108, "primera": null}, "luffy": {"consumo": 0.346, "tiempo": 0.408, "dobles": 0, "tropiezos": 0, "releido": 330376, "nuevo": 15360, "rechazos": 0, "fallas": 0, "sobrantes": 0, "tuyos": 0, "models": {}, "efforts": {}, "thinking": 0, "costo": 0.219, "primera": null}, "otros": {"consumo": 0.058, "tiempo": 0.132, "dobles": 0, "tropiezos": 0, "releido": 8750, "nuevo": 48896, "rechazos": 0, "fallas": 0, "sobrantes": 0, "tuyos": 0, "models": {}, "efforts": {}, "thinking": 0, "costo": 0.239, "primera": null}, "robin": {"consumo": 1.507, "tiempo": 2.997, "dobles": 1, "tropiezos": 0, "releido": 1450025, "nuevo": 56608, "rechazos": 0, "fallas": 0, "sobrantes": 0, "tuyos": 0, "models": {}, "efforts": {}, "thinking": 0, "costo": 1.021, "primera": null}}, "releido": 2019210, "nuevo": 123990, "kinds": {"input_tokens": 46, "output_tokens": 15944, "cache_read_tokens": 2019210, "cache_write_tokens": 108000}, "kinds_cost": {"input_tokens": 0.0, "output_tokens": 0.304, "cache_read_tokens": 0.769, "cache_write_tokens": 0.514}, "tipos": {"contexto": {"tokens": 2019210, "costo": 0.769}, "entrada": {"tokens": 108046, "costo": 0.514}, "salida": {"tokens": 15944, "costo": 0.304}}, "work": "la Antología del resultado de aprendizaje 1 de una unidad inventada, desde cero", "ras": 1, "highlight": "La primera tripulación completa: Luffy guía al docente y le pasa cada documento a su dueño, de la Antología al planeamiento. Todo sale en Word y PowerPoint editables, con el sello de su versión.", "tiempo": 3.67, "consumo": 2.144, "dobles": 1, "tropiezos": 0, "primera": null}], "crew": {"luffy": "Luffy", "robin": "Robin", "clover": "Clover", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji", "zoro": "Zoro", "nami": "Nami", "franky": "Franky", "chopper": "Chopper", "kuma": "Kuma", "otros": "Arranque (sin skill)"}, "roles": {"luffy": "Orquestación", "robin": "Antología", "clover": "Resumen", "usopp": "Cuestionarios", "brook": "Prácticas", "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento", "chopper": "Diagnóstico", "kuma": "Limpieza", "otros": "Inicio de la sesión"}, "measures": [{"key": "costo", "name": "Costo", "q": "¿Cuánto cuesta?", "unit": "USD", "more": false, "explain": "Lo que gastó la prueba del plan de Claude, en dólares."}, {"key": "tiempo", "name": "Tiempo", "q": "¿Cuánto tarda?", "unit": "min", "more": false, "explain": "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."}, {"key": "consumo", "name": "Tokens", "q": "¿Cuánto procesa?", "unit": "millones de tokens", "more": false, "explain": "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). Es lo que más pesa en el costo."}, {"key": "dobles", "name": "Trabajo repetido", "q": "¿Repite trabajo?", "unit": "veces", "more": false, "explain": "Documentos que se rehicieron: porque un validador los rechazó antes de entregarlos, o porque fue rechazado por el usuario."}, {"key": "tropiezos", "name": "Errores", "q": "¿Se tropieza?", "unit": "veces", "more": false, "explain": "Documentos mal formateados o con reglas sin cumplir que encontró un validador, scripts que fallaron, y trabajo que ya estaba bien y se hizo otra vez."}, {"key": "primera", "name": "A la primera", "q": "¿Sale a la primera?", "unit": "%", "more": true, "explain": "Documentos que el usuario aprobó sin pedir cambios, según su revisión."}], "kinds": [{"key": "contexto", "name": "Contexto", "explain": "La conversación que el modelo vuelve a procesar en cada respuesta: todo lo anterior, desde el principio."}, {"key": "entrada", "name": "Entrada", "explain": "Lo nuevo que entra a la conversación: las palabras del docente, los archivos leídos y los resultados de los comandos."}, {"key": "salida", "name": "Salida", "explain": "Lo que escribe el modelo, su razonamiento incluido."}]};
+const D = {"versions": [{"version": "1.0.0", "scenarios": ["unidad-completa"], "work": "el paquete completo de una unidad inventada de 7 resultados de aprendizaje, desde cero: Antología, cuestionarios, prácticas, resumen, presentación, proyecto, examen y planeamiento", "ras": 7, "legacy": false, "highlight": "La primera tripulación completa: Luffy guía al docente y le pasa cada documento a su dueño, de la Antología al planeamiento. Todo sale en Word y PowerPoint editables, con el sello de su versión.", "parts": {"arranque": {"luffy": {"consumo": 0.554523, "tiempo": 0.683333, "dobles": 0, "tropiezos": 2, "rechazos": 0, "fallas": 2, "sobrantes": 0, "costo": 0.277994, "t_releido": 534773, "c_releido": 0.169832, "t_guardado": 17234, "c_guardado": 0.068414, "t_entrada": 16, "c_entrada": 5.1e-05, "t_salida": 2500, "c_salida": 0.039697}, "otros": {"consumo": 0.058872, "tiempo": 0.09, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.204618, "t_releido": 8750, "c_releido": 0.002779, "t_guardado": 49879, "c_guardado": 0.198006, "t_entrada": 2, "c_entrada": 6e-06, "t_salida": 241, "c_salida": 0.003827}}, "ras": [{"brook": {"consumo": 2.106786, "tiempo": 2.603333, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 1.013191, "t_releido": 2055537, "c_releido": 0.652793, "t_guardado": 38042, "c_guardado": 0.151016, "t_entrada": 26, "c_entrada": 8.3e-05, "t_salida": 13181, "c_salida": 0.2093}, "kuma": {"consumo": 0.413528, "tiempo": 0.263333, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.158254, "t_releido": 409431, "c_releido": 0.130026, "t_guardado": 3086, "c_guardado": 0.012251, "t_entrada": 6, "c_entrada": 1.9e-05, "t_salida": 1005, "c_salida": 0.015958}, "luffy": {"consumo": 0.076645, "tiempo": 0.108333, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.029291, "t_releido": 75863, "c_releido": 0.024092, "t_guardado": 604, "c_guardado": 0.002398, "t_entrada": 2, "c_entrada": 6e-06, "t_salida": 176, "c_salida": 0.002795}, "robin": {"consumo": 2.046364, "tiempo": 3.615, "dobles": 1, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 1.100825, "t_releido": 1981786, "c_releido": 0.629371, "t_guardado": 46476, "c_guardado": 0.184497, "t_entrada": 38, "c_entrada": 0.000121, "t_salida": 18064, "c_salida": 0.286836}, "usopp": {"consumo": 0.788157, "tiempo": 0.966667, "dobles": 0, "tropiezos": 1, "rechazos": 0, "fallas": 1, "sobrantes": 0, "costo": 0.368871, "t_releido": 771344, "c_releido": 0.244962, "t_guardado": 12000, "c_guardado": 0.047637, "t_entrada": 12, "c_entrada": 3.8e-05, "t_salida": 4801, "c_salida": 0.076235}}, {"brook": {"consumo": 1.04556, "tiempo": 1.546667, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.472322, "t_releido": 1028325, "c_releido": 0.326573, "t_guardado": 10731, "c_guardado": 0.042599, "t_entrada": 10, "c_entrada": 3.2e-05, "t_salida": 6494, "c_salida": 0.103118}, "robin": {"consumo": 1.316045, "tiempo": 2.211667, "dobles": 2, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.64287, "t_releido": 1290677, "c_releido": 0.40989, "t_guardado": 14246, "c_guardado": 0.056553, "t_entrada": 14, "c_entrada": 4.4e-05, "t_salida": 11108, "c_salida": 0.176383}, "usopp": {"consumo": 1.189195, "tiempo": 1.515, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.572295, "t_releido": 1170142, "c_releido": 0.371611, "t_guardado": 8540, "c_guardado": 0.033901, "t_entrada": 12, "c_entrada": 3.8e-05, "t_salida": 10501, "c_salida": 0.166744}}, {"brook": {"consumo": 0.939164, "tiempo": 0.93, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.364439, "t_releido": 929552, "c_releido": 0.295205, "t_guardado": 6994, "c_guardado": 0.027764, "t_entrada": 8, "c_entrada": 2.5e-05, "t_salida": 2610, "c_salida": 0.041444}, "robin": {"consumo": 1.327481, "tiempo": 2.136667, "dobles": 2, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.66493, "t_releido": 1301923, "c_releido": 0.413462, "t_guardado": 12949, "c_guardado": 0.051404, "t_entrada": 12, "c_entrada": 3.8e-05, "t_salida": 12597, "c_salida": 0.200026}, "usopp": {"consumo": 0.913957, "tiempo": 1.198333, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.415424, "t_releido": 901722, "c_releido": 0.286367, "t_guardado": 5468, "c_guardado": 0.021706, "t_entrada": 8, "c_entrada": 2.5e-05, "t_salida": 6759, "c_salida": 0.107325}}, {"brook": {"consumo": 1.306558, "tiempo": 1.555, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.581534, "t_releido": 1288591, "c_releido": 0.409228, "t_guardado": 9477, "c_guardado": 0.037621, "t_entrada": 10, "c_entrada": 3.2e-05, "t_salida": 8480, "c_salida": 0.134653}, "robin": {"consumo": 1.471324, "tiempo": 2.491667, "dobles": 4, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.667861, "t_releido": 1449476, "c_releido": 0.460321, "t_guardado": 11691, "c_guardado": 0.04641, "t_entrada": 12, "c_entrada": 3.8e-05, "t_salida": 10145, "c_salida": 0.161091}, "usopp": {"consumo": 1.259659, "tiempo": 1.04, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.511313, "t_releido": 1247903, "c_releido": 0.396306, "t_guardado": 6007, "c_guardado": 0.023846, "t_entrada": 10, "c_entrada": 3.2e-05, "t_salida": 5739, "c_salida": 0.091129}}, {"brook": {"consumo": 1.448777, "tiempo": 1.246667, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.555776, "t_releido": 1437372, "c_releido": 0.456478, "t_guardado": 6858, "c_guardado": 0.027224, "t_entrada": 10, "c_entrada": 3.2e-05, "t_salida": 4537, "c_salida": 0.072043}, "robin": {"consumo": 2.192006, "tiempo": 4.006667, "dobles": 6, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 1.918889, "t_releido": 1899191, "c_releido": 0.603141, "t_guardado": 279921, "c_guardado": 1.111209, "t_entrada": 16, "c_entrada": 5.1e-05, "t_salida": 12878, "c_salida": 0.204488}, "usopp": {"consumo": 1.415343, "tiempo": 0.981667, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.593741, "t_releido": 1401341, "c_releido": 0.445035, "t_guardado": 6172, "c_guardado": 0.024501, "t_entrada": 10, "c_entrada": 3.2e-05, "t_salida": 7820, "c_salida": 0.124173}}, {"brook": {"consumo": 0.946252, "tiempo": 0.923333, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.357716, "t_releido": 937327, "c_releido": 0.297674, "t_guardado": 6852, "c_guardado": 0.027201, "t_entrada": 6, "c_entrada": 1.9e-05, "t_salida": 2067, "c_salida": 0.032822}, "robin": {"consumo": 1.806747, "tiempo": 3.066667, "dobles": 4, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.780322, "t_releido": 1784046, "c_releido": 0.566573, "t_guardado": 12307, "c_guardado": 0.048855, "t_entrada": 12, "c_entrada": 3.8e-05, "t_salida": 10382, "c_salida": 0.164855}, "usopp": {"consumo": 1.543367, "tiempo": 1.118333, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.661434, "t_releido": 1527832, "c_releido": 0.485206, "t_guardado": 5905, "c_guardado": 0.023441, "t_entrada": 10, "c_entrada": 3.2e-05, "t_salida": 9620, "c_salida": 0.152755}}, {"brook": {"consumo": 5.153878, "tiempo": 2.965, "dobles": 0, "tropiezos": 1, "rechazos": 0, "fallas": 1, "sobrantes": 0, "costo": 2.04072, "t_releido": 5102326, "c_releido": 1.620386, "t_guardado": 33409, "c_guardado": 0.132624, "t_entrada": 30, "c_entrada": 9.5e-05, "t_salida": 18113, "c_salida": 0.287614}, "robin": {"consumo": 2.099782, "tiempo": 4.04, "dobles": 4, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.802223, "t_releido": 2081748, "c_releido": 0.661117, "t_guardado": 12184, "c_guardado": 0.048367, "t_entrada": 12, "c_entrada": 3.8e-05, "t_salida": 5838, "c_salida": 0.092701}, "usopp": {"consumo": 1.787374, "tiempo": 1.018333, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.721128, "t_releido": 1773050, "c_releido": 0.563081, "t_guardado": 5817, "c_guardado": 0.023092, "t_entrada": 10, "c_entrada": 3.2e-05, "t_salida": 8497, "c_salida": 0.134923}}], "cierre": {"clover": {"consumo": 5.808879, "tiempo": 3.711667, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 2.290624, "t_releido": 5756194, "c_releido": 1.82804, "t_guardado": 31372, "c_guardado": 0.124538, "t_entrada": 30, "c_entrada": 9.5e-05, "t_salida": 21283, "c_salida": 0.33795}, "franky": {"consumo": 6.596349, "tiempo": 1.54, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 2.323467, "t_releido": 6566410, "c_releido": 2.085346, "t_guardado": 19909, "c_guardado": 0.079033, "t_entrada": 14, "c_entrada": 4.4e-05, "t_salida": 10016, "c_salida": 0.159043}, "nami": {"consumo": 98.569971, "tiempo": 70.971667, "dobles": 3, "tropiezos": 6, "rechazos": 0, "fallas": 6, "sobrantes": 0, "costo": 44.868462, "t_releido": 95417770, "c_releido": 30.30257, "t_guardado": 2979509, "c_guardado": 11.827826, "t_entrada": 322, "c_entrada": 0.001023, "t_salida": 172370, "c_salida": 2.737045}, "sanji": {"consumo": 18.571971, "tiempo": 2.98, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 6.350472, "t_releido": 18496868, "c_releido": 5.874195, "t_guardado": 60098, "c_guardado": 0.238572, "t_entrada": 44, "c_entrada": 0.00014, "t_salida": 14961, "c_salida": 0.237564}, "zoro": {"consumo": 15.326628, "tiempo": 3.438333, "dobles": 0, "tropiezos": 2, "rechazos": 0, "fallas": 2, "sobrantes": 0, "costo": 8.627095, "t_releido": 14358026, "c_releido": 4.559791, "t_guardado": 949906, "c_guardado": 3.770864, "t_entrada": 34, "c_entrada": 0.000108, "t_salida": 18662, "c_salida": 0.296332}}}, "meta": {"brook": {"models": {"claude-opus-5-5": 50}, "efforts": {"medium": 50}, "thinking": 18520, "primera": null, "tuyos": 0}, "clover": {"models": {"claude-opus-5-5": 15}, "efforts": {"medium": 15}, "thinking": 2492, "primera": null, "tuyos": 0}, "franky": {"models": {"claude-opus-5-5": 7}, "efforts": {"medium": 7}, "thinking": 3285, "primera": null, "tuyos": 0}, "kuma": {"models": {"claude-opus-5-5": 3}, "efforts": {"medium": 3}, "thinking": 68, "primera": null, "tuyos": 0}, "luffy": {"models": {"claude-opus-5-5": 9}, "efforts": {"medium": 9}, "thinking": 687, "primera": null, "tuyos": 0}, "nami": {"models": {"claude-opus-5-5": 161}, "efforts": {"medium": 161}, "thinking": 30809, "primera": null, "tuyos": 0}, "otros": {"models": {"claude-opus-5-5": 1}, "efforts": {"medium": 1}, "thinking": 36, "primera": null, "tuyos": 0}, "robin": {"models": {"claude-opus-5-5": 58}, "efforts": {"medium": 58}, "thinking": 9240, "primera": null, "tuyos": 0}, "sanji": {"models": {"claude-opus-5-5": 22}, "efforts": {"medium": 22}, "thinking": 3869, "primera": null, "tuyos": 0}, "usopp": {"models": {"claude-opus-5-5": 36}, "efforts": {"medium": 36}, "thinking": 11389, "primera": null, "tuyos": 0}, "zoro": {"models": {"claude-opus-5-5": 17}, "efforts": {"medium": 17}, "thinking": 6510, "primera": null, "tuyos": 0}}, "skills": {"luffy": {"consumo": 0.631, "tiempo": 0.792, "dobles": 0, "tropiezos": 2, "rechazos": 0, "fallas": 2, "sobrantes": 0, "costo": 0.307, "t_releido": 610636, "c_releido": 0.194, "t_guardado": 17838, "c_guardado": 0.071, "t_entrada": 18, "c_entrada": 0.0, "t_salida": 2676, "c_salida": 0.042, "models": {"claude-opus-5-5": 9}, "efforts": {"medium": 9}, "thinking": 687, "primera": null, "tuyos": 0}, "otros": {"consumo": 0.059, "tiempo": 0.09, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.205, "t_releido": 8750, "c_releido": 0.003, "t_guardado": 49879, "c_guardado": 0.198, "t_entrada": 2, "c_entrada": 0.0, "t_salida": 241, "c_salida": 0.004, "models": {"claude-opus-5-5": 1}, "efforts": {"medium": 1}, "thinking": 36, "primera": null, "tuyos": 0}, "brook": {"consumo": 12.947, "tiempo": 11.77, "dobles": 0, "tropiezos": 1, "rechazos": 0, "fallas": 1, "sobrantes": 0, "costo": 5.386, "t_releido": 12779030, "c_releido": 4.058, "t_guardado": 112363, "c_guardado": 0.446, "t_entrada": 100, "c_entrada": 0.0, "t_salida": 55482, "c_salida": 0.881, "models": {"claude-opus-5-5": 50}, "efforts": {"medium": 50}, "thinking": 18520, "primera": null, "tuyos": 0}, "kuma": {"consumo": 0.414, "tiempo": 0.263, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 0.158, "t_releido": 409431, "c_releido": 0.13, "t_guardado": 3086, "c_guardado": 0.012, "t_entrada": 6, "c_entrada": 0.0, "t_salida": 1005, "c_salida": 0.016, "models": {"claude-opus-5-5": 3}, "efforts": {"medium": 3}, "thinking": 68, "primera": null, "tuyos": 0}, "robin": {"consumo": 12.26, "tiempo": 21.568, "dobles": 23, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 6.578, "t_releido": 11788847, "c_releido": 3.744, "t_guardado": 389774, "c_guardado": 1.547, "t_entrada": 116, "c_entrada": 0.0, "t_salida": 81012, "c_salida": 1.286, "models": {"claude-opus-5-5": 58}, "efforts": {"medium": 58}, "thinking": 9240, "primera": null, "tuyos": 0}, "usopp": {"consumo": 8.897, "tiempo": 7.838, "dobles": 0, "tropiezos": 1, "rechazos": 0, "fallas": 1, "sobrantes": 0, "costo": 3.844, "t_releido": 8793334, "c_releido": 2.793, "t_guardado": 49909, "c_guardado": 0.198, "t_entrada": 72, "c_entrada": 0.0, "t_salida": 53737, "c_salida": 0.853, "models": {"claude-opus-5-5": 36}, "efforts": {"medium": 36}, "thinking": 11389, "primera": null, "tuyos": 0}, "clover": {"consumo": 5.809, "tiempo": 3.712, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 2.291, "t_releido": 5756194, "c_releido": 1.828, "t_guardado": 31372, "c_guardado": 0.125, "t_entrada": 30, "c_entrada": 0.0, "t_salida": 21283, "c_salida": 0.338, "models": {"claude-opus-5-5": 15}, "efforts": {"medium": 15}, "thinking": 2492, "primera": null, "tuyos": 0}, "franky": {"consumo": 6.596, "tiempo": 1.54, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 2.323, "t_releido": 6566410, "c_releido": 2.085, "t_guardado": 19909, "c_guardado": 0.079, "t_entrada": 14, "c_entrada": 0.0, "t_salida": 10016, "c_salida": 0.159, "models": {"claude-opus-5-5": 7}, "efforts": {"medium": 7}, "thinking": 3285, "primera": null, "tuyos": 0}, "nami": {"consumo": 98.57, "tiempo": 70.972, "dobles": 3, "tropiezos": 6, "rechazos": 0, "fallas": 6, "sobrantes": 0, "costo": 44.868, "t_releido": 95417770, "c_releido": 30.303, "t_guardado": 2979509, "c_guardado": 11.828, "t_entrada": 322, "c_entrada": 0.001, "t_salida": 172370, "c_salida": 2.737, "models": {"claude-opus-5-5": 161}, "efforts": {"medium": 161}, "thinking": 30809, "primera": null, "tuyos": 0}, "sanji": {"consumo": 18.572, "tiempo": 2.98, "dobles": 0, "tropiezos": 0, "rechazos": 0, "fallas": 0, "sobrantes": 0, "costo": 6.35, "t_releido": 18496868, "c_releido": 5.874, "t_guardado": 60098, "c_guardado": 0.239, "t_entrada": 44, "c_entrada": 0.0, "t_salida": 14961, "c_salida": 0.238, "models": {"claude-opus-5-5": 22}, "efforts": {"medium": 22}, "thinking": 3869, "primera": null, "tuyos": 0}, "zoro": {"consumo": 15.327, "tiempo": 3.438, "dobles": 0, "tropiezos": 2, "rechazos": 0, "fallas": 2, "sobrantes": 0, "costo": 8.627, "t_releido": 14358026, "c_releido": 4.56, "t_guardado": 949906, "c_guardado": 3.771, "t_entrada": 34, "c_entrada": 0.0, "t_salida": 18662, "c_salida": 0.296, "models": {"claude-opus-5-5": 17}, "efforts": {"medium": 17}, "thinking": 6510, "primera": null, "tuyos": 0}}, "costo": 80.94, "tipos": {"contexto": {"tokens": 174985296, "costo": 55.572}, "entrada": {"tokens": 4664401, "costo": 18.515}, "salida": {"tokens": 431445, "costo": 6.85}}, "tiempo": 124.96, "consumo": 180.082, "dobles": 26, "tropiezos": 12, "releido": 174985296, "nuevo": 5095846, "primera": null}], "crew": {"luffy": "Luffy", "robin": "Robin", "clover": "Clover", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji", "zoro": "Zoro", "nami": "Nami", "franky": "Franky", "chopper": "Chopper", "kuma": "Kuma", "otros": "Arranque (sin skill)"}, "roles": {"luffy": "Orquestación", "robin": "Antología", "clover": "Resumen", "usopp": "Cuestionarios", "brook": "Prácticas", "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento", "chopper": "Diagnóstico", "kuma": "Limpieza", "otros": "Inicio de la sesión"}, "measures": [{"key": "costo", "name": "Costo", "q": "¿Cuánto cuesta?", "unit": "USD", "more": false, "explain": "Lo que gastó la prueba del plan de Claude, en dólares."}, {"key": "tiempo", "name": "Tiempo", "q": "¿Cuánto tarda?", "unit": "min", "more": false, "explain": "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."}, {"key": "consumo", "name": "Tokens", "q": "¿Cuánto procesa?", "unit": "millones de tokens", "more": false, "explain": "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). Es lo que más pesa en el costo."}, {"key": "dobles", "name": "Trabajo repetido", "q": "¿Repite trabajo?", "unit": "veces", "more": false, "explain": "Documentos que se rehicieron: porque un validador los rechazó antes de entregarlos, o porque fue rechazado por el usuario."}, {"key": "tropiezos", "name": "Errores", "q": "¿Se tropieza?", "unit": "veces", "more": false, "explain": "Documentos mal formateados o con reglas sin cumplir que encontró un validador, scripts que fallaron, y trabajo que ya estaba bien y se hizo otra vez."}, {"key": "primera", "name": "A la primera", "q": "¿Sale a la primera?", "unit": "%", "more": true, "explain": "Documentos que el usuario aprobó sin pedir cambios, según su revisión."}], "kinds": [{"key": "contexto", "name": "Contexto", "explain": "La conversación que el modelo vuelve a procesar en cada respuesta: todo lo anterior, desde el principio."}, {"key": "entrada", "name": "Entrada", "explain": "Lo nuevo que entra a la conversación: las palabras del docente, los archivos leídos y los resultados de los comandos."}, {"key": "salida", "name": "Salida", "explain": "Lo que escribe el modelo, su razonamiento incluido."}]};
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const SK = {"list": [{"key": "luffy", "role": "Capitán", "makes": "Ningún documento: dirige el trabajo", "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo hace. Guarda las reglas que comparten todos los documentos.", "talks": ["robin", "usopp", "brook", "nami", "sanji", "zoro", "franky", "chopper", "kuma"], "talks_text": "Con el docente y con toda la tripulación: llama a cada skill y recibe el control cuando termina.", "op": "El capitán no navega solo: su fuerza es su tripulación. Luffy sabe a quién llamar en cada isla.", "name": "Luffy", "icon": {"box": "0 0 24 24", "d": "M19.11,11.92C19.13,11.71 19.14,11.5 19.14,11.29C19.14,7.86 17.71,4.14 16.28,4.14C14.85,4.14 13.42,5.57 12,5.57C10.57,5.57 9.14,4.14 7.71,4.14C6.28,4.14 4.86,7.79 4.86,11.29C4.86,11.5 4.86,11.71 4.88,11.92C7.22,12.45 9.6,12.72 12,12.71C14.45,12.71 16.83,12.44 19.11,11.92M3.45,18.18C9,19.85 14.96,19.86 20.54,18.18C20.96,18.04 21.33,17.77 21.59,17.41C21.85,17.05 22,16.61 22,16.17C22,15.72 21.86,15.29 21.61,14.92C21.35,14.56 21,14.29 20.56,14.14C17.86,15 15,15.45 12,15.45C9,15.45 6.13,15 3.43,14.14C3,14.29 2.65,14.57 2.39,14.93C2.14,15.29 2,15.72 2,16.17C2,17.11 2.61,17.9 3.45,18.18V18.18Z"}}, {"key": "robin", "role": "Antología", "makes": "La Antología, el libro del estudiante", "does": "Escribe la Antología un RA a la vez y espera la aprobación del docente antes de seguir con el siguiente.", "talks": ["luffy", "usopp", "brook", "nami", "clover"], "talks_text": "La llama Luffy. Usopp y Brook trabajan sobre cada RA que ella termina; Nami y Clover, sobre la Antología aprobada.", "op": "Nico Robin es la arqueóloga que lee lo que nadie más puede, y sus manos brotan donde hagan falta.", "name": "Robin", "icon": {"box": "0 0 24 24", "d": "M13 24C9.74 24 6.81 22 5.6 19L2.57 11.37C2.26 10.58 3 9.79 3.81 10.05L4.6 10.31C5.16 10.5 5.62 10.92 5.84 11.47L7.25 15H8V3.25C8 2.56 8.56 2 9.25 2S10.5 2.56 10.5 3.25V12H11.5V1.25C11.5 .56 12.06 0 12.75 0S14 .56 14 1.25V12H15V2.75C15 2.06 15.56 1.5 16.25 1.5C16.94 1.5 17.5 2.06 17.5 2.75V12H18.5V5.75C18.5 5.06 19.06 4.5 19.75 4.5S21 5.06 21 5.75V16C21 20.42 17.42 24 13 24Z"}}, {"key": "clover", "role": "Resumen", "makes": "El resumen de la Antología", "soon": true, "does": "Hará el resumen cuando la Antología esté aprobada completa, solo con su propio texto. Mientras tanto lo hace Robin, y los benchmarks ya lo miden aparte.", "talks": ["luffy", "robin"], "talks_text": "La llamará Luffy, y partirá de la Antología de Robin.", "op": "El profesor Clover de Ohara fue el maestro de Robin: nadie mejor para resumir el libro de su alumna.", "name": "Clover", "icon": {"box": "0 0 24 24", "d": "M12,11.18C15.3,8.18 17,6.64 17,4.69C17,3.19 15.75,2 14.25,2C13.39,2 12.57,2.36 12,3C11.43,2.36 10.61,2 9.69,2C8.19,2 7,3.25 7,4.75C7,6.64 8.7,8.18 12,11.18M11.18,12C8.18,8.7 6.64,7 4.69,7C3.19,7 2,8.25 2,9.75C2,10.61 2.36,11.43 3,12C2.36,12.57 2,13.39 2,14.31C2,15.81 3.25,17 4.75,17C6.64,17 8.18,15.3 11.18,12M12.83,12C15.82,15.3 17.36,17 19.31,17C20.81,17 22,15.75 22,14.25C22,13.39 21.64,12.57 21,12C21.64,11.43 22,10.61 22,9.69C22,8.19 20.75,7 19.25,7C17.36,7 15.82,8.7 12.83,12M12,12.82C8.7,15.82 7,17.36 7,19.31C7,20.81 8.25,22 9.75,22C10.61,22 11.43,21.64 12,21C12.57,21.64 13.39,22 14.31,22C15.81,22 17,20.75 17,19.25C17,17.36 15.3,15.82 12,12.82Z"}}, {"key": "usopp", "role": "Cuestionarios", "makes": "Un cuestionario por RA", "does": "Escribe diez preguntas con su respuesta por tema y arma el cuestionario de cada RA.", "talks": ["luffy", "robin"], "talks_text": "Luffy lo llama después de cada RA aprobado; pregunta sobre el texto de Robin.", "op": "El francotirador de la tripulación: con sus gafas, cada pregunta apunta a un tema preciso.", "name": "Usopp", "icon": {"box": "0 0 24 24", "d": "M3,10C2.76,10 2.55,10.09 2.41,10.25C2.27,10.4 2.21,10.62 2.24,10.86L2.74,13.85C2.82,14.5 3.4,15 4,15H7C7.64,15 8.36,14.44 8.5,13.82L9.56,10.63C9.6,10.5 9.57,10.31 9.5,10.19C9.39,10.07 9.22,10 9,10H3M7,17H4C2.38,17 0.96,15.74 0.76,14.14L0.26,11.15C0.15,10.3 0.39,9.5 0.91,8.92C1.43,8.34 2.19,8 3,8H9C9.83,8 10.58,8.35 11.06,8.96C11.17,9.11 11.27,9.27 11.35,9.45C11.78,9.36 12.22,9.36 12.64,9.45C12.72,9.27 12.82,9.11 12.94,8.96C13.41,8.35 14.16,8 15,8H21C21.81,8 22.57,8.34 23.09,8.92C23.6,9.5 23.84,10.3 23.74,11.11L23.23,14.18C23.04,15.74 21.61,17 20,17H17C15.44,17 13.92,15.81 13.54,14.3L12.64,11.59C12.26,11.31 11.73,11.31 11.35,11.59L10.43,14.37C10.07,15.82 8.56,17 7,17M15,10C14.78,10 14.61,10.07 14.5,10.19C14.42,10.31 14.4,10.5 14.45,10.7L15.46,13.75C15.64,14.44 16.36,15 17,15H20C20.59,15 21.18,14.5 21.25,13.89L21.76,10.82C21.79,10.62 21.73,10.4 21.59,10.25C21.45,10.09 21.24,10 21,10H15Z"}}, {"key": "brook", "role": "Prácticas", "makes": "Las prácticas de cada RA, con rúbrica y respuestas", "does": "Propone tres prácticas por RA y arma la que elige el docente, con su rúbrica y sus respuestas.", "talks": ["luffy", "robin"], "talks_text": "Luffy lo llama después de cada RA aprobado, junto con Usopp.", "op": "El músico sabe que se aprende ensayando: cada práctica es un ensayo, y la rúbrica, su partitura.", "name": "Brook", "icon": {"box": "0 0 24 24", "d": "M11,2A1,1 0 0,0 10,3V5L10,9A0.5,0.5 0 0,0 10.5,9.5H12A0.5,0.5 0 0,1 12.5,10A0.5,0.5 0 0,1 12,10.5H10.5C9.73,10.5 9,9.77 9,9V5.16C7.27,5.6 6,7.13 6,9V10.5A2.5,2.5 0 0,1 8.5,13A2.5,2.5 0 0,1 6,15.5V17C6,19.77 8.23,22 11,22H13C15.77,22 18,19.77 18,17V15.5A2.5,2.5 0 0,1 15.5,13A2.5,2.5 0 0,1 18,10.5V9C18,6.78 16.22,5 14,5V3A1,1 0 0,0 13,2H11M10.75,16.5H13.25L12.75,20H11.25L10.75,16.5Z"}}, {"key": "sanji", "role": "Proyecto", "makes": "Un documento de proyecto por grupo", "does": "Diseña paso a paso un proyecto grupal de investigación y arma un documento por grupo con una rúbrica común.", "talks": ["luffy"], "talks_text": "Luffy lo llama solo cuando el docente pide un proyecto.", "op": "El cocinero alimenta a toda la tripulación: el proyecto se cocina en grupo, con una receta común.", "name": "Sanji", "icon": {"box": "0 0 24 24", "d": "M19 19C19 20.11 18.11 21 17 21H7C5.9 21 5 20.11 5 19V12H3V10H21V12H19M8 1.5C6.15 1.5 4.65 3 4.65 4.85C4.65 6.7 6.15 8.2 8 8.2H9.53C9.92 8.2 10.29 8.3 10.61 8.5H12.63C12.05 7.45 10.86 6.75 9.53 6.75H8C7 6.75 6.15 5.77 6.15 4.75C6.15 3.73 7 3 8 3M12.85 2C12.85 3 12 3.85 11 3.85V5.35C12.92 5.35 14.5 6.7 14.89 8.5H16.42C16.12 6.67 14.96 5.15 13.35 4.38C13.97 3.77 14.35 2.93 14.35 2Z"}}, {"key": "zoro", "role": "Examen", "makes": "El examen, con su tabla de distribución y su solucionario", "does": "Diseña y arma el examen de la unidad: escrito, o de ejecución cuando el contenido se domina en una herramienta.", "talks": ["luffy"], "talks_text": "Luffy lo llama solo cuando el docente pide un examen.", "op": "El espadachín vive para los duelos: el examen es el duelo de la unidad.", "name": "Zoro", "icon": {"box": "0 0 24 24", "d": "M6.92,5H5L14,14L15,13.06M19.96,19.12L19.12,19.96C18.73,20.35 18.1,20.35 17.71,19.96L14.59,16.84L11.91,19.5L10.5,18.09L11.92,16.67L3,7.75V3H7.75L16.67,11.92L18.09,10.5L19.5,11.91L16.83,14.58L19.95,17.7C20.35,18.1 20.35,18.73 19.96,19.12Z"}}, {"key": "nami", "role": "Presentación", "makes": "La presentación de PowerPoint, editable", "does": "Propone tres diseños, arma las diapositivas de cada RA desde la Antología aprobada, las anima y revisa cómo se ven.", "talks": ["luffy", "robin"], "talks_text": "Luffy la llama cuando la Antología, o la parte pedida, está aprobada.", "op": "La navegante dibuja los mapas: la presentación es el mapa que sigue la clase. Y no hay Nami sin mandarinas.", "name": "Nami", "icon": {"box": "0 0 24 24", "d": "M9 15.9C6.9 15.7 5.1 14.9 4 13.6C3.2 13.6 2.4 13.1 2.1 12.3C1.8 11.5 2.1 10.7 2.8 10.2C2.9 7.2 5.6 4.1 9.7 2.7C13.8 1.3 18 2.1 20 4.4C20.8 4.4 21.6 4.9 21.9 5.7C22.2 6.5 21.9 7.3 21.2 7.8C21.2 8.6 21 9.4 20.6 10.2C19.4 9.5 18 9 16.5 9C12.6 9 9.3 12 9 15.9M22 16.5C22 19.5 19.5 22 16.5 22S11 19.5 11 16.5 13.5 11 16.5 11 22 13.5 22 16.5M13.3 18L15.6 16.5L13.3 15C13.1 15.5 13 16 13 16.5S13.1 17.5 13.3 18M16 17.4L13.9 18.8C14.4 19.4 15.2 19.8 16 20V17.4M16 13.1C15.2 13.2 14.4 13.6 13.9 14.3L16 15.7V13.1M17 15.6L19.1 14.2C18.6 13.6 17.8 13.2 17 13V15.6M19.1 18.8L17 17.4V19.9C17.8 19.8 18.6 19.4 19.1 18.8M20 16.5C20 16 19.9 15.5 19.7 15L17.4 16.5L19.7 18C19.9 17.5 20 17 20 16.5Z"}}, {"key": "franky", "role": "Planeamiento", "makes": "El «Plan de práctica pedagógica» del MEP", "does": "Arma el planeamiento de la unidad con la plantilla del MEP, a partir del material que de verdad se hizo.", "talks": ["luffy"], "talks_text": "Luffy lo llama al final, cuando el resto del material existe.", "op": "El carpintero que construyó el barco: el planeamiento es la estructura sobre la que navega la unidad.", "name": "Franky", "icon": {"box": "0 0 24 24", "d": "M12,2A2,2 0 0,1 14,4C14,4.74 13.6,5.39 13,5.73V7H14A7,7 0 0,1 21,14H22A1,1 0 0,1 23,15V18A1,1 0 0,1 22,19H21V20A2,2 0 0,1 19,22H5A2,2 0 0,1 3,20V19H2A1,1 0 0,1 1,18V15A1,1 0 0,1 2,14H3A7,7 0 0,1 10,7H11V5.73C10.4,5.39 10,4.74 10,4A2,2 0 0,1 12,2M7.5,13A2.5,2.5 0 0,0 5,15.5A2.5,2.5 0 0,0 7.5,18A2.5,2.5 0 0,0 10,15.5A2.5,2.5 0 0,0 7.5,13M16.5,13A2.5,2.5 0 0,0 14,15.5A2.5,2.5 0 0,0 16.5,18A2.5,2.5 0 0,0 19,15.5A2.5,2.5 0 0,0 16.5,13Z"}}, {"key": "chopper", "role": "Diagnóstico", "makes": "Un diagnóstico del trabajo, por tipo de documento", "does": "Revisa un trabajo contra todas las reglas del plugin y la versión con que se hizo cada documento. Diagnostica; nunca corrige por su cuenta.", "talks": ["luffy"], "talks_text": "Habla con el docente; las correcciones que él acepta se las pasa a Luffy, que las reparte entre los dueños.", "op": "El médico de la tripulación, un reno: revisa, diagnostica y receta.", "name": "Chopper", "icon": {"box": "0 0 512 512", "d": "M155.2 25.2c-58.44 28-81.24 63.4-77.16 96.6c1.77 14.5 8.78 28.8 20.67 42.4c-19.59-12.8-30.66-26.7-36.15-40.5c-14.71-37 11.66-71.4 11.66-71.4L60.96 42.2s-31.94 42.2-13.88 87.7c6.5 16.3 19.6 33.4 43.74 48.8c.49.3.34.2.49.3c4.86 3.1 10.19 6.2 15.99 9.1c45.6 27.1 64.4 48.4 64.4 48.4l5.7 6.4l26.7-24.9l-4.8-6s-19-24.3-19.2-57.7l-16.7-.2l-.9 35.7c-40.3-19.4-64.71-43.9-67.92-70C91.14 91.7 113 63.9 162.4 40.2zm201.6 0l-7.2 15c49.4 23.7 71.3 51.5 67.8 79.6c-3.2 26.1-27.6 50.6-67.9 70l-.9-35.7l-16.7.2c-.2 33.4-19.2 57.7-19.2 57.7l-4.8 6l26.7 24.9l5.7-6.4s18.8-21.3 64.4-48.4c5.9-3 11.6-6.3 16.5-9.4c24.1-15.4 37.2-32.5 43.7-48.8C483 84.4 451 42.2 451 42.2l-13.2 10.1s26.4 34.4 11.6 71.4c-5.5 13.8-16.5 27.7-36.1 40.5c11.9-13.6 18.9-27.9 20.7-42.4c4-33.2-18.8-68.6-77.2-96.6M221.9 228l-38.4 34.8c-63.3-26.7-138.65-24.6-138.65-24.6c24.89 103 105.05 92.2 105.05 92.2s3.3 15.3 6.8 31.2c4.9 22.8 18.1 43 37.1 56.2c0 0 5.1 14 10.4 28c7.5 19 23.9 34 44.1 39c4.6 1 7.7 2 7.7 2s3.1-1 7.7-2c20.2-5 36.6-20 44.1-39c5.3-14 10.4-28 10.4-28c19-13.2 32.2-33.4 37.1-56.2c3.5-15.9 6.8-31.2 6.8-31.2s80.2 10.8 105.1-92.2c0 0-75.4-2.1-138.7 24.6L290.1 228l-34.1 4.4zm-32 104.3c13.7-.2 34.6 5.3 39.7 39.7c-42.1 34.8-44.8-26.5-44.8-26.5l-7.3-11.3s5.2-1.7 12.4-1.9m132.2 0c7.2.2 12.4 1.9 12.4 1.9l-7.3 11.3s-2.7 61.3-44.8 26.5c5.1-34.4 26-39.9 39.7-39.7m-69.6 99.5h3.5c38.7-1 20.9 15 20.9 15c-.8-11-12.1-10-12.1 1c0 6 6.6 12 16.5 9c0 0-5.6 15-25.1 16h-.4c-19.5-1-25.1-16-25.1-16c9.9 3 16.5-3 16.5-9c0-11-11.3-12-12.1-1c0 0-16.7-15 17.4-15"}}, {"key": "kuma", "role": "Limpieza", "makes": "Ningún documento: libera espacio", "does": "Borra los archivos temporales al aprobar cada etapa. Cuando el docente lo pide, revisa lo demás y lo manda a la Papelera solo si él lo aprueba.", "talks": ["luffy"], "talks_text": "Luffy lo llama después de cada etapa aprobada; el docente también puede llamarlo.", "op": "Bartholomew Kuma hace desaparecer lo que toca con sus patas. Aquí, solo lo que ya no sirve.", "name": "Kuma", "icon": {"box": "0 0 24 24", "d": "M15.75 19.13C14.92 19.13 14.25 18.29 14.25 17.25C14.25 16.22 14.92 15.38 15.75 15.38C16.58 15.38 17.25 16.22 17.25 17.25C17.25 18.29 16.58 19.13 15.75 19.13M12 11.25C10.76 11.25 9.75 10.41 9.75 9.38C9.75 8.34 10.76 7.5 12 7.5C13.24 7.5 14.25 8.34 14.25 9.38C14.25 10.41 13.24 11.25 12 11.25M8.25 19.13C7.42 19.13 6.75 18.29 6.75 17.25C6.75 16.22 7.42 15.38 8.25 15.38C9.08 15.38 9.75 16.22 9.75 17.25C9.75 18.29 9.08 19.13 8.25 19.13M12 8.25C12.41 8.25 12.75 8.59 12.75 9C12.75 9.41 12.41 9.75 12 9.75C11.59 9.75 11.25 9.41 11.25 9C11.25 8.59 11.59 8.25 12 8.25M18.75 12C18.43 12 18.12 12.07 17.84 12.2C17.36 11.59 16.71 11.07 15.93 10.67C16.5 9.87 16.84 8.9 16.84 7.85C16.84 7.83 16.84 7.81 16.84 7.79C17.93 7.56 18.75 6.59 18.75 5.42C18.75 4.09 17.66 3 16.33 3C15.64 3 15 3.29 14.58 3.75C13.83 3.28 12.95 3 12 3C11.05 3 10.16 3.28 9.42 3.75C9 3.29 8.36 3 7.67 3C6.34 3 5.25 4.09 5.25 5.42C5.25 6.58 6.07 7.55 7.15 7.79C7.15 7.81 7.15 7.83 7.15 7.85C7.15 8.9 7.5 9.88 8.06 10.67C7.29 11.07 6.64 11.59 6.16 12.2C5.88 12.07 5.57 12 5.25 12C4 12 3 13 3 14.25C3 15.5 4 16.5 5.25 16.5C5.27 16.5 5.29 16.5 5.31 16.5C5.27 16.74 5.25 17 5.25 17.25C5.25 19.32 6.59 21 8.25 21C9.26 21 10.15 20.37 10.7 19.41C11.12 19.47 11.55 19.5 12 19.5C12.45 19.5 12.88 19.47 13.3 19.41C13.85 20.37 14.74 21 15.75 21C17.41 21 18.75 19.32 18.75 17.25C18.75 17 18.73 16.74 18.69 16.5C18.71 16.5 18.73 16.5 18.75 16.5C20 16.5 21 15.5 21 14.25C21 13 20 12 18.75 12"}}], "credits": "Íconos: Material Design Icons (Apache 2.0) y game-icons.net (CC BY 3.0)."};
+const SK = {"list": [{"key": "luffy", "role": "Capitán", "makes": "Ningún documento: dirige el trabajo", "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo hace. Guarda las reglas que comparten todos los documentos.", "talks": ["robin", "usopp", "brook", "nami", "sanji", "zoro", "franky", "chopper", "kuma"], "talks_text": "Con el docente y con toda la tripulación: llama a cada skill y recibe el control cuando termina.", "op": "El capitán no navega solo: su fuerza es su tripulación. Luffy sabe a quién llamar en cada isla.", "name": "Luffy", "icon": {"box": "0 0 24 24", "d": "M19.11,11.92C19.13,11.71 19.14,11.5 19.14,11.29C19.14,7.86 17.71,4.14 16.28,4.14C14.85,4.14 13.42,5.57 12,5.57C10.57,5.57 9.14,4.14 7.71,4.14C6.28,4.14 4.86,7.79 4.86,11.29C4.86,11.5 4.86,11.71 4.88,11.92C7.22,12.45 9.6,12.72 12,12.71C14.45,12.71 16.83,12.44 19.11,11.92M3.45,18.18C9,19.85 14.96,19.86 20.54,18.18C20.96,18.04 21.33,17.77 21.59,17.41C21.85,17.05 22,16.61 22,16.17C22,15.72 21.86,15.29 21.61,14.92C21.35,14.56 21,14.29 20.56,14.14C17.86,15 15,15.45 12,15.45C9,15.45 6.13,15 3.43,14.14C3,14.29 2.65,14.57 2.39,14.93C2.14,15.29 2,15.72 2,16.17C2,17.11 2.61,17.9 3.45,18.18V18.18Z", "stroke": null}}, {"key": "robin", "role": "Antología", "makes": "La Antología, el libro del estudiante", "does": "Escribe la Antología un RA a la vez y espera la aprobación del docente antes de seguir con el siguiente.", "talks": ["luffy", "usopp", "brook", "nami", "clover"], "talks_text": "La llama Luffy. Usopp y Brook trabajan sobre cada RA que ella termina; Nami y Clover, sobre la Antología aprobada.", "op": "Nico Robin es la arqueóloga que lee lo que nadie más puede, y sus manos brotan donde hagan falta.", "name": "Robin", "icon": {"box": "0 0 24 24", "d": "M13 24C9.74 24 6.81 22 5.6 19L2.57 11.37C2.26 10.58 3 9.79 3.81 10.05L4.6 10.31C5.16 10.5 5.62 10.92 5.84 11.47L7.25 15H8V3.25C8 2.56 8.56 2 9.25 2S10.5 2.56 10.5 3.25V12H11.5V1.25C11.5 .56 12.06 0 12.75 0S14 .56 14 1.25V12H15V2.75C15 2.06 15.56 1.5 16.25 1.5C16.94 1.5 17.5 2.06 17.5 2.75V12H18.5V5.75C18.5 5.06 19.06 4.5 19.75 4.5S21 5.06 21 5.75V16C21 20.42 17.42 24 13 24Z", "stroke": null}}, {"key": "clover", "role": "Resumen", "makes": "El resumen de la Antología", "soon": true, "does": "Hará el resumen cuando la Antología esté aprobada completa, solo con su propio texto. Mientras tanto lo hace Robin, y los benchmarks ya lo miden aparte.", "talks": ["luffy", "robin"], "talks_text": "La llamará Luffy, y partirá de la Antología de Robin.", "op": "El profesor Clover de Ohara fue el maestro de Robin: nadie mejor para resumir el libro de su alumna.", "name": "Clover", "icon": {"box": "0 0 24 24", "d": "M12,11.18C15.3,8.18 17,6.64 17,4.69C17,3.19 15.75,2 14.25,2C13.39,2 12.57,2.36 12,3C11.43,2.36 10.61,2 9.69,2C8.19,2 7,3.25 7,4.75C7,6.64 8.7,8.18 12,11.18M11.18,12C8.18,8.7 6.64,7 4.69,7C3.19,7 2,8.25 2,9.75C2,10.61 2.36,11.43 3,12C2.36,12.57 2,13.39 2,14.31C2,15.81 3.25,17 4.75,17C6.64,17 8.18,15.3 11.18,12M12.83,12C15.82,15.3 17.36,17 19.31,17C20.81,17 22,15.75 22,14.25C22,13.39 21.64,12.57 21,12C21.64,11.43 22,10.61 22,9.69C22,8.19 20.75,7 19.25,7C17.36,7 15.82,8.7 12.83,12M12,12.82C8.7,15.82 7,17.36 7,19.31C7,20.81 8.25,22 9.75,22C10.61,22 11.43,21.64 12,21C12.57,21.64 13.39,22 14.31,22C15.81,22 17,20.75 17,19.25C17,17.36 15.3,15.82 12,12.82Z", "stroke": null}}, {"key": "usopp", "role": "Cuestionarios", "makes": "Un cuestionario por RA", "does": "Escribe diez preguntas con su respuesta por tema y arma el cuestionario de cada RA.", "talks": ["luffy", "robin"], "talks_text": "Luffy lo llama después de cada RA aprobado; pregunta sobre el texto de Robin.", "op": "El francotirador de la tripulación: con sus gafas, cada pregunta apunta a un tema preciso.", "name": "Usopp", "icon": {"box": "0 0 24 24", "d": "M3,10C2.76,10 2.55,10.09 2.41,10.25C2.27,10.4 2.21,10.62 2.24,10.86L2.74,13.85C2.82,14.5 3.4,15 4,15H7C7.64,15 8.36,14.44 8.5,13.82L9.56,10.63C9.6,10.5 9.57,10.31 9.5,10.19C9.39,10.07 9.22,10 9,10H3M7,17H4C2.38,17 0.96,15.74 0.76,14.14L0.26,11.15C0.15,10.3 0.39,9.5 0.91,8.92C1.43,8.34 2.19,8 3,8H9C9.83,8 10.58,8.35 11.06,8.96C11.17,9.11 11.27,9.27 11.35,9.45C11.78,9.36 12.22,9.36 12.64,9.45C12.72,9.27 12.82,9.11 12.94,8.96C13.41,8.35 14.16,8 15,8H21C21.81,8 22.57,8.34 23.09,8.92C23.6,9.5 23.84,10.3 23.74,11.11L23.23,14.18C23.04,15.74 21.61,17 20,17H17C15.44,17 13.92,15.81 13.54,14.3L12.64,11.59C12.26,11.31 11.73,11.31 11.35,11.59L10.43,14.37C10.07,15.82 8.56,17 7,17M15,10C14.78,10 14.61,10.07 14.5,10.19C14.42,10.31 14.4,10.5 14.45,10.7L15.46,13.75C15.64,14.44 16.36,15 17,15H20C20.59,15 21.18,14.5 21.25,13.89L21.76,10.82C21.79,10.62 21.73,10.4 21.59,10.25C21.45,10.09 21.24,10 21,10H15Z", "stroke": null}}, {"key": "brook", "role": "Prácticas", "makes": "Las prácticas de cada RA, con rúbrica y respuestas", "does": "Propone tres prácticas por RA y arma la que elige el docente, con su rúbrica y sus respuestas.", "talks": ["luffy", "robin"], "talks_text": "Luffy lo llama después de cada RA aprobado, junto con Usopp.", "op": "El músico sabe que se aprende ensayando: cada práctica es un ensayo, y la rúbrica, su partitura.", "name": "Brook", "icon": {"box": "0 0 24 24", "d": "M11,2A1,1 0 0,0 10,3V5L10,9A0.5,0.5 0 0,0 10.5,9.5H12A0.5,0.5 0 0,1 12.5,10A0.5,0.5 0 0,1 12,10.5H10.5C9.73,10.5 9,9.77 9,9V5.16C7.27,5.6 6,7.13 6,9V10.5A2.5,2.5 0 0,1 8.5,13A2.5,2.5 0 0,1 6,15.5V17C6,19.77 8.23,22 11,22H13C15.77,22 18,19.77 18,17V15.5A2.5,2.5 0 0,1 15.5,13A2.5,2.5 0 0,1 18,10.5V9C18,6.78 16.22,5 14,5V3A1,1 0 0,0 13,2H11M10.75,16.5H13.25L12.75,20H11.25L10.75,16.5Z", "stroke": null}}, {"key": "sanji", "role": "Proyecto", "makes": "Un documento de proyecto por grupo", "does": "Diseña paso a paso un proyecto grupal de investigación y arma un documento por grupo con una rúbrica común.", "talks": ["luffy"], "talks_text": "Luffy lo llama solo cuando el docente pide un proyecto.", "op": "El cocinero alimenta a toda la tripulación: el proyecto se cocina en grupo, con una receta común.", "name": "Sanji", "icon": {"box": "0 0 24 24", "d": "M19 19C19 20.11 18.11 21 17 21H7C5.9 21 5 20.11 5 19V12H3V10H21V12H19M8 1.5C6.15 1.5 4.65 3 4.65 4.85C4.65 6.7 6.15 8.2 8 8.2H9.53C9.92 8.2 10.29 8.3 10.61 8.5H12.63C12.05 7.45 10.86 6.75 9.53 6.75H8C7 6.75 6.15 5.77 6.15 4.75C6.15 3.73 7 3 8 3M12.85 2C12.85 3 12 3.85 11 3.85V5.35C12.92 5.35 14.5 6.7 14.89 8.5H16.42C16.12 6.67 14.96 5.15 13.35 4.38C13.97 3.77 14.35 2.93 14.35 2Z", "stroke": null}}, {"key": "zoro", "role": "Examen", "makes": "El examen, con su tabla de distribución y su solucionario", "does": "Diseña y arma el examen de la unidad: escrito, o de ejecución cuando el contenido se domina en una herramienta.", "talks": ["luffy"], "talks_text": "Luffy lo llama solo cuando el docente pide un examen.", "op": "El espadachín vive para los duelos: el examen es el duelo de la unidad.", "name": "Zoro", "icon": {"box": "0 0 24 24", "d": "M6.92,5H5L14,14L15,13.06M19.96,19.12L19.12,19.96C18.73,20.35 18.1,20.35 17.71,19.96L14.59,16.84L11.91,19.5L10.5,18.09L11.92,16.67L3,7.75V3H7.75L16.67,11.92L18.09,10.5L19.5,11.91L16.83,14.58L19.95,17.7C20.35,18.1 20.35,18.73 19.96,19.12Z", "stroke": null}}, {"key": "nami", "role": "Presentación", "makes": "La presentación de PowerPoint, editable", "does": "Propone tres diseños, arma las diapositivas de cada RA desde la Antología aprobada, las anima y revisa cómo se ven.", "talks": ["luffy", "robin"], "talks_text": "Luffy la llama cuando la Antología, o la parte pedida, está aprobada.", "op": "La navegante dibuja los mapas: la presentación es el mapa que sigue la clase. Y no hay Nami sin mandarinas.", "name": "Nami", "icon": {"box": "0 0 24 24", "d": "M9 15.9C6.9 15.7 5.1 14.9 4 13.6C3.2 13.6 2.4 13.1 2.1 12.3C1.8 11.5 2.1 10.7 2.8 10.2C2.9 7.2 5.6 4.1 9.7 2.7C13.8 1.3 18 2.1 20 4.4C20.8 4.4 21.6 4.9 21.9 5.7C22.2 6.5 21.9 7.3 21.2 7.8C21.2 8.6 21 9.4 20.6 10.2C19.4 9.5 18 9 16.5 9C12.6 9 9.3 12 9 15.9M22 16.5C22 19.5 19.5 22 16.5 22S11 19.5 11 16.5 13.5 11 16.5 11 22 13.5 22 16.5M13.3 18L15.6 16.5L13.3 15C13.1 15.5 13 16 13 16.5S13.1 17.5 13.3 18M16 17.4L13.9 18.8C14.4 19.4 15.2 19.8 16 20V17.4M16 13.1C15.2 13.2 14.4 13.6 13.9 14.3L16 15.7V13.1M17 15.6L19.1 14.2C18.6 13.6 17.8 13.2 17 13V15.6M19.1 18.8L17 17.4V19.9C17.8 19.8 18.6 19.4 19.1 18.8M20 16.5C20 16 19.9 15.5 19.7 15L17.4 16.5L19.7 18C19.9 17.5 20 17 20 16.5Z", "stroke": null}}, {"key": "franky", "role": "Planeamiento", "makes": "El «Plan de práctica pedagógica» del MEP", "does": "Arma el planeamiento de la unidad con la plantilla del MEP, a partir del material que de verdad se hizo.", "talks": ["luffy"], "talks_text": "Luffy lo llama al final, cuando el resto del material existe.", "op": "El carpintero que construyó el barco: el planeamiento es la estructura sobre la que navega la unidad.", "name": "Franky", "icon": {"box": "0 0 24 24", "d": "M12,2A2,2 0 0,1 14,4C14,4.74 13.6,5.39 13,5.73V7H14A7,7 0 0,1 21,14H22A1,1 0 0,1 23,15V18A1,1 0 0,1 22,19H21V20A2,2 0 0,1 19,22H5A2,2 0 0,1 3,20V19H2A1,1 0 0,1 1,18V15A1,1 0 0,1 2,14H3A7,7 0 0,1 10,7H11V5.73C10.4,5.39 10,4.74 10,4A2,2 0 0,1 12,2M7.5,13A2.5,2.5 0 0,0 5,15.5A2.5,2.5 0 0,0 7.5,18A2.5,2.5 0 0,0 10,15.5A2.5,2.5 0 0,0 7.5,13M16.5,13A2.5,2.5 0 0,0 14,15.5A2.5,2.5 0 0,0 16.5,18A2.5,2.5 0 0,0 19,15.5A2.5,2.5 0 0,0 16.5,13Z", "stroke": null}}, {"key": "chopper", "role": "Diagnóstico", "makes": "Un diagnóstico del trabajo, por tipo de documento", "does": "Revisa un trabajo contra todas las reglas del plugin y la versión con que se hizo cada documento. Diagnostica; nunca corrige por su cuenta.", "talks": ["luffy"], "talks_text": "Habla con el docente; las correcciones que él acepta se las pasa a Luffy, que las reparte entre los dueños.", "op": "El médico de la tripulación, un reno: revisa, diagnostica y receta.", "name": "Chopper", "icon": {"box": "0 0 24 24", "d": "M8.5 11C7 10 4 7 4 4m2.5 5c.167-.667.5-2 1.5-3m7.5 5C17 10 20 7 20 4m-2.5 5c-.167-.667-.5-2-1.5-3m.472 14a6 6 0 1 0-8.944 0", "stroke": 3}}, {"key": "kuma", "role": "Limpieza", "makes": "Ningún documento: libera espacio", "does": "Borra los archivos temporales al aprobar cada etapa. Cuando el docente lo pide, revisa lo demás y lo manda a la Papelera solo si él lo aprueba.", "talks": ["luffy"], "talks_text": "Luffy lo llama después de cada etapa aprobada; el docente también puede llamarlo.", "op": "Bartholomew Kuma hace desaparecer lo que toca con sus patas. Aquí, solo lo que ya no sirve.", "name": "Kuma", "icon": {"box": "0 0 24 24", "d": "M15.75 19.13C14.92 19.13 14.25 18.29 14.25 17.25C14.25 16.22 14.92 15.38 15.75 15.38C16.58 15.38 17.25 16.22 17.25 17.25C17.25 18.29 16.58 19.13 15.75 19.13M12 11.25C10.76 11.25 9.75 10.41 9.75 9.38C9.75 8.34 10.76 7.5 12 7.5C13.24 7.5 14.25 8.34 14.25 9.38C14.25 10.41 13.24 11.25 12 11.25M8.25 19.13C7.42 19.13 6.75 18.29 6.75 17.25C6.75 16.22 7.42 15.38 8.25 15.38C9.08 15.38 9.75 16.22 9.75 17.25C9.75 18.29 9.08 19.13 8.25 19.13M12 8.25C12.41 8.25 12.75 8.59 12.75 9C12.75 9.41 12.41 9.75 12 9.75C11.59 9.75 11.25 9.41 11.25 9C11.25 8.59 11.59 8.25 12 8.25M18.75 12C18.43 12 18.12 12.07 17.84 12.2C17.36 11.59 16.71 11.07 15.93 10.67C16.5 9.87 16.84 8.9 16.84 7.85C16.84 7.83 16.84 7.81 16.84 7.79C17.93 7.56 18.75 6.59 18.75 5.42C18.75 4.09 17.66 3 16.33 3C15.64 3 15 3.29 14.58 3.75C13.83 3.28 12.95 3 12 3C11.05 3 10.16 3.28 9.42 3.75C9 3.29 8.36 3 7.67 3C6.34 3 5.25 4.09 5.25 5.42C5.25 6.58 6.07 7.55 7.15 7.79C7.15 7.81 7.15 7.83 7.15 7.85C7.15 8.9 7.5 9.88 8.06 10.67C7.29 11.07 6.64 11.59 6.16 12.2C5.88 12.07 5.57 12 5.25 12C4 12 3 13 3 14.25C3 15.5 4 16.5 5.25 16.5C5.27 16.5 5.29 16.5 5.31 16.5C5.27 16.74 5.25 17 5.25 17.25C5.25 19.32 6.59 21 8.25 21C9.26 21 10.15 20.37 10.7 19.41C11.12 19.47 11.55 19.5 12 19.5C12.45 19.5 12.88 19.47 13.3 19.41C13.85 20.37 14.74 21 15.75 21C17.41 21 18.75 19.32 18.75 17.25C18.75 17 18.73 16.74 18.69 16.5C18.71 16.5 18.73 16.5 18.75 16.5C20 16.5 21 15.5 21 14.25C21 13 20 12 18.75 12", "stroke": null}}]};
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const ICONS = {
   costo: '<circle cx="12" cy="12" r="9.2"/><path d="M9.6 7.4h3.2a2.2 2.2 0 0 1 0 4.4H9.6zM9.6 11.8h3.7a2.3 2.3 0 0 1 0 4.6H9.6zM9.6 7.4v9M11 5.6v1.8M13 5.6v1.8M11 16.4v1.9M13 16.4v1.9"/>',
@@ -317,7 +320,7 @@ const icon = (k, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hi
 const OPEN = '<svg class="open-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M10 5H5v14h14v-5"/></svg>';
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-const info = (tip, cls = "") => `<span class="info ${cls}" tabindex="0" role="note" aria-label="${esc(tip)}" data-tip="${esc(tip)}">` +
+const info = tip => `<span class="info" tabindex="0" role="note" aria-label="${esc(tip)}" data-tip="${esc(tip)}">` +
   '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/></svg></span>';
 const num = (x, d = 1) => x.toLocaleString("es-CR", {maximumFractionDigits: d});
 function fmt(x, unit) {
@@ -331,12 +334,10 @@ function fmt(x, unit) {
   if (x < 1) return num(Math.round(x * 1000), 0) + " K";
   return num(x, x < 10 ? 2 : 1) + " M";
 }
-const PER_RA = ["costo", "tiempo", "consumo", "dobles", "tropiezos"];
 const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Trabajo de Claude, sin las esperas", consumo: "Tokens leídos y escritos",
   dobles: "Documentos rehechos", tropiezos: "Documentos con errores y fallas", primera: "Aprobado sin pedir cambios"};
 const KIND_NOTE = "El costo de cada tipo es una estimación: procesar el contexto cuesta la décima parte de la entrada nueva, y escribir cuesta cinco veces más.";
 const EFFORT = {low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo"};
-const per = (v, k) => v[k] == null ? null : PER_RA.includes(k) ? v[k] / v.ras : v[k];
 function change(now, old, more) {
   if (now == null || old == null) return null;
   if (Math.abs(now - old) < 1e-9) return {cls: "", text: "igual"};
@@ -352,43 +353,102 @@ const prevAny = V.length > 1 ? V[V.length - 2] : null;
 const prev = cur ? [...V.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
 const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
 const SKI = Object.fromEntries(SK.list.map(s => [s.key, s]));
-const skIcon = (k, cls = "") => SKI[k] ? `<svg class="${cls}" viewBox="${SKI[k].icon.box}" aria-hidden="true"><path d="${SKI[k].icon.d}"/></svg>` : "";
-
-// ---- every figure that depends on the number of RA is a live number: it counts to its new value
-let ras = cur ? cur.ras : 1, F = 1;
-const nv = (base, unit, scaled = true, lower = false) => {
-  const x = scaled ? base * F : base, t = fmt(x, unit);
-  return `<span class="n" data-b="${base}" data-u="${unit}" data-s="${scaled ? 1 : 0}"${lower ? " data-l" : ""}>${lower ? t.toLowerCase() : t}</span>`;
+const skIcon = (k, cls = "") => { const s = SKI[k]; if (!s) return "";
+  const paint = s.icon.stroke ? `fill="none" stroke="currentColor" stroke-width="${s.icon.stroke}" stroke-linecap="round"` : 'fill="currentColor"';
+  return `<svg class="${cls}" viewBox="${s.icon.box}" aria-hidden="true"><path ${paint} d="${s.icon.d}"/></svg>`; };
+const modelText = s => {
+  const ms = Object.entries((s && s.models) || {}).sort((a, b) => b[1] - a[1]).map(([m]) => { const x = /claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
+    return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; });
+  const es = Object.entries((s && s.efforts) || {}).sort((a, b) => b[1] - a[1]).map(([e]) => EFFORT[e] || e);
+  if (!ms.length) return null;
+  return [...new Set(ms)].join(" + ") + (es.length ? ` · esfuerzo ${es.join(" y ")}` : "");
 };
-function paint(f) {
-  document.querySelectorAll(".n").forEach(e => {
-    const b = +e.dataset.b, t = fmt(e.dataset.s === "1" ? b * f : b, e.dataset.u);
-    e.textContent = e.hasAttribute("data-l") ? t.toLowerCase() : t;
-  });
+
+// ---- the figures for N learning outcomes: the arranque, the first N RAs measured and the cierre
+const KEYS = ["consumo", "tiempo", "dobles", "tropiezos", "rechazos", "fallas", "sobrantes", "costo",
+  "t_releido", "t_guardado", "t_entrada", "t_salida", "c_releido", "c_guardado", "c_entrada", "c_salida"];
+function compose(v, n) {
+  n = Math.max(1, Math.min(n, v.ras));
+  const P = v.parts, many = P.ras.length, share = many && n < many ? n / many : 1, skills = {};
+  const add = (part, w) => { for (const [nm, f] of Object.entries(part)) { const s = skills[nm] || (skills[nm] = {});
+    for (const k of KEYS) s[k] = (s[k] || 0) + (f[k] || 0) * w; } };
+  add(P.arranque, 1); P.ras.slice(0, n).forEach(p => add(p, 1)); add(P.cierre, share);
+  for (const [nm, m] of Object.entries(v.meta)) {
+    const s = skills[nm] || (skills[nm] = Object.fromEntries(KEYS.map(k => [k, 0])));
+    Object.assign(s, {models: m.models, efforts: m.efforts, thinking: m.thinking, primera: m.primera, tuyos: m.tuyos});
+    s.dobles += m.tuyos || 0;          // a document the user sent back is repeated work too
+  }
+  const sum = k => Object.values(skills).reduce((t, s) => t + (s[k] || 0), 0);
+  const tipos = {contexto: {tokens: sum("t_releido"), costo: sum("c_releido")},
+    entrada: {tokens: sum("t_guardado") + sum("t_entrada"), costo: sum("c_guardado") + sum("c_entrada")},
+    salida: {tokens: sum("t_salida"), costo: sum("c_salida")}};
+  return {version: v.version, scenarios: v.scenarios, work: v.work, ras: v.ras, n, skills, tipos, primera: v.primera,
+    estimated: share < 1 && Object.keys(P.cierre).length > 0, legacy: v.legacy,
+    costo: sum("costo"), tiempo: sum("tiempo"), consumo: sum("consumo"), dobles: sum("dobles"), tropiezos: sum("tropiezos"),
+    releido: tipos.contexto.tokens, nuevo: tipos.entrada.tokens + tipos.salida.tokens};
 }
-let tween = 0;
-function setRas(n) {
-  const from = F;
-  ras = Math.max(1, Math.min(20, n)); F = ras / cur.ras;
-  syncScales();
-  cancelAnimationFrame(tween);
-  if (reduce.matches) paint(F);
-  else { const t0 = performance.now(), dur = 320, to = F;
-    const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      paint(from + (to - from) * e); if (p < 1) tween = requestAnimationFrame(step); };
-    tween = requestAnimationFrame(step); }
-  updateCharts();
+let N = cur ? cur.ras : 1;
+const W = () => compose(cur, N);
+
+// ---- live numbers: a figure that changes counts to its new value; bars and slices slide
+const nv = (x, unit, lower = false) => { const t = x == null ? "—" : fmt(x, unit);
+  return `<span class="n" data-v="${x == null ? "" : x}" data-u="${unit}"${lower ? " data-l" : ""}>${lower ? t.toLowerCase() : t}</span>`; };
+const shown = (el, x) => { const t = fmt(x, el.dataset.u); return el.hasAttribute("data-l") ? t.toLowerCase() : t; };
+const anims = new Map(); let raf = 0;
+function tween(el, from, to) {
+  if (reduce.matches || !isFinite(from) || !isFinite(to) || from === to) { anims.delete(el); el.textContent = isFinite(to) ? shown(el, to) : "—"; return; }
+  anims.set(el, {from, to, t0: performance.now()});
+  if (!raf) raf = requestAnimationFrame(step);
 }
+function step(now) {
+  for (const [el, a] of anims) { const p = Math.min(1, (now - a.t0) / 360), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = shown(el, a.from + (a.to - a.from) * e); if (p >= 1) anims.delete(el); }
+  raf = anims.size ? requestAnimationFrame(step) : 0;
+}
+function syncAttrs(a, b) {
+  for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+}
+function morph(a, b) {       // bring the live tree a to the new tree b, keeping the nodes so they can move
+  if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.tagName === "CANVAS") return;
+  if (a.classList.contains("n")) { const from = parseFloat(a.dataset.v), to = parseFloat(b.dataset.v); syncAttrs(a, b); tween(a, from, to); return; }
+  syncAttrs(a, b);
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  const keyed = bc.length && [...ac, ...bc].every(n => n.nodeType === 1 && n.dataset.key);
+  if (keyed) {
+    const old = new Map(ac.map(n => [n.dataset.key, n]));
+    bc.forEach((n, i) => { const o = old.get(n.dataset.key); let use = n;
+      if (o && o.tagName === n.tagName) { morph(o, n); old.delete(n.dataset.key); use = o; }
+      if (a.childNodes[i] !== use) a.insertBefore(use, a.childNodes[i] || null); });
+    old.forEach(o => o.remove());
+    return;
+  }
+  if (ac.length === bc.length && ac.every((n, i) => n.nodeName === bc[i].nodeName)) { ac.forEach((n, i) => morph(n, bc[i])); return; }
+  a.replaceChildren(...bc);
+}
+function put(el, html) {
+  if (!el.dataset.drawn) { el.innerHTML = html; el.dataset.drawn = "1"; return; }
+  const t = document.createElement(el.tagName); t.innerHTML = html; t.dataset.drawn = "1";
+  for (const at of [...el.attributes]) if (!t.hasAttribute(at.name)) t.setAttribute(at.name, at.value);
+  morph(el, t);
+}
+
+// ---- the RA selector: one state for every screen, from 1 to the RAs really measured
+function setN(n) { N = Math.max(1, Math.min(cur.ras, n)); syncScales(); home(); if (built) compare(); }
 function syncScales() {
+  const w = W();
   document.querySelectorAll("[data-scale]").forEach(box => {
-    box.querySelector("output").textContent = ras;
-    box.querySelector("[data-less]").disabled = ras <= 1;
-    box.querySelector("[data-more]").disabled = ras >= 20;
+    box.querySelector("output").textContent = N;
+    box.querySelector("[data-less]").disabled = N <= 1;
+    box.querySelector("[data-more]").disabled = N >= cur.ras;
     const est = box.querySelector(".est");
-    est.classList.toggle("on", ras !== cur.ras);
-    est.textContent = ras === cur.ras ? `Medido de verdad sobre ${cur.ras} RA.` : `Estimado para ${ras} RA a partir de lo medido sobre ${cur.ras}. Es una aproximación.`;
+    est.classList.toggle("on", w.estimated || w.legacy);
+    est.textContent = w.legacy ? `Estimado: esta medición no separó cada RA, así que se reparte por igual entre los ${cur.ras}.` :
+      N === cur.ras ? (cur.ras === 1 ? "Medido de verdad sobre 1 RA." : `Medido de verdad: el arranque, los ${cur.ras} RA y el cierre.`) :
+      `Medidos el arranque y del RA1 al RA${N}. El cierre es estimado: su parte para ${N} de los ${cur.ras} RA.`;
   });
-  document.querySelectorAll(".rasn").forEach(e => e.textContent = ras === 1 ? "1 RA" : `${ras} RA`);
+  document.querySelectorAll(".rasn").forEach(e => e.textContent = N === 1 ? "1 RA" : `${N} RA`);
 }
 function scales() {
   document.querySelectorAll("[data-scale]").forEach((box, i) => {
@@ -397,8 +457,8 @@ function scales() {
       `<span class="stepper"><button type="button" data-less aria-label="Un RA menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>` +
       `<output id="ras-${i}" aria-live="polite"></output><button type="button" data-more aria-label="Un RA más"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></span>` +
       `<span class="est"></span>`;
-    box.querySelector("[data-less]").onclick = () => setRas(ras - 1);
-    box.querySelector("[data-more]").onclick = () => setRas(ras + 1);
+    box.querySelector("[data-less]").onclick = () => setN(N - 1);
+    box.querySelector("[data-more]").onclick = () => setN(N + 1);
   });
   syncScales();
 }
@@ -409,14 +469,37 @@ function show() {
   const v = VIEWS[location.hash] || "home";
   for (const id of Object.values(VIEWS)) document.getElementById(id).hidden = id !== v;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  hideTip();
   if (v === "compare") compare();
 }
 window.addEventListener("hashchange", show);
+
+// ---- tooltips: one floating label, kept inside the viewport (flipped above when there is no room below)
+const tip = document.getElementById("tip");
+function showTip(el) {
+  tip.textContent = el.dataset.tip;
+  (el.closest("dialog") || document.body).appendChild(tip);
+  tip.hidden = false; tip.classList.remove("on");
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, m = 8;
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  let x = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), vw - m - w), y = r.bottom + 8;
+  if (y + h > vh - m) y = Math.max(m, r.top - 8 - h);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+  requestAnimationFrame(() => tip.classList.add("on"));
+}
+function hideTip() { tip.classList.remove("on"); tip.hidden = true; }
+document.addEventListener("mouseover", e => { const i = e.target.closest && e.target.closest(".info"); if (i) showTip(i); });
+document.addEventListener("mouseout", e => { const i = e.target.closest && e.target.closest(".info"); if (i && !i.contains(e.relatedTarget)) hideTip(); });
+document.addEventListener("focusin", e => { const i = e.target.closest && e.target.closest(".info"); if (i) showTip(i); else hideTip(); });
+document.addEventListener("click", e => { const i = e.target.closest && e.target.closest(".info"); if (i) showTip(i); });
+window.addEventListener("scroll", hideTip, {passive: true});
+window.addEventListener("resize", hideTip);
 
 // ---- the detail modal: the same figures, all of them, and every version below
 const modal = document.getElementById("modal");
 let opener = null;
 function openModal(title, iconHTML, body) {
+  hideTip();
   opener = document.activeElement;
   document.getElementById("m-title").textContent = title;
   document.getElementById("m-icon").innerHTML = iconHTML;
@@ -430,6 +513,7 @@ function openModal(title, iconHTML, body) {
 }
 function closeModal() {
   if (!modal.open || modal.classList.contains("closing")) return;
+  hideTip();
   const done = () => { modal.classList.remove("closing"); modal.close(); if (opener) opener.focus(); };
   if (reduce.matches) return done();
   modal.classList.add("closing");
@@ -438,6 +522,7 @@ function closeModal() {
 document.getElementById("m-close").onclick = closeModal;
 modal.addEventListener("cancel", e => { e.preventDefault(); closeModal(); });
 modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });       // a click on the blurred backdrop
+modal.addEventListener("scroll", hideTip, {passive: true});
 modal.addEventListener("keydown", e => {                                               // keep the focus inside
   if (e.key !== "Tab") return;
   const f = [...modal.querySelectorAll('button, [tabindex="0"], a[href]')].filter(x => x.offsetParent !== null);
@@ -446,218 +531,226 @@ modal.addEventListener("keydown", e => {                                        
   if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
-function clickable(el, open) {
-  el.addEventListener("click", e => { if (!e.target.closest(".info")) open(); });
-  el.addEventListener("keydown", e => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } });
+function opens(container, selector, open) {
+  container.addEventListener("click", e => { const el = e.target.closest(selector); if (el && !e.target.closest(".info")) open(el); });
+  container.addEventListener("keydown", e => { const el = e.target.closest(selector);
+    if (el && e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(el); } });
 }
-// The versions that measured the same work, current first, each brought to the chosen number of RA.
+// The versions that measured the same work, current first, each at the chosen number of RA.
 function versionTable(cols) {
   const others = V.filter(v => v !== cur && same(v, cur)).reverse();
-  const rows = [cur, ...others].map(v => `<tr class="${v === cur ? "now" : ""}"><td>${v.version}${v === cur ? " (actual)" : ""}</td>` +
-    cols.map(c => { const x = c.get(v); return `<td>${x == null ? "—" : c.unit === "%" ? fmt(x, "%") : nv(c.scaled === false ? x : x * cur.ras / v.ras, c.unit, c.scaled !== false, c.lower)}</td>`; }).join("") + "</tr>").join("");
-  return `<h3>En cada versión, para <span class="rasn">${ras} RA</span></h3><div class="tablewrap"><table class="vt"><thead><tr><th>Versión</th>` +
+  const rows = [cur, ...others].map(v => { const w = compose(v, N);
+    return `<tr class="${v === cur ? "now" : ""}"><td>${v.version}${v === cur ? " (actual)" : ""}</td>` +
+      cols.map(c => { const x = c.get(w); return `<td>${x == null ? "—" : nv(x, c.unit)}</td>`; }).join("") + "</tr>"; }).join("");
+  return `<h3>En cada versión, para <span class="rasn">${N === 1 ? "1 RA" : N + " RA"}</span></h3><div class="tablewrap"><table class="vt"><thead><tr><th>Versión</th>` +
     cols.map(c => `<th>${c.label}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>` +
     (others.length ? "" : `<p class="note">Es la primera versión medida sobre este trabajo: las siguientes se suman a esta tabla.</p>`);
 }
-const sumSkills = (v, k) => Object.values(v.skills).reduce((t, s) => t + (s[k] || 0), 0);
+// What each part of the run cost: the arranque, each RA measured and the cierre.
+function byRA(key, unit) {
+  const P = cur.parts, total = part => Object.values(part).reduce((t, f) => t + (f[key] || 0), 0);
+  const rows = [["Arranque", total(P.arranque), "a"], ...P.ras.map((p, i) => [`RA${i + 1}`, total(p), "r" + i]), ["Cierre", total(P.cierre), "c"]]
+    .filter(([, x], i, all) => x > 0 || (i > 0 && i < all.length - 1));
+  if (rows.length < 2) return "";
+  const max = Math.max(...rows.map(r => r[1])) || 1;
+  return `<h3>Por RA</h3><p class="cap">Lo medido en cada parte del trabajo: antes del primer RA, cada RA, y el cierre (resumen, presentación, proyecto, examen y planeamiento).</p>` +
+    `<div class="bars">${rows.map(([label, x, k]) => `<div class="bl${x === max ? " top" : ""}" data-key="${k}"><div class="bl-top"><span>${label}</span><b>${nv(x, unit)}</b></div>` +
+    `<span class="tr"><i style="--w:${Math.max(x / max * 100, 1.5)}%"></i></span></div>`).join("")}</div>`;
+}
+const sumSkills = (w, k) => Object.values(w.skills).reduce((t, s) => t + (s[k] || 0), 0);
 
 // ---- home: the current version, alone
-const rank = (k, v = cur) => Object.entries(v.skills).sort((a, b) => (b[1][k] || 0) - (a[1][k] || 0));
-function bars(k, unit, limit = 0) {
-  let rows = rank(k).filter(([, s]) => s[k] > 0); const max = rows.length ? rows[0][1][k] : 1;
+const rank = (w, k) => Object.entries(w.skills).sort((a, b) => (b[1][k] || 0) - (a[1][k] || 0));
+function bars(w, k, unit, limit = 0) {
+  let rows = rank(w, k).filter(([, s]) => s[k] > 1e-9); const max = rows.length ? rows[0][1][k] : 1;
   if (limit) rows = rows.slice(0, limit);
-  return `<div class="bars">${rows.map(([n, s], i) => `<div class="bl${i === 0 ? " top" : ""}"><div class="bl-top"><span>${name(n)}${limit ? "" : `<small>${who(n)}</small>`}</span>` +
+  return `<div class="bars">${rows.map(([n, s], i) => `<div class="bl${i === 0 ? " top" : ""}" data-key="${n}"><div class="bl-top"><span>${name(n)}${limit ? "" : `<small>${who(n)}</small>`}</span>` +
     `<b>${nv(s[k], unit)}</b></div><span class="tr"><i style="--w:${Math.max(s[k] / max * 100, 2)}%"></i></span></div>`).join("")}</div>`;
 }
-function hidden(k, limit = 5) { const n = rank(k).filter(([, s]) => s[k] > 0).length - limit; return n > 0 ? `y ${n} más` : ""; }
-function donut(limit = 0) {
-  const rows = rank("costo").filter(([, s]) => s.costo > 0), sum = rows.reduce((t, [, s]) => t + s.costo, 0) || 1;
+function hidden(w, k, limit = 5) { const n = rank(w, k).filter(([, s]) => s[k] > 1e-9).length - limit; return n > 0 ? `y ${n} más` : ""; }
+function donut(w, limit = 0) {
+  const rows = rank(w, "costo").filter(([, s]) => s.costo > 1e-9), sum = rows.reduce((t, [, s]) => t + s.costo, 0) || 1;
   let off = 0; const R = 60, C = 2 * Math.PI * R;
-  const arcs = rows.map(([n, s], i) => { const fr = s.costo / sum, d = `<circle class="seg" data-i="${i}" cx="75" cy="75" r="${R}" fill="none" stroke="var(--rank-${Math.min(i, 5)})" stroke-width="24" ` +
-    `stroke-dasharray="${Math.max(fr * C - 2, 0.5)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 75 75)"><title>${name(n)}: ${Math.round(fr * 100)}%</title></circle>`; off += fr; return d; }).join("");
+  const arcs = rows.map(([n, s], i) => { const fr = s.costo / sum, d = `<circle class="seg" data-key="${n}" data-i="${i}" cx="75" cy="75" r="${R}" fill="none" stroke="var(--rank-${Math.min(i, 5)})" stroke-width="24" ` +
+    `style="stroke-dasharray:${Math.max(fr * C - 2, 0.5).toFixed(2)} ${C.toFixed(2)};stroke-dashoffset:${(-off * C).toFixed(2)}" transform="rotate(-90 75 75)"><title>${name(n)}: ${Math.round(fr * 100)}%</title></circle>`; off += fr; return d; }).join("");
   const keyRows = limit ? rows.slice(0, limit) : rows;
-  return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte del costo de cada skill">${arcs}` +
-    `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${rows.length ? Math.round(rows[0][1].costo / sum * 100) : 0}%</text></svg>` +
-    `<ul class="key">${keyRows.map(([n, s], i) => `<li data-i="${i}" class="${i === 0 ? "top" : ""}"><i class="sw" style="background:var(--rank-${Math.min(i, 5)})"></i>` +
+  const top = rows.length ? rows[0][1].costo / sum * 100 : 0;
+  return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte del costo de cada skill"><g data-key="arcs">${arcs}</g>` +
+    `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${nv(top, "%").replace(/^<span/, "<tspan").replace(/<\/span>$/, "</tspan>")}</text></svg>` +
+    `<ul class="key">${keyRows.map(([n, s], i) => `<li data-key="${n}" data-i="${i}" class="${i === 0 ? "top" : ""}"><i class="sw" style="background:var(--rank-${Math.min(i, 5)})"></i>` +
     `<span class="kn">${name(n)}</span><span class="dots"></span><b>${nv(s.costo, "USD")}</b></li>`).join("")}</ul></div>`;
 }
 function hoverKeys(root) {     // a donut slice and its row light up together
-  root.querySelectorAll(".donut-wrap").forEach(w => {
-    const svg = w.querySelector(".donut");
-    const on = i => { svg.classList.toggle("hl", i != null); w.querySelectorAll("[data-i]").forEach(e => e.classList.toggle("on", e.dataset.i === i)); };
-    w.querySelectorAll("[data-i]").forEach(e => { for (const [a, b] of [["mouseenter", "focus"], ["mouseleave", "blur"]]) {
-      e.addEventListener(a, () => on(a === "mouseenter" ? e.dataset.i : null)); e.addEventListener(b, () => on(b === "focus" ? e.dataset.i : null)); } });
+  root.querySelectorAll(".donut-wrap").forEach(wr => {
+    if (wr.dataset.hover) return; wr.dataset.hover = "1";
+    const on = i => { wr.querySelector(".donut").classList.toggle("hl", i != null); wr.querySelectorAll("[data-i]").forEach(e => e.classList.toggle("on", e.dataset.i === i)); };
+    for (const [a, i] of [["mouseover", true], ["focusin", true], ["mouseout", false], ["focusout", false]])
+      wr.addEventListener(a, e => { const el = e.target.closest("[data-i]"); if (el) on(i ? el.dataset.i : null); });
   });
 }
-function kindsList(field, unit, v = cur) {
-  const total = KINDS.reduce((t, k) => t + v.tipos[k.key][field], 0) || 1;
-  const order = [...KINDS].sort((a, b) => v.tipos[b.key][field] - v.tipos[a.key][field]);
+function kindsList(w, field, unit) {
+  const total = KINDS.reduce((t, k) => t + w.tipos[k.key][field], 0) || 1;
+  const order = [...KINDS].sort((a, b) => w.tipos[b.key][field] - w.tipos[a.key][field]);
   const shade = Object.fromEntries(order.map((k, i) => [k.key, i]));
-  const scaleOf = x => unit === "M" ? x / 1e6 : x;
-  return `<div class="split" role="img" aria-label="Parte de cada tipo de token">${KINDS.map(k => `<i class="${k.key === "contexto" ? "hatch" : ""}" style="flex-grow:${v.tipos[k.key][field] / total};background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i>`).join("")}</div>` +
-    `<ul class="kinds">${KINDS.map(k => `<li class="${shade[k.key] === 0 ? "top" : ""}"><i class="sw" style="background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i><span class="kn">${k.name}</span>${info(k.explain, "left")}` +
-    `<b>${nv(scaleOf(v.tipos[k.key][field]), unit)}<small>${Math.round(v.tipos[k.key][field] / total * 100)}%</small></b></li>`).join("")}</ul>`;
+  const val = x => unit === "M" ? x / 1e6 : x;
+  return `<div class="split" role="img" aria-label="Parte de cada tipo de token">${KINDS.map(k => `<i class="${k.key === "contexto" ? "hatch" : ""}" style="flex-grow:${(w.tipos[k.key][field] / total).toFixed(4)};background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i>`).join("")}</div>` +
+    `<ul class="kinds">${KINDS.map(k => `<li class="${shade[k.key] === 0 ? "top" : ""}"><i class="sw" style="background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i><span class="kn">${k.name}</span>${info(k.explain)}` +
+    `<b>${nv(val(w.tipos[k.key][field]), unit)}<small>${nv(w.tipos[k.key][field] / total * 100, "%")}</small></b></li>`).join("")}</ul>`;
 }
 function none(title, text) { return `<p class="none"><b>${title}</b>${text}</p>`; }
-function why(k) {
+function why(w, k) {
   const parts = k === "dobles" ? [["rechazos", "rechazados por un validador"], ["tuyos", "rechazados por el usuario"]]
     : [["rechazos", "con errores según un validador"], ["fallas", "scripts que fallaron"], ["sobrantes", "repetidos sin necesidad"]];
-  const said = parts.filter(([key]) => sumSkills(cur, key)).map(([key, text]) => `${nv(sumSkills(cur, key), "veces", true, true)} ${text}`);
+  const said = parts.filter(([key]) => Math.round(sumSkills(w, key))).map(([key, text]) => `${nv(sumSkills(w, key), "veces", true)} ${text}`);
   return said.length ? `<p class="cap">${said.join(", ")}.</p>` : "";
 }
-const modelText = s => {
-  const ms = Object.entries(s.models || {}).sort((a, b) => b[1] - a[1]).map(([m]) => { const x = /claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
-    return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; });
-  const es = Object.entries(s.efforts || {}).sort((a, b) => b[1] - a[1]).map(([e]) => EFFORT[e] || e);
-  if (!ms.length) return null;
-  return [...new Set(ms)].join(" + ") + (es.length ? ` · ${es.join(" y ")}` : "");
-};
+const kindCols = (field, unit) => KINDS.map(k => ({label: k.name, unit, get: w => unit === "M" ? w.tipos[k.key][field] / 1e6 : w.tipos[k.key][field]}));
+const skillCol = (label, k, unit) => [{label, unit, get: w => w[k]}];
+const ticks = w => { const reviewed = Object.entries(w.skills).filter(([, s]) => s.primera != null);
+  return reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
+    : none("Falta revisión", "El usuario todavía no revisó los documentos de esta versión."); };
+const NO_ERRORS = ["Ningún error", "Ningún validador encontró problemas y ningún script falló."];
+const NO_REDO = ["Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo."];
+const CARDS = [
+  {ic: "costo", q: "¿En qué skill se fue el dinero?", tip: "Costo estimado de cada skill: el costo de la prueba repartido según los tokens que usó cada una y el precio de cada tipo de token.",
+   body: w => donut(w, 5), full: w => donut(w) + byRA("costo", "USD"), more: w => hidden(w, "costo"), cols: skillCol("Costo", "costo", "USD")},
+  {ic: "costo", q: "¿Qué tipo de token costó más?", tip: "Cuánto costó cada tipo de token. " + KIND_NOTE,
+   body: w => kindsList(w, "costo", "USD"), full: w => kindsList(w, "costo", "USD"), cols: kindCols("costo", "USD")},
+  {ic: "tiempo", q: "¿En qué skill se fue el tiempo?", tip: "Minutos de trabajo de cada skill, sin contar lo que tarda el docente en responder.",
+   body: w => bars(w, "tiempo", "min", 5), full: w => bars(w, "tiempo", "min") + byRA("tiempo", "min"), more: w => hidden(w, "tiempo"), cols: skillCol("Tiempo", "tiempo", "min")},
+  {ic: "tropiezos", q: "¿Dónde se tropezó?", tip: "Documentos con errores que encontró un validador, scripts que fallaron y trabajo que se hizo otra vez sin necesidad.",
+   body: w => Math.round(w.tropiezos) ? bars(w, "tropiezos", "veces", 5) : none(...NO_ERRORS),
+   full: w => Math.round(w.tropiezos) ? bars(w, "tropiezos", "veces") + why(w, "tropiezos") : none(...NO_ERRORS),
+   more: w => hidden(w, "tropiezos"), cols: skillCol("Errores", "tropiezos", "veces")},
+  {ic: "consumo", q: "¿Qué skill procesó más tokens?", tip: "Todo el texto que procesó cada skill, en tokens: contexto, entrada y salida.",
+   body: w => bars(w, "consumo", "M", 5), full: w => bars(w, "consumo", "M") + byRA("consumo", "M"), more: w => hidden(w, "consumo"), cols: skillCol("Tokens", "consumo", "M")},
+  {ic: "consumo", q: "¿Cómo se repartieron los tokens?", tip: "Los tokens de cada tipo: contexto, entrada y salida. El contexto suele ser casi todo, porque se vuelve a procesar en cada respuesta.",
+   body: w => kindsList(w, "tokens", "M"), full: w => kindsList(w, "tokens", "M"), cols: kindCols("tokens", "M")},
+  {ic: "dobles", q: "¿Dónde repitió trabajo?", tip: "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazó el usuario.",
+   body: w => Math.round(w.dobles) ? bars(w, "dobles", "veces", 5) : none(...NO_REDO),
+   full: w => Math.round(w.dobles) ? bars(w, "dobles", "veces") + why(w, "dobles") : none(...NO_REDO),
+   more: w => hidden(w, "dobles"), cols: skillCol("Trabajo repetido", "dobles", "veces")},
+  {ic: "primera", q: "¿Dónde salió a la primera?", tip: "Según la revisión que el usuario hace de cada documento.",
+   body: ticks, full: ticks, cols: [{label: "A la primera", unit: "%", get: w => w.primera}]},
+];
+const TILE_BY_RA = {costo: "USD", tiempo: "min", consumo: "M"};
 
 function home() {
   if (!cur) {
     document.getElementById("h-home").textContent = "Todavía no hay mediciones";
     document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai.";
-    document.querySelectorAll("#detail, #crew-block, #tiles, #insight").forEach(e => e.hidden = true);
+    document.querySelectorAll("#detail, #crew-block, #tiles, #sec-detail").forEach(e => e.hidden = true);
     return;
   }
+  const w = W(), p = prev ? compose(prev, N) : null;
+  put(document.getElementById("tiles"), M.map(m => {
+    const raw = w[m.key];
+    const c = p ? change(w[m.key], p[m.key], m.more) : null;
+    const delta = raw == null ? "Falta revisión" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
+      prevAny ? "Sin versión anterior comparable" : "Primera versión medida";
+    return `<div class="tile${raw == null ? " pending" : ""}" role="button" tabindex="0" aria-haspopup="dialog" data-key="${m.key}">${icon(m.key)}<div><span class="tq">${m.q}</span>` +
+      `<span class="tv">${raw == null ? "Sin revisar" : nv(raw, m.unit)}</span><span class="tn">${m.key === "consumo" ? `${nv(w.tipos.contexto.tokens / 1e6, "M")} de contexto` : NOTE[m.key]}</span>` +
+      `<span class="delta ${c ? c.cls : ""}">${delta}</span></div>${OPEN}</div>`;
+  }).join(""));
+  put(document.getElementById("detail"), CARDS.map((c, i) => { const more = c.more ? c.more(w) : "";
+    return `<div class="card" role="button" tabindex="0" aria-haspopup="dialog" data-key="c${i}"><div class="card-h">${icon(c.ic, "ic sm")}<h2>${c.q}</h2>${info(c.tip)}</div><div class="card-b">${c.body(w)}</div>` +
+      `<div class="more"><span>${more ? `Ver todo: ${more}` : "Ver detalle"}</span>${ARROW}</div></div>`; }).join(""));
+  hoverKeys(document.getElementById("detail"));
+  const top = k => Math.max(...Object.values(w.skills).map(x => x[k] || 0));
+  put(document.getElementById("crew"), "<thead><tr><th>Integrante</th><th class='model'>Modelo y esfuerzo</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
+    rank(w, "costo").map(([n, s]) => { const hi = k => s[k] > 1e-9 && s[k] === top(k) ? "top" : "";
+      return `<tr data-key="${n}"><td><b>${name(n)}</b><small>${who(n)}</small></td><td class="model">${modelText(s) || "—"}</td><td class="${hi("costo")}">${nv(s.costo, "USD")}</td><td class="${hi("consumo")}">${nv(s.consumo, "M")}</td>` +
+      `<td class="${hi("tiempo")}">${nv(s.tiempo, "min")}</td><td class="${hi("dobles")}">${Math.round(s.dobles) ? nv(s.dobles, "veces") : "—"}</td>` +
+      `<td class="${hi("tropiezos")}">${Math.round(s.tropiezos) ? nv(s.tropiezos, "veces") : "—"}</td></tr>`; }).join("") + "</tbody>");
+}
+function homeOnce() {
+  if (!cur) return home();
   document.getElementById("h-home").textContent = `Versión ${cur.version}`;
   document.getElementById("lead").textContent = cur.highlight || "";
   document.getElementById("lead").hidden = !cur.highlight;
   document.getElementById("home-info").innerHTML = info(`Se midió ${cur.work}, con gentle-ai. ` +
     (prev ? `Cada «mejor» o «peor» es contra la ${prev.version}, la versión anterior.` :
-     prevAny ? `La versión anterior, la ${prevAny.version}, midió otro trabajo, así que no se compara.` : "Es la primera versión medida: todavía no hay contra qué comparar."), "left");
-  const tiles = document.getElementById("tiles");
-  tiles.innerHTML = M.map(m => {
-    const raw = cur[m.key];
-    const c = prev ? change(per(cur, m.key), per(prev, m.key), m.more) : null;
-    const delta = raw == null ? "Falta revisión" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
-      prevAny ? "Sin versión anterior comparable" : "Primera versión medida";
-    return `<div class="tile${raw == null ? " pending" : ""}" role="button" tabindex="0" aria-haspopup="dialog" data-k="${m.key}">${icon(m.key)}<div><span class="tq">${m.q}</span>` +
-      `<span class="tv">${raw == null ? "Sin revisar" : nv(raw, m.unit, PER_RA.includes(m.key))}</span><span class="tn">${m.key === "consumo" ? `${nv(cur.tipos.contexto.tokens / 1e6, "M")} de contexto` : NOTE[m.key]}</span>` +
-      `<span class="delta ${c ? c.cls : ""}">${delta}</span></div>${OPEN}</div>`;
-  }).join("");
-  tiles.querySelectorAll(".tile").forEach(t => clickable(t, () => {
-    const m = M.find(x => x.key === t.dataset.k), raw = cur[m.key];
-    openModal(m.name, icon(m.key, "ic sm"), `<p class="tq">${m.q}</p><p class="m-big">${raw == null ? "Sin revisar" : nv(raw, m.unit, PER_RA.includes(m.key))}</p>` +
-      `<p class="cap">${m.explain} ${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p>` + t.querySelector(".delta").outerHTML +
-      versionTable([{label: m.name, unit: m.unit, get: v => v[m.key], scaled: PER_RA.includes(m.key)}]));
-  }));
-  const total = cur.releido + cur.nuevo, reread = Math.round(cur.releido / total * 100);
-  document.getElementById("insight").innerHTML = `<mark>El ${reread}% de lo que procesó Claude fue contexto</mark>: ` +
-    "la conversación que vuelve a procesar en cada respuesta. Por eso conviene que Luffy le pase cada RA a un ayudante que empiece de cero.";
-  const reviewed = Object.entries(cur.skills).filter(([, s]) => s.primera != null);
-  const ticks = () => reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
-    : none("Falta revisión", "El usuario todavía no revisó los documentos de esta versión.");
-  const skillCol = (label, k, unit) => [{label, unit, get: v => sumSkills(v, k)}];
-  const kindCols = (field, unit) => KINDS.map(k => ({label: k.name, unit, get: v => unit === "M" ? v.tipos[k.key][field] / 1e6 : v.tipos[k.key][field]}));
-  const CARDS = [
-    {ic: "costo", q: "¿En qué skill se fue el dinero?", tip: "Costo estimado de cada skill: el costo de la prueba repartido según los tokens que usó cada una y el precio de cada tipo de token.",
-     body: () => donut(5), full: () => donut(), more: () => hidden("costo"), cols: skillCol("Costo", "costo", "USD")},
-    {ic: "costo", q: "¿Qué tipo de token costó más?", tip: "Cuánto costó cada tipo de token. " + KIND_NOTE,
-     body: () => kindsList("costo", "USD"), full: () => kindsList("costo", "USD"), cols: kindCols("costo", "USD")},
-    {ic: "tiempo", q: "¿En qué skill se fue el tiempo?", tip: "Minutos de trabajo de cada skill, sin contar lo que tarda el docente en responder.",
-     body: () => bars("tiempo", "min", 5), full: () => bars("tiempo", "min"), more: () => hidden("tiempo"), cols: skillCol("Tiempo", "tiempo", "min")},
-    {ic: "tropiezos", q: "¿Dónde se tropezó?", tip: "Documentos con errores que encontró un validador, scripts que fallaron y trabajo que se hizo otra vez sin necesidad.",
-     body: () => cur.tropiezos ? bars("tropiezos", "veces", 5) : none("Ningún error", "Ningún validador encontró problemas y ningún script falló."),
-     full: () => cur.tropiezos ? bars("tropiezos", "veces") + why("tropiezos") : none("Ningún error", "Ningún validador encontró problemas y ningún script falló."),
-     more: () => hidden("tropiezos"), cols: skillCol("Errores", "tropiezos", "veces")},
-    {ic: "consumo", q: "¿Qué skill procesó más tokens?", tip: "Todo el texto que procesó cada skill, en tokens: contexto, entrada y salida.",
-     body: () => bars("consumo", "M", 5), full: () => bars("consumo", "M"), more: () => hidden("consumo"), cols: skillCol("Tokens", "consumo", "M")},
-    {ic: "consumo", q: "¿Cómo se repartieron los tokens?", tip: "Los tokens de cada tipo: contexto, entrada y salida. El contexto suele ser casi todo, porque se vuelve a procesar en cada respuesta.",
-     body: () => kindsList("tokens", "M"), full: () => kindsList("tokens", "M"), cols: kindCols("tokens", "M")},
-    {ic: "dobles", q: "¿Dónde repitió trabajo?", tip: "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazó el usuario.",
-     body: () => cur.dobles ? bars("dobles", "veces", 5) : none("Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo."),
-     full: () => cur.dobles ? bars("dobles", "veces") + why("dobles") : none("Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo."),
-     more: () => hidden("dobles"), cols: skillCol("Trabajo repetido", "dobles", "veces")},
-    {ic: "primera", q: "¿Dónde salió a la primera?", tip: "Según la revisión que el usuario hace de cada documento.",
-     body: ticks, full: ticks, cols: [{label: "A la primera", unit: "%", get: v => v.primera, scaled: false}]},
-  ];
-  const detail = document.getElementById("detail");
-  detail.innerHTML = CARDS.map((c, i) => { const more = c.more ? c.more() : "";
-    return `<div class="card" role="button" tabindex="0" aria-haspopup="dialog" data-i="${i}"><div class="card-h">${icon(c.ic, "ic sm")}<h2>${c.q}</h2>${info(c.tip)}</div>${c.body()}` +
-      `<div class="more"><span>${more ? `Ver todo: ${more}` : "Ver detalle"}</span>${ARROW}</div></div>`; }).join("");
-  detail.querySelectorAll(".card").forEach(el => clickable(el, () => { const c = CARDS[+el.dataset.i];
-    openModal(c.q, icon(c.ic, "ic sm"), `<p class="cap">${c.tip}</p>${c.full()}${versionTable(c.cols)}`); }));
-  hoverKeys(detail);
-  document.getElementById("crew").innerHTML = "<thead><tr><th>Integrante</th><th class='model'>Modelo y esfuerzo</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
-    rank("costo").map(([n, s]) => { const hi = k => s[k] > 0 && s[k] === Math.max(...Object.values(cur.skills).map(x => x[k] || 0)) ? "top" : "";
-      return `<tr><td><b>${name(n)}</b><small>${who(n)}</small></td><td class="model">${modelText(s) || "—"}</td><td class="${hi("costo")}">${nv(s.costo, "USD")}</td><td class="${hi("consumo")}">${nv(s.consumo, "M")}</td>` +
-      `<td class="${hi("tiempo")}">${nv(s.tiempo, "min")}</td><td class="${hi("dobles")}">${s.dobles ? nv(s.dobles, "veces") : "—"}</td>` +
-      `<td class="${hi("tropiezos")}">${s.tropiezos ? nv(s.tropiezos, "veces") : "—"}</td></tr>`; }).join("") + "</tbody>";
+     prevAny ? `La versión anterior, la ${prevAny.version}, midió otro trabajo, así que no se compara.` : "Es la primera versión medida: todavía no hay contra qué comparar."));
   document.getElementById("tab-home").textContent = `Versión actual ${cur.version}`;
   document.getElementById("foot-ver").textContent = `versión ${cur.version}`;
+  opens(document.getElementById("tiles"), ".tile", t => {
+    const m = M.find(x => x.key === t.dataset.key), w = W(), raw = w[m.key];
+    openModal(m.name, icon(m.key, "ic sm"), `<p class="tq">${m.q}</p><p class="m-big">${raw == null ? "Sin revisar" : nv(raw, m.unit)}</p>` +
+      `<p class="cap">${m.explain} ${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p>` + t.querySelector(".delta").outerHTML +
+      (TILE_BY_RA[m.key] ? byRA(m.key, TILE_BY_RA[m.key]) : "") +
+      versionTable([{label: m.name, unit: m.unit, get: x => x[m.key]}]));
+  });
+  opens(document.getElementById("detail"), ".card", el => { const c = CARDS[+el.dataset.key.slice(1)], w = W();
+    openModal(c.q, icon(c.ic, "ic sm"), `<p class="cap">${c.tip}</p>${c.full(w)}${versionTable(c.cols)}`); });
+  home();
 }
 
 // ---- compare: the last five comparable versions, all together, at the chosen number of RA
 let charts = [], built = false, vs = [];
-const at = (v, k) => per(v, k) == null ? null : PER_RA.includes(k) ? per(v, k) * ras : per(v, k);
-function updateCharts() {
-  for (const {chart, m} of charts) { chart.data.datasets[0].data = vs.map(v => at(v, m.key)); chart.update(); }
-}
 function compare() {
-  if (built) return;
-  built = true;
   const body = document.getElementById("c-body"), lead = document.getElementById("c-lead");
   vs = cur ? V.filter(v => same(v, cur)).slice(-5) : [];
   const left = cur ? V.filter(v => !same(v, cur)).map(v => v.version) : [];
-  if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; return; }
-  const single = vs.length < 2;
-  const a = single ? null : vs[vs.length - 2], b = vs[vs.length - 1], first = vs[0];
+  if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; built = true; return; }
+  const ws = vs.map(v => compose(v, N)), single = vs.length < 2;
+  const a = single ? null : ws[ws.length - 2], b = ws[ws.length - 1], first = ws[0];
   lead.innerHTML = single ? `Por ahora hay una sola versión medida: la <b>${b.version}</b> es el punto de partida. ` +
     "Cada versión nueva se suma a estos gráficos, hasta las últimas 5, sobre el mismo trabajo."
     : `Las ${vs.length} últimas versiones, sobre el mismo trabajo. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`;
   const better = [], worse = [];
-  for (const m of M) { const c = a ? change(per(b, m.key), per(a, m.key), m.more) : null; if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
+  for (const m of M) { const c = a ? change(b[m.key], a[m.key], m.more) : null; if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
   const list = xs => xs.length ? xs.join(", ") : "nada";
-  const base = (v, k) => PER_RA.includes(k) ? v[k] * cur.ras / v.ras : v[k];
-  body.innerHTML = (single ? "" : `<div class="summary"><div><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
+  const ras = `<span class="rasn">${N === 1 ? "1 RA" : N + " RA"}</span>`;
+  const verdict = m => {
+    const c = a ? change(b[m.key], a[m.key], m.more) : null, cf = change(b[m.key], first[m.key], m.more);
+    if (b[m.key] == null) return `La ${b.version} todavía no tiene revisión de calidad.`;
+    if (single) return `Punto de partida: ${nv(b[m.key], m.unit, true)}${m.unit === "%" ? "" : ` para ${ras}`}.`;
+    return !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que la ${a.version}.` :
+      `${c.up ? "Subió" : "Bajó"} ${c.amount} contra la ${a.version}: ${c.good ? "mejoró" : "empeoró"}.` +
+      (vs.length > 2 && cf && cf.cls ? ` Desde la ${first.version}, ${cf.up ? "subió" : "bajó"} ${cf.amount}.` : "");
+  };
+  put(body, (single ? "" : `<div class="summary"><div><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
     `<div><b>Empeoró en la ${b.version}</b><span>${list(worse)}</span></div></div>`) +
-    `<div class="charts">${M.map(m => `<div class="card"><div class="card-h">${icon(m.key, "ic sm")}<h2>${m.name}${PER_RA.includes(m.key) ? ` para <span class="rasn">${ras} RA</span>` : ""}</h2>${info(m.explain)}</div>` +
+    `<div class="charts">${M.map(m => `<div class="card"><div class="card-h">${icon(m.key, "ic sm")}<h2>${m.name}${m.unit === "%" ? "" : ` para ${ras}`}</h2>${info(m.explain)}</div>` +
       `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
-      `<p class="verdict" id="v-${m.key}"></p></div>`).join("")}</div>` +
-    `<div class="block"><h2>Todos los números</h2><p class="cap">Cada medida en las últimas versiones, para <span class="rasn">${ras} RA</span>.</p><div class="tablewrap"><table class="all">` +
+      `<p class="verdict">${verdict(m)}</p></div>`).join("")}</div>` +
+    `<div class="block"><h2>Todos los números</h2><p class="intro">Cada medida en las últimas versiones, para ${ras}.</p><div class="tablewrap"><table class="all">` +
     `<thead><tr><th>Medida</th>${vs.map(v => `<th>${v.version}</th>`).join("")}</tr></thead><tbody>` +
-    M.map(m => { const xs = vs.map(v => per(v, m.key)), ok = xs.filter(x => x != null), worst = ok.length ? (m.more ? Math.min(...ok) : Math.max(...ok)) : null;
+    M.map(m => { const xs = ws.map(w => w[m.key]), ok = xs.filter(x => x != null), worst = ok.length ? (m.more ? Math.min(...ok) : Math.max(...ok)) : null;
       return `<tr><td>${m.name}</td>${xs.map((x, i) => { const last = i === xs.length - 1, prevx = i ? xs[i - 1] : null;
-        const arrow = last && prevx != null && x != null && x !== prevx ? (x > prevx ? "▲ " : "▼ ") : "";
-        return `<td class="${last ? "now" : ""}${x != null && x === worst && ok.length > 1 ? " worst" : ""}"><span>${arrow}${x == null ? "—" : nv(base(vs[i], m.key), m.unit, PER_RA.includes(m.key))}</span></td>`; }).join("")}</tr>`; }).join("") +
+        const arrow = last && prevx != null && x != null && Math.abs(x - prevx) > 1e-9 ? (x > prevx ? "▲ " : "▼ ") : "";
+        return `<td class="${last ? "now" : ""}${x != null && x === worst && Math.max(...ok) - Math.min(...ok) > 1e-9 ? " worst" : ""}"><span>${arrow}${nv(x, m.unit)}</span></td>`; }).join("")}</tr>`; }).join("") +
     "</tbody></table></div></div>" +
-    (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : "");
+    (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : ""));
+  if (built) { for (const {chart, m} of charts) { chart.data.datasets[0].data = ws.map(w => w[m.key]); chart.update(); } return; }
+  built = true;
   const ink = css("--ink"), red = css("--red");
   for (const m of M) {
     const n = vs.length;
     const chart = new Chart(document.getElementById(`c-${m.key}`), {type: "line",
-      data: {labels: vs.map(v => v.version), datasets: [{data: vs.map(v => at(v, m.key)), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: true,
+      data: {labels: vs.map(v => v.version), datasets: [{data: ws.map(w => w[m.key]), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: true,
         pointRadius: vs.map((_, i) => i === n - 1 ? 6 : 4), pointBackgroundColor: vs.map((_, i) => i === n - 1 ? red : css("--panel")),
         pointBorderColor: vs.map((_, i) => i === n - 1 ? red : ink), pointBorderWidth: 2.5}]},
       plugins: [{id: "labels", afterDatasetsDraw(ch) { const {ctx} = ch, ys = ch.data.datasets[0].data; ch.getDatasetMeta(0).data.forEach((pt, i) => {
         if (ys[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = i === n - 1 ? red : ink; ctx.textAlign = "center";
         ctx.fillText(m.unit === "USD" ? num(ys[i], 2) : m.unit === "%" ? Math.round(ys[i]) + "%" : num(ys[i], ys[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
-      options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 8, right: 8}},
+      options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 22, right: 22}},
         plugins: {legend: {display: false}, tooltip: {displayColors: false, backgroundColor: ink, titleColor: css("--panel"), bodyColor: css("--panel"),
-          callbacks: {title: c => "Versión " + c[0].label, label: c => fmt(c.parsed.y, m.unit) + (PER_RA.includes(m.key) ? ` para ${ras} RA` : "")}}},
+          callbacks: {title: c => "Versión " + c[0].label, label: c => fmt(c.parsed.y, m.unit) + (m.unit === "%" ? "" : ` para ${N} RA`)}}},
         scales: {x: {offset: single, grid: {display: false}, border: {color: ink, width: 2}, ticks: {color: css("--ink-2"), font: {weight: 700}}},
           y: {display: false, grace: "20%", beginAtZero: m.unit === "veces"}}}});
-    chart.options.animation = reduce.matches ? false : {duration: 320, easing: "easeOutCubic"};   // still on the first draw; moves when the RA change
+    chart.options.animation = reduce.matches ? false : {duration: 360, easing: "easeOutCubic"};   // still on the first draw; moves when the RA change
     charts.push({chart, m});
-    const c = a ? change(per(b, m.key), per(a, m.key), m.more) : null, cf = change(per(b, m.key), per(first, m.key), m.more);
-    const el = document.getElementById(`v-${m.key}`);
-    if (per(b, m.key) == null) { el.textContent = `La ${b.version} todavía no tiene revisión de calidad.`; continue; }
-    if (single) { el.innerHTML = `Punto de partida: ${nv(base(b, m.key), m.unit, PER_RA.includes(m.key), true)}${PER_RA.includes(m.key) ? ` para <span class="rasn">${ras} RA</span>` : ""}.`; continue; }
-    el.textContent = !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que la ${a.version}.` :
-      `${c.up ? "Subió" : "Bajó"} ${c.amount} contra la ${a.version}: ${c.good ? "mejoró" : "empeoró"}.` +
-      (vs.length > 2 && cf && cf.cls ? ` Desde la ${first.version}, ${cf.up ? "subió" : "bajó"} ${cf.amount}.` : "");
   }
-  syncScales();
 }
 
 // ---- the crew: what each skill does, what it makes, who it talks to, and its character
 function crewView() {
-  const chips = keys => `<div class="mates">${keys.map(k => `<button type="button" class="chip" data-go="${k}">${skIcon(k)}${SKI[k].name}</button>`).join("")}</div>`;
-  const measured = k => { const s = cur && cur.skills[k], t = s && modelText(s); if (!t) return "";
-    const think = s.thinking ? ` · razonamiento: ${fmt(s.thinking / 1e6, "M")} tokens` : "";
+  const mates = keys => `<span class="mates">${keys.map(k => `<button type="button" class="mate-link" data-go="${k}">${skIcon(k)}${SKI[k].name}</button>`).join("")}</span>`;
+  const measured = k => { const t = cur && modelText(cur.meta[k]); if (!t) return "";
+    const s = cur.meta[k], think = s.thinking ? ` · razonamiento: ${fmt(s.thinking / 1e6, "M")} tokens` : "";
     return `<p class="measured">En la ${cur.version}: <b>${t}</b>${think}</p>`; };
-  const facts = s => `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${chips(s.talks)}${s.talks_text}</dd></div>` +
+  const facts = s => `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${mates(s.talks)}${s.talks_text}</dd></div>` +
     `<div><dt>En One Piece</dt><dd class="op">${s.op}</dd></div></dl>`;
   const head = s => `<div class="mate-h"><span class="badge">${skIcon(s.key)}</span><div><h2 class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</h2>` +
     `<span class="role">${s.key === "luffy" ? s.role : "Componente: " + s.role}</span></div></div>`;
@@ -666,19 +759,18 @@ function crewView() {
     [["sanji", "zoro"], "Solo si el docente los pide: el proyecto y el examen."], [["franky"], "Al final, el planeamiento con lo que de verdad se hizo."],
     [["chopper", "kuma"], "Siempre a mano: el diagnóstico cuando se pide, y la limpieza después de cada etapa."]];
   document.getElementById("mates").innerHTML = SK.list.map(s => s.key === "luffy"
-    ? `<article class="mate captain" id="skill-luffy"><div style="display:grid;gap:14px">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</div>` +
-      `<div><h3 style="margin:0 0 12px;font-size:16px">El orden de un trabajo</h3><ol class="route">${ROUTE.map(([ks, t]) => `<li><div>${t}${chips(ks)}</div></li>`).join("")}</ol></div></article>`
+    ? `<article class="mate captain" id="skill-luffy"><div class="mate-col">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</div>` +
+      `<div><h3 class="route-h">El orden de un trabajo</h3><ol class="route">${ROUTE.map(([ks, t]) => `<li><span class="who">${mates(ks)}</span><span class="what">${t}</span></li>`).join("")}</ol></div></article>`
     : `<article class="mate${s.soon ? " soon" : ""}" id="skill-${s.key}">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</article>`).join("");
-  document.getElementById("credits").textContent = SK.credits;
   document.getElementById("mates").addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (!b) return;
     const el = document.getElementById("skill-" + b.dataset.go);
     el.scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"}); el.setAttribute("tabindex", "-1"); el.focus({preventScroll: true}); });
 }
 
 if (!VIEWS[location.hash]) history.replaceState(null, "", "#version");
-if (cur) { F = ras / cur.ras; scales(); }
+if (cur) scales();
 crewView();
-home(); show();
+homeOnce(); show();
 </script>
 </body>
 </html>

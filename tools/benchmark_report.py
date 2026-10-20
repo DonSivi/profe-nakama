@@ -11,7 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from metrics import COMPONENTS, version_key
-from skill_icons import CREDITS as ICON_CREDITS, ICONS
+from skill_icons import ICONS, STROKED
 
 # Every dimension: label, unit, how to read it from a component's figures, and whether more is better.
 DIMENSIONS = [
@@ -288,78 +288,94 @@ def _highlights(path=None):
         return {}
 
 
-def _blank_skill():
-    return {"consumo": 0.0, "tiempo": 0.0, "dobles": 0, "tropiezos": 0, "peso": 0.0, "releido": 0, "nuevo": 0,
-            "rechazos": 0, "fallas": 0, "sobrantes": 0, "tuyos": 0, "models": {}, "efforts": {}, "thinking": 0}
+RAW_KINDS = {"releido": "cache_read_tokens", "guardado": "cache_write_tokens", "entrada": "input_tokens",
+             "salida": "output_tokens"}
 
 
-def _add(counts, more):
-    for k, n in (more or {}).items():
-        counts[k] = counts.get(k, 0) + n
+def _figures(c, cost_per_weight):
+    """What the dashboard draws for one component in one part of a run (arranque, an RA, cierre)."""
+    f = {"consumo": _tokens(c) / 1e6, "tiempo": c["active_seconds"] / 60, "dobles": c["regenerated_documents"],
+         "tropiezos": c["tool_errors"] + c["duplicates"], "rechazos": c.get("check_rejections", 0),
+         "fallas": c["tool_errors"] - c.get("check_rejections", 0), "sobrantes": c["duplicates"],
+         "costo": _price_weight(c) * cost_per_weight}       # estimated: the session's cost shared by price weight
+    for short, raw in RAW_KINDS.items():
+        f["t_" + short] = c[raw]
+        f["c_" + short] = c[raw] * PRICE_WEIGHT[raw] * cost_per_weight
+    return {k: round(x, 6) for k, x in f.items()}
+
+
+def _main_run(runs):
+    """The run a version is shown by: the one that measured the most learning outcomes, the latest on a tie."""
+    def outcomes(run):
+        return len((run.get("segments") or {}).get("ras", [])) or _ras([run["scenario"]])
+    return max(runs, key=lambda r: (outcomes(r), r.get("date") or ""))
+
+
+def _parts(run, cost_per_weight):
+    """arranque, one part per measured RA and cierre; a run measured before the split counts as RAs of equal size."""
+    seg = run.get("segments")
+    if seg:
+        part = lambda comps: {n: _figures(c, cost_per_weight) for n, c in comps.items()}
+        return {"arranque": part(seg["arranque"]), "ras": [part(r["components"]) for r in seg["ras"]],
+                "cierre": part(seg["cierre"]), "legacy": False}
+    n = _ras([run["scenario"]])
+    share = {name: {k: x / n for k, x in _figures(c, cost_per_weight).items()} for name, c in run["components"].items()}
+    return {"arranque": {}, "ras": [share] * n, "cierre": {}, "legacy": True}
+
+
+def _compose(parts, n):
+    """Arranque, the first n RAs and the cierre (its share when n is fewer than the RAs measured)."""
+    out = {}
+    pieces = [(parts["arranque"], 1)] + [(p, 1) for p in parts["ras"][:n]] + \
+        [(parts["cierre"], n / len(parts["ras"]) if parts["ras"] and n < len(parts["ras"]) else 1)]
+    for piece, k in pieces:
+        for name, f in piece.items():
+            s = out.setdefault(name, {})
+            for key, x in f.items():
+                s[key] = s.get(key, 0) + x * k
+    return out
 
 
 def _versions(runs, highlights=None):
-    """Every version measured with gentle-ai, in order, with the figures the dashboard draws (per version, per skill)."""
+    """Every version measured with gentle-ai, in order: its main run split into arranque, each RA and cierre, so the
+    dashboard can add up the first N learning outcomes; and the totals of the whole run."""
     highlights = _highlights() if highlights is None else highlights
-    by = {}
+    by = defaultdict(list)
     for run in runs:
-        if run["mode"] != MODE:
-            continue
-        v = by.setdefault(run["version"], {"version": run["version"], "scenarios": [], "costo": 0.0, "verdicts": [],
-                                           "skills": {}, "releido": 0, "nuevo": 0, "kinds": {}})
-        v["scenarios"].append(run["scenario"])
-        v["costo"] += run["session"].get("cost_usd") or 0.0
-        for c in run["components"].values():
-            for k in PRICE_WEIGHT:
-                v["kinds"][k] = v["kinds"].get(k, 0) + c[k]
-        v["verdicts"] += list(run.get("quality", {}).values())
-        for name, verdict in run.get("quality", {}).items():
-            v.setdefault("first", {})[name] = verdict.get("first_try")
-            v.setdefault("corrections", {})[name] = verdict.get("corrections", 0)
-        for name, c in run["components"].items():
-            s = v["skills"].setdefault(name, _blank_skill())
-            s["consumo"] += _tokens(c) / 1e6
-            s["tiempo"] += c["active_seconds"] / 60
-            s["dobles"] += c["regenerated_documents"]
-            s["tropiezos"] += c["tool_errors"] + c["duplicates"]
-            s["rechazos"] += c.get("check_rejections", 0)
-            s["fallas"] += c["tool_errors"] - c.get("check_rejections", 0)
-            s["sobrantes"] += c["duplicates"]
-            s["peso"] += _price_weight(c)
-            s["releido"] += c["cache_read_tokens"]
-            s["nuevo"] += c["input_tokens"] + c["output_tokens"] + c["cache_write_tokens"]
-            _add(s["models"], c.get("models"))            # measured since 2026-10-19: older runs have none
-            _add(s["efforts"], c.get("efforts"))
-            s["thinking"] += c.get("thinking_tokens", 0)
-            v["releido"] += c["cache_read_tokens"]
-            v["nuevo"] += c["input_tokens"] + c["output_tokens"] + c["cache_write_tokens"]
+        if run["mode"] == MODE:
+            by[run["version"]].append(run)
     out = []
     for key in sorted(by, key=version_key):
-        v = by[key]
-        weight = sum(s["peso"] for s in v["skills"].values()) or 1
-        v["kinds_cost"] = {k: round(v["costo"] * n * PRICE_WEIGHT[k] / weight, 3) for k, n in v["kinds"].items()}
-        v["tipos"] = {k: {"tokens": sum(v["kinds"].get(r, 0) for r in raw),
-                          "costo": round(sum(v["kinds_cost"].get(r, 0) for r in raw), 3)} for k, _, raw, _ in TOKEN_KINDS}
-        first, corrections = v.pop("first", {}), v.pop("corrections", {})
-        for n, k in corrections.items():                    # a document the user sent back is repeated work too
-            s = v["skills"].setdefault(n, _blank_skill())
-            s["dobles"] += k
-            s["tuyos"] += k
+        run = _main_run(by[key])
+        cost = run["session"].get("cost_usd") or 0.0
+        weight = sum(_price_weight(c) for c in run["components"].values()) or 1
+        parts = _parts(run, cost / weight)
+        ras = max(1, len(parts["ras"]))
+        meta = {}
+        for name, c in run["components"].items():
+            meta[name] = {"models": c.get("models") or {}, "efforts": c.get("efforts") or {},     # measured since 2026-10-19
+                          "thinking": c.get("thinking_tokens", 0), "primera": None, "tuyos": 0}
+        verdicts = run.get("quality", {})
+        for name, verdict in verdicts.items():                 # a document the user sent back is repeated work too
+            m = meta.setdefault(name, {"models": {}, "efforts": {}, "thinking": 0, "primera": None, "tuyos": 0})
+            m["primera"], m["tuyos"] = verdict.get("first_try"), verdict.get("corrections", 0)
         skills = {}
-        for n, s in v["skills"].items():
-            skills[n] = {k: (x if isinstance(x, dict) else round(x, 3)) for k, x in s.items() if k != "peso"}
-            skills[n]["costo"] = round(v["costo"] * s["peso"] / weight, 3)    # estimated: the session's cost shared by price weight
-            skills[n]["primera"] = first.get(n)
-        verdicts = v.pop("verdicts")
-        v.update(
-            scenarios=sorted(v["scenarios"]), work=_work(sorted(v["scenarios"])), ras=_ras(v["scenarios"]),
-            highlight=highlights.get(key) or None,
-            costo=round(v["costo"], 2), skills=skills,
-            tiempo=round(sum(s["tiempo"] for s in skills.values()), 2),
-            consumo=round(sum(s["consumo"] for s in skills.values()), 3),
-            dobles=sum(s["dobles"] for s in skills.values()), tropiezos=sum(s["tropiezos"] for s in skills.values()),
-            primera=round(100 * sum(x["first_try"] for x in verdicts) / len(verdicts)) if verdicts else None)
-        out.append(v)
+        for name, f in _compose(parts, ras).items():
+            skills[name] = {k: round(x, 3) for k, x in f.items()}
+            skills[name].update(meta.get(name, {}))
+            skills[name]["dobles"] = round(skills[name]["dobles"] + skills[name].get("tuyos", 0), 3)
+        tipos = {k: {"tokens": sum(s["t_" + r] for s in skills.values() for r in raw),
+                     "costo": round(sum(s["c_" + r] for s in skills.values() for r in raw), 3)}
+                 for k, raw in (("contexto", ["releido"]), ("entrada", ["guardado", "entrada"]), ("salida", ["salida"]))}
+        out.append({
+            "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
+            "legacy": parts.pop("legacy"), "highlight": highlights.get(key) or None, "parts": parts, "meta": meta,
+            "skills": skills, "costo": round(cost, 2), "tipos": tipos,
+            "tiempo": round(sum(s["tiempo"] for s in skills.values()), 2),
+            "consumo": round(sum(s["consumo"] for s in skills.values()), 3),
+            "dobles": round(sum(s["dobles"] for s in skills.values())), "tropiezos": round(sum(s["tropiezos"] for s in skills.values())),
+            "releido": tipos["contexto"]["tokens"], "nuevo": tipos["entrada"]["tokens"] + tipos["salida"]["tokens"],
+            "primera": round(100 * sum(v["first_try"] for v in verdicts.values()) / len(verdicts)) if verdicts else None})
     return out
 
 
@@ -381,10 +397,11 @@ def page(runs, highlights=None):
                 "measures": [{"key": k, "name": n, "q": q, "unit": u, "more": m, "explain": e}
                              for k, n, q, u, m, e in MEASURES],
                 "kinds": [{"key": k, "name": n, "explain": e} for k, n, _, e in TOKEN_KINDS]}
-    skills = [dict(s, name=CREW[s["key"]], icon={"box": ICONS[s["key"]][1], "d": ICONS[s["key"]][2]}) for s in SKILLS]
+    skills = [dict(s, name=CREW[s["key"]], icon={"box": ICONS[s["key"]][1], "d": ICONS[s["key"]][2],
+                                                  "stroke": STROKED.get(s["key"])}) for s in SKILLS]
     logo = _logo()
     html = (PAGE.replace("__FAVICON__", _favicon(logo))
-            .replace("__SKILLS__", json.dumps({"list": skills, "credits": ICON_CREDITS}, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__SKILLS__", json.dumps({"list": skills}, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/")))
     for n in range(html.count("__LOGO__")):
         html = html.replace("__LOGO__", logo.replace('id="pn-cut"', f'id="pn-cut{n}"').replace("#pn-cut)", f"#pn-cut{n})"), 1)
@@ -457,18 +474,15 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
 .stepper output { min-width: 38px; text-align: center; font-weight: 700; font-size: 17px; }
 .est { color: var(--ink-2); font-size: 14px; } .est.on { font-weight: 700; color: var(--ink); }
 
-/* ---- info icon with its tooltip */
-.info { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; cursor: help;
-  color: var(--ink-2); border-radius: 50%; }
+/* ---- info icon and its tooltip: one floating label kept inside the viewport */
+.info { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; cursor: help; color: var(--ink-2); border-radius: 50%; }
 .info svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .info:hover, .info:focus-visible { color: var(--ink); }
-.info::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: -6px; z-index: 30; width: max-content; max-width: min(300px, 78vw);
-  background: var(--ink); color: var(--paper); font: 500 14px/1.5 "Zen Kaku Gothic New", system-ui, sans-serif; text-align: left;
-  padding: 10px 12px; white-space: normal; pointer-events: none; opacity: 0; transform: translateY(-4px);
-  transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out); }
-.info.left::after { right: auto; left: -6px; }
-.info:hover::after, .info:focus-visible::after { opacity: 1; transform: none; }
 .titlerow .info { width: 34px; height: 34px; } .titlerow .info svg { width: 26px; height: 26px; }
+#tip { position: fixed; z-index: 1000; left: 0; top: 0; width: max-content; max-width: min(300px, calc(100vw - 16px)); margin: 0;
+  background: var(--ink); color: var(--paper); font: 500 14px/1.5 "Zen Kaku Gothic New", system-ui, sans-serif; padding: 10px 12px;
+  pointer-events: none; opacity: 0; transform: translateY(-3px); transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out); }
+#tip.on { opacity: 1; transform: none; }
 
 /* ---- tiles and cards: panels that open a detail */
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 28px; }
@@ -493,7 +507,9 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
 .delta { display: block; font-weight: 700; font-size: 14.5px; margin-top: 8px; color: var(--ink-2); }
 .delta.good, .delta.bad { color: var(--ink); }
 
-.insight { font-size: 19px; margin: 34px 0 0; max-width: 90ch; }
+.sec { margin-top: 48px; }
+.sec h2, .block > h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
+.intro { font-size: 18px; line-height: 1.6; color: var(--ink-2); margin: 8px 0 0; max-width: 92ch; text-wrap: pretty; }
 .detail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, 1fr); grid-auto-flow: column;
   gap: 14px; margin-top: 20px; }
 .card { padding: 18px 18px 14px; display: flex; flex-direction: column; min-width: 0; }
@@ -524,7 +540,7 @@ dialog .tr i { transition: width 320ms var(--ease-out), transform 520ms var(--ea
 /* the money donut and its key */
 .donut-wrap { display: grid; justify-items: center; gap: 14px; }
 .donut { width: 132px; height: 132px; overflow: visible; }
-.seg { transition: stroke-width 180ms var(--ease-out), opacity 180ms var(--ease-out); }
+.seg { transition: stroke-width 180ms var(--ease-out), opacity 180ms var(--ease-out), stroke-dasharray 420ms var(--ease-out), stroke-dashoffset 420ms var(--ease-out); }
 .donut.hl .seg { opacity: .3; } .donut.hl .seg.on { opacity: 1; stroke-width: 30; }
 dialog .donut { width: 180px; height: 180px; animation: donut-in 520ms var(--ease-out); }
 @keyframes donut-in { from { transform: rotate(-60deg) scale(.92); opacity: 0; } }
@@ -542,12 +558,12 @@ dialog .donut { width: 180px; height: 180px; animation: donut-in 520ms var(--eas
 .kinds li { display: flex; align-items: center; gap: 6px; padding: 1px 4px; margin: 0 -4px; }
 .kinds .sw { width: 11px; height: 11px; flex: none; border: 1.5px solid var(--ink); }
 .kinds .info { width: 22px; height: 22px; } .kinds .info svg { width: 17px; height: 17px; }
+.detail .card-b { display: contents; }
 .kinds b { margin-left: auto; white-space: nowrap; } .kinds li.top b { color: var(--red); }
 .kinds small { color: var(--ink-3); font-size: 13px; margin-left: 6px; font-weight: 500; }
 
 /* ---- tables */
 .block { margin-top: 44px; }
-.block > h2 { font-size: 19px; margin-bottom: 6px; }
 .tablewrap { overflow-x: auto; }
 table.crew, table.all { width: 100%; border-collapse: collapse; background: var(--panel); border: 2.5px solid var(--ink); margin-top: 14px; }
 .crew th, .all th { text-align: right; font-size: 15.5px; color: var(--paper); background: var(--ink); font-weight: 700; padding: 12px 16px; white-space: nowrap; }
@@ -566,10 +582,10 @@ table.vt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 
 .vt tr.now td { color: var(--red); font-weight: 700; }
 /* rows answer the pointer: a tone step behind the row and its first cell underlined in ink */
 .crew tbody tr, .all tbody tr, .vt tbody tr, .key li, .kinds li { transition: background-color 180ms var(--ease-out); }
-.crew tbody td:first-child, .all tbody td:first-child, .vt tbody td:first-child, .key .kn, .kinds .kn {
+.crew tbody td:first-child b, .all tbody td:first-child, .vt tbody td:first-child, .key .kn, .kinds .kn {
   text-decoration: underline 2px; text-decoration-color: transparent; text-underline-offset: 4px; transition: text-decoration-color 180ms var(--ease-out); }
 .crew tbody tr:hover, .all tbody tr:hover, .vt tbody tr:hover, .key li:hover, .key li.on, .key li:focus-visible, .kinds li:hover { background-color: var(--tone-2); }
-.crew tbody tr:hover td:first-child, .all tbody tr:hover td:first-child, .vt tbody tr:hover td:first-child,
+.crew tbody tr:hover td:first-child b, .all tbody tr:hover td:first-child, .vt tbody tr:hover td:first-child,
 .key li:hover .kn, .key li.on .kn, .key li:focus-visible .kn, .kinds li:hover .kn { text-decoration-color: currentColor; }
 .key li:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
@@ -590,29 +606,33 @@ table.vt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 
 .mate.captain { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px 36px; align-items: start; }
 .mate-h { display: flex; align-items: center; gap: 14px; }
 .badge { width: 58px; height: 58px; flex: none; display: grid; place-items: center; background: var(--ink); }
-.badge svg { width: 36px; height: 36px; fill: var(--paper); }
-.mate.soon .badge { background: var(--panel); border: 2.5px dashed var(--ink); } .mate.soon .badge svg { fill: var(--ink); }
+.badge svg { width: 36px; height: 36px; color: var(--paper); }
+.mate.soon .badge { background: var(--panel); border: 2.5px dashed var(--ink); } .mate.soon .badge svg { color: var(--ink); }
 .mate h2 { font-size: 26px; line-height: 1.05; margin: 0; }
-.mate .role { display: block; color: var(--ink-2); font-weight: 700; font-size: 15px; margin-top: 4px; }
+.mate .role { display: block; font-weight: 700; font-size: 15px; margin-top: 4px; }
 .tag { display: inline-block; font-family: "Zen Kaku Gothic New", system-ui, sans-serif; letter-spacing: 0; margin-left: 8px; padding: 1px 8px; border: 2px solid var(--red); color: var(--red); font-size: 12.5px; font-weight: 700; vertical-align: 2px; }
 .mate p { margin: 0; }
 .facts { margin: 0; display: grid; gap: 10px; font-size: 15px; }
 .facts dt { font-weight: 700; font-size: 13.5px; color: var(--ink-2); }
 .facts dd { margin: 2px 0 0; }
 .facts dd.op { font-style: normal; border-top: 2px dotted var(--ink-3); padding-top: 10px; margin-top: 4px; }
-.mates { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border: 2px solid var(--ink); background: var(--panel); color: var(--ink);
-  font: 700 13.5px/1.4 "Zen Kaku Gothic New", system-ui, sans-serif; cursor: pointer; transition: background-color 160ms var(--ease-out), transform 120ms var(--ease-out); }
-.chip svg { width: 16px; height: 16px; fill: var(--ink); }
-.chip:hover { background: var(--tone-2); } .chip:active { transform: scale(.96); }
-.measured { font-size: 14px; color: var(--ink-2); margin-top: auto !important; padding-top: 4px; }
-.measured b { color: var(--ink); }
-.route { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: step; }
-.route li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; font-size: 15px; }
-.route li::before { counter-increment: step; content: counter(step); width: 34px; height: 34px; display: grid; place-items: center;
-  border: 2.5px solid var(--ink); font: 400 15px "Dela Gothic One", system-ui, sans-serif; }
-.route li > div { padding-top: 4px; } .route .mates { margin: 4px 0 0; }
-.credits { color: var(--ink-3); font-size: 13.5px; margin-top: 18px; }
+.mates { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 4px; }
+.mate-link { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink); cursor: pointer;
+  font: 700 15px/1.4 "Zen Kaku Gothic New", system-ui, sans-serif; text-decoration: underline 2px transparent; text-underline-offset: 4px;
+  transition: text-decoration-color 160ms var(--ease-out); }
+.mate-link svg { width: 18px; height: 18px; flex: none; }
+.mate-link:hover, .mate-link:focus-visible { text-decoration-color: var(--ink); }
+.measured { font-size: 15px; color: var(--ink-2); margin-top: auto !important; padding-top: 4px; }
+.measured b { color: var(--red); }
+.mate .role { color: var(--red); }
+.mate-col { display: grid; gap: 14px; }
+.route-h { margin: 0 0 14px; font-size: 16px; }
+.route { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.route li { position: relative; display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; padding-bottom: 16px; }
+.route li::before { counter-increment: step; content: counter(step); grid-row: 1 / span 2; font: 400 26px/1 "Dela Gothic One", system-ui, sans-serif; color: var(--ink); text-align: right; padding-top: 2px; }
+.route li:not(:last-child)::after { content: ""; position: absolute; left: 58px; top: 30px; bottom: 4px; border-left: 2px dotted var(--ink-3); }
+.route .who .mates { margin: 0; } .route .who { padding-left: 14px; }
+.route .what { padding-left: 14px; font-size: 15px; color: var(--ink-2); }
 
 /* ---- the detail modal */
 dialog.modal { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 2.5px solid var(--ink); background: var(--panel);
@@ -673,9 +693,9 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
     <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
       <p class="lead" id="lead"></p><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
-    <p class="insight" id="insight"></p>
+    <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
     <div class="detail" id="detail"></div>
-    <div class="block" id="crew-block"><h2>La tripulación en esta versión</h2><p class="cap">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
+    <div class="block" id="crew-block"><h2>La tripulación en esta versión</h2><p class="intro">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
       <div class="tablewrap"><table class="crew" id="crew"></table></div></div>
   </section>
 
@@ -688,11 +708,11 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
     <div class="head"><h1 class="disp" id="h-crew">La tripulación</h1>
       <p class="lead">Cada skill del plugin es un integrante de la tripulación y es dueña de un documento. Luffy dirige: llama a cada una cuando le toca y recibe el control cuando termina.</p></div>
     <div class="crewgrid" id="mates"></div>
-    <p class="credits" id="credits"></p>
   </section>
 </main>
 <footer class="wrap">__LOGO__<span class="wm disp">profe-nakama</span><span class="ver" id="foot-ver"></span></footer>
 
+<div id="tip" role="tooltip" hidden></div>
 <dialog class="modal" id="modal" aria-labelledby="m-title">
   <div class="m-head"><span id="m-icon"></span><h2 id="m-title"></h2>
     <button type="button" class="x" id="m-close" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -716,7 +736,7 @@ const icon = (k, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hi
 const OPEN = '<svg class="open-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M10 5H5v14h14v-5"/></svg>';
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-const info = (tip, cls = "") => `<span class="info ${cls}" tabindex="0" role="note" aria-label="${esc(tip)}" data-tip="${esc(tip)}">` +
+const info = tip => `<span class="info" tabindex="0" role="note" aria-label="${esc(tip)}" data-tip="${esc(tip)}">` +
   '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/></svg></span>';
 const num = (x, d = 1) => x.toLocaleString("es-CR", {maximumFractionDigits: d});
 function fmt(x, unit) {
@@ -730,12 +750,10 @@ function fmt(x, unit) {
   if (x < 1) return num(Math.round(x * 1000), 0) + " K";
   return num(x, x < 10 ? 2 : 1) + " M";
 }
-const PER_RA = ["costo", "tiempo", "consumo", "dobles", "tropiezos"];
 const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Trabajo de Claude, sin las esperas", consumo: "Tokens leídos y escritos",
   dobles: "Documentos rehechos", tropiezos: "Documentos con errores y fallas", primera: "Aprobado sin pedir cambios"};
 const KIND_NOTE = "El costo de cada tipo es una estimación: procesar el contexto cuesta la décima parte de la entrada nueva, y escribir cuesta cinco veces más.";
 const EFFORT = {low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo"};
-const per = (v, k) => v[k] == null ? null : PER_RA.includes(k) ? v[k] / v.ras : v[k];
 function change(now, old, more) {
   if (now == null || old == null) return null;
   if (Math.abs(now - old) < 1e-9) return {cls: "", text: "igual"};
@@ -751,43 +769,102 @@ const prevAny = V.length > 1 ? V[V.length - 2] : null;
 const prev = cur ? [...V.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
 const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
 const SKI = Object.fromEntries(SK.list.map(s => [s.key, s]));
-const skIcon = (k, cls = "") => SKI[k] ? `<svg class="${cls}" viewBox="${SKI[k].icon.box}" aria-hidden="true"><path d="${SKI[k].icon.d}"/></svg>` : "";
-
-// ---- every figure that depends on the number of RA is a live number: it counts to its new value
-let ras = cur ? cur.ras : 1, F = 1;
-const nv = (base, unit, scaled = true, lower = false) => {
-  const x = scaled ? base * F : base, t = fmt(x, unit);
-  return `<span class="n" data-b="${base}" data-u="${unit}" data-s="${scaled ? 1 : 0}"${lower ? " data-l" : ""}>${lower ? t.toLowerCase() : t}</span>`;
+const skIcon = (k, cls = "") => { const s = SKI[k]; if (!s) return "";
+  const paint = s.icon.stroke ? `fill="none" stroke="currentColor" stroke-width="${s.icon.stroke}" stroke-linecap="round"` : 'fill="currentColor"';
+  return `<svg class="${cls}" viewBox="${s.icon.box}" aria-hidden="true"><path ${paint} d="${s.icon.d}"/></svg>`; };
+const modelText = s => {
+  const ms = Object.entries((s && s.models) || {}).sort((a, b) => b[1] - a[1]).map(([m]) => { const x = /claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
+    return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; });
+  const es = Object.entries((s && s.efforts) || {}).sort((a, b) => b[1] - a[1]).map(([e]) => EFFORT[e] || e);
+  if (!ms.length) return null;
+  return [...new Set(ms)].join(" + ") + (es.length ? ` · esfuerzo ${es.join(" y ")}` : "");
 };
-function paint(f) {
-  document.querySelectorAll(".n").forEach(e => {
-    const b = +e.dataset.b, t = fmt(e.dataset.s === "1" ? b * f : b, e.dataset.u);
-    e.textContent = e.hasAttribute("data-l") ? t.toLowerCase() : t;
-  });
+
+// ---- the figures for N learning outcomes: the arranque, the first N RAs measured and the cierre
+const KEYS = ["consumo", "tiempo", "dobles", "tropiezos", "rechazos", "fallas", "sobrantes", "costo",
+  "t_releido", "t_guardado", "t_entrada", "t_salida", "c_releido", "c_guardado", "c_entrada", "c_salida"];
+function compose(v, n) {
+  n = Math.max(1, Math.min(n, v.ras));
+  const P = v.parts, many = P.ras.length, share = many && n < many ? n / many : 1, skills = {};
+  const add = (part, w) => { for (const [nm, f] of Object.entries(part)) { const s = skills[nm] || (skills[nm] = {});
+    for (const k of KEYS) s[k] = (s[k] || 0) + (f[k] || 0) * w; } };
+  add(P.arranque, 1); P.ras.slice(0, n).forEach(p => add(p, 1)); add(P.cierre, share);
+  for (const [nm, m] of Object.entries(v.meta)) {
+    const s = skills[nm] || (skills[nm] = Object.fromEntries(KEYS.map(k => [k, 0])));
+    Object.assign(s, {models: m.models, efforts: m.efforts, thinking: m.thinking, primera: m.primera, tuyos: m.tuyos});
+    s.dobles += m.tuyos || 0;          // a document the user sent back is repeated work too
+  }
+  const sum = k => Object.values(skills).reduce((t, s) => t + (s[k] || 0), 0);
+  const tipos = {contexto: {tokens: sum("t_releido"), costo: sum("c_releido")},
+    entrada: {tokens: sum("t_guardado") + sum("t_entrada"), costo: sum("c_guardado") + sum("c_entrada")},
+    salida: {tokens: sum("t_salida"), costo: sum("c_salida")}};
+  return {version: v.version, scenarios: v.scenarios, work: v.work, ras: v.ras, n, skills, tipos, primera: v.primera,
+    estimated: share < 1 && Object.keys(P.cierre).length > 0, legacy: v.legacy,
+    costo: sum("costo"), tiempo: sum("tiempo"), consumo: sum("consumo"), dobles: sum("dobles"), tropiezos: sum("tropiezos"),
+    releido: tipos.contexto.tokens, nuevo: tipos.entrada.tokens + tipos.salida.tokens};
 }
-let tween = 0;
-function setRas(n) {
-  const from = F;
-  ras = Math.max(1, Math.min(20, n)); F = ras / cur.ras;
-  syncScales();
-  cancelAnimationFrame(tween);
-  if (reduce.matches) paint(F);
-  else { const t0 = performance.now(), dur = 320, to = F;
-    const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      paint(from + (to - from) * e); if (p < 1) tween = requestAnimationFrame(step); };
-    tween = requestAnimationFrame(step); }
-  updateCharts();
+let N = cur ? cur.ras : 1;
+const W = () => compose(cur, N);
+
+// ---- live numbers: a figure that changes counts to its new value; bars and slices slide
+const nv = (x, unit, lower = false) => { const t = x == null ? "—" : fmt(x, unit);
+  return `<span class="n" data-v="${x == null ? "" : x}" data-u="${unit}"${lower ? " data-l" : ""}>${lower ? t.toLowerCase() : t}</span>`; };
+const shown = (el, x) => { const t = fmt(x, el.dataset.u); return el.hasAttribute("data-l") ? t.toLowerCase() : t; };
+const anims = new Map(); let raf = 0;
+function tween(el, from, to) {
+  if (reduce.matches || !isFinite(from) || !isFinite(to) || from === to) { anims.delete(el); el.textContent = isFinite(to) ? shown(el, to) : "—"; return; }
+  anims.set(el, {from, to, t0: performance.now()});
+  if (!raf) raf = requestAnimationFrame(step);
 }
+function step(now) {
+  for (const [el, a] of anims) { const p = Math.min(1, (now - a.t0) / 360), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = shown(el, a.from + (a.to - a.from) * e); if (p >= 1) anims.delete(el); }
+  raf = anims.size ? requestAnimationFrame(step) : 0;
+}
+function syncAttrs(a, b) {
+  for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+}
+function morph(a, b) {       // bring the live tree a to the new tree b, keeping the nodes so they can move
+  if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.tagName === "CANVAS") return;
+  if (a.classList.contains("n")) { const from = parseFloat(a.dataset.v), to = parseFloat(b.dataset.v); syncAttrs(a, b); tween(a, from, to); return; }
+  syncAttrs(a, b);
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  const keyed = bc.length && [...ac, ...bc].every(n => n.nodeType === 1 && n.dataset.key);
+  if (keyed) {
+    const old = new Map(ac.map(n => [n.dataset.key, n]));
+    bc.forEach((n, i) => { const o = old.get(n.dataset.key); let use = n;
+      if (o && o.tagName === n.tagName) { morph(o, n); old.delete(n.dataset.key); use = o; }
+      if (a.childNodes[i] !== use) a.insertBefore(use, a.childNodes[i] || null); });
+    old.forEach(o => o.remove());
+    return;
+  }
+  if (ac.length === bc.length && ac.every((n, i) => n.nodeName === bc[i].nodeName)) { ac.forEach((n, i) => morph(n, bc[i])); return; }
+  a.replaceChildren(...bc);
+}
+function put(el, html) {
+  if (!el.dataset.drawn) { el.innerHTML = html; el.dataset.drawn = "1"; return; }
+  const t = document.createElement(el.tagName); t.innerHTML = html; t.dataset.drawn = "1";
+  for (const at of [...el.attributes]) if (!t.hasAttribute(at.name)) t.setAttribute(at.name, at.value);
+  morph(el, t);
+}
+
+// ---- the RA selector: one state for every screen, from 1 to the RAs really measured
+function setN(n) { N = Math.max(1, Math.min(cur.ras, n)); syncScales(); home(); if (built) compare(); }
 function syncScales() {
+  const w = W();
   document.querySelectorAll("[data-scale]").forEach(box => {
-    box.querySelector("output").textContent = ras;
-    box.querySelector("[data-less]").disabled = ras <= 1;
-    box.querySelector("[data-more]").disabled = ras >= 20;
+    box.querySelector("output").textContent = N;
+    box.querySelector("[data-less]").disabled = N <= 1;
+    box.querySelector("[data-more]").disabled = N >= cur.ras;
     const est = box.querySelector(".est");
-    est.classList.toggle("on", ras !== cur.ras);
-    est.textContent = ras === cur.ras ? `Medido de verdad sobre ${cur.ras} RA.` : `Estimado para ${ras} RA a partir de lo medido sobre ${cur.ras}. Es una aproximación.`;
+    est.classList.toggle("on", w.estimated || w.legacy);
+    est.textContent = w.legacy ? `Estimado: esta medición no separó cada RA, así que se reparte por igual entre los ${cur.ras}.` :
+      N === cur.ras ? (cur.ras === 1 ? "Medido de verdad sobre 1 RA." : `Medido de verdad: el arranque, los ${cur.ras} RA y el cierre.`) :
+      `Medidos el arranque y del RA1 al RA${N}. El cierre es estimado: su parte para ${N} de los ${cur.ras} RA.`;
   });
-  document.querySelectorAll(".rasn").forEach(e => e.textContent = ras === 1 ? "1 RA" : `${ras} RA`);
+  document.querySelectorAll(".rasn").forEach(e => e.textContent = N === 1 ? "1 RA" : `${N} RA`);
 }
 function scales() {
   document.querySelectorAll("[data-scale]").forEach((box, i) => {
@@ -796,8 +873,8 @@ function scales() {
       `<span class="stepper"><button type="button" data-less aria-label="Un RA menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>` +
       `<output id="ras-${i}" aria-live="polite"></output><button type="button" data-more aria-label="Un RA más"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></span>` +
       `<span class="est"></span>`;
-    box.querySelector("[data-less]").onclick = () => setRas(ras - 1);
-    box.querySelector("[data-more]").onclick = () => setRas(ras + 1);
+    box.querySelector("[data-less]").onclick = () => setN(N - 1);
+    box.querySelector("[data-more]").onclick = () => setN(N + 1);
   });
   syncScales();
 }
@@ -808,14 +885,37 @@ function show() {
   const v = VIEWS[location.hash] || "home";
   for (const id of Object.values(VIEWS)) document.getElementById(id).hidden = id !== v;
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  hideTip();
   if (v === "compare") compare();
 }
 window.addEventListener("hashchange", show);
+
+// ---- tooltips: one floating label, kept inside the viewport (flipped above when there is no room below)
+const tip = document.getElementById("tip");
+function showTip(el) {
+  tip.textContent = el.dataset.tip;
+  (el.closest("dialog") || document.body).appendChild(tip);
+  tip.hidden = false; tip.classList.remove("on");
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, m = 8;
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  let x = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), vw - m - w), y = r.bottom + 8;
+  if (y + h > vh - m) y = Math.max(m, r.top - 8 - h);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+  requestAnimationFrame(() => tip.classList.add("on"));
+}
+function hideTip() { tip.classList.remove("on"); tip.hidden = true; }
+document.addEventListener("mouseover", e => { const i = e.target.closest && e.target.closest(".info"); if (i) showTip(i); });
+document.addEventListener("mouseout", e => { const i = e.target.closest && e.target.closest(".info"); if (i && !i.contains(e.relatedTarget)) hideTip(); });
+document.addEventListener("focusin", e => { const i = e.target.closest && e.target.closest(".info"); if (i) showTip(i); else hideTip(); });
+document.addEventListener("click", e => { const i = e.target.closest && e.target.closest(".info"); if (i) showTip(i); });
+window.addEventListener("scroll", hideTip, {passive: true});
+window.addEventListener("resize", hideTip);
 
 // ---- the detail modal: the same figures, all of them, and every version below
 const modal = document.getElementById("modal");
 let opener = null;
 function openModal(title, iconHTML, body) {
+  hideTip();
   opener = document.activeElement;
   document.getElementById("m-title").textContent = title;
   document.getElementById("m-icon").innerHTML = iconHTML;
@@ -829,6 +929,7 @@ function openModal(title, iconHTML, body) {
 }
 function closeModal() {
   if (!modal.open || modal.classList.contains("closing")) return;
+  hideTip();
   const done = () => { modal.classList.remove("closing"); modal.close(); if (opener) opener.focus(); };
   if (reduce.matches) return done();
   modal.classList.add("closing");
@@ -837,6 +938,7 @@ function closeModal() {
 document.getElementById("m-close").onclick = closeModal;
 modal.addEventListener("cancel", e => { e.preventDefault(); closeModal(); });
 modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });       // a click on the blurred backdrop
+modal.addEventListener("scroll", hideTip, {passive: true});
 modal.addEventListener("keydown", e => {                                               // keep the focus inside
   if (e.key !== "Tab") return;
   const f = [...modal.querySelectorAll('button, [tabindex="0"], a[href]')].filter(x => x.offsetParent !== null);
@@ -845,218 +947,226 @@ modal.addEventListener("keydown", e => {                                        
   if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
-function clickable(el, open) {
-  el.addEventListener("click", e => { if (!e.target.closest(".info")) open(); });
-  el.addEventListener("keydown", e => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } });
+function opens(container, selector, open) {
+  container.addEventListener("click", e => { const el = e.target.closest(selector); if (el && !e.target.closest(".info")) open(el); });
+  container.addEventListener("keydown", e => { const el = e.target.closest(selector);
+    if (el && e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(el); } });
 }
-// The versions that measured the same work, current first, each brought to the chosen number of RA.
+// The versions that measured the same work, current first, each at the chosen number of RA.
 function versionTable(cols) {
   const others = V.filter(v => v !== cur && same(v, cur)).reverse();
-  const rows = [cur, ...others].map(v => `<tr class="${v === cur ? "now" : ""}"><td>${v.version}${v === cur ? " (actual)" : ""}</td>` +
-    cols.map(c => { const x = c.get(v); return `<td>${x == null ? "—" : c.unit === "%" ? fmt(x, "%") : nv(c.scaled === false ? x : x * cur.ras / v.ras, c.unit, c.scaled !== false, c.lower)}</td>`; }).join("") + "</tr>").join("");
-  return `<h3>En cada versión, para <span class="rasn">${ras} RA</span></h3><div class="tablewrap"><table class="vt"><thead><tr><th>Versión</th>` +
+  const rows = [cur, ...others].map(v => { const w = compose(v, N);
+    return `<tr class="${v === cur ? "now" : ""}"><td>${v.version}${v === cur ? " (actual)" : ""}</td>` +
+      cols.map(c => { const x = c.get(w); return `<td>${x == null ? "—" : nv(x, c.unit)}</td>`; }).join("") + "</tr>"; }).join("");
+  return `<h3>En cada versión, para <span class="rasn">${N === 1 ? "1 RA" : N + " RA"}</span></h3><div class="tablewrap"><table class="vt"><thead><tr><th>Versión</th>` +
     cols.map(c => `<th>${c.label}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>` +
     (others.length ? "" : `<p class="note">Es la primera versión medida sobre este trabajo: las siguientes se suman a esta tabla.</p>`);
 }
-const sumSkills = (v, k) => Object.values(v.skills).reduce((t, s) => t + (s[k] || 0), 0);
+// What each part of the run cost: the arranque, each RA measured and the cierre.
+function byRA(key, unit) {
+  const P = cur.parts, total = part => Object.values(part).reduce((t, f) => t + (f[key] || 0), 0);
+  const rows = [["Arranque", total(P.arranque), "a"], ...P.ras.map((p, i) => [`RA${i + 1}`, total(p), "r" + i]), ["Cierre", total(P.cierre), "c"]]
+    .filter(([, x], i, all) => x > 0 || (i > 0 && i < all.length - 1));
+  if (rows.length < 2) return "";
+  const max = Math.max(...rows.map(r => r[1])) || 1;
+  return `<h3>Por RA</h3><p class="cap">Lo medido en cada parte del trabajo: antes del primer RA, cada RA, y el cierre (resumen, presentación, proyecto, examen y planeamiento).</p>` +
+    `<div class="bars">${rows.map(([label, x, k]) => `<div class="bl${x === max ? " top" : ""}" data-key="${k}"><div class="bl-top"><span>${label}</span><b>${nv(x, unit)}</b></div>` +
+    `<span class="tr"><i style="--w:${Math.max(x / max * 100, 1.5)}%"></i></span></div>`).join("")}</div>`;
+}
+const sumSkills = (w, k) => Object.values(w.skills).reduce((t, s) => t + (s[k] || 0), 0);
 
 // ---- home: the current version, alone
-const rank = (k, v = cur) => Object.entries(v.skills).sort((a, b) => (b[1][k] || 0) - (a[1][k] || 0));
-function bars(k, unit, limit = 0) {
-  let rows = rank(k).filter(([, s]) => s[k] > 0); const max = rows.length ? rows[0][1][k] : 1;
+const rank = (w, k) => Object.entries(w.skills).sort((a, b) => (b[1][k] || 0) - (a[1][k] || 0));
+function bars(w, k, unit, limit = 0) {
+  let rows = rank(w, k).filter(([, s]) => s[k] > 1e-9); const max = rows.length ? rows[0][1][k] : 1;
   if (limit) rows = rows.slice(0, limit);
-  return `<div class="bars">${rows.map(([n, s], i) => `<div class="bl${i === 0 ? " top" : ""}"><div class="bl-top"><span>${name(n)}${limit ? "" : `<small>${who(n)}</small>`}</span>` +
+  return `<div class="bars">${rows.map(([n, s], i) => `<div class="bl${i === 0 ? " top" : ""}" data-key="${n}"><div class="bl-top"><span>${name(n)}${limit ? "" : `<small>${who(n)}</small>`}</span>` +
     `<b>${nv(s[k], unit)}</b></div><span class="tr"><i style="--w:${Math.max(s[k] / max * 100, 2)}%"></i></span></div>`).join("")}</div>`;
 }
-function hidden(k, limit = 5) { const n = rank(k).filter(([, s]) => s[k] > 0).length - limit; return n > 0 ? `y ${n} más` : ""; }
-function donut(limit = 0) {
-  const rows = rank("costo").filter(([, s]) => s.costo > 0), sum = rows.reduce((t, [, s]) => t + s.costo, 0) || 1;
+function hidden(w, k, limit = 5) { const n = rank(w, k).filter(([, s]) => s[k] > 1e-9).length - limit; return n > 0 ? `y ${n} más` : ""; }
+function donut(w, limit = 0) {
+  const rows = rank(w, "costo").filter(([, s]) => s.costo > 1e-9), sum = rows.reduce((t, [, s]) => t + s.costo, 0) || 1;
   let off = 0; const R = 60, C = 2 * Math.PI * R;
-  const arcs = rows.map(([n, s], i) => { const fr = s.costo / sum, d = `<circle class="seg" data-i="${i}" cx="75" cy="75" r="${R}" fill="none" stroke="var(--rank-${Math.min(i, 5)})" stroke-width="24" ` +
-    `stroke-dasharray="${Math.max(fr * C - 2, 0.5)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 75 75)"><title>${name(n)}: ${Math.round(fr * 100)}%</title></circle>`; off += fr; return d; }).join("");
+  const arcs = rows.map(([n, s], i) => { const fr = s.costo / sum, d = `<circle class="seg" data-key="${n}" data-i="${i}" cx="75" cy="75" r="${R}" fill="none" stroke="var(--rank-${Math.min(i, 5)})" stroke-width="24" ` +
+    `style="stroke-dasharray:${Math.max(fr * C - 2, 0.5).toFixed(2)} ${C.toFixed(2)};stroke-dashoffset:${(-off * C).toFixed(2)}" transform="rotate(-90 75 75)"><title>${name(n)}: ${Math.round(fr * 100)}%</title></circle>`; off += fr; return d; }).join("");
   const keyRows = limit ? rows.slice(0, limit) : rows;
-  return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte del costo de cada skill">${arcs}` +
-    `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${rows.length ? Math.round(rows[0][1].costo / sum * 100) : 0}%</text></svg>` +
-    `<ul class="key">${keyRows.map(([n, s], i) => `<li data-i="${i}" class="${i === 0 ? "top" : ""}"><i class="sw" style="background:var(--rank-${Math.min(i, 5)})"></i>` +
+  const top = rows.length ? rows[0][1].costo / sum * 100 : 0;
+  return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte del costo de cada skill"><g data-key="arcs">${arcs}</g>` +
+    `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${nv(top, "%").replace(/^<span/, "<tspan").replace(/<\/span>$/, "</tspan>")}</text></svg>` +
+    `<ul class="key">${keyRows.map(([n, s], i) => `<li data-key="${n}" data-i="${i}" class="${i === 0 ? "top" : ""}"><i class="sw" style="background:var(--rank-${Math.min(i, 5)})"></i>` +
     `<span class="kn">${name(n)}</span><span class="dots"></span><b>${nv(s.costo, "USD")}</b></li>`).join("")}</ul></div>`;
 }
 function hoverKeys(root) {     // a donut slice and its row light up together
-  root.querySelectorAll(".donut-wrap").forEach(w => {
-    const svg = w.querySelector(".donut");
-    const on = i => { svg.classList.toggle("hl", i != null); w.querySelectorAll("[data-i]").forEach(e => e.classList.toggle("on", e.dataset.i === i)); };
-    w.querySelectorAll("[data-i]").forEach(e => { for (const [a, b] of [["mouseenter", "focus"], ["mouseleave", "blur"]]) {
-      e.addEventListener(a, () => on(a === "mouseenter" ? e.dataset.i : null)); e.addEventListener(b, () => on(b === "focus" ? e.dataset.i : null)); } });
+  root.querySelectorAll(".donut-wrap").forEach(wr => {
+    if (wr.dataset.hover) return; wr.dataset.hover = "1";
+    const on = i => { wr.querySelector(".donut").classList.toggle("hl", i != null); wr.querySelectorAll("[data-i]").forEach(e => e.classList.toggle("on", e.dataset.i === i)); };
+    for (const [a, i] of [["mouseover", true], ["focusin", true], ["mouseout", false], ["focusout", false]])
+      wr.addEventListener(a, e => { const el = e.target.closest("[data-i]"); if (el) on(i ? el.dataset.i : null); });
   });
 }
-function kindsList(field, unit, v = cur) {
-  const total = KINDS.reduce((t, k) => t + v.tipos[k.key][field], 0) || 1;
-  const order = [...KINDS].sort((a, b) => v.tipos[b.key][field] - v.tipos[a.key][field]);
+function kindsList(w, field, unit) {
+  const total = KINDS.reduce((t, k) => t + w.tipos[k.key][field], 0) || 1;
+  const order = [...KINDS].sort((a, b) => w.tipos[b.key][field] - w.tipos[a.key][field]);
   const shade = Object.fromEntries(order.map((k, i) => [k.key, i]));
-  const scaleOf = x => unit === "M" ? x / 1e6 : x;
-  return `<div class="split" role="img" aria-label="Parte de cada tipo de token">${KINDS.map(k => `<i class="${k.key === "contexto" ? "hatch" : ""}" style="flex-grow:${v.tipos[k.key][field] / total};background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i>`).join("")}</div>` +
-    `<ul class="kinds">${KINDS.map(k => `<li class="${shade[k.key] === 0 ? "top" : ""}"><i class="sw" style="background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i><span class="kn">${k.name}</span>${info(k.explain, "left")}` +
-    `<b>${nv(scaleOf(v.tipos[k.key][field]), unit)}<small>${Math.round(v.tipos[k.key][field] / total * 100)}%</small></b></li>`).join("")}</ul>`;
+  const val = x => unit === "M" ? x / 1e6 : x;
+  return `<div class="split" role="img" aria-label="Parte de cada tipo de token">${KINDS.map(k => `<i class="${k.key === "contexto" ? "hatch" : ""}" style="flex-grow:${(w.tipos[k.key][field] / total).toFixed(4)};background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i>`).join("")}</div>` +
+    `<ul class="kinds">${KINDS.map(k => `<li class="${shade[k.key] === 0 ? "top" : ""}"><i class="sw" style="background-color:var(--rank-${Math.min(shade[k.key] * 2, 5)})"></i><span class="kn">${k.name}</span>${info(k.explain)}` +
+    `<b>${nv(val(w.tipos[k.key][field]), unit)}<small>${nv(w.tipos[k.key][field] / total * 100, "%")}</small></b></li>`).join("")}</ul>`;
 }
 function none(title, text) { return `<p class="none"><b>${title}</b>${text}</p>`; }
-function why(k) {
+function why(w, k) {
   const parts = k === "dobles" ? [["rechazos", "rechazados por un validador"], ["tuyos", "rechazados por el usuario"]]
     : [["rechazos", "con errores según un validador"], ["fallas", "scripts que fallaron"], ["sobrantes", "repetidos sin necesidad"]];
-  const said = parts.filter(([key]) => sumSkills(cur, key)).map(([key, text]) => `${nv(sumSkills(cur, key), "veces", true, true)} ${text}`);
+  const said = parts.filter(([key]) => Math.round(sumSkills(w, key))).map(([key, text]) => `${nv(sumSkills(w, key), "veces", true)} ${text}`);
   return said.length ? `<p class="cap">${said.join(", ")}.</p>` : "";
 }
-const modelText = s => {
-  const ms = Object.entries(s.models || {}).sort((a, b) => b[1] - a[1]).map(([m]) => { const x = /claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
-    return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; });
-  const es = Object.entries(s.efforts || {}).sort((a, b) => b[1] - a[1]).map(([e]) => EFFORT[e] || e);
-  if (!ms.length) return null;
-  return [...new Set(ms)].join(" + ") + (es.length ? ` · ${es.join(" y ")}` : "");
-};
+const kindCols = (field, unit) => KINDS.map(k => ({label: k.name, unit, get: w => unit === "M" ? w.tipos[k.key][field] / 1e6 : w.tipos[k.key][field]}));
+const skillCol = (label, k, unit) => [{label, unit, get: w => w[k]}];
+const ticks = w => { const reviewed = Object.entries(w.skills).filter(([, s]) => s.primera != null);
+  return reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
+    : none("Falta revisión", "El usuario todavía no revisó los documentos de esta versión."); };
+const NO_ERRORS = ["Ningún error", "Ningún validador encontró problemas y ningún script falló."];
+const NO_REDO = ["Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo."];
+const CARDS = [
+  {ic: "costo", q: "¿En qué skill se fue el dinero?", tip: "Costo estimado de cada skill: el costo de la prueba repartido según los tokens que usó cada una y el precio de cada tipo de token.",
+   body: w => donut(w, 5), full: w => donut(w) + byRA("costo", "USD"), more: w => hidden(w, "costo"), cols: skillCol("Costo", "costo", "USD")},
+  {ic: "costo", q: "¿Qué tipo de token costó más?", tip: "Cuánto costó cada tipo de token. " + KIND_NOTE,
+   body: w => kindsList(w, "costo", "USD"), full: w => kindsList(w, "costo", "USD"), cols: kindCols("costo", "USD")},
+  {ic: "tiempo", q: "¿En qué skill se fue el tiempo?", tip: "Minutos de trabajo de cada skill, sin contar lo que tarda el docente en responder.",
+   body: w => bars(w, "tiempo", "min", 5), full: w => bars(w, "tiempo", "min") + byRA("tiempo", "min"), more: w => hidden(w, "tiempo"), cols: skillCol("Tiempo", "tiempo", "min")},
+  {ic: "tropiezos", q: "¿Dónde se tropezó?", tip: "Documentos con errores que encontró un validador, scripts que fallaron y trabajo que se hizo otra vez sin necesidad.",
+   body: w => Math.round(w.tropiezos) ? bars(w, "tropiezos", "veces", 5) : none(...NO_ERRORS),
+   full: w => Math.round(w.tropiezos) ? bars(w, "tropiezos", "veces") + why(w, "tropiezos") : none(...NO_ERRORS),
+   more: w => hidden(w, "tropiezos"), cols: skillCol("Errores", "tropiezos", "veces")},
+  {ic: "consumo", q: "¿Qué skill procesó más tokens?", tip: "Todo el texto que procesó cada skill, en tokens: contexto, entrada y salida.",
+   body: w => bars(w, "consumo", "M", 5), full: w => bars(w, "consumo", "M") + byRA("consumo", "M"), more: w => hidden(w, "consumo"), cols: skillCol("Tokens", "consumo", "M")},
+  {ic: "consumo", q: "¿Cómo se repartieron los tokens?", tip: "Los tokens de cada tipo: contexto, entrada y salida. El contexto suele ser casi todo, porque se vuelve a procesar en cada respuesta.",
+   body: w => kindsList(w, "tokens", "M"), full: w => kindsList(w, "tokens", "M"), cols: kindCols("tokens", "M")},
+  {ic: "dobles", q: "¿Dónde repitió trabajo?", tip: "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazó el usuario.",
+   body: w => Math.round(w.dobles) ? bars(w, "dobles", "veces", 5) : none(...NO_REDO),
+   full: w => Math.round(w.dobles) ? bars(w, "dobles", "veces") + why(w, "dobles") : none(...NO_REDO),
+   more: w => hidden(w, "dobles"), cols: skillCol("Trabajo repetido", "dobles", "veces")},
+  {ic: "primera", q: "¿Dónde salió a la primera?", tip: "Según la revisión que el usuario hace de cada documento.",
+   body: ticks, full: ticks, cols: [{label: "A la primera", unit: "%", get: w => w.primera}]},
+];
+const TILE_BY_RA = {costo: "USD", tiempo: "min", consumo: "M"};
 
 function home() {
   if (!cur) {
     document.getElementById("h-home").textContent = "Todavía no hay mediciones";
     document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai.";
-    document.querySelectorAll("#detail, #crew-block, #tiles, #insight").forEach(e => e.hidden = true);
+    document.querySelectorAll("#detail, #crew-block, #tiles, #sec-detail").forEach(e => e.hidden = true);
     return;
   }
+  const w = W(), p = prev ? compose(prev, N) : null;
+  put(document.getElementById("tiles"), M.map(m => {
+    const raw = w[m.key];
+    const c = p ? change(w[m.key], p[m.key], m.more) : null;
+    const delta = raw == null ? "Falta revisión" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
+      prevAny ? "Sin versión anterior comparable" : "Primera versión medida";
+    return `<div class="tile${raw == null ? " pending" : ""}" role="button" tabindex="0" aria-haspopup="dialog" data-key="${m.key}">${icon(m.key)}<div><span class="tq">${m.q}</span>` +
+      `<span class="tv">${raw == null ? "Sin revisar" : nv(raw, m.unit)}</span><span class="tn">${m.key === "consumo" ? `${nv(w.tipos.contexto.tokens / 1e6, "M")} de contexto` : NOTE[m.key]}</span>` +
+      `<span class="delta ${c ? c.cls : ""}">${delta}</span></div>${OPEN}</div>`;
+  }).join(""));
+  put(document.getElementById("detail"), CARDS.map((c, i) => { const more = c.more ? c.more(w) : "";
+    return `<div class="card" role="button" tabindex="0" aria-haspopup="dialog" data-key="c${i}"><div class="card-h">${icon(c.ic, "ic sm")}<h2>${c.q}</h2>${info(c.tip)}</div><div class="card-b">${c.body(w)}</div>` +
+      `<div class="more"><span>${more ? `Ver todo: ${more}` : "Ver detalle"}</span>${ARROW}</div></div>`; }).join(""));
+  hoverKeys(document.getElementById("detail"));
+  const top = k => Math.max(...Object.values(w.skills).map(x => x[k] || 0));
+  put(document.getElementById("crew"), "<thead><tr><th>Integrante</th><th class='model'>Modelo y esfuerzo</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
+    rank(w, "costo").map(([n, s]) => { const hi = k => s[k] > 1e-9 && s[k] === top(k) ? "top" : "";
+      return `<tr data-key="${n}"><td><b>${name(n)}</b><small>${who(n)}</small></td><td class="model">${modelText(s) || "—"}</td><td class="${hi("costo")}">${nv(s.costo, "USD")}</td><td class="${hi("consumo")}">${nv(s.consumo, "M")}</td>` +
+      `<td class="${hi("tiempo")}">${nv(s.tiempo, "min")}</td><td class="${hi("dobles")}">${Math.round(s.dobles) ? nv(s.dobles, "veces") : "—"}</td>` +
+      `<td class="${hi("tropiezos")}">${Math.round(s.tropiezos) ? nv(s.tropiezos, "veces") : "—"}</td></tr>`; }).join("") + "</tbody>");
+}
+function homeOnce() {
+  if (!cur) return home();
   document.getElementById("h-home").textContent = `Versión ${cur.version}`;
   document.getElementById("lead").textContent = cur.highlight || "";
   document.getElementById("lead").hidden = !cur.highlight;
   document.getElementById("home-info").innerHTML = info(`Se midió ${cur.work}, con gentle-ai. ` +
     (prev ? `Cada «mejor» o «peor» es contra la ${prev.version}, la versión anterior.` :
-     prevAny ? `La versión anterior, la ${prevAny.version}, midió otro trabajo, así que no se compara.` : "Es la primera versión medida: todavía no hay contra qué comparar."), "left");
-  const tiles = document.getElementById("tiles");
-  tiles.innerHTML = M.map(m => {
-    const raw = cur[m.key];
-    const c = prev ? change(per(cur, m.key), per(prev, m.key), m.more) : null;
-    const delta = raw == null ? "Falta revisión" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
-      prevAny ? "Sin versión anterior comparable" : "Primera versión medida";
-    return `<div class="tile${raw == null ? " pending" : ""}" role="button" tabindex="0" aria-haspopup="dialog" data-k="${m.key}">${icon(m.key)}<div><span class="tq">${m.q}</span>` +
-      `<span class="tv">${raw == null ? "Sin revisar" : nv(raw, m.unit, PER_RA.includes(m.key))}</span><span class="tn">${m.key === "consumo" ? `${nv(cur.tipos.contexto.tokens / 1e6, "M")} de contexto` : NOTE[m.key]}</span>` +
-      `<span class="delta ${c ? c.cls : ""}">${delta}</span></div>${OPEN}</div>`;
-  }).join("");
-  tiles.querySelectorAll(".tile").forEach(t => clickable(t, () => {
-    const m = M.find(x => x.key === t.dataset.k), raw = cur[m.key];
-    openModal(m.name, icon(m.key, "ic sm"), `<p class="tq">${m.q}</p><p class="m-big">${raw == null ? "Sin revisar" : nv(raw, m.unit, PER_RA.includes(m.key))}</p>` +
-      `<p class="cap">${m.explain} ${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p>` + t.querySelector(".delta").outerHTML +
-      versionTable([{label: m.name, unit: m.unit, get: v => v[m.key], scaled: PER_RA.includes(m.key)}]));
-  }));
-  const total = cur.releido + cur.nuevo, reread = Math.round(cur.releido / total * 100);
-  document.getElementById("insight").innerHTML = `<mark>El ${reread}% de lo que procesó Claude fue contexto</mark>: ` +
-    "la conversación que vuelve a procesar en cada respuesta. Por eso conviene que Luffy le pase cada RA a un ayudante que empiece de cero.";
-  const reviewed = Object.entries(cur.skills).filter(([, s]) => s.primera != null);
-  const ticks = () => reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
-    : none("Falta revisión", "El usuario todavía no revisó los documentos de esta versión.");
-  const skillCol = (label, k, unit) => [{label, unit, get: v => sumSkills(v, k)}];
-  const kindCols = (field, unit) => KINDS.map(k => ({label: k.name, unit, get: v => unit === "M" ? v.tipos[k.key][field] / 1e6 : v.tipos[k.key][field]}));
-  const CARDS = [
-    {ic: "costo", q: "¿En qué skill se fue el dinero?", tip: "Costo estimado de cada skill: el costo de la prueba repartido según los tokens que usó cada una y el precio de cada tipo de token.",
-     body: () => donut(5), full: () => donut(), more: () => hidden("costo"), cols: skillCol("Costo", "costo", "USD")},
-    {ic: "costo", q: "¿Qué tipo de token costó más?", tip: "Cuánto costó cada tipo de token. " + KIND_NOTE,
-     body: () => kindsList("costo", "USD"), full: () => kindsList("costo", "USD"), cols: kindCols("costo", "USD")},
-    {ic: "tiempo", q: "¿En qué skill se fue el tiempo?", tip: "Minutos de trabajo de cada skill, sin contar lo que tarda el docente en responder.",
-     body: () => bars("tiempo", "min", 5), full: () => bars("tiempo", "min"), more: () => hidden("tiempo"), cols: skillCol("Tiempo", "tiempo", "min")},
-    {ic: "tropiezos", q: "¿Dónde se tropezó?", tip: "Documentos con errores que encontró un validador, scripts que fallaron y trabajo que se hizo otra vez sin necesidad.",
-     body: () => cur.tropiezos ? bars("tropiezos", "veces", 5) : none("Ningún error", "Ningún validador encontró problemas y ningún script falló."),
-     full: () => cur.tropiezos ? bars("tropiezos", "veces") + why("tropiezos") : none("Ningún error", "Ningún validador encontró problemas y ningún script falló."),
-     more: () => hidden("tropiezos"), cols: skillCol("Errores", "tropiezos", "veces")},
-    {ic: "consumo", q: "¿Qué skill procesó más tokens?", tip: "Todo el texto que procesó cada skill, en tokens: contexto, entrada y salida.",
-     body: () => bars("consumo", "M", 5), full: () => bars("consumo", "M"), more: () => hidden("consumo"), cols: skillCol("Tokens", "consumo", "M")},
-    {ic: "consumo", q: "¿Cómo se repartieron los tokens?", tip: "Los tokens de cada tipo: contexto, entrada y salida. El contexto suele ser casi todo, porque se vuelve a procesar en cada respuesta.",
-     body: () => kindsList("tokens", "M"), full: () => kindsList("tokens", "M"), cols: kindCols("tokens", "M")},
-    {ic: "dobles", q: "¿Dónde repitió trabajo?", tip: "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazó el usuario.",
-     body: () => cur.dobles ? bars("dobles", "veces", 5) : none("Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo."),
-     full: () => cur.dobles ? bars("dobles", "veces") + why("dobles") : none("Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo."),
-     more: () => hidden("dobles"), cols: skillCol("Trabajo repetido", "dobles", "veces")},
-    {ic: "primera", q: "¿Dónde salió a la primera?", tip: "Según la revisión que el usuario hace de cada documento.",
-     body: ticks, full: ticks, cols: [{label: "A la primera", unit: "%", get: v => v.primera, scaled: false}]},
-  ];
-  const detail = document.getElementById("detail");
-  detail.innerHTML = CARDS.map((c, i) => { const more = c.more ? c.more() : "";
-    return `<div class="card" role="button" tabindex="0" aria-haspopup="dialog" data-i="${i}"><div class="card-h">${icon(c.ic, "ic sm")}<h2>${c.q}</h2>${info(c.tip)}</div>${c.body()}` +
-      `<div class="more"><span>${more ? `Ver todo: ${more}` : "Ver detalle"}</span>${ARROW}</div></div>`; }).join("");
-  detail.querySelectorAll(".card").forEach(el => clickable(el, () => { const c = CARDS[+el.dataset.i];
-    openModal(c.q, icon(c.ic, "ic sm"), `<p class="cap">${c.tip}</p>${c.full()}${versionTable(c.cols)}`); }));
-  hoverKeys(detail);
-  document.getElementById("crew").innerHTML = "<thead><tr><th>Integrante</th><th class='model'>Modelo y esfuerzo</th><th>Costo estimado</th><th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
-    rank("costo").map(([n, s]) => { const hi = k => s[k] > 0 && s[k] === Math.max(...Object.values(cur.skills).map(x => x[k] || 0)) ? "top" : "";
-      return `<tr><td><b>${name(n)}</b><small>${who(n)}</small></td><td class="model">${modelText(s) || "—"}</td><td class="${hi("costo")}">${nv(s.costo, "USD")}</td><td class="${hi("consumo")}">${nv(s.consumo, "M")}</td>` +
-      `<td class="${hi("tiempo")}">${nv(s.tiempo, "min")}</td><td class="${hi("dobles")}">${s.dobles ? nv(s.dobles, "veces") : "—"}</td>` +
-      `<td class="${hi("tropiezos")}">${s.tropiezos ? nv(s.tropiezos, "veces") : "—"}</td></tr>`; }).join("") + "</tbody>";
+     prevAny ? `La versión anterior, la ${prevAny.version}, midió otro trabajo, así que no se compara.` : "Es la primera versión medida: todavía no hay contra qué comparar."));
   document.getElementById("tab-home").textContent = `Versión actual ${cur.version}`;
   document.getElementById("foot-ver").textContent = `versión ${cur.version}`;
+  opens(document.getElementById("tiles"), ".tile", t => {
+    const m = M.find(x => x.key === t.dataset.key), w = W(), raw = w[m.key];
+    openModal(m.name, icon(m.key, "ic sm"), `<p class="tq">${m.q}</p><p class="m-big">${raw == null ? "Sin revisar" : nv(raw, m.unit)}</p>` +
+      `<p class="cap">${m.explain} ${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p>` + t.querySelector(".delta").outerHTML +
+      (TILE_BY_RA[m.key] ? byRA(m.key, TILE_BY_RA[m.key]) : "") +
+      versionTable([{label: m.name, unit: m.unit, get: x => x[m.key]}]));
+  });
+  opens(document.getElementById("detail"), ".card", el => { const c = CARDS[+el.dataset.key.slice(1)], w = W();
+    openModal(c.q, icon(c.ic, "ic sm"), `<p class="cap">${c.tip}</p>${c.full(w)}${versionTable(c.cols)}`); });
+  home();
 }
 
 // ---- compare: the last five comparable versions, all together, at the chosen number of RA
 let charts = [], built = false, vs = [];
-const at = (v, k) => per(v, k) == null ? null : PER_RA.includes(k) ? per(v, k) * ras : per(v, k);
-function updateCharts() {
-  for (const {chart, m} of charts) { chart.data.datasets[0].data = vs.map(v => at(v, m.key)); chart.update(); }
-}
 function compare() {
-  if (built) return;
-  built = true;
   const body = document.getElementById("c-body"), lead = document.getElementById("c-lead");
   vs = cur ? V.filter(v => same(v, cur)).slice(-5) : [];
   const left = cur ? V.filter(v => !same(v, cur)).map(v => v.version) : [];
-  if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; return; }
-  const single = vs.length < 2;
-  const a = single ? null : vs[vs.length - 2], b = vs[vs.length - 1], first = vs[0];
+  if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; built = true; return; }
+  const ws = vs.map(v => compose(v, N)), single = vs.length < 2;
+  const a = single ? null : ws[ws.length - 2], b = ws[ws.length - 1], first = ws[0];
   lead.innerHTML = single ? `Por ahora hay una sola versión medida: la <b>${b.version}</b> es el punto de partida. ` +
     "Cada versión nueva se suma a estos gráficos, hasta las últimas 5, sobre el mismo trabajo."
     : `Las ${vs.length} últimas versiones, sobre el mismo trabajo. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`;
   const better = [], worse = [];
-  for (const m of M) { const c = a ? change(per(b, m.key), per(a, m.key), m.more) : null; if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
+  for (const m of M) { const c = a ? change(b[m.key], a[m.key], m.more) : null; if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
   const list = xs => xs.length ? xs.join(", ") : "nada";
-  const base = (v, k) => PER_RA.includes(k) ? v[k] * cur.ras / v.ras : v[k];
-  body.innerHTML = (single ? "" : `<div class="summary"><div><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
+  const ras = `<span class="rasn">${N === 1 ? "1 RA" : N + " RA"}</span>`;
+  const verdict = m => {
+    const c = a ? change(b[m.key], a[m.key], m.more) : null, cf = change(b[m.key], first[m.key], m.more);
+    if (b[m.key] == null) return `La ${b.version} todavía no tiene revisión de calidad.`;
+    if (single) return `Punto de partida: ${nv(b[m.key], m.unit, true)}${m.unit === "%" ? "" : ` para ${ras}`}.`;
+    return !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que la ${a.version}.` :
+      `${c.up ? "Subió" : "Bajó"} ${c.amount} contra la ${a.version}: ${c.good ? "mejoró" : "empeoró"}.` +
+      (vs.length > 2 && cf && cf.cls ? ` Desde la ${first.version}, ${cf.up ? "subió" : "bajó"} ${cf.amount}.` : "");
+  };
+  put(body, (single ? "" : `<div class="summary"><div><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
     `<div><b>Empeoró en la ${b.version}</b><span>${list(worse)}</span></div></div>`) +
-    `<div class="charts">${M.map(m => `<div class="card"><div class="card-h">${icon(m.key, "ic sm")}<h2>${m.name}${PER_RA.includes(m.key) ? ` para <span class="rasn">${ras} RA</span>` : ""}</h2>${info(m.explain)}</div>` +
+    `<div class="charts">${M.map(m => `<div class="card"><div class="card-h">${icon(m.key, "ic sm")}<h2>${m.name}${m.unit === "%" ? "" : ` para ${ras}`}</h2>${info(m.explain)}</div>` +
       `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
-      `<p class="verdict" id="v-${m.key}"></p></div>`).join("")}</div>` +
-    `<div class="block"><h2>Todos los números</h2><p class="cap">Cada medida en las últimas versiones, para <span class="rasn">${ras} RA</span>.</p><div class="tablewrap"><table class="all">` +
+      `<p class="verdict">${verdict(m)}</p></div>`).join("")}</div>` +
+    `<div class="block"><h2>Todos los números</h2><p class="intro">Cada medida en las últimas versiones, para ${ras}.</p><div class="tablewrap"><table class="all">` +
     `<thead><tr><th>Medida</th>${vs.map(v => `<th>${v.version}</th>`).join("")}</tr></thead><tbody>` +
-    M.map(m => { const xs = vs.map(v => per(v, m.key)), ok = xs.filter(x => x != null), worst = ok.length ? (m.more ? Math.min(...ok) : Math.max(...ok)) : null;
+    M.map(m => { const xs = ws.map(w => w[m.key]), ok = xs.filter(x => x != null), worst = ok.length ? (m.more ? Math.min(...ok) : Math.max(...ok)) : null;
       return `<tr><td>${m.name}</td>${xs.map((x, i) => { const last = i === xs.length - 1, prevx = i ? xs[i - 1] : null;
-        const arrow = last && prevx != null && x != null && x !== prevx ? (x > prevx ? "▲ " : "▼ ") : "";
-        return `<td class="${last ? "now" : ""}${x != null && x === worst && ok.length > 1 ? " worst" : ""}"><span>${arrow}${x == null ? "—" : nv(base(vs[i], m.key), m.unit, PER_RA.includes(m.key))}</span></td>`; }).join("")}</tr>`; }).join("") +
+        const arrow = last && prevx != null && x != null && Math.abs(x - prevx) > 1e-9 ? (x > prevx ? "▲ " : "▼ ") : "";
+        return `<td class="${last ? "now" : ""}${x != null && x === worst && Math.max(...ok) - Math.min(...ok) > 1e-9 ? " worst" : ""}"><span>${arrow}${nv(x, m.unit)}</span></td>`; }).join("")}</tr>`; }).join("") +
     "</tbody></table></div></div>" +
-    (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : "");
+    (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : ""));
+  if (built) { for (const {chart, m} of charts) { chart.data.datasets[0].data = ws.map(w => w[m.key]); chart.update(); } return; }
+  built = true;
   const ink = css("--ink"), red = css("--red");
   for (const m of M) {
     const n = vs.length;
     const chart = new Chart(document.getElementById(`c-${m.key}`), {type: "line",
-      data: {labels: vs.map(v => v.version), datasets: [{data: vs.map(v => at(v, m.key)), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: true,
+      data: {labels: vs.map(v => v.version), datasets: [{data: ws.map(w => w[m.key]), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: true,
         pointRadius: vs.map((_, i) => i === n - 1 ? 6 : 4), pointBackgroundColor: vs.map((_, i) => i === n - 1 ? red : css("--panel")),
         pointBorderColor: vs.map((_, i) => i === n - 1 ? red : ink), pointBorderWidth: 2.5}]},
       plugins: [{id: "labels", afterDatasetsDraw(ch) { const {ctx} = ch, ys = ch.data.datasets[0].data; ch.getDatasetMeta(0).data.forEach((pt, i) => {
         if (ys[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = i === n - 1 ? red : ink; ctx.textAlign = "center";
         ctx.fillText(m.unit === "USD" ? num(ys[i], 2) : m.unit === "%" ? Math.round(ys[i]) + "%" : num(ys[i], ys[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
-      options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 8, right: 8}},
+      options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 22, right: 22}},
         plugins: {legend: {display: false}, tooltip: {displayColors: false, backgroundColor: ink, titleColor: css("--panel"), bodyColor: css("--panel"),
-          callbacks: {title: c => "Versión " + c[0].label, label: c => fmt(c.parsed.y, m.unit) + (PER_RA.includes(m.key) ? ` para ${ras} RA` : "")}}},
+          callbacks: {title: c => "Versión " + c[0].label, label: c => fmt(c.parsed.y, m.unit) + (m.unit === "%" ? "" : ` para ${N} RA`)}}},
         scales: {x: {offset: single, grid: {display: false}, border: {color: ink, width: 2}, ticks: {color: css("--ink-2"), font: {weight: 700}}},
           y: {display: false, grace: "20%", beginAtZero: m.unit === "veces"}}}});
-    chart.options.animation = reduce.matches ? false : {duration: 320, easing: "easeOutCubic"};   // still on the first draw; moves when the RA change
+    chart.options.animation = reduce.matches ? false : {duration: 360, easing: "easeOutCubic"};   // still on the first draw; moves when the RA change
     charts.push({chart, m});
-    const c = a ? change(per(b, m.key), per(a, m.key), m.more) : null, cf = change(per(b, m.key), per(first, m.key), m.more);
-    const el = document.getElementById(`v-${m.key}`);
-    if (per(b, m.key) == null) { el.textContent = `La ${b.version} todavía no tiene revisión de calidad.`; continue; }
-    if (single) { el.innerHTML = `Punto de partida: ${nv(base(b, m.key), m.unit, PER_RA.includes(m.key), true)}${PER_RA.includes(m.key) ? ` para <span class="rasn">${ras} RA</span>` : ""}.`; continue; }
-    el.textContent = !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que la ${a.version}.` :
-      `${c.up ? "Subió" : "Bajó"} ${c.amount} contra la ${a.version}: ${c.good ? "mejoró" : "empeoró"}.` +
-      (vs.length > 2 && cf && cf.cls ? ` Desde la ${first.version}, ${cf.up ? "subió" : "bajó"} ${cf.amount}.` : "");
   }
-  syncScales();
 }
 
 // ---- the crew: what each skill does, what it makes, who it talks to, and its character
 function crewView() {
-  const chips = keys => `<div class="mates">${keys.map(k => `<button type="button" class="chip" data-go="${k}">${skIcon(k)}${SKI[k].name}</button>`).join("")}</div>`;
-  const measured = k => { const s = cur && cur.skills[k], t = s && modelText(s); if (!t) return "";
-    const think = s.thinking ? ` · razonamiento: ${fmt(s.thinking / 1e6, "M")} tokens` : "";
+  const mates = keys => `<span class="mates">${keys.map(k => `<button type="button" class="mate-link" data-go="${k}">${skIcon(k)}${SKI[k].name}</button>`).join("")}</span>`;
+  const measured = k => { const t = cur && modelText(cur.meta[k]); if (!t) return "";
+    const s = cur.meta[k], think = s.thinking ? ` · razonamiento: ${fmt(s.thinking / 1e6, "M")} tokens` : "";
     return `<p class="measured">En la ${cur.version}: <b>${t}</b>${think}</p>`; };
-  const facts = s => `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${chips(s.talks)}${s.talks_text}</dd></div>` +
+  const facts = s => `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${mates(s.talks)}${s.talks_text}</dd></div>` +
     `<div><dt>En One Piece</dt><dd class="op">${s.op}</dd></div></dl>`;
   const head = s => `<div class="mate-h"><span class="badge">${skIcon(s.key)}</span><div><h2 class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</h2>` +
     `<span class="role">${s.key === "luffy" ? s.role : "Componente: " + s.role}</span></div></div>`;
@@ -1065,19 +1175,18 @@ function crewView() {
     [["sanji", "zoro"], "Solo si el docente los pide: el proyecto y el examen."], [["franky"], "Al final, el planeamiento con lo que de verdad se hizo."],
     [["chopper", "kuma"], "Siempre a mano: el diagnóstico cuando se pide, y la limpieza después de cada etapa."]];
   document.getElementById("mates").innerHTML = SK.list.map(s => s.key === "luffy"
-    ? `<article class="mate captain" id="skill-luffy"><div style="display:grid;gap:14px">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</div>` +
-      `<div><h3 style="margin:0 0 12px;font-size:16px">El orden de un trabajo</h3><ol class="route">${ROUTE.map(([ks, t]) => `<li><div>${t}${chips(ks)}</div></li>`).join("")}</ol></div></article>`
+    ? `<article class="mate captain" id="skill-luffy"><div class="mate-col">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</div>` +
+      `<div><h3 class="route-h">El orden de un trabajo</h3><ol class="route">${ROUTE.map(([ks, t]) => `<li><span class="who">${mates(ks)}</span><span class="what">${t}</span></li>`).join("")}</ol></div></article>`
     : `<article class="mate${s.soon ? " soon" : ""}" id="skill-${s.key}">${head(s)}<p>${s.does}</p>${facts(s)}${measured(s.key)}</article>`).join("");
-  document.getElementById("credits").textContent = SK.credits;
   document.getElementById("mates").addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (!b) return;
     const el = document.getElementById("skill-" + b.dataset.go);
     el.scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"}); el.setAttribute("tabindex", "-1"); el.focus({preventScroll: true}); });
 }
 
 if (!VIEWS[location.hash]) history.replaceState(null, "", "#version");
-if (cur) { F = ras / cur.ras; scales(); }
+if (cur) scales();
 crewView();
-home(); show();
+homeOnce(); show();
 </script>
 </body>
 </html>

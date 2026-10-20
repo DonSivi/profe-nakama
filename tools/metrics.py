@@ -10,8 +10,11 @@ subagents of that session) and measures, for each component (the skill that was 
                generated more than once
   iterations   messages from the person while that component was active
   models       the model of each message, its effort level and its thinking tokens
-Robin's work on the summary of the Antología is clover's (component «Resumen»): it starts when robin touches the
-summary (its rules, its script or the resumen/ folder) and lasts until another skill becomes active.
+Work belongs to the skill whose document it touches (its script or its folder), else to the skill loaded last (by name
+or with the Skill tool): so the summary of the Antología is clover's (component «Resumen»). Chopper and kuma keep theirs.
+The timeline is split into «arranque» (before the first learning outcome), one part per RA (named in a tool's command,
+path or a skill's instructions, one after the other, never back) and «cierre» (from the first summary, presentation,
+project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
 
 Usage:
   python3 tools/metrics.py collect <session.jsonl> [--version 1.0.0 --scenario <name>]
@@ -39,8 +42,8 @@ OTHER = "otros"          # work outside any profe-nakama skill (startup, the har
 SYSTEM_PROMPT = re.compile(r"^\s*<(task-notification|system-reminder|local-command|command-|bash-)")
 # The plugin's validators: they end with an error when a document breaks a rule, so the component has to redo it.
 CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis)\.py\b")
-# Robin working on the summary: its rules, its generator, or a path in the summary's folder.
-SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\"'/])resumen/")
+# Work on the summary: its rules, its generator, or a path in its folder (resumen/ for the teacher, summary/ in the topic).
+SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\"'/])(?:resumen|summary)/")
 NOT_A_MODEL = {"<synthetic>", "?"}       # records Claude Code writes for an API error
 DOCUMENT = re.compile(r"""scripts/\w+\.py\b.*?["']?([^"'\s]+\.(?:docx|pptx))["']?""")
 
@@ -94,49 +97,109 @@ def _blank():
             "models": {}, "efforts": {}, "thinking_tokens": 0}
 
 
-def _summary_work(message):
-    """Whether an assistant message calls a tool on the summary of the Antología."""
+# A document belongs to the skill that makes it: work on it is that skill's, whoever was loaded last (in a long session
+# Claude Code loads each skill once and names it only then). Chopper and kuma touch every document and keep their work.
+OWNERS = [("clover", SUMMARY)] + [(name, re.compile(rx)) for name, rx in [
+    ("robin", r"scripts/(?:anthology_docx|finish_anthology)\.py|/book\.md\b|(?:^|[\s\"'/])ra\d+\.md\b|antolog[ií]a/"),
+    ("usopp", r"scripts/questionnaire_docx\.py|cuestionarios/|/questionnaires?/"),
+    ("brook", r"scripts/practice_docx\.py|pr[aá]cticas/|/practices/"),
+    ("sanji", r"scripts/project_docx\.py|(?:^|[\s\"'/])proyectos?/|/project/"),
+    ("zoro", r"scripts/exam_docx\.py|(?:^|[\s\"'/])ex[aá]men(?:es)?/|/exam/"),
+    ("nami", r"scripts/(?:presentation_pptx|pptx_merge)\.py|presentaci[oó]n/|/presentation/"),
+    ("franky", r"scripts/teaching_plan_docx\.py|planeamiento/|/teaching[-_]plan/"),
+]]
+KEEP_THEIR_WORK = {"chopper", "kuma"}
+# The learning outcome being worked on, named in a tool's command, path or a skill's instructions (never in the text a
+# tool writes, which may list every outcome).
+RA_MARK = re.compile(r"\bRA ?(\d{1,2})\b|[Rr]esultado de aprendizaje (\d{1,2})\b|(?:^|[\s\"'/_])ra(\d{1,2})(?:\.md\b|\b)")
+# After the last outcome: the summary, the presentation, the project, the exam and the plan.
+CLOSING = {"clover", "nami", "sanji", "zoro", "franky"}
+SEGMENT_FIGURES = ("messages", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "tool_calls",
+                   "tool_errors", "check_rejections", "retries", "duplicates", "regenerated_documents", "tool_seconds",
+                   "active_seconds", "iterations")
+
+
+def _tool_texts(message):
+    """(tool name, the command, path or skill instructions) of each tool a message calls."""
     for block in message.get("content") or []:
         if block.get("type") == "tool_use":
             args = block.get("input") or {}
-            if any(SUMMARY.search(str(args.get(k, ""))) for k in ("command", "file_path", "path", "notebook_path")):
-                return True
-    return False
+            yield block["name"], args, " ".join(str(args.get(k, "")) for k in ("command", "file_path", "path",
+                                                                               "notebook_path", "skill", "args"))
+
+
+def _owner(message):
+    """The skill whose document an assistant message works on, or None."""
+    for name, _, text in _tool_texts(message):
+        if name == "Skill":
+            continue
+        for owner, pattern in OWNERS:
+            if pattern.search(text):
+                return owner
+    return None
+
+
+def _ra_marks(message):
+    return {int(n) for _, _, text in _tool_texts(message) for g in RA_MARK.findall(text) for n in g if n}
+
+
+def _merge(into, part):
+    for k, x in part.items():
+        if isinstance(x, dict):
+            _add_counts(into.setdefault(k, {}), x)
+        else:
+            into[k] = into.get(k, 0) + x
+
+
+def _add_counts(counts, more):
+    for k, n in more.items():
+        counts[k] = counts.get(k, 0) + n
 
 
 def measure(timeline, everything=None):
     everything = everything if everything is not None else timeline
-    comps = defaultdict(_blank)
-    current = OTHER          # the component of the latest main-session assistant message
+    parts = defaultdict(_blank)     # (segment, component) → figures; segment: "arranque", 1..n (the RA), "cierre"
+    current = OTHER                 # the component at work
+    loaded = None                   # the skill Claude Code loaded last
+    segment = "arranque"
     seen_ids, tools, calls = set(), {}, defaultdict(list)
     commands, documents = defaultdict(int), defaultdict(int)
     prev = None
     for r in timeline:
         kind = r.get("type")
-        if kind == "assistant" and not r["_sub"]:
+        msg = r.get("message") or {}
+        if kind == "assistant":
             # Claude Code names the skill only in the turn that loaded it: a message without one stays with the
-            # last component; a message of another skill is not profe-nakama's work.
+            # current component; a message of another skill is not profe-nakama's work.
             skill = r.get("attributionSkill")
-            if skill and not (current == "clover" and component(skill) == "robin"):
-                current = component(skill)      # clover is robin at work on the summary: robin's turn goes on
-        if kind == "assistant" and current == "robin" and _summary_work(r.get("message") or {}):
-            current = "clover"
+            if skill and not r["_sub"] and skill != loaded:
+                loaded, current = skill, component(skill)
+            owner = _owner(msg)
+            if owner and current not in KEEP_THEIR_WORK:
+                current = owner
+            if current in CLOSING:
+                segment = "cierre"
+            elif segment != "cierre":
+                marks = _ra_marks(msg)
+                at = 0 if segment == "arranque" else segment
+                if marks and max(marks) > at:
+                    segment = min(max(marks), at + 1)      # one learning outcome after the other, never back
         owner = current
+        here = parts[(segment, owner)]
         if kind in ("assistant", "user"):
             # Time between two messages belongs to whoever worked in it. The wait before a new turn (a person's
             # answer, or an idle session the harness wakes up later) is not work, and neither are the bookkeeping
             # records Claude Code writes in between (attachments, summaries, links).
             if prev is not None and _prompt_text(r) is None:
-                comps[owner]["active_seconds"] += max(0.0, _time(r) - _time(prev))
+                here["active_seconds"] += max(0.0, _time(r) - _time(prev))
             prev = r
         if _human(r):
-            comps[owner]["iterations"] += 1
+            here["iterations"] += 1
             continue
-        msg = r.get("message") or {}
         if kind == "assistant":
             if msg.get("id") not in seen_ids:          # one record per content block: count the message once
                 seen_ids.add(msg.get("id"))
-                c, u = comps[owner], msg.get("usage") or {}
+                c, u = here, msg.get("usage") or {}
                 c["messages"] += 1
                 c["input_tokens"] += u.get("input_tokens", 0)
                 c["output_tokens"] += u.get("output_tokens", 0)
@@ -153,14 +216,17 @@ def measure(timeline, everything=None):
                 c["thinking_tokens"] += (u.get("output_tokens_details") or {}).get("thinking_tokens", 0)
             for block in msg.get("content") or []:
                 if block.get("type") == "tool_use":
-                    tools[block["id"]] = (owner, block["name"], block.get("input") or {}, _time(r))
-                    comps[owner]["tool_calls"] += 1
+                    tools[block["id"]] = (segment, owner, block["name"], block.get("input") or {}, _time(r))
+                    here["tool_calls"] += 1
+                    called = component((block.get("input") or {}).get("skill")) if block["name"] == "Skill" else OTHER
+                    if called != OTHER and not r["_sub"]:
+                        loaded, current = block["input"]["skill"], called     # the skill works from the next message
         elif kind == "user" and isinstance(msg.get("content"), list):
             for block in msg["content"]:
                 if block.get("type") != "tool_result" or block.get("tool_use_id") not in tools:
                     continue
-                who, name, args, started = tools.pop(block["tool_use_id"])
-                c = comps[who]
+                seg, who, name, args, started = tools.pop(block["tool_use_id"])
+                c = parts[(seg, who)]
                 c["tool_seconds"] += max(0.0, _time(r) - started)
                 failed = bool(block.get("is_error"))
                 history = calls[who]
@@ -181,9 +247,16 @@ def measure(timeline, everything=None):
                         documents[(who, doc)] += 1
                         if documents[(who, doc)] > 1:
                             c["regenerated_documents"] += 1
+    comps = defaultdict(_blank)
+    for (_, name), c in parts.items():
+        _merge(comps[name], c)
     for c in comps.values():
         c["tool_seconds"] = round(c["tool_seconds"], 1)
         c["active_seconds"] = round(c["active_seconds"], 1)
+
+    def slim(seg):
+        return {name: {k: round(c[k], 1) if isinstance(c[k], float) else c[k] for k in SEGMENT_FIGURES}
+                for (s, name), c in sorted(parts.items(), key=lambda kv: kv[0][1]) if s == seg}
     cost = [r["totalCostUSD"] for r in everything if r.get("type") == "cost-state" and not r.get("_sub")]
     turns = [r.get("durationMs", 0) for r in everything
              if r.get("type") == "system" and r.get("subtype") == "turn_duration" and not r.get("_sub")]
@@ -193,7 +266,10 @@ def measure(timeline, everything=None):
                                                 sum(c["active_seconds"] for c in comps.values()), 1),
                         "gentle_ai": uses_gentle_ai(everything),
                         "claude_code": next((r["version"] for r in everything if r.get("version")), None)},
-            "components": {k: comps[k] for k in sorted(comps)}}
+            "components": {k: comps[k] for k in sorted(comps)},
+            "segments": {"arranque": slim("arranque"),
+                         "ras": [{"n": n, "components": slim(n)} for n in sorted({s for s, _ in parts if isinstance(s, int)})],
+                         "cierre": slim("cierre")}}
 
 
 def uses_gentle_ai(records):
@@ -237,7 +313,8 @@ def record(session, version, scenario, path=RESULTS):
     mode = "gentle-ai" if measured["session"]["gentle_ai"] else "clean"
     run = {"version": version, "scenario": scenario, "mode": mode,
            "date": timeline[0]["timestamp"][:10] if timeline else None,
-           "session": measured["session"], "components": measured["components"], "quality": {}}
+           "session": measured["session"], "components": measured["components"],
+           "segments": measured["segments"], "quality": {}}
     data = load(path)
     for old in data["runs"]:
         if (old["version"], old["scenario"], old["mode"]) == (version, scenario, mode):

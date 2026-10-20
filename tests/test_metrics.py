@@ -241,12 +241,29 @@ class Collect(unittest.TestCase):
         self.assertEqual(m["luffy"]["output_tokens"], 5)
         self.assertEqual(metrics.COMPONENTS["clover"], "Resumen")
 
-    def test_a_summary_path_starts_clover_only_from_robin(self):
+    def test_chopper_and_kuma_keep_their_work_on_any_document(self):
         s = Session()
         s.run("profe-nakama:chopper", "python3 scripts/check_pages.py resumen/Resumen.docx")   # chopper reviewing it
+        s.run("profe-nakama:kuma", "python3 scripts/cleanup.py review practicas/RA1/")
         s.run("profe-nakama:robin", "ls resumen/")
         m = self.measure(s)["components"]
-        self.assertEqual(sorted(m), ["chopper", "clover"])
+        self.assertEqual(sorted(m), ["chopper", "clover", "kuma"])
+
+    def test_a_skill_called_with_the_skill_tool_owns_the_next_messages(self):
+        s = Session()
+        s.use("profe-nakama:luffy", "Skill", {"skill": "profe-nakama:brook", "args": "Proponé tres prácticas"})
+        s.say(None, out=20)                         # Claude Code does not name brook again: it was loaded before
+        m = self.measure(s)["components"]
+        self.assertEqual((m["luffy"]["output_tokens"], m["brook"]["output_tokens"]), (10, 20))
+
+    def test_work_on_another_skills_document_belongs_to_that_skill(self):
+        s = Session()
+        s.say("profe-nakama:brook", out=5)
+        s.use(None, "Write", {"file_path": "/h/.profe-nakama/topics/Unidad/ra2.md", "content": "# RA2"})   # robin's book
+        s.say(None, out=7)                                                                              # no marker: still robin
+        s.run(None, "python3 scripts/questionnaire_docx.py q.json cuestionarios/Cuestionario RA2.docx")
+        m = self.measure(s)["components"]
+        self.assertEqual((m["brook"]["output_tokens"], m["robin"]["output_tokens"], m["usopp"]["output_tokens"]), (5, 17, 10))
 
     def test_model_effort_and_thinking_are_kept_per_component(self):
         s = Session()
@@ -259,6 +276,38 @@ class Collect(unittest.TestCase):
         self.assertEqual(m["robin"]["efforts"], {"medium": 2, "high": 1})
         self.assertEqual(m["robin"]["thinking_tokens"], 20)
         self.assertEqual((m["luffy"]["models"], m["luffy"]["efforts"]), ({}, {}))
+
+    def test_the_timeline_is_split_into_arranque_each_ra_and_cierre(self):
+        s = Session()
+        s.human("Quiero el material completo, con sus 3 resultados de aprendizaje")
+        s.say("profe-nakama:luffy", out=1)                                                   # arranque
+        s.use("profe-nakama:robin", "Write", {"file_path": "/t/ra1.md", "content": "RA1 RA2 RA3"})   # only the path counts
+        s.say(None, out=2)                                                                   # no marker: still RA1
+        s.run(None, "sd 'RA1 Antología: approved' tracker.md; echo RA2 started")             # RA1 done, RA2 begins
+        s.run(None, "python3 scripts/practice_docx.py p.json practicas/RA2/Práctica.docx")
+        s.run(None, "python3 scripts/stamp.py antología/Antología RA1.docx")                 # a look back stays in RA2
+        s.use(None, "Skill", {"skill": "profe-nakama:usopp", "args": "Cuestionario RA3"})
+        s.use("profe-nakama:luffy", "Skill", {"skill": "profe-nakama:nami", "args": "Antología aprobada"})
+        s.run(None, "python3 scripts/presentation_pptx.py presentation/RA1.json out.pptx")   # cierre: RA1 slides
+        seg = self.measure(s)["segments"]
+        out = lambda part: sum(c["output_tokens"] for c in part.values())
+        self.assertEqual(out(seg["arranque"]), 1)
+        self.assertEqual([(r["n"], out(r["components"])) for r in seg["ras"]], [(1, 10 + 2), (2, 10 + 10 + 10), (3, 10 + 10)])
+        self.assertEqual(out(seg["cierre"]), 10)
+        self.assertEqual(seg["cierre"]["nami"]["output_tokens"], 10)
+        self.assertEqual(seg["ras"][1]["components"]["brook"]["active_seconds"], 2)
+
+    def test_the_segments_add_up_to_the_components(self):
+        s = Session()
+        s.say("profe-nakama:luffy")
+        s.run("profe-nakama:robin", "python3 scripts/anthology_docx.py book.md antología/Antología RA1.docx", error=True)
+        s.human("Aprobado")
+        s.run(None, "python3 scripts/practice_docx.py p.json practicas/RA2/a.docx")
+        m = self.measure(s)
+        for key in ("output_tokens", "tool_errors", "iterations", "active_seconds"):
+            parts = [m["segments"]["arranque"], *[r["components"] for r in m["segments"]["ras"]], m["segments"]["cierre"]]
+            self.assertAlmostEqual(sum(c[key] for part in parts for c in part.values()),
+                                   sum(c[key] for c in m["components"].values()))
 
     def test_cli_prints_the_measurement(self):
         s = Session()
@@ -303,6 +352,7 @@ class Results(unittest.TestCase):
         runs = self.runs()
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["components"]["brook"]["output_tokens"], 99)
+        self.assertIn("segments", runs[0])
         self.assertEqual(runs[0]["quality"]["brook"], {"first_try": False, "corrections": 2, "issues": 1,
                                                        "note": "faltó la rúbrica"})
 
@@ -412,6 +462,45 @@ class Results(unittest.TestCase):
         self.assertEqual(versions[0]["skills"]["robin"]["models"], {})
         robin = versions[1]["skills"]["robin"]
         self.assertEqual((robin["models"], robin["efforts"], robin["thinking"]), ({"claude-opus-5-5": 1}, {"medium": 1}, 5))
+
+    def unit_run(self, version="1.0.0", cost=10.0):
+        """A run of three learning outcomes: arranque, RA1, RA2, RA3 and a cierre with the presentation."""
+        s = Session()
+        s.say("profe-nakama:luffy", out=10)
+        for n in (1, 2, 3):
+            s.run("profe-nakama:robin", f"python3 scripts/anthology_docx.py book.md antología/Antología RA{n}.docx")
+        s.use("profe-nakama:luffy", "Skill", {"skill": "profe-nakama:nami", "args": "Antología aprobada"})
+        s.run(None, "python3 scripts/presentation_pptx.py presentation/s.json out.pptx")
+        folder = self.tmp / version
+        folder.mkdir(exist_ok=True)
+        run = metrics.record(s.save(folder), version, "unidad", self.results)
+        run["mode"], run["session"]["cost_usd"] = "gentle-ai", cost
+        return run
+
+    def test_n_learning_outcomes_add_arranque_the_first_n_and_the_cierre(self):
+        run = self.unit_run()
+        v = self.data([run], {})["versions"][0]
+        self.assertEqual((v["ras"], len(v["parts"]["ras"])), (3, 3))
+        weight = lambda part: sum(f["costo"] for f in part.values())
+        arranque, ras, cierre = weight(v["parts"]["arranque"]), [weight(p) for p in v["parts"]["ras"]], weight(v["parts"]["cierre"])
+        self.assertAlmostEqual(arranque + sum(ras) + cierre, 10.0, places=3)
+        one = benchmark_report._compose(v["parts"], 1)
+        self.assertAlmostEqual(sum(f["costo"] for f in one.values()), arranque + ras[0] + cierre / 3, places=4)
+        self.assertAlmostEqual(v["costo"], 10.0)
+        self.assertEqual(set(benchmark_report._compose(v["parts"], 3)), {"luffy", "robin", "nami"})
+
+    def test_a_version_is_shown_by_its_run_with_the_most_learning_outcomes(self):
+        small = json.loads(json.dumps(self.unit_run()))
+        small.update(scenario="antologia-ra1", segments={"arranque": {}, "ras": [small["segments"]["ras"][0]], "cierre": {}})
+        v = self.data([small, self.unit_run(cost=12.0)], {})["versions"][0]
+        self.assertEqual((v["scenarios"], v["ras"], v["costo"]), (["unidad"], 3, 12.0))
+
+    def test_a_run_measured_before_the_split_is_shared_equally_between_its_ras(self):
+        run = self.unit_run()
+        del run["segments"]
+        v = self.data([run], {})["versions"][0]
+        self.assertTrue(v["legacy"])
+        self.assertEqual(v["ras"], 1)                      # a scenario without a file counts as one RA
 
     def test_the_skills_screen_has_every_skill_with_its_icon(self):
         page = benchmark_report.page([])
