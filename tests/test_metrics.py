@@ -409,6 +409,31 @@ class Collect(unittest.TestCase):
             self.assertAlmostEqual(sum(c[key] for part in parts for c in part.values()),
                                    sum(c[key] for c in m["components"].values()))
 
+    def test_a_topic_made_over_several_sessions_is_one_run_with_its_ras_in_order(self):
+        first, second = Session(), Session()
+        first.human("Quiero la unidad")
+        first.run("profe-nakama:robin", 'python3 scripts/anthology_docx.py b.md "antología/Antología RA1.docx"')
+        first.records.append({"type": "cost-state", "totalCostUSD": 1.0})
+        second.t, second.n = 7200, 100                          # the next day, a new session of the same topic
+        second.human("Sigamos con el RA2")
+        second.run("profe-nakama:robin", 'python3 scripts/anthology_docx.py b.md "antología/Antología RA2.docx"')
+        second.records.append({"type": "cost-state", "totalCostUSD": 0.5})
+        a, b = self.tmp / "a", self.tmp / "b"
+        a.mkdir(), b.mkdir()
+        m = metrics.measure(*metrics.read_sessions([second.save(b), first.save(a)]))
+        self.assertEqual([r["n"] for r in m["segments"]["ras"]], [1, 2])
+        self.assertEqual(m["session"]["cost_usd"], 1.5)
+        self.assertEqual((m["components"]["otros"]["iterations"], m["components"]["robin"]["iterations"]), (1, 1))
+        self.assertEqual(m["components"]["robin"]["active_seconds"], 2 + 2)     # the night between is not work
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            metrics.main(["collect", str(first.save(a)), str(second.save(b)), "--version", "1.0.0", "--scenario", "Redes",
+                          "--results", str(self.tmp / "r.json")])
+        self.assertEqual(json.loads(out.getvalue())["session"]["cost_usd"], 1.5)
+
+    def test_beta_sorts_before_every_numbered_version(self):
+        self.assertEqual(sorted(["1.0.0", "BETA", "0.9.1"], key=metrics.version_key), ["BETA", "0.9.1", "1.0.0"])
+
     def test_cli_prints_the_measurement(self):
         s = Session()
         s.say("kuma", out=9)
@@ -513,7 +538,7 @@ class Results(unittest.TestCase):
         self.assertEqual([m["name"] for m in data["measures"]],
                          ["Costo", "Tiempo", "Tokens", "Trabajo repetido", "Errores", "A la primera"])
         self.assertTrue(all(m["explain"] and m["q"].startswith("¿") for m in data["measures"]))
-        self.assertEqual(data["versions"][-1]["work"], "practica")     # a scenario without a description keeps its name
+        self.assertEqual(data["versions"][-1]["work"], "«practica»")     # the topic, by name
 
     def test_the_dashboard_shows_only_gentle_ai_runs(self):
         metrics.record(self.session(name="c"), "1.0.0", "practica", self.results)
@@ -588,6 +613,22 @@ class Results(unittest.TestCase):
         self.assertAlmostEqual(sum(f["costo"] for f in one.values()), arranque + ras[0] + cierre / 3, places=4)
         self.assertAlmostEqual(v["costo"], 10.0)
         self.assertEqual(set(benchmark_report._compose(v["parts"], 3)), {"luffy", "robin", "nami"})
+
+    def test_more_ras_than_measured_add_the_versions_average_per_ra(self):
+        run = self.unit_run()
+        v = self.data([run], {})["versions"][0]
+        cost = lambda part: sum(f["costo"] for f in part.values())
+        ras = [cost(p) for p in v["parts"]["ras"]]
+        five = benchmark_report._compose(v["parts"], 5)
+        expected = cost(v["parts"]["arranque"]) + sum(ras) + 2 * sum(ras) / 3 + cost(v["parts"]["cierre"])
+        self.assertAlmostEqual(sum(f["costo"] for f in five.values()), expected, places=4)
+        self.assertAlmostEqual(v["por_ra"]["costo"], sum(ras) / 3, places=3)
+
+    def test_the_users_rejections_are_repeated_work_kept_apart_from_the_validators(self):
+        run = self.unit_run()
+        run["quality"] = {"robin": {"first_try": False, "corrections": 2, "issues": 0, "note": ""}}
+        robin = self.data([run], {})["versions"][0]["skills"]["robin"]
+        self.assertEqual((robin["tuyos"], robin["dobles"]), (2, 2))
 
     def test_a_version_is_shown_by_its_run_with_the_most_learning_outcomes(self):
         small = json.loads(json.dumps(self.unit_run()))

@@ -1,7 +1,7 @@
 {
  "runs": [
   {
-   "version": "1.0.0",
+   "version": "BETA",
    "scenario": "antologia-ra1",
    "mode": "clean",
    "date": "2026-10-18",
@@ -90,7 +90,7 @@
    "beta_reason": "El reparto entre skills es impreciso y no se contaron los rechazos de los validadores que corrieron dentro de scripts."
   },
   {
-   "version": "1.0.0",
+   "version": "BETA",
    "scenario": "antologia-ra1",
    "mode": "gentle-ai",
    "date": "2026-10-18",
@@ -326,7 +326,7 @@
    "beta_reason": "El reparto entre skills es impreciso (la mayoría de los mensajes no dicen qué skill trabajaba) y la forma de contar los rechazos de los validadores cambió durante la medición."
   },
   {
-   "version": "1.0.0",
+   "version": "BETA",
    "scenario": "unidad-completa",
    "mode": "gentle-ai",
    "date": "2026-10-19",

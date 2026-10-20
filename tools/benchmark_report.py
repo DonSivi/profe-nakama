@@ -1,8 +1,8 @@
 """The benchmark report: an interactive HTML page (benchmarks/report.html) and a summary in README.md.
 
-Both read benchmarks/results.json (tools/metrics.py). Each run is one scenario measured on one plugin version,
-in one mode (clean Claude Code, or with gentle-ai). A version's figures add up its scenarios, so versions are
-compared on the same work.
+Both read benchmarks/results.json (tools/metrics.py). Each run is one topic the creator made from scratch with one plugin
+version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). «BETA» runs are references only:
+never compared with stable versions, never in the README.
 """
 import base64
 import json
@@ -111,8 +111,8 @@ def readme_section(runs):
     rows += [(k, {"primera": "✅ ", "correcciones": "✏️ ", "problemas": "🐞 "}[k] + label, unit,
               (lambda s, k=k: s["quality"].get(k)), better) for k, label, unit, better in QUALITY]
     head = "| | " + " | ".join(f"**{v}**" if v == latest else v for v in versions) + " | Cambio |"
-    lines = [START, "", f"Cada versión hace el mismo trabajo de prueba ({', '.join(summary[latest][mode]['scenarios'])}) "
-             f"en Claude Code con gentle-ai. "
+    lines = [START, "", f"Cada versión se mide con un tema real del creador, hecho de cero con el plugin "
+             f"({', '.join(summary[latest][mode]['scenarios'])}), en Claude Code con gentle-ai. "
              f"El cambio compara **{latest}** con {before or 'la versión anterior'}; 🟢 es mejora y 🔴 empeora.", "",
              head, "|" + " --- |" * (len(versions) + 2)]
     for _, label, unit, read, better in rows:
@@ -151,24 +151,14 @@ def update_readme(runs, path):
     path.write_text(text, encoding="utf-8")
 
 
-def _scenario(name):
-    """A scenario's file, or {} when it is missing (a manual measurement)."""
-    path = Path(__file__).resolve().parent.parent / "benchmarks" / "scenarios" / f"{name}.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
 def _work(names):
-    """What the scenarios make, in words (their description), so the page never shows a file name."""
-    out = [(_scenario(n).get("description") or n).rstrip(".") for n in names]
-    return "; ".join(o[:1].lower() + o[1:] for o in out)      # «La Antología…» → «la Antología…»
+    """The topics measured, by name."""
+    return ", ".join(f"«{n}»" for n in names)
 
 
 def _ras(names):
-    """Learning outcomes the scenarios cover; a scenario that does not say counts as one."""
-    return sum(_scenario(n).get("learning_outcomes", 1) for n in names)
+    """A run measured before the RAs were split counts as one learning outcome per topic: never an invented one."""
+    return len(names)
 
 
 # The measures, in the creator's words: key, name, question, unit, whether more is better, what it means.
@@ -330,10 +320,14 @@ def _parts(run, cost_per_weight):
 
 
 def _compose(parts, n):
-    """Arranque, the first n RAs and the cierre (its share when n is fewer than the RAs measured)."""
+    """Arranque, the first n RAs and the cierre (its share when n is fewer than the RAs measured). Beyond the RAs
+    measured, each missing RA is estimated as the run's average per RA (creator, 2026-10-20)."""
     out = {}
+    many = len(parts["ras"])
     pieces = [(parts["arranque"], 1)] + [(p, 1) for p in parts["ras"][:n]] + \
-        [(parts["cierre"], n / len(parts["ras"]) if parts["ras"] and n < len(parts["ras"]) else 1)]
+        [(parts["cierre"], n / many if many and n < many else 1)]
+    if many and n > many:
+        pieces += [(p, (n - many) / many) for p in parts["ras"]]      # (n − measured) × the average RA
     for piece, k in pieces:
         for name, f in piece.items():
             s = out.setdefault(name, {})
@@ -376,7 +370,10 @@ def _versions(runs, highlights=None):
         out.append({
             "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
             "legacy": parts.pop("legacy"), "highlight": highlights.get(key) or None,
-            "beta": bool(run.get("beta")), "beta_reason": run.get("beta_reason") if run.get("beta") else None, "parts": parts, "meta": meta,
+            "beta": bool(run.get("beta")), "beta_reason": run.get("beta_reason") if run.get("beta") else None,
+            # the mean of each RA really measured, apart from the arranque and the cierre, which happen once
+            "por_ra": {k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4) if parts["ras"] else None
+                       for k in ("costo", "tiempo", "consumo")}, "parts": parts, "meta": meta,
             "skills": skills, "costo": round(cost, 2), "tipos": tipos,
             "tiempo": round(sum(s["tiempo"] for s in skills.values()), 2),
             "consumo": round(sum(s["consumo"] for s in skills.values()), 3),
@@ -456,7 +453,7 @@ mark { background: none; color: var(--red); font-weight: 700; }
 .wm { font-size: 20px; }
 .tabs { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs a { text-decoration: none; padding: 8px 14px; font-weight: 700; font-size: 15px; border: 2.5px solid transparent;
-  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out); }
+  transition: border-color 160ms var(--ease-out); }
 .tabs a:hover { border-color: var(--ink); }
 .tabs a[aria-current="page"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
@@ -485,9 +482,6 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
 .info { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; cursor: help; color: var(--ink-2); border-radius: 50%; }
 .info svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .info:hover, .info:focus-visible { color: var(--ink); }
-.betabox { display: inline-flex; align-items: center; gap: 4px; } .betabox:empty { display: none; }
-.beta { display: inline-block; border: 2.5px solid var(--ink); color: var(--red); background: var(--panel); padding: 3px 10px 4px;
-  font: 700 17px/1 "Zen Kaku Gothic New", system-ui, sans-serif; letter-spacing: .04em; }
 .titlerow .info { width: 34px; height: 34px; } .titlerow .info svg { width: 26px; height: 26px; }
 #tip { position: fixed; z-index: 1000; left: 0; top: 0; width: max-content; max-width: min(300px, calc(100vw - 16px)); margin: 0;
   background: var(--ink); color: var(--paper); font: 500 14px/1.5 "Zen Kaku Gothic New", system-ui, sans-serif; padding: 10px 12px;
@@ -627,13 +621,11 @@ table.vt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 
 .badge svg { width: 36px; height: 36px; color: var(--paper); }
 .soon .badge { background: var(--panel); border: 2.5px dashed var(--ink); } .soon .badge svg { color: var(--ink); }
 .mate h2, .m-body .m-skill h3 { font-size: 26px; line-height: 1.05; margin: 0; }
+.m-body .m-skill h3 { font-size: 32px; }
 .mate .role, .m-skill .role { display: block; font-weight: 700; font-size: 15px; margin-top: 4px; color: var(--red); }
 .tag { display: inline-block; font-family: "Zen Kaku Gothic New", system-ui, sans-serif; letter-spacing: 0; margin-left: 8px; padding: 1px 8px;
   border: 2px solid var(--red); color: var(--red); font-size: 12.5px; font-weight: 700; vertical-align: 2px; }
 .mate p { margin: 0; }
-.facts { margin: 0; display: grid; gap: 10px; font-size: 15px; }
-.facts dt { font-weight: 700; font-size: 13.5px; color: var(--ink-2); }
-.facts dd { margin: 2px 0 0; }
 .mates { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .mate-link { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--ink);
   font: 700 15px/1.4 "Zen Kaku Gothic New", system-ui, sans-serif; text-decoration: underline 2px transparent; text-underline-offset: 4px;
@@ -641,19 +633,17 @@ table.vt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 
 button.mate-link { cursor: pointer; }
 .mate-link svg { width: 18px; height: 18px; flex: none; }
 button.mate-link:hover, button.mate-link:focus-visible { text-decoration-color: var(--ink); }
-/* the model badge: the model, its effort on a four-step scale with the active step in red, and its reasoning */
-.mb { margin-top: auto; display: grid; grid-template-columns: minmax(0, auto) minmax(150px, 1fr); align-items: center; gap: 8px 16px;
-  border: 2px solid var(--ink); padding: 10px 12px; }
-.mb.none { border-style: dashed; color: var(--ink-3); grid-template-columns: 1fr; font-size: 14px; }
-.mb-name { font: 400 17px/1.15 "Dela Gothic One", system-ui, sans-serif; }
-.mb-name small { display: block; font: 700 12.5px/1.3 "Zen Kaku Gothic New", system-ui, sans-serif; color: var(--ink-2); margin-top: 2px; }
-.mb-scale { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 3px; }
-.mb-scale i { display: block; height: 10px; border: 1.5px solid var(--ink); }
-.mb-scale i.on { background: var(--red); border-color: var(--red); }
-.mb-scale span { font-size: 11.5px; line-height: 1.2; color: var(--ink-3); text-align: center; margin-top: 4px; }
-.mb-scale span.on { color: var(--red); font-weight: 700; }
-.mb-think { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--tone); padding-top: 6px; }
-.mb-think b { color: var(--ink); }
+/* model and effort on one line: the model's name, four dots (the levels up to the active one in ink, the active one in red), the effort once */
+.talks { display: grid; gap: 4px; font-size: 15px; }
+.talks-h { font-weight: 700; font-size: 13.5px; color: var(--ink-2); }
+.talks p { margin: 2px 0 0; }
+.ml { margin-top: auto !important; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding-top: 4px; }
+.ml-name { font: 400 18px/1.1 "Dela Gothic One", system-ui, sans-serif; }
+.ml-dots { display: inline-flex; gap: 5px; }
+.ml-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
+.ml-dots i.on { background: var(--ink); } .ml-dots i.now { background: var(--red); }
+.ml-word { font-size: 14.5px; color: var(--ink-2); }
+.ml.none { color: var(--ink-3); font-size: 14px; }
 .route-h { margin: 0; font-size: 22px; line-height: 1.2; }
 .route { list-style: none; margin: 0; padding: 0; counter-reset: step; }
 .route li { position: relative; display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; padding-bottom: 14px; }
@@ -721,7 +711,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 
 <main class="wrap">
   <section class="view" id="home" aria-labelledby="h-home">
-    <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-beta" class="betabox"></span><span id="home-info"></span></div>
+    <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
       <p class="lead" id="lead"></p><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
     <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
@@ -793,15 +783,20 @@ function change(now, old, more) {
   return {cls: good ? "good" : "bad", good, up: now > old, amount,
     text: `${now > old ? "▲ Subió" : "▼ Bajó"} ${amount}: ${good ? "mejor" : "peor"}`};
 }
-const same = (a, b) => a.scenarios.join("|") === b.scenarios.join("|");
+// Every version is measured on a real topic of its own, of any size: versions are compared per RA, not per topic.
+const same = () => true;
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
 // Beta versions are references: never compared with stable ones. While there is no stable version, the betas show.
 const STABLE = V.filter(v => !v.beta), POOL = STABLE.length ? STABLE : V;
 const cur = POOL[POOL.length - 1];
 const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
 const prev = cur ? [...POOL.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
-const vname = v => v.version + (v.beta ? " beta" : "");
-const BETA_TIP = "Medición beta: sirve solo como referencia, no como los datos de una versión estable.";
+const vname = v => v.version;
+const la = (v, pre = "", post = "") => `la ${pre}${vname(v)}${post}`;
+const La = v => { const t = la(v); return t[0].toUpperCase() + t.slice(1); };
+// The figures of a version for the chosen N; the RAs it did not measure take its own average per RA.
+const at = v => compose(v, N);
+const MAXRA = () => Math.max(...POOL.map(v => v.ras));
 const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
 const SKI = Object.fromEntries(SK.list.map(s => [s.key, s]));
 const skIcon = (k, cls = "") => { const s = SKI[k]; if (!s) return "";
@@ -819,11 +814,12 @@ const modelText = s => {
 const KEYS = ["consumo", "tiempo", "dobles", "tropiezos", "rechazos", "fallas", "sobrantes", "costo",
   "t_releido", "t_guardado", "t_entrada", "t_salida", "c_releido", "c_guardado", "c_entrada", "c_salida"];
 function compose(v, n) {
-  n = Math.max(1, Math.min(n, v.ras));
+  n = Math.max(1, n);
   const P = v.parts, many = P.ras.length, share = many && n < many ? n / many : 1, skills = {};
   const add = (part, w) => { for (const [nm, f] of Object.entries(part)) { const s = skills[nm] || (skills[nm] = {});
     for (const k of KEYS) s[k] = (s[k] || 0) + (f[k] || 0) * w; } };
   add(P.arranque, 1); P.ras.slice(0, n).forEach(p => add(p, 1)); add(P.cierre, share);
+  if (many && n > many) P.ras.forEach(p => add(p, (n - many) / many));     // each RA not measured: the version's average RA
   for (const [nm, m] of Object.entries(v.meta)) {
     const s = skills[nm] || (skills[nm] = Object.fromEntries(KEYS.map(k => [k, 0])));
     Object.assign(s, {models: m.models, efforts: m.efforts, thinking: m.thinking, primera: m.primera, tuyos: m.tuyos});
@@ -834,7 +830,7 @@ function compose(v, n) {
     entrada: {tokens: sum("t_guardado") + sum("t_entrada"), costo: sum("c_guardado") + sum("c_entrada")},
     salida: {tokens: sum("t_salida"), costo: sum("c_salida")}};
   return {version: v.version, scenarios: v.scenarios, work: v.work, ras: v.ras, n, skills, tipos, primera: v.primera,
-    estimated: share < 1 && Object.keys(P.cierre).length > 0, legacy: v.legacy,
+    estimated: share < 1 && Object.keys(P.cierre).length > 0, extrapolated: many > 0 && n > many, legacy: v.legacy,
     costo: sum("costo"), tiempo: sum("tiempo"), consumo: sum("consumo"), dobles: sum("dobles"), tropiezos: sum("tropiezos"),
     releido: tipos.contexto.tokens, nuevo: tipos.entrada.tokens + tipos.salida.tokens};
 }
@@ -886,18 +882,21 @@ function put(el, html) {
 }
 
 // ---- the RA selector: one state for every screen, from 1 to the RAs really measured
-function setN(n) { N = Math.max(1, Math.min(cur.ras, n)); syncScales(); home(); if (built) compare(); }
+function setN(n) { N = Math.max(1, Math.min(MAXRA(), n)); syncScales(); home(); if (built) compare(); }
 function syncScales() {
   const w = W();
   document.querySelectorAll("[data-scale]").forEach(box => {
     box.querySelector("output").textContent = N;
     box.querySelector("[data-less]").disabled = N <= 1;
-    box.querySelector("[data-more]").disabled = N >= cur.ras;
-    const est = box.querySelector(".est");
-    est.classList.toggle("on", w.estimated || w.legacy);
-    est.textContent = w.legacy ? `Estimado: esta medición no separó cada RA, así que se reparte por igual entre los ${cur.ras}.` :
-      N === cur.ras ? (cur.ras === 1 ? "Medido de verdad sobre 1 RA." : `Medido de verdad: el arranque, los ${cur.ras} RA y el cierre.`) :
-      `Medidos el arranque y del RA1 al RA${N}. El cierre es estimado: su parte para ${N} de los ${cur.ras} RA.`;
+    box.querySelector("[data-more]").disabled = N >= MAXRA();
+    const est = box.querySelector(".est"), m = cur.ras;
+    est.classList.toggle("on", w.estimated || w.legacy || w.extrapolated);
+    est.textContent = w.legacy ? `Estimado: esta medición no separó cada RA, así que se reparte por igual entre los ${m}.` :
+      N === m ? (m === 1 ? "Medido de verdad sobre 1 RA." : `Medido de verdad: el arranque, los ${m} RA y el cierre.`) :
+      N < m ? `Medidos el arranque y del RA1 al RA${N}. El cierre es estimado: su parte para ${N} de los ${m} RA.` :
+      `${N === m + 1 ? `RA${N}` : `Del RA${m + 1} al RA${N}`}: estimado (promedio por RA).`;
+    box.querySelector(".est-info").innerHTML = w.extrapolated ? info(`Esta versión midió ${m === 1 ? "1 RA" : m + " RA"}. Cada RA más se calcula con su promedio por RA: ` +
+      "la suma de los RA medidos entre cuántos midió. El arranque y el cierre se cuentan una vez.") : "";
   });
   document.querySelectorAll(".rasn").forEach(e => e.textContent = N === 1 ? "1 RA" : `${N} RA`);
 }
@@ -907,7 +906,7 @@ function scales() {
     box.innerHTML = `<label for="ras-${i}">¿Cuántos RA tiene el tema?</label>` +
       `<span class="stepper"><button type="button" data-less aria-label="Un RA menos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>` +
       `<output id="ras-${i}" aria-live="polite"></output><button type="button" data-more aria-label="Un RA más"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></span>` +
-      `<span class="est"></span>`;
+      `<span class="est"></span><span class="est-info"></span>`;
     box.querySelector("[data-less]").onclick = () => setN(N - 1);
     box.querySelector("[data-more]").onclick = () => setN(N + 1);
   });
@@ -990,9 +989,9 @@ function opens(container, selector, open) {
 // The versions that measured the same work, current first, each at the chosen number of RA.
 function versionTable(cols) {
   const others = POOL.filter(v => v !== cur && same(v, cur)).reverse();
-  const rows = [cur, ...others].map(v => { const w = compose(v, N);
+  const rows = [cur, ...others].map(v => { const w = at(v);
     return `<tr class="${v === cur ? "now" : ""}"><td>${vname(v)}${v === cur ? " (actual)" : ""}</td>` +
-      cols.map(c => { const x = c.get(w); return `<td>${x == null ? "—" : nv(x, c.unit)}</td>`; }).join("") + "</tr>"; }).join("");
+      cols.map(c => { const x = w ? c.get(w) : null; return `<td>${x == null ? "—" : nv(x, c.unit)}</td>`; }).join("") + "</tr>"; }).join("");
   return `<h3>En cada versión, para <span class="rasn">${N === 1 ? "1 RA" : N + " RA"}</span></h3><div class="tablewrap"><table class="vt"><thead><tr><th>Versión</th>` +
     cols.map(c => `<th>${c.label}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>` +
     (others.length ? "" : `<p class="note">Es la primera versión medida sobre este trabajo: las siguientes se suman a esta tabla.</p>`);
@@ -1050,9 +1049,11 @@ function kindsList(w, field, unit) {
 }
 function none(title, text) { return `<p class="none"><b>${title}</b>${text}</p>`; }
 function why(w, k) {
-  const parts = k === "dobles" ? [["rechazos", "rechazados por un validador"], ["tuyos", "rechazados por el usuario"]]
+  // Repeated work: rebuilt after a validator rejected it, or sent back by the user (the verdicts), kept apart.
+  const total = key => key === "validador" ? sumSkills(w, "dobles") - sumSkills(w, "tuyos") : sumSkills(w, key);
+  const parts = k === "dobles" ? [["validador", "rehechos porque un validador los rechazó"], ["tuyos", "rechazados por el usuario"]]
     : [["rechazos", "con errores según un validador"], ["fallas", "scripts que fallaron"], ["sobrantes", "repetidos sin necesidad"]];
-  const said = parts.filter(([key]) => Math.round(sumSkills(w, key))).map(([key, text]) => `${nv(sumSkills(w, key), "veces", true)} ${text}`);
+  const said = parts.filter(([key]) => Math.round(total(key))).map(([key, text]) => `${nv(total(key), "veces", true)} ${text}`);
   return said.length ? `<p class="cap">${said.join(", ")}.</p>` : "";
 }
 const kindCols = (field, unit) => KINDS.map(k => ({label: k.name, unit, get: w => unit === "M" ? w.tipos[k.key][field] / 1e6 : w.tipos[k.key][field]}));
@@ -1078,7 +1079,7 @@ const CARDS = [
   {ic: "consumo", q: "¿Cómo se repartieron los tokens?", tip: "Los tokens de cada tipo: contexto, entrada y salida. El contexto suele ser casi todo, porque se vuelve a procesar en cada respuesta.",
    body: w => kindsList(w, "tokens", "M"), full: w => kindsList(w, "tokens", "M"), cols: kindCols("tokens", "M")},
   {ic: "dobles", q: "¿Dónde repitió trabajo?", tip: "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazó el usuario.",
-   body: w => Math.round(w.dobles) ? bars(w, "dobles", "veces", 5) : none(...NO_REDO),
+   body: w => Math.round(w.dobles) ? bars(w, "dobles", "veces", 5) + why(w, "dobles") : none(...NO_REDO),
    full: w => Math.round(w.dobles) ? bars(w, "dobles", "veces") + why(w, "dobles") : none(...NO_REDO),
    more: w => hidden(w, "dobles"), cols: skillCol("Trabajo repetido", "dobles", "veces")},
   {ic: "primera", q: "¿Dónde salió a la primera?", tip: "Según la revisión que el usuario hace de cada documento.",
@@ -1093,11 +1094,11 @@ function home() {
     document.querySelectorAll("#detail, #crew-block, #tiles, #sec-detail").forEach(e => e.hidden = true);
     return;
   }
-  const w = W(), p = prev ? compose(prev, N) : null;
+  const w = W(), p = prev ? at(prev) : null;
   put(document.getElementById("tiles"), M.map(m => {
     const raw = w[m.key];
     const c = p ? change(w[m.key], p[m.key], m.more) : null;
-    const delta = raw == null ? "Falta revisión" : c ? (c.cls ? `${c.text} que la ${prev.version}` : `Igual que la ${prev.version}`) :
+    const delta = raw == null ? "Falta revisión" : c ? (c.cls ? `${c.text} que ${la(prev)}` : `Igual que ${la(prev)}`) :
       prevAny ? "Sin versión anterior comparable" : "Primera versión medida";
     return `<div class="tile${raw == null ? " pending" : ""}" role="button" tabindex="0" aria-haspopup="dialog" data-key="${m.key}">${icon(m.key)}<div><span class="tq">${m.q}</span>` +
       `<span class="tv">${raw == null ? "Sin revisar" : nv(raw, m.unit)}</span><span class="tn">${m.key === "consumo" ? `${nv(w.tipos.contexto.tokens / 1e6, "M")} de contexto` : NOTE[m.key]}</span>` +
@@ -1117,12 +1118,11 @@ function home() {
 function homeOnce() {
   if (!cur) return home();
   document.getElementById("h-home").textContent = `Versión ${cur.version}`;
-  document.getElementById("home-beta").innerHTML = cur.beta ? `<span class="beta">beta</span>${info(BETA_TIP + (cur.beta_reason ? " " + cur.beta_reason : ""))}` : "";
   document.getElementById("lead").textContent = cur.highlight || "";
   document.getElementById("lead").hidden = !cur.highlight;
   document.getElementById("home-info").innerHTML = info(`Se midió ${cur.work}, con gentle-ai. ` +
-    (prev ? `Cada «mejor» o «peor» es contra la ${prev.version}, la versión anterior.` :
-     prevAny ? `La versión anterior, la ${prevAny.version}, midió otro trabajo, así que no se compara.` : "Es la primera versión medida: todavía no hay contra qué comparar."));
+    (prev ? `Cada «mejor» o «peor» es contra ${la(prev)}, la versión anterior, cuando midió ese número de RA.` :
+     prevAny ? `La versión anterior, ${la(prevAny)}, midió otro trabajo, así que no se compara.` : "Es la primera versión medida: todavía no hay contra qué comparar."));
   document.getElementById("tab-home").textContent = `Versión actual ${vname(cur)}`;
   document.getElementById("foot-ver").textContent = `versión ${vname(cur)}`;
   opens(document.getElementById("tiles"), ".tile", t => {
@@ -1142,83 +1142,94 @@ let charts = [], built = false, vs = [];
 function compare() {
   const body = document.getElementById("c-body"), lead = document.getElementById("c-lead");
   vs = cur ? POOL.filter(v => same(v, cur)).slice(-5) : [];
-  const left = cur ? POOL.filter(v => !same(v, cur)).map(v => v.version) : [];
+  const left = cur ? POOL.filter(v => !same(v, cur)).map(vname) : [];
   if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; built = true; return; }
-  const ws = vs.map(v => compose(v, N)), single = vs.length < 2;
-  const a = single ? null : ws[ws.length - 2], b = ws[ws.length - 1], first = ws[0];
-  lead.innerHTML = (cur.beta ? "Todavía no hay una versión estable medida: estos puntos son mediciones beta, solo como referencia. " : "") +
-    (single ? `Por ahora hay una sola versión medida: la <b>${vname(vs[vs.length - 1])}</b> es el punto de partida. ` +
-    "Cada versión nueva se suma a estos gráficos, hasta las últimas 5, sobre el mismo trabajo."
-    : `Las ${vs.length} últimas versiones, sobre el mismo trabajo. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`);
+  // Every version at every N: the RAs a version did not measure take its own average per RA.
+  const ws = vs.map(v => at(v)), single = vs.length < 2;
+  const val = (i, k) => ws[i] ? ws[i][k] : null;
+  const b = ws[ws.length - 1], ia = ws.length - 2, a = single ? null : ws[ia], first = ws.find(w => w) || b;
+  lead.innerHTML = (cur.beta ? "Todavía no hay una versión estable medida: estos puntos son de la BETA, solo como referencia. " : "") +
+    (single ? `Por ahora hay una sola versión medida: ${la(cur, "<b>", "</b>")} es el punto de partida. ` +
+    "Cada versión nueva se suma a estos gráficos, hasta las últimas 5."
+    : `Las ${vs.length} últimas versiones. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`);
   const better = [], worse = [];
   for (const m of M) { const c = a ? change(b[m.key], a[m.key], m.more) : null; if (c && c.cls) (c.good ? better : worse).push(m.name.toLowerCase()); }
   const list = xs => xs.length ? xs.join(", ") : "nada";
   const ras = `<span class="rasn">${N === 1 ? "1 RA" : N + " RA"}</span>`;
   const verdict = m => {
     const c = a ? change(b[m.key], a[m.key], m.more) : null, cf = change(b[m.key], first[m.key], m.more);
-    if (b[m.key] == null) return `La ${b.version} todavía no tiene revisión de calidad.`;
+    if (b[m.key] == null) return `${La(cur)} todavía no tiene revisión de calidad.`;
     if (single) return `Punto de partida: ${nv(b[m.key], m.unit, m.unit === "veces")}${m.unit === "%" ? "" : ` para ${ras}`}.`;
-    return !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que la ${a.version}.` :
-      `${c.up ? "Subió" : "Bajó"} ${c.amount} contra la ${a.version}: ${c.good ? "mejoró" : "empeoró"}.` +
-      (vs.length > 2 && cf && cf.cls ? ` Desde la ${first.version}, ${cf.up ? "subió" : "bajó"} ${cf.amount}.` : "");
+    if (!a) return `${La(vs[ia])} no midió ${ras}: no hay contra qué comparar.`;
+    return !c ? "Sin dato en la versión anterior." : !c.cls ? `Igual que ${la(vs[ia])}.` :
+      `${c.up ? "Subió" : "Bajó"} ${c.amount} contra ${la(vs[ia])}: ${c.good ? "mejoró" : "empeoró"}.` +
+      (vs.length > 2 && cf && cf.cls && first !== a ? ` Desde ${la(vs[ws.indexOf(first)])}, ${cf.up ? "subió" : "bajó"} ${cf.amount}.` : "");
   };
-  put(body, (single ? "" : `<div class="summary"><div><b>Mejoró en la ${b.version}</b><span>${list(better)}</span></div>` +
-    `<div><b>Empeoró en la ${b.version}</b><span>${list(worse)}</span></div></div>`) +
-    `<div class="charts">${M.map(m => `<div class="card"><div class="card-h">${icon(m.key, "ic sm")}<h2>${m.name}${m.unit === "%" ? "" : ` para ${ras}`}</h2>${info(m.explain)}</div>` +
-      `<p class="cap">${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${m.key}" role="img" aria-label="${m.name} en cada versión"></canvas></div>` +
-      `<p class="verdict">${verdict(m)}</p></div>`).join("")}</div>` +
-    `<div class="block"><h2>Todos los números</h2><p class="intro">Cada medida en las últimas versiones, para ${ras}.</p><div class="tablewrap"><table class="all">` +
+  const MEAN = [["costo", "Costo promedio por RA", "USD"], ["tiempo", "Tiempo promedio por RA", "min"], ["consumo", "Tokens promedio por RA", "M"]];
+  const row = (label, xs, unit, more) => { const ok = xs.filter(x => x != null), worst = ok.length ? (more ? Math.min(...ok) : Math.max(...ok)) : null;
+    return `<tr><td>${label}</td>${xs.map((x, i) => { const last = i === xs.length - 1, prevx = i ? xs[i - 1] : null;
+      const arrow = last && prevx != null && x != null && Math.abs(x - prevx) > 1e-9 ? (x > prevx ? "▲ " : "▼ ") : "";
+      return `<td class="${last ? "now" : ""}${x != null && x === worst && Math.max(...ok) - Math.min(...ok) > 1e-9 ? " worst" : ""}"><span>${arrow}${nv(x, unit)}</span></td>`; }).join("")}</tr>`; };
+  const card = (i, key, title, more, cap, extra = "") => `<div class="card"><div class="card-h">${icon(key, "ic sm")}<h2>${title}</h2>${info(cap)}</div>` +
+    `<p class="cap">${more ? "Más alto es mejor." : "Más bajo es mejor."}</p><div class="chart"><canvas id="c-${i}" role="img" aria-label="${title} en cada versión"></canvas></div>${extra}</div>`;
+  put(body, (single ? "" : `<div class="summary"><div><b>Mejoró en ${la(cur)}</b><span>${list(better)}</span></div>` +
+    `<div><b>Empeoró en ${la(cur)}</b><span>${list(worse)}</span></div></div>`) +
+    `<div class="charts">${M.map((m, i) => card(i, m.key, `${m.name}${m.unit === "%" ? "" : ` para ${ras}`}`, m.more, m.explain,
+      `<p class="verdict">${verdict(m)}</p>`)).join("")}</div>` +
+    `<div class="sec"><h2>Por cada RA</h2><p class="intro">Lo que costó, tardó y procesó en promedio cada RA que midió cada versión, sin el arranque ni el cierre, que pasan una sola vez. Así se comparan versiones que midieron unidades de distinto tamaño.</p></div>` +
+    `<div class="charts">${MEAN.map(([k, title], i) => card(M.length + i, k, title, false, "El promedio de los RA medidos de verdad en cada versión: la suma de sus RA entre cuántos midió.")).join("")}</div>` +
+    `<div class="block"><h2>Todos los números</h2><p class="intro">Cada medida en las últimas versiones, para ${ras}, y el promedio por RA.</p><div class="tablewrap"><table class="all">` +
     `<thead><tr><th>Medida</th>${vs.map(v => `<th>${vname(v)}</th>`).join("")}</tr></thead><tbody>` +
-    M.map(m => { const xs = ws.map(w => w[m.key]), ok = xs.filter(x => x != null), worst = ok.length ? (m.more ? Math.min(...ok) : Math.max(...ok)) : null;
-      return `<tr><td>${m.name}</td>${xs.map((x, i) => { const last = i === xs.length - 1, prevx = i ? xs[i - 1] : null;
-        const arrow = last && prevx != null && x != null && Math.abs(x - prevx) > 1e-9 ? (x > prevx ? "▲ " : "▼ ") : "";
-        return `<td class="${last ? "now" : ""}${x != null && x === worst && Math.max(...ok) - Math.min(...ok) > 1e-9 ? " worst" : ""}"><span>${arrow}${nv(x, m.unit)}</span></td>`; }).join("")}</tr>`; }).join("") +
+    M.map(m => row(m.name, vs.map((_, i) => val(i, m.key)), m.unit, m.more)).join("") +
+    MEAN.map(([k, title, unit]) => row(title, vs.map(v => v.por_ra[k]), unit, false)).join("") +
     "</tbody></table></div></div>" +
     (left.length ? `<p class="note">No aparecen ${left.join(", ")}: midieron otro trabajo y no se pueden comparar con estas.</p>` : ""));
-  if (built) { for (const {chart, m} of charts) { chart.data.datasets[0].data = ws.map(w => w[m.key]); chart.update(); } return; }
+  const series = [...M.map(m => ({unit: m.unit, ys: () => vs.map((_, i) => val(i, m.key)), perN: m.unit !== "%"})),
+    ...MEAN.map(([k, , unit]) => ({unit, ys: () => vs.map(v => v.por_ra[k]), perN: false}))];
+  if (built) { charts.forEach(({chart, s}) => { chart.data.datasets[0].data = s.ys(); chart.update(); }); return; }
   built = true;
-  const ink = css("--ink"), red = css("--red");
-  for (const m of M) {
-    const n = vs.length;
-    const chart = new Chart(document.getElementById(`c-${m.key}`), {type: "line",
-      data: {labels: vs.map(vname), datasets: [{data: ws.map(w => w[m.key]), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: true,
+  const ink = css("--ink"), red = css("--red"), n = vs.length;
+  for (const s of series) {
+    const el = document.getElementById("c-" + series.indexOf(s));
+    const chart = new Chart(el, {type: "line",
+      data: {labels: vs.map(vname), datasets: [{data: s.ys(), borderColor: ink, borderWidth: 3, tension: 0, spanGaps: false,
         pointRadius: vs.map((_, i) => i === n - 1 ? 6 : 4), pointBackgroundColor: vs.map((_, i) => i === n - 1 ? red : css("--panel")),
         pointBorderColor: vs.map((_, i) => i === n - 1 ? red : ink), pointBorderWidth: 2.5}]},
       plugins: [{id: "labels", afterDatasetsDraw(ch) { const {ctx} = ch, ys = ch.data.datasets[0].data; ch.getDatasetMeta(0).data.forEach((pt, i) => {
         if (ys[i] == null) return; ctx.save(); ctx.font = `700 12px "Zen Kaku Gothic New", system-ui`; ctx.fillStyle = i === n - 1 ? red : ink; ctx.textAlign = "center";
-        ctx.fillText(m.unit === "USD" ? num(ys[i], 2) : m.unit === "%" ? Math.round(ys[i]) + "%" : num(ys[i], ys[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
+        ctx.fillText(s.unit === "USD" ? num(ys[i], 2) : s.unit === "%" ? Math.round(ys[i]) + "%" : num(ys[i], ys[i] < 10 ? 1 : 0), pt.x, pt.y - 12); ctx.restore(); }); }}],
       options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 22, left: 22, right: 22}},
         plugins: {legend: {display: false}, tooltip: {displayColors: false, backgroundColor: ink, titleColor: css("--panel"), bodyColor: css("--panel"),
-          callbacks: {title: c => "Versión " + c[0].label, label: c => fmt(c.parsed.y, m.unit) + (m.unit === "%" ? "" : ` para ${N} RA`)}}},
+          callbacks: {title: c => c[0].label, label: c => fmt(c.parsed.y, s.unit) + (s.perN ? ` para ${N} RA` + (N > vs[c.dataIndex].ras ? " · estimado (promedio por RA)" : "") : "")}}},
         scales: {x: {offset: single, grid: {display: false}, border: {color: ink, width: 2}, ticks: {color: css("--ink-2"), font: {weight: 700}}},
-          y: {display: false, grace: "20%", beginAtZero: m.unit === "veces"}}}});
+          y: {display: false, grace: "20%", beginAtZero: s.unit === "veces"}}}});
     chart.options.animation = reduce.matches ? false : {duration: 360, easing: "easeOutCubic"};   // still on the first draw; moves when the RA change
-    charts.push({chart, m});
+    charts.push({chart, s});
   }
 }
 
 // ---- the crew: one card per skill (what it does, what it creates, who it talks to, the model it ran with); the rest in its detail
-const STEPS = [["low", "bajo"], ["medium", "medio"], ["high", "alto"], ["max", "máximo"]];
-const STEP_OF = {low: 0, medium: 1, high: 2, xhigh: 2, max: 3};
-function modelBadge(k) {
+// Model and effort, read at a glance: the model's name, four dots with the active level in red, and the effort word once.
+const LEVELS = ["low", "medium", "high", "max"];
+const LEVEL_OF = {low: 0, medium: 1, high: 2, xhigh: 2, max: 3};
+function modelLine(k) {
   const s = cur && cur.meta[k], models = Object.entries((s && s.models) || {}).sort((a, b) => b[1] - a[1]);
-  if (!models.length) return `<div class="mb none">Modelo y esfuerzo: todavía sin medir.</div>`;
+  if (!models.length) return `<p class="ml none">Modelo y esfuerzo: sin medir</p>`;
   const label = m => { const x = /claude-([a-z]+)-(\d+)-(\d+)/.exec(m); return x ? x[1][0].toUpperCase() + x[1].slice(1) + " " + x[2] + "." + x[3] : m; };
   const effort = Object.entries(s.efforts || {}).sort((a, b) => b[1] - a[1])[0];
-  const on = effort ? STEP_OF[effort[0]] : null, word = effort ? EFFORT[effort[0]] || effort[0] : null;
-  const scale = `<div class="mb-scale" role="img" aria-label="Esfuerzo ${word || "sin medir"}">${STEPS.map((_, i) => `<i class="${i === on ? "on" : ""}"></i>`).join("")}` +
-    STEPS.map(([key, w], i) => `<span class="${i === on ? "on" : ""}">${i === on && effort[0] === "xhigh" ? "muy alto" : w}</span>`).join("") + "</div>";
-  return `<div class="mb"><span class="mb-name">${[...new Set(models.map(([m]) => label(m)))].join(" + ")}<small>esfuerzo ${word || "sin medir"}</small></span>${scale}` +
-    `<span class="mb-think">Razonamiento: <b>${s.thinking ? fmt(s.thinking / 1e6, "M") : "0"}</b> tokens en la ${cur.version}</span></div>`;
+  const on = effort ? LEVEL_OF[effort[0]] : -1, word = effort ? EFFORT[effort[0]] || effort[0] : "sin medir";
+  return `<p class="ml"><span class="ml-name">${[...new Set(models.map(([m]) => label(m)))].join(" + ")}</span>` +
+    `<span class="ml-dots" role="img" aria-label="Esfuerzo ${word}">${LEVELS.map((_, i) => `<i class="${i <= on ? "on" : ""}${i === on ? " now" : ""}"></i>`).join("")}</span>` +
+    `<span class="ml-word">esfuerzo ${word}</span></p>`;
 }
 function crewView() {
   const links = keys => `<span class="mates">${keys.map(k => `<button type="button" class="mate-link" data-go="${k}">${skIcon(k)}${SKI[k].name}</button>`).join("")}</span>`;
   const plain = keys => `<span class="mates">${keys.map(k => `<span class="mate-link">${skIcon(k)}${SKI[k].name}</span>`).join("")}</span>`;
-  const head = (s, tagName = "h2") => `<span class="badge">${skIcon(s.key)}</span><div><${tagName} class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</${tagName}>` +
-    `<span class="role">${s.key === "luffy" ? s.role : "Componente: " + s.role}</span></div>`;
+  const comp = s => s.key === "luffy" ? s.role : "Componente: " + s.role;
   const card = s => `<article class="mate${s.soon ? " soon" : ""}${s.key === "luffy" ? " half" : ""}" id="skill-${s.key}" data-skill="${s.key}" role="button" tabindex="0" aria-haspopup="dialog">` +
-    `<div class="mate-h">${head(s)}</div>${OPEN}<p class="does">${s.short}</p>` +
-    `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${links(s.talks)}</dd></div></dl>${modelBadge(s.key)}</article>`;
+    `<div class="mate-h"><span class="badge">${skIcon(s.key)}</span><div><h2 class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</h2>` +
+    `<span class="role">${comp(s)}</span></div></div>${OPEN}<p class="does">${s.short}</p>` +
+    `<div class="talks"><span class="talks-h">Habla con</span>${links(s.talks)}</div>${modelLine(s.key)}</article>`;
   const ROUTE = [[["luffy"], "Abre el tema con el asistente de inicio."], [["robin"], "Escribe la Antología, un RA a la vez."],
     [["usopp", "brook"], "Después de cada RA aprobado: su cuestionario y su práctica."], [["clover", "nami"], "Con la Antología aprobada: el resumen y la presentación."],
     [["sanji", "zoro"], "Solo si el docente los pide: el proyecto y el examen."], [["franky"], "Al final, el planeamiento con lo que de verdad se hizo."],
@@ -1231,10 +1242,11 @@ function crewView() {
   box.innerHTML = list.join("");
   const go = k => { const el = document.getElementById("skill-" + k);
     el.scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"}); el.focus({preventScroll: true}); };
+  // The detail: the component as its title, the skill's name in the display face, and everything the card leaves out.
   const detail = el => { const s = SKI[el.dataset.skill];
-    openModal(s.name, "", `<div class="m-skill${s.soon ? " soon" : ""}"><span class="badge">${skIcon(s.key)}</span><span class="role">${s.key === "luffy" ? s.role : "Componente: " + s.role}${s.soon ? " · próximamente" : ""}</span></div><p>${s.does}</p>` +
-      `<dl class="facts"><div><dt>Crea</dt><dd>${s.makes}</dd></div><div><dt>Habla con</dt><dd>${plain(s.talks)}${s.talks_text}</dd></div></dl>` +
-      `<p class="m-op"><b>En One Piece.</b> ${s.op}</p>${modelBadge(s.key)}`); };
+    openModal(s.role, "", `<div class="m-skill${s.soon ? " soon" : ""}"><span class="badge">${skIcon(s.key)}</span><h3 class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</h3></div>` +
+      `<p>${s.does}</p><div class="talks"><span class="talks-h">Habla con</span>${plain(s.talks)}<p>${s.talks_text}</p></div>` +
+      `<p class="m-op"><b>En One Piece.</b> ${s.op}</p>${modelLine(s.key)}`); };
   box.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) { e.stopPropagation(); go(b.dataset.go); return; }
     const el = e.target.closest("[data-skill]"); if (el) detail(el); });
   box.addEventListener("keydown", e => { const el = e.target.closest("[data-skill]");

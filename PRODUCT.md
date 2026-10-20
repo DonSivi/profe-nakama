@@ -26,7 +26,7 @@ A crew of specialised skills named after the One Piece crew (Luffy orchestrates;
 ## Operating Context
 
 - The teacher works in Claude Code, inside a folder for the unit, and never touches a terminal or git.
-- The creator measures each new version with unattended scenarios on an invented unit and reviews document quality by hand.
+- The creator measures each new version from the creator's own real projects (the BETA data came from unattended scenarios and is reference only) on an invented unit and reviews document quality by hand.
 - Measured figures: cost (USD), working time, tokens processed, repeated work, stumbles (failed or retried commands), first-try approval; per version, per skill, per learning outcome, in clean Claude Code or with the gentle-ai harness.
 
 ## Capabilities and Constraints

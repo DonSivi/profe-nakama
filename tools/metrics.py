@@ -20,16 +20,16 @@ path or a skill's instructions, one after the other, never back) and «cierre» 
 project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
 
 Usage:
-  python3 tools/metrics.py collect <session.jsonl> [--version 1.0.0 --scenario <name>]
-      [--beta [--beta-reason "…"]]
-      print the measurement as JSON; with --version, keep it in benchmarks/results.json as that version's run
-      (--beta keeps it as a reference only: never compared with stable versions, never in the README)
-      (clean or gentle-ai is detected from the session; measuring the same version again replaces it)
-  python3 tools/metrics.py verdict --version 1.0.0 --scenario <name> --component robin --first-try no
+  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version 1.0.0 --scenario <tema>] [--beta]
+      print the measurement as JSON. A topic made over several sessions is collected in one call: its sessions add up
+      into one run, with its RA parts in order. With --version, keep it in benchmarks/results.json as that version's run
+      of that topic (measuring it again replaces it). --beta keeps it only as a reference («BETA»): never compared with
+      stable versions, never in the README.
+  python3 tools/metrics.py verdict --version 1.0.0 --scenario <tema> --component robin --first-try no
       --corrections 2 --issues 0 [--note "…"] [--mode clean]
-      keep the creator's quality verdict on a finished component
+      keep the creator's quality verdict on a finished component (the corrections count as repeated work)
   python3 tools/metrics.py report
-      write benchmarks/report.html and the summary in README.md (latest version against the three before it)
+      write benchmarks/report.html and the summary in README.md (latest stable version against the three before it)
 """
 import json
 import re
@@ -82,15 +82,19 @@ RA_SOURCE = re.compile(r"(?:^|[\s\"'/>])ra\d+\.md\b")
 
 def read_session(path):
     """The session's records in time order, its subagents' records included (marked as sidechain)."""
-    path = Path(path)
-    files = [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl"))
+    return read_sessions([path])
+
+
+def read_sessions(paths):
+    """The records of every session of one topic, in time order: a real project spans several sessions."""
     records = []
-    for f in files:
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                r = json.loads(line)
-                r["_sub"] = f != path
-                records.append(r)
+    for path in map(Path, paths):
+        for f in [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl")):
+            for line in f.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    r = json.loads(line)
+                    r["_sub"], r["_session"] = f != path, str(path)
+                    records.append(r)
     return sorted((r for r in records if r.get("timestamp")), key=lambda r: r["timestamp"]), records
 
 
@@ -317,7 +321,11 @@ def measure(timeline, everything=None):
     def slim(seg):
         return {name: {k: round(c[k], 1) if isinstance(c[k], float) else c[k] for k in SEGMENT_FIGURES}
                 for (s, name), c in sorted(parts.items(), key=lambda kv: kv[0][1]) if s == seg}
-    cost = [r["totalCostUSD"] for r in everything if r.get("type") == "cost-state" and not r.get("_sub")]
+    last_cost = {}                  # each session keeps its own running total: the topic's cost adds their last ones
+    for r in everything:
+        if r.get("type") == "cost-state" and not r.get("_sub"):
+            last_cost[r.get("_session")] = r["totalCostUSD"]
+    cost = [sum(last_cost.values())] if last_cost else []
     turns = [r.get("durationMs", 0) for r in everything
              if r.get("type") == "system" and r.get("subtype") == "turn_duration" and not r.get("_sub")]
     return {"session": {"cost_usd": round(cost[-1], 4) if cost else None,
@@ -350,7 +358,8 @@ class NotFound(Exception):
 
 
 def version_key(version):
-    return tuple(int(x) for x in re.findall(r"\d+", version)[:3])
+    """«1.2.0» → (1, 2, 0); «BETA», the reference measurements before the first stable version, sorts first."""
+    return (-1,) if version == "BETA" else tuple(int(x) for x in re.findall(r"\d+", version)[:3])
 
 
 def load(path=RESULTS):
@@ -366,10 +375,11 @@ def _write(data, path):
 
 
 def record(session, version, scenario, path=RESULTS, beta=False, beta_reason=None):
-    """Measure a session and keep it as the run of that version, scenario and mode (clean or gentle-ai).
+    """Measure a topic's sessions (one file, or the list of every session of the topic) and keep them as one run of that
+    version, scenario (the topic) and mode (clean or gentle-ai).
     Measuring the same version again replaces its run; its quality verdicts are kept. A beta run is kept only as a
     reference: the reports never compare it with stable versions nor publish it."""
-    timeline, everything = read_session(session)
+    timeline, everything = read_sessions(session if isinstance(session, (list, tuple)) else [session])
     measured = measure(timeline, everything)
     mode = "gentle-ai" if measured["session"]["gentle_ai"] else "clean"
     run = {"version": version, "scenario": scenario, "mode": mode,
@@ -410,7 +420,7 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="metrics.py", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     c = sub.add_parser("collect", help="print the measurement of a session as JSON")
-    c.add_argument("session")
+    c.add_argument("session", nargs="+", help="every session file of the topic")
     c.add_argument("--version", help="also keep it as the run of this plugin version")
     c.add_argument("--scenario", default="manual", help="scenario name (default: manual)")
     c.add_argument("--beta", action="store_true", help="keep it as a beta run: a reference, never a stable version")
@@ -435,7 +445,7 @@ def main(argv):
         if args.version:
             out = record(args.session, args.version, args.scenario, args.results, args.beta, args.beta_reason)
         else:
-            out = measure(*read_session(args.session))
+            out = measure(*read_sessions(args.session))
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
     if args.command == "verdict":
