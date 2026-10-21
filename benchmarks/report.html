@@ -651,7 +651,7 @@ function waffle(w) {
 }
 const kindCols = (field, unit) => KINDS.map(k => ({label: k.name, unit, get: w => unit === "M" ? w.tipos[k.key][field] / 1e6 : w.tipos[k.key][field]}));
 const skillCol = (label, k, unit) => [{label, unit, get: w => w[k]}];
-const ticks = w => { const reviewed = Object.entries(w.skills).filter(([, s]) => s.primera != null);
+const ticks = w => { const reviewed = Object.entries(w.skills).filter(([, s]) => s.primera != null).sort(([, a], [, b]) => b.primera - a.primera);   // first-try ones on top
   return reviewed.length ? `<ul class="ticks">${reviewed.map(([n, s]) => `<li><span>${name(n)}</span><b class="${s.primera ? "" : "no"}">${s.primera ? "A la primera" : "Pidió cambios"}</b></li>`).join("")}</ul>`
     : none("Falta revisión", "El usuario todavía no revisó los documentos de esta versión."); };
 const NO_ERRORS = ["Ningún error", "Ningún validador encontró problemas y ningún script falló."];
