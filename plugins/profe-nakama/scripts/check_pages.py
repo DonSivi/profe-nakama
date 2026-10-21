@@ -175,6 +175,7 @@ def check(path):
     fills, sections, problems, y = [], [], [], 0.0
     blank_tail = 0.0   # space at the end of what is on the page that looks blank (space after + leading)
     section, after_break = "práctica", False
+    keep_top_space = False   # «page break before»: Word keeps that paragraph's space before at the top (2026-10-20)
 
     def new_page():
         nonlocal y, page_text
@@ -204,6 +205,7 @@ def check(path):
                     JUMPS.append(None)
                     problems.append(f"página {len(fills) + 1}: hueco de {gap:.0%} por el salto de página antes de «{u[2]}»")
             new_page(); after_break = True
+            keep_top_space = u[1] == "before"
             continue
         if after_break:
             # A section that starts after an explicit page break: rubric or answers.
@@ -212,6 +214,7 @@ def check(path):
                        "respuestas" if label.startswith(("Respuestas", "Hoja de respuestas")) else
                        "distribución" if label.startswith("Distribución") else "práctica")
             after_break = False
+        top_kept, keep_top_space = keep_top_space, False
         if u[0] == "lines" and not u[2].strip():
             if empty_from is None:
                 empty_from = y
@@ -226,7 +229,7 @@ def check(path):
             kind = u[4] if len(u) > 4 else "par"
             hs = list(u[1]); k = 0; dropped = False
             while k < len(hs):
-                if y == 0 and k == 0 and not dropped:
+                if y == 0 and k == 0 and not dropped and not top_kept:
                     hs[0] -= sb; dropped = True   # Word drops the space before a paragraph that starts a page
                 # how many of the remaining lines fit on this page
                 m, acc = 0, y
@@ -317,7 +320,7 @@ def check(path):
                     JUMPS.append(u[4] if len(u) > 4 else None)
                     problems.append(f"página {len(fills) + 1}: hueco de {gap:.0%} porque «{label}» pasa entero a la página siguiente")
                 new_page()
-            if y == 0 and len(u) > 5:
+            if y == 0 and len(u) > 5 and not top_kept:
                 h -= u[5]
             POS.append((len(fills) + 1, y, label))
             if len(u) > 4 and u[4] is not None: STARTS.append((len(fills) + 1, y, getattr(u[4], "_p", u[4])))

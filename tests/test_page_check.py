@@ -350,6 +350,20 @@ class PageModel(unittest.TestCase):
         fills, _ = self.check(doc)
         self.assertEqual(len(fills), 1)
 
+    def test_a_word_wider_than_its_line_breaks_across_lines(self):
+        doc = Document()
+        p = exact(doc.add_paragraph("Responsable"), 12)
+        width = docx_pages.font(12, False).getlength("Responsable") / docx_pages.SCALE
+        self.assertEqual(len(docx_pages.paragraph_lines(p, width - 4)), 2)    # Word cuts it letter by letter
+
+    def test_the_space_before_stays_after_a_page_break_before(self):
+        doc = Document()
+        lines_of(doc, 10, 10)
+        head = exact(doc.add_paragraph("Fuentes"), 20, before=12)
+        head.paragraph_format.page_break_before = True
+        fills, _ = self.check(doc)
+        self.assertAlmostEqual(fills[1][0] * HEIGHT, 32)                      # 12 before + 20: kept at the top
+
     def test_empty_paragraphs_before_a_page_break_on_a_full_page_fail(self):
         # Q18 (creator, 2026-10-20): groups 4, 5 and 7 of the project left a blank page before the rubric.
         doc = Document()

@@ -62,6 +62,22 @@ class Blocks(unittest.TestCase):
     def test_builds(self):
         self.assertEqual(self.result.returncode, 0, self.result.stderr)
 
+    def test_no_table_is_wider_than_the_text(self):
+        # creator, 2026-10-20: column weights such as 1.3 and 4 made tables 37 in wide, and Word stopped laying out
+        # the Antología at that table. Whatever the shares, a table spans exactly the text width.
+        from docx import Document
+        from docx.oxml.ns import qn
+        from word_components import Kit
+        doc = Document()
+        kit = Kit(doc)
+        t = doc.add_table(rows=2, cols=2)
+        kit.full_width(t, [1.3, 4])
+        text = round(kit.text_w * 1440)
+        grid = [int(g.get(qn("w:w"))) for g in t._tbl.tblGrid.findall(qn("w:gridCol"))]
+        self.assertAlmostEqual(sum(grid), text, delta=2)
+        self.assertAlmostEqual(grid[0] / sum(grid), 1.3 / 5.3, places=3)
+        self.assertTrue(all(c.width.inches * 1440 <= text + 2 for row in t.rows for c in row.cells))
+
     def test_no_block_markup_leaks_into_the_document(self):
         self.assertFalse(any("```" in t or t.startswith("{") for t in self.text))
 

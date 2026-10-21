@@ -182,6 +182,10 @@ def paragraph_lines(p, width):
         if cur > 0 and cur + w > avail:
             if cur_has_tall: tall_lines.add(len(lines))
             lines.append(cur_max or size); cur, cur_max, cur_has_tall = 0, 0.0, False
+        while w > avail > 0:
+            # A word wider than the line is broken across lines, letter by letter (calibrated on Word, 2026-10-20:
+            # «Responsable» in a 64 pt cell took two lines).
+            lines.append(max(cur_max, size)); w -= avail; cur, cur_max = 0, 0.0
         cur += w + sw
         cur_max = max(cur_max, size)
         cur_has_tall = cur_has_tall or k in tall

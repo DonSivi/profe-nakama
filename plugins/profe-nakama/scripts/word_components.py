@@ -110,7 +110,10 @@ class Kit:
         lay = OxmlElement("w:tblLayout"); lay.set(qn("w:type"), "fixed"); tblPr.append(lay)
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         t.autofit = False
-        widths = [Inches(self.text_w * f) for f in fractions]
+        # Shares, not inches: a table never gets wider than the text (creator, 2026-10-20: weights such as
+        # 1.3 and 4 made tables 37 in wide, and Word stopped laying out the Antología at that table).
+        total = sum(fractions) or 1
+        widths = [Inches(self.text_w * f / total) for f in fractions]
         for gc, wd in zip(t._tbl.tblGrid.findall(qn("w:gridCol")), widths):
             gc.set(qn("w:w"), str(int(wd.inches * 1440)))
         for row in t.rows:
