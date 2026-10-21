@@ -12,8 +12,9 @@ Reglas nuevas tras la revisión completa de una unidad por el creador (2026-10-2
 - **Rúbricas (prácticas, proyecto y examen):** solo «Logrado (3 pts)», «En proceso (2 pts)» y «No logrado (0 pts)»; «Logrado» cuando todo está hecho correctamente, «No logrado» solo cuando no hace nada o todo es erróneo, «En proceso» todo lo que queda en medio.
 - **Antología:** ninguna tabla se corta entre páginas: pasa entera a la página siguiente, agregando texto antes; los espacios grandes al final de una página se llenan con contenido. Sin glosario.
 - **Proyecto:** nunca una página en blanco antes de la rúbrica; temas de grupo concretos, sin hogares individualizados.
-- **Examen:** «Valor porcentual: 25%»; un caso vale de 2 a 5 puntos; nombres de casos sin ciudad.
-- **Presentación:** portada solo con la unidad y la persona docente; «Muchas gracias» solo con el nombre de la persona docente; número de sección centrado; imágenes modernas, nítidas y acordes al texto; filas de tabla de igual altura; ningún texto mayor que el título; sin puntos sueltos; imagen y tarjeta vecinas de la misma altura; cada presentación única, con 3 o 4 tipos de tarjetas y diapositivas que cambian el ritmo; animación una por una solo cuando la persona docente explica cada elemento; la cantidad de diapositivas sale de cada resultado de aprendizaje, nunca de otra presentación.
+- **Prácticas:** nunca una página en blanco antes de las rúbricas.
+- **Examen:** «Valor porcentual: 25%»; la tabla de partes termina con una fila «Total»; un caso vale de 2 a 5 puntos; nombres de casos sin ciudad.
+- **Presentación:** portada solo con la unidad y la persona docente; «Muchas gracias» solo con el nombre de la persona docente; número de sección centrado; imágenes modernas, nítidas (solo fotos con resolución suficiente para proyectar) y acordes al texto; filas de tabla de igual altura; ningún texto mayor que el título; sin puntos sueltos; imagen y tarjeta vecinas de la misma altura; cada presentación única, con 3 o 4 tipos de tarjetas y diapositivas que cambian el ritmo; animación una por una solo cuando la persona docente explica cada elemento; la cantidad de diapositivas sale de cada resultado de aprendizaje, nunca de otra presentación.
 - **Diagnóstico (chopper):** revisa todo lo anterior, con pasos de lectura para nombres, lugares, imágenes, variedad y animación.
 
 ## 1.0.0

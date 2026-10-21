@@ -242,13 +242,7 @@ def _alignment(p):
     return a
 
 
-ANSWER_WORDS = {"sí", "si", "no", "verdadero", "falso", "v", "f", "x", "✓", "✗", "—", "-"}
-
-
-def is_datum(text):
-    """One datum: a number, a percentage, a single letter, a short upper-case code («WPA2») or a one-word answer."""
-    t = text.strip()
-    return bool(t) and (t.lower() in ANSWER_WORDS or re.fullmatch(r"[\d.,]+%?|[A-ZÑ]|[A-Z0-9][A-Z0-9-]{0,5}", t) is not None)
+from table_style import is_datum  # noqa: E402  (one definition for the generators and the checks)
 
 
 def _tables(table, out):

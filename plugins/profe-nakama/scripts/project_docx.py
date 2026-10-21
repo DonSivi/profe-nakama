@@ -19,8 +19,9 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 from header import base_document, set_crest
-from practice_docx import C, HEADER_FILL, L, add_runs, bullet, keep, page_break, para, rubric_table, set_font, shade, student_block
+from practice_docx import C, HEADER_FILL, L, add_runs, bullet, keep, new_page, page_break, para, rubric_table, set_font, shade, student_block
 from language import spanish
+from table_style import center_all
 from stamp import apply
 
 
@@ -79,12 +80,12 @@ def build(spec, group, out):
                 p.paragraph_format.left_indent = Inches(0.3)
         para(doc, after=6)
 
-    page_break(doc)
-    para(doc, "Rúbrica", bold=True, size=14, align=C, after=8)
+    new_page(doc, "Rúbrica", bold=True, size=14, align=C, after=8)
     rubric_table(doc, [(f"**{n}.** {r['aspecto']}", r["rubrica"]) for n, r in enumerate(spec["rubrica"], 1)],
                  3 * len(spec["rubrica"]))
     doc.core_properties.title = f"Proyecto - Grupo {group['numero']} - {group['tema']}"
     doc.core_properties.subject = spec["unidad"]
+    center_all(doc)
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "proyecto")   # plugin version and document kind (spec S6)

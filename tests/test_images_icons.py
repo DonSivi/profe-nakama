@@ -68,7 +68,7 @@ class FakeOpenverse:
                                  "license_version": "4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
                                  "url": "https://img.example/sensor.jpg", "thumbnail": "https://img.example/thumb.jpg",
                                  "foreign_landing_url": "https://commons.wikimedia.org/x", "source": "wikimedia",
-                                 "width": 1600, "height": 900}]}
+                                 "width": 2400, "height": 1350}]}
         return self.jpg.read_bytes() if binary else {}
 
 

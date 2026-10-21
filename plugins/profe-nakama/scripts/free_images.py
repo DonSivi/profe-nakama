@@ -102,6 +102,20 @@ def _candidate(folder, photo_id):
 OPENVERSE_LICENSES = {"cc0": "CC0", "pdm": "Public domain", "by": "CC BY", "by-sa": "CC BY-SA"}
 
 
+MIN_SOURCE_PX = 1920   # a full-slide photo is projected at 1920 px: smaller sources look pixelated (creator, 2026-10-20)
+
+
+def big_enough(w, h):
+    """Whether a candidate has enough pixels for a full slide (unknown sizes are kept; the deck check measures them)."""
+    return not (w and h) or max(w, h) >= MIN_SOURCE_PX
+
+
+def unsplash_large(urls):
+    """Unsplash's «regular» is 1080 px wide; the raw photo resized to 2400 px keeps a full slide sharp."""
+    raw = urls.get("raw")
+    return f"{raw}{'&' if '?' in raw else '?'}w=2400&q=85&fm=jpg" if raw else urls["regular"]
+
+
 def openverse_search(key, query, folder, n=12):
     params = {"q": query, "license": "cc0,pdm,by,by-sa", "page_size": n, "mature": "false"}
     data = get(OPENVERSE + "?" + urllib.parse.urlencode(params))
@@ -112,6 +126,8 @@ def openverse_search(key, query, folder, n=12):
             continue
         if r.get("license_version") and lic.startswith("CC BY"):
             lic = f"{lic} {r['license_version']}"
+        if not big_enough(r.get("width") or 0, r.get("height") or 0):
+            continue
         cands.append(dict(id=r["id"], desc=(r.get("title") or "")[:90], w=r.get("width") or 0, h=r.get("height") or 0,
                           autor=r.get("creator") or "Autor no indicado", pagina=r.get("foreign_landing_url") or r["url"],
                           licencia=lic, licencia_url=r.get("license_url", ""), origen_banco=r.get("source", ""),
@@ -153,8 +169,8 @@ def unsplash_search(key, query, folder, orient="landscape", n=12):
     data, rem = _unsplash("/search/photos", params)
     cands = [dict(id=p["id"], desc=(p.get("description") or p.get("alt_description") or "")[:90], w=p["width"], h=p["height"],
                   author=p["user"]["name"], author_url=p["user"]["links"]["html"], photo_url=p["links"]["html"],
-                  download_location=p["links"]["download_location"], regular=p["urls"]["regular"], small=p["urls"]["small"])
-             for p in data["results"]]
+                  download_location=p["links"]["download_location"], regular=unsplash_large(p["urls"]), small=p["urls"]["small"])
+             for p in data["results"] if big_enough(p["width"], p["height"])]
     contact_sheet(folder, key, cands)
     print(f"{key}: {len(cands)} candidatos; peticiones restantes: {rem}")
 

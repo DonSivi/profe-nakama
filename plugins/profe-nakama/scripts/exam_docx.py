@@ -23,9 +23,10 @@ from header import base_document, set_crest
 from docx.enum.section import WD_SECTION
 import datetime
 from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, keep,
-                           keep_table, page_break, para, set_font, shade, word_box)
+                           keep_table, new_page, page_break, para, set_font, shade, word_box)
 from practice_docx import rubric_table as shared_rubric
 from language import spanish
+from table_style import center_all
 from stamp import apply
 
 # Spacing of multiple-choice items (MEP: generous space between items); tuned with check_pages.
@@ -129,7 +130,7 @@ def build(spec, out):
             "Estudiante: ______________________________", "Sección: ________________________________",
             "Nombre y firma encargado legal:", "______________________________________", "______________________________________"]
     right = [f"__ Semestre-__ Prueba Parcial {datetime.date.today().year}", f"Nivel: {spec['nivel']}",
-             "Duración de la prueba: 80 minutos", f"Puntuación: {total} puntos", "Valor porcentual: 25 %",
+             "Duración de la prueba: 80 minutos", f"Puntuación: {total} puntos", "Valor porcentual: 25%",
              "Puntos obtenidos: ____________", "Porcentaje obtenido: ____________", "Calificación obtenida: ____________"]
     # Every administrative line fits ONE line of its column (measured with the real font).
     for lines, w in ((left, 3.9), (right, 3.0)):
@@ -242,6 +243,7 @@ def build(spec, out):
         per_ra.update(rp)
         ras = ", ".join(f"RA {r} ({v} pts)" for r, v in sorted(rp.items()))
         rows.append([f"{ROMAN[n]} Parte", part["instrumento"], ras, str(part_points(part))])
+    rows.append(["**Total**", "", "", f"**{total}**"])
     answer_table(doc, {"encabezados": ["Parte", "Instrumento", "Resultados de aprendizaje", "Puntos"], "filas": rows,
                        "anchos": [1.0, 2.0, 3.0, 0.9]})
     para(doc, after=6)
@@ -250,8 +252,7 @@ def build(spec, out):
                        "anchos": [4.0, 1.5]})
 
     # Answer sheet.
-    page_break(doc)
-    para(doc, "Hoja de respuestas", bold=True, size=14, align=C, after=8)
+    new_page(doc, "Hoja de respuestas", bold=True, size=14, align=C, after=8)
     q = 0
     for n, part in enumerate(spec["partes"]):
         keep(para(doc, f"{ROMAN[n]} Parte. {part['instrumento']}", bold=True, before=8, after=4))
@@ -272,6 +273,7 @@ def build(spec, out):
         elif t == "ejecucion":
             para(doc, part["respuesta"], after=2)
     doc.core_properties.title = f"Examen - {spec['unidad']}"
+    center_all(doc)
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "examen")   # plugin version and document kind (spec S6)

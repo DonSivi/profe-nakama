@@ -25,6 +25,7 @@ from page_footer import empty_footer, page_bar
 
 from header import base_document, set_crest
 from language import spanish
+from table_style import center_all
 from stamp import apply
 
 FONT = "Arial"
@@ -270,6 +271,22 @@ def page_break(doc):
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
 
+def new_page(doc, text, **kw):
+    """A heading that starts a new page, with no empty paragraph before it: empty paragraphs before a page
+    break on a nearly full page spill over and leave a blank page (creator, 2026-10-20)."""
+    body = doc.element.body
+    while True:
+        tail = [e for e in body if e.tag != qn("w:sectPr")]
+        el = tail[-1] if tail else None
+        if el is None or el.tag != qn("w:p") or "".join(el.itertext()).strip() \
+                or el.findall(".//" + qn("w:drawing")) or el.findall(".//" + qn("w:br")):
+            break
+        body.remove(el)
+    p = para(doc, text, **kw)
+    p.paragraph_format.page_break_before = True
+    return p
+
+
 def item_label(part, item):
     """«**1.1.** » before an item, or nothing when its part has a single item: numbering one thing is noise
     (creator, 2026-10-14). Non-numeric labels (e.g. «Clave final.») are always kept."""
@@ -378,8 +395,7 @@ def build(spec, out):
             else:
                 answer_lines(doc, item.get("lineas", 3))
 
-    page_break(doc)
-    para(doc, "Rúbricas", bold=True, size=14, align=C, after=8)
+    new_page(doc, "Rúbricas", bold=True, size=14, align=C, after=8)
     rubric_table(doc, rows, total)
 
     # «Página X | Y» like the exams: it counts the practice and the rubric; the answers are the teacher's,
@@ -398,6 +414,7 @@ def build(spec, out):
             p = para(doc, f"**Respuesta:** {item['respuesta']}", after=4)
             p.paragraph_format.left_indent = Inches(0.3)
     doc.core_properties.title = f"Práctica {spec['numero']} - {spec['titulo']}"
+    center_all(doc)
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "practica")   # plugin version and document kind (spec S6)

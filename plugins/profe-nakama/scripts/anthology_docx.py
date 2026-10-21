@@ -32,6 +32,7 @@ from docx_pages import estimate
 from language import spanish
 from stamp import apply
 from word_components import Kit
+from table_style import center_all, center_data
 import word_blocks
 
 SPEC = {}   # the job spec, loaded by main()
@@ -314,6 +315,8 @@ def add_table(doc, rows):
         if j == 0:
             trPr = table.rows[0]._tr.get_or_add_trPr()
             repeat = OxmlElement("w:tblHeader"); repeat.set(qn("w:val"), "true"); trPr.append(repeat)
+    Kit.unbreakable(table)      # never cut across pages: the whole table moves to the next one (creator, 2026-10-20)
+    center_data(table)
     doc.add_paragraph().paragraph_format.space_after = Pt(0)
 
 
@@ -457,6 +460,7 @@ def build(source, output):
     for text, run in toc_numbers.items():
         run.text = str(pages[text])
     output.parent.mkdir(parents=True, exist_ok=True)
+    center_all(doc)
     doc.save(output)
     spanish(output)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(output, "antologia")   # plugin version and document kind (spec S6)
