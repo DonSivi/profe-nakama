@@ -25,7 +25,7 @@ from docx_pages import blocks, eff_before, paragraph_lines, pt, resolve, row_hei
 MAX_GAP = 0.15
 LEADIN_GAP = 0.165   # shown as 16%; 17% or more must be reworked
 LINE_TOL = 2.4   # calibrated on Word PDFs: the last line may end 2.2 pt past the margin
-RISK_PT = 8   # a block this close to the page end is a coin toss in Word
+RISK_PT = 8   # safety margin: no block that cannot split ends this close to the page end (creator, 2026-10-20)
 MIN_FILL = 0.20
 BLANK_RISK = 0.85   # a page this full cannot take the empty paragraphs before a page break
 
@@ -301,10 +301,12 @@ def check(path):
             # creator, 2026-10-13: a block opened by a text that introduces a component may leave up to 16%
             limit_here = 0.25 if label.startswith("Resultado de aprendizaje") else (LEADIN_GAP if leads else MAX_GAP)
             if y > 0 and (height - y) / height > limit_here and abs(height - y - h) < RISK_PT:
-                # Within the estimate's error (calibrated ±5 pt against Word): Word may decide either way.
+                # Safety margin (creator, 2026-10-20): Word on Mac, Word on Windows and other programs draw text a
+                # fraction of a point apart, so no block that cannot split may end within RISK_PT of the page end.
                 JUMPS.append(u[4] if len(u) > 4 else None)
-                problems.append(f"página {len(fills) + 1}: «{label}» queda justo en el límite de la página "
-                                f"({height - y - h:+.0f} pt); Word podría pasarlo a la siguiente y dejar un hueco de {(height - y) / height:.0%}")
+                problems.append(f"página {len(fills) + 1}: «{label}» termina a menos de {RISK_PT} pt del final de la página "
+                                f"({height - y - h:+.0f} pt); en otra computadora puede pasar entero a la siguiente y dejar un hueco "
+                                f"de {(height - y) / height:.0%}: hay que alejarlo del borde (una línea más o menos antes)")
             tail = u[6] if len(u) > 6 else 0.0
             # A block that ends in a line of text fits like any text line: its glyphs may cross the margin by LINE_TOL.
             tol = LINE_TOL if len(u) > 7 and u[7] else 0.0

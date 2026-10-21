@@ -206,7 +206,7 @@ class PageModel(unittest.TestCase):
             exact(doc.add_paragraph(f"Paso {n + 1}"), 20).paragraph_format.keep_with_next = True
         exact(doc.add_paragraph("Fin"), 20)
         _, problems = self.check(doc)
-        self.assertTrue(any("queda justo en el límite" in p and "+3 pt" in p for p in problems), problems)
+        self.assertTrue(any("termina a menos de 8 pt del final" in p and "+3 pt" in p for p in problems), problems)
 
     def test_a_page_break_before_that_leaves_a_gap_fails(self):
         doc = Document()
