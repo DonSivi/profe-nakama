@@ -230,6 +230,19 @@ def effective_widths(table, width):
     return out
 
 
+def _fixed_widths(table, row, width):
+    """Cell widths of a row as Word draws them. Cells whose widths add up to more than the table may hold
+    (its own dxa width, else the text width) are shrunk in proportion: Word lays them out that way
+    (calibrated on Word against a 45-page Antología, 2026-10-20: tables written 34 in wide wrapped as if 7 in)."""
+    cells = row.cells
+    ws = [c.width / 12700 if c.width else width / len(cells) for c in cells]
+    tw = table._tbl.tblPr.find(qn("w:tblW"))
+    limit = int(tw.get(qn("w:w"))) / 20 if tw is not None and tw.get(qn("w:type")) == "dxa" and int(tw.get(qn("w:w")) or 0) else width
+    limit = min(limit, width) if limit else width
+    total = sum(ws)
+    return [x * limit / total for x in ws] if total > limit + 1 else ws
+
+
 def row_heights(table, width):
     """Row heights as Word draws them: text + cell padding (table or cell margins) + the border between rows."""
     tblPr = table._tbl.tblPr
@@ -248,13 +261,14 @@ def row_heights(table, width):
     rows = list(table.rows)
     for i, row in enumerate(rows):
         h = 0.0
+        fixed = _fixed_widths(table, row, width)
         for k_, cell in enumerate(row.cells):
             tcPr = cell._tc.tcPr
             cm = tcPr.find(qn("w:tcMar")) if tcPr is not None else None
             ct, cb = _twips(cm, "top", top), _twips(cm, "bottom", bottom)
             cl, cr = _twips(cm, "left", left), _twips(cm, "right", right)
             cw = ((eff[k_] if eff and len(eff) == len(row.cells) and is_autofit(table) else None)
-                  or (cell.width / 12700 if cell.width else width / len(row.cells))) - cl - cr
+                  or fixed[k_]) - cl - cr
             ch = ct + cb + sum(eff_before(cp) + sum(paragraph_lines(cp, cw)) +
                                pt(resolve(cp, "space_after")) for cp in cell.paragraphs)
             h = max(h, ch)

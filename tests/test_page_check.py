@@ -118,6 +118,24 @@ class PageModel(unittest.TestCase):
         diff = [b - a for a, b in zip(docx_pages.row_heights(bare, WIDTH), docx_pages.row_heights(padded, WIDTH))]
         self.assertEqual(diff, [10, 10, 10])
 
+    def test_cells_wider_than_the_table_wrap_as_if_shrunk_to_it(self):
+        # Calibrated on Word (2026-10-20): a fixed table whose cells add up to 34 in is drawn at the text width,
+        # so its text wraps there; reading the raw cell widths made such tables look one line tall.
+        from docx.shared import Inches
+        doc = Document()
+        text = "Un dispositivo dentro de la red de la vivienda que el enrutador identifica"
+        rows = []
+        for wide in (False, True):
+            t = doc.add_table(rows=1, cols=2)
+            lay = OxmlElement("w:tblLayout"); lay.set(qn("w:type"), "fixed"); t._tbl.tblPr.append(lay)
+            for cell in t._cells:
+                cell.width = Inches(17 if wide else WIDTH / 72 / 2)
+                exact(cell.paragraphs[0], 12)
+                cell.paragraphs[0].add_run(text)
+            rows.append(docx_pages.row_heights(t, WIDTH)[0])
+        self.assertEqual(rows[1], rows[0])
+        self.assertGreaterEqual(rows[0], 24)     # two lines of 12 pt: the text really wraps at half the text width
+
     def test_borders_inherited_from_the_table_style_count(self):
         doc = Document()
         plain = self.table(doc)
