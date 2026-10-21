@@ -199,6 +199,13 @@ SKILLS = [
     {"key": "luffy", "role": "Capitán", "short": "Abre cada tema, sabe qué paso sigue y le pasa cada documento a su dueño.", "makes": "Ningún documento: dirige el trabajo",
      "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo "
              "hace. Guarda las reglas que comparten todos los documentos.",
+     "long": ["Es el capitán: el docente siempre habla con él. Al empezar un tema, abre un asistente de inicio que pide los datos "
+              "del tema y arma la carpeta del trabajo. Desde ahí sabe en qué paso va y qué sigue, y llama a la skill dueña de cada "
+              "documento: Robin para la Antología, un RA a la vez; Usopp y Brook para el cuestionario y la práctica de cada RA "
+              "aprobado; Nami para la presentación; Franky al final, para el planeamiento. Cuando una skill termina, el control vuelve a él.",
+              "Hace cumplir el orden: un documento a la vez, y nunca avanza sin que el docente apruebe lo anterior. Guarda las reglas "
+              "que comparten todos los documentos y anota las correcciones y los gustos del docente como preferencias suyas, sin cambiar "
+              "nunca el plugin. Habla en palabras simples, sin pedir nunca que se abra una terminal, y si el trabajo se corta, lo retoma donde quedó."],
      "talks": ["robin", "usopp", "brook", "nami", "sanji", "zoro", "franky", "chopper", "kuma"],
      "talks_text": "Con el docente y con toda la tripulación: llama a cada skill y recibe el control cuando termina.",
      "op": "El capitán no navega solo: su fuerza es su tripulación. Luffy sabe a quién llamar en cada isla."},
@@ -1241,7 +1248,7 @@ function crewView() {
   const comp = s => s.key === "luffy" ? s.role : "Componente: " + s.role;
   const card = s => `<article class="mate${s.soon ? " soon" : ""}${s.key === "luffy" ? " half" : ""}" id="skill-${s.key}" data-skill="${s.key}" role="button" tabindex="0" aria-haspopup="dialog">` +
     `<div class="mate-h"><span class="badge">${skIcon(s.key)}</span><div><h2 class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</h2>` +
-    `<span class="role">${comp(s)}</span></div></div>${OPEN}<p class="does">${s.short}</p>` +
+    `<span class="role">${comp(s)}</span></div></div>${OPEN}<p class="does">${s.short}</p>${(s.long || []).map(x => `<p class="does ext">${x}</p>`).join("")}` +
     `<div class="talks"><span class="talks-h">Habla con</span>${links(s.talks)}</div>${modelLine(s.key)}</article>`;
   const ROUTE = [[["luffy"], "Abre el tema con el asistente de inicio."], [["robin"], "Escribe la Antología, un RA a la vez."],
     [["usopp", "brook"], "Después de cada RA aprobado: su cuestionario y su práctica."], [["clover", "nami"], "Con la Antología aprobada: el resumen y la presentación."],
