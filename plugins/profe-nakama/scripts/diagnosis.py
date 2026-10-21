@@ -9,7 +9,12 @@ Checks, per document:
 - idioma: some element is not marked as Spanish (language.py);
 - nombre: the file name does not follow the naming rules of its category;
 - paginas: the page checks of written documents fail (check_pages.py; not for the plan, whose rows may split);
-- presentacion: the slide checks fail (pptx_checks.py; only with --fonts, the job's fonts folder).
+- contenido: the text rules fail (content_checks.py: geographic names, AI-pattern case names, rubric levels and wording,
+  centred short columns and «Total» rows, Markdown marks, figure numbering, «X no es Y» titles, «94%», glossary);
+- presentacion: the slide checks fail (pptx_checks.py). The quality-round deck rules (cover, «Muchas gracias», table
+  rows, stray dots, image and card heights, low-resolution images, text larger than the title, a repeated closing bar,
+  slides per theme and per learning outcome) always run; text fit, sizes, overlaps, centring and the section number's
+  glyph need --fonts, the job's fonts folder. The learning outcome of each theme is read from the job's Antología.
 Per category: «carpeta» when the folder name is not the lower-case name the rules use.
 Rules that need reading (content, scope, rubrics, wording) are reviewed by chopper itself, not here.
 Exit 1 when there are findings, 0 when everything is clean.
@@ -87,26 +92,62 @@ def document_findings(path, category, unit, opts):
                 out.append({"tipo": "paginas", "detalle": p})
         except Exception as exc:   # a document the checker cannot read is itself a finding
             out.append({"tipo": "paginas", "detalle": f"no se pudo revisar la paginación: {exc}"})
-    if path.suffix == ".pptx" and opts.get("fonts"):
+    try:
+        import content_checks
+        for p in content_checks.check(path):
+            out.append({"tipo": "contenido", "detalle": p})
+    except Exception as exc:
+        out.append({"tipo": "contenido", "detalle": f"no se pudo revisar el texto: {exc}"})
+    if path.suffix == ".pptx":
         import pptx_checks
         from pptx import Presentation
-        pptx_checks.use_fonts(opts["fonts"])
         prs = Presentation(str(path))
-        groups = [("texto que no entra en su caja", pptx_checks.check_fit(prs)),
-                  ("letra menor al mínimo", pptx_checks.check_font_sizes(prs)),
-                  ("formas encimadas o fuera de la diapositiva", pptx_checks.check_overlap(prs)),
-                  ("contenido no centrado en su contenedor", pptx_checks.check_centering(prs)),
-                  ("etiquetas fuera del borde de la pantalla", pptx_checks.check_pills_inset(prs)),
-                  ("términos fuera del alcance de la unidad",
-                   pptx_checks.check_scope(pptx_checks.slide_texts(prs), opts.get("out_of_scope", [])))]
+        groups = []
+        if opts.get("fonts"):
+            pptx_checks.use_fonts(opts["fonts"])
+            groups = [("texto que no entra en su caja", pptx_checks.check_fit(prs)),
+                      ("letra menor al mínimo", pptx_checks.check_font_sizes(prs)),
+                      ("formas encimadas o fuera de la diapositiva", pptx_checks.check_overlap(prs)),
+                      ("contenido no centrado en su contenedor", pptx_checks.check_centering(prs)),
+                      ("etiquetas fuera del borde de la pantalla", pptx_checks.check_pills_inset(prs)),
+                      ("términos fuera del alcance de la unidad",
+                       pptx_checks.check_scope(pptx_checks.slide_texts(prs), opts.get("out_of_scope", [])))]
+        groups += pptx_checks.quality_round(prs, opts.get("outcomes"), fonts=bool(opts.get("fonts")))
         for title, problems in groups:
             for pr in problems:
-                out.append({"tipo": "presentacion", "detalle": f"{title}: diapositiva " + " | ".join(str(x) for x in pr if x != "")})
+                out.append({"tipo": "presentacion", "detalle": f"{title}: diapositiva " + " | ".join(str(x) for x in pr[:4] if x != "" and not isinstance(x, tuple))})
     return out
+
+
+def outcomes_of(job):
+    """{RA number: [theme numbers]} from the headings of the job's Antología («Resultado de aprendizaje n», «k. Tema»)."""
+    folder = next((e for e in Path(job).iterdir() if e.is_dir() and plain(e.name) == "antologia"), None)
+    book = next(iter(sorted(folder.glob("*.docx"))), None) if folder else None
+    if book is None:
+        return None
+    from docx import Document
+    out, ra = {}, None
+    for p in Document(str(book)).paragraphs:
+        if p.style is None or not p.style.name.lower().startswith("heading"):
+            continue
+        t = p.text.strip()
+        m = re.fullmatch(r"Resultado de aprendizaje (\d+)", t)
+        if m:
+            ra = int(m.group(1)); out[ra] = []
+            continue
+        m = re.match(r"(\d+)\. \S", t)
+        if m and ra is not None:
+            out[ra].append(int(m.group(1)))
+    return out or None
 
 
 def diagnose(job, opts):
     job = Path(job)
+    if "outcomes" not in opts:
+        try:
+            opts = dict(opts, outcomes=outcomes_of(job))
+        except Exception:
+            opts = dict(opts, outcomes=None)
     unit = job.name
     known = {plain(name): name for name, _ in CATEGORIES}
     report = {"trabajo": str(job), "unidad": unit, "version_actual": stamp.plugin_version(), "categorias": []}

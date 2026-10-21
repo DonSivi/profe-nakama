@@ -14,7 +14,8 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH
 | `free_images.py` | Free photos (Openverse free banks by default, Unsplash with the teacher's key, Wikimedia Commons, direct links) into the job's image folder, with `index.json` for the credits |
 | `pptx_icons.py` | One vector icon set per deck (SVG with PNG fallback; needs `rsvg-convert`) |
 | `preview.py` | Renders slides to images for the mandatory visual review |
-| `pptx_checks.py` | Text that does not fit, overlaps, minimum sizes, centring, out-of-scope terms, motion and embedded fonts |
+| `pptx_checks.py` | Text that does not fit, overlaps, minimum sizes, centring, out-of-scope terms, motion and embedded fonts; cover and «Muchas gracias» contents, section-number centring, table row heights, stray dots, image and card heights, image resolution, text bigger than the title, a repeated closing bar and slides per theme (quality round, 2026-10-20) |
+| `content_checks.py` | Geographic names, AI-pattern example names, «X no es Y» titles, «94 %», Markdown marks |
 
 ## The job's deck script
 
@@ -39,7 +40,7 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 1. **First outcome:** `build(slides, builders, "<material folder>/presentaciones/<Unit title>.pptx", families=[(typeface, regular file, bold file)…], fonts_dir=…, title_font=…, body_font=…, index_path=<images>/index.json, credits=<hidden>/presentacion/image-credits.md)`.
 2. **Before showing it:**
    - render every slide with `preview.py` into `<hidden>/previews/` and look at each one (kuma removes the previews after the approval);
-   - run `pptx_checks.py --fonts <fonts> --out-of-scope "<terms the unit does not teach>"`;
+   - run `pptx_checks.py --fonts <fonts> --out-of-scope "<terms the unit does not teach>"` and `content_checks.py <deck.pptx>`;
    - fix and rebuild while the teacher has not touched the file.
 3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result, back up the teacher's file with `backup.py save` and replace it.
 4. Keep the credits list in step with the images actually used.

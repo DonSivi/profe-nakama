@@ -65,3 +65,26 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
 ## Language
 
 - **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/language.py` (`spanish(path)`) right after saving, and `python3 scripts/language.py --check <files>` must pass before delivery.
+
+## Names, places and numbers in every document (creator, 2026-10-20)
+
+These rules come from the creator's review of a complete unit; each broken one was work the teacher had to send back. They apply to EVERY document (Antología, summary, questionnaires, practices, project, exam, deck, plan). `scripts/content_checks.py` checks them on the finished file, and chopper runs it through `scripts/diagnosis.py`.
+
+- **No geographic names, ever («evita mencionar zonas geográficas»):** never a city, canton, district, province or region (Cartago, Desamparados, Curridabat, Tibás, Nicoya, Santa Cruz, Liberia, Monteverde, Turrialba, Puerto Viejo, «el Valle Central»…), in Costa Rica or anywhere else, in examples, cases, titles, card headers or labels such as «EJEMPLO · CARTAGO». Write «una casa de dos plantas», «una agencia de viajes», never «… en Cartago», «… de Alajuela». The teacher's own school name is data, not an example.
+- **Case names a person would write.** A case, practice, project or exam title names the place or situation itself, plainly, as a teacher would: «La veterinaria», «El hostal», «La Agencia de Viajes», «Pulpería», «Gimnasio», «Salón de belleza». Never the typical AI patterns:
+  - wordplay or metaphors («El semáforo de los mensajes»), slogans, «La X conectada», «X inteligente», «El misterio de…»;
+  - an object owned by a character or a place: «El enrutador de don Mario», «El teléfono de doña Lucía», «La red del hostal», «La computadora de la agencia de viajes»;
+  - a family by its surname: «La casa de los Mora»;
+  - redundant qualifiers: «de barrio», «pequeño», «grande», «familiar»; the size is said only when it matters to the case;
+  - an individualised household: «Una familia con abuelos y nietos», «Una casa de estudiantes universitarios». No individualised cases: they are concrete («que sean casos concretos»); if the case is a home, it is «Una casa».
+  - Costa Rican words: «Salón de belleza», never «Sala de belleza»; when unsure how a place is called in Costa Rica, ask.
+- **Percentages without a space:** «94%», «25%», never «94 %» (creator's rule; it overrides any older rule that asked for the space).
+- **No Markdown marks in a finished document:** no visible asterisks («*modulador*»), backticks («`ipconfig`»), «#» headings or «[texto](enlace)»; emphasis is real bold or italic, commands go in the code component or in plain text.
+- **Figures are numbered 1, 2, 3… without gaps or repeats**; renumber them after removing or moving one.
+- **No glossary, in any document («Prohibido el glosario», creator, 2026-10-20):** never a «Glosario» section, page or table of contents entry; terms are explained where they are taught.
+- **Tables:** a column whose cells hold a single datum (a number, a letter, a short code, «Sí»/«No») is centred, header included; a table of points (instrument, criterion or part with its points) ends with a «Total» row holding the sum.
+- **Titles are never slogans:** no «X no es Y», «X no es lo mismo que Y», «N cosas, M cosas».
+
+## Never assume (creator, 2026-10-20)
+
+«Las reglas no se rompen nunca y vos nunca asumas nada, siempre debes preguntarme si tienes duda.» Never take a size, a count, a format or a name from another job or another document (e.g. copying the slide count of an earlier deck): apply the rule of this document, and when a rule does not settle a case, ask the teacher one question and wait.

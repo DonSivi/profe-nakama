@@ -101,7 +101,7 @@ Individual
 - Analogías, ecuación de colores (explain a procedure step by step with colours), mnemotecnia.
 - Anagramas and crucigramas: vocabulary.
 - Historieta: a short comic strip that shows a process or a case.
-- Glosario, fichas de trabajo, completamiento de frases, del minuto en la cuartilla (one-minute written recap).
+- Fichas de trabajo, completamiento de frases, del minuto en la cuartilla (one-minute written recap).
 - Scamper: improve a supplied product or process with its seven questions.
 
 Pairs or groups

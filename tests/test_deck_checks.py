@@ -1,0 +1,218 @@
+"""Tests for the deck rules of the quality round in scripts/pptx_checks.py (Q5, Q6, Q7, Q9, Q10, Q11, Q13, Q15, Q16, Q17).
+
+Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+"""
+import io
+import sys
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "plugins" / "profe-nakama" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from PIL import Image  # noqa: E402
+from pptx import Presentation  # noqa: E402
+from pptx.enum.shapes import MSO_SHAPE  # noqa: E402
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN  # noqa: E402
+from pptx.util import Pt  # noqa: E402
+
+import pptx_checks as c  # noqa: E402
+
+FONTS = Path("/System/Library/Fonts/Supplemental")
+PX = 9525
+
+
+def deck():
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = 1280 * PX, 720 * PX
+    return prs
+
+
+def slide(prs):
+    return prs.slides.add_slide(prs.slide_layouts[6])
+
+
+def text(sl, name, t, x, y, w, h, size=20):
+    tb = sl.shapes.add_textbox(x * PX, y * PX, w * PX, h * PX)
+    tb.name = name
+    tb.text_frame.text = t
+    for r in tb.text_frame.paragraphs[0].runs:
+        r.font.size = Pt(size)
+        r.font.name = "Arial"
+    return tb
+
+
+def box(sl, name, x, y, w, h, shape=MSO_SHAPE.RECTANGLE):
+    s = sl.shapes.add_shape(shape, x * PX, y * PX, w * PX, h * PX)
+    s.name = name
+    return s
+
+
+def picture(sl, x, y, w, h, px=(1200, 900)):
+    buf = io.BytesIO()
+    Image.new("RGB", px, (200, 200, 200)).save(buf, "PNG")
+    buf.seek(0)
+    return sl.shapes.add_picture(buf, x * PX, y * PX, w * PX, h * PX)
+
+
+class Cover(unittest.TestCase):
+    def test_cover_holds_only_unit_and_teacher(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "Redes domésticas seguras", 100, 200, 600, 100, 40)
+        text(sl, "Campo", "ESPECIALIDAD", 100, 380, 500, 36)
+        text(sl, "Campo", "NIVEL", 100, 460, 500, 36)
+        self.assertEqual(len(c.check_cover(prs)), 2)
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "Redes domésticas seguras", 100, 200, 600, 100, 40)
+        text(sl, "Campo", "DOCENTE", 100, 380, 500, 36)
+        self.assertEqual(c.check_cover(prs), [])
+
+
+class Thanks(unittest.TestCase):
+    def test_thanks_slide_holds_only_the_thanks_and_the_teacher(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Rótulo", "FIN DE LA SESIÓN", 100, 100, 400, 40)
+        text(sl, "Título", "Muchas gracias", 100, 300, 500, 100, 54)
+        text(sl, "Subtítulo", "Redes domésticas seguras", 100, 500, 500, 40)
+        self.assertTrue(c.check_thanks(prs))
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "Muchas gracias", 100, 300, 500, 100, 54)
+        text(sl, "Subtítulo", "Nombre del docente", 100, 500, 500, 40)
+        self.assertEqual(c.check_thanks(prs), [])
+
+
+class Tables(unittest.TestCase):
+    def grid(self, sl, heights, dot_row=None):
+        y = 150
+        for k, h in enumerate(heights):
+            for col, x in enumerate((72, 472)):
+                box(sl, "Celda", x, y, 396, h)
+            if k == dot_row:
+                box(sl, "LED", 840, y + h // 2 - 7, 14, 14, MSO_SHAPE.OVAL)
+            y += h + 4
+
+    def test_body_rows_have_equal_height(self):
+        prs = deck()
+        self.grid(slide(prs), [56, 88, 56, 88])
+        self.assertTrue(c.check_table_rows(prs))
+        prs = deck()
+        self.grid(slide(prs), [58, 92, 92, 92])
+        self.assertEqual(c.check_table_rows(prs), [])
+
+    def test_a_lone_decorative_dot_in_a_table_is_reported(self):
+        prs = deck()
+        self.grid(slide(prs), [58, 58, 58, 58], dot_row=3)
+        self.assertTrue(c.check_stray_dots(prs))
+        prs = deck()
+        self.grid(slide(prs), [58, 58, 58, 58])
+        self.assertEqual(c.check_stray_dots(prs), [])
+
+
+class ImageAndCard(unittest.TestCase):
+    def test_an_image_and_a_single_card_side_by_side_share_height(self):
+        prs = deck()
+        sl = slide(prs)
+        picture(sl, 712, 124, 496, 500)
+        box(sl, "Fondo barra", 72, 124, 600, 364)
+        self.assertTrue(c.check_image_card(prs))
+        prs = deck()
+        sl = slide(prs)
+        picture(sl, 712, 124, 496, 500)
+        box(sl, "Fondo barra", 72, 124, 600, 500)
+        self.assertEqual(c.check_image_card(prs), [])
+
+    def test_low_resolution_images_are_reported(self):
+        prs = deck()
+        picture(slide(prs), 100, 100, 546, 594, px=(440, 479))
+        self.assertTrue(c.check_image_resolution(prs))
+        prs = deck()
+        picture(slide(prs), 100, 100, 546, 594, px=(1200, 1300))
+        self.assertEqual(c.check_image_resolution(prs), [])
+
+
+class Emphasis(unittest.TestCase):
+    def test_no_sentence_is_larger_than_the_title(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "¿Qué es el DHCP?", 72, 44, 1136, 66, 34)
+        text(sl, "Texto", "La dirección se presta por un tiempo", 72, 200, 1136, 100, 36)
+        self.assertTrue(c.check_emphasis(prs))
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "¿Qué es el DHCP?", 72, 44, 1136, 66, 34)
+        text(sl, "Cifra", "500 000", 72, 200, 600, 100, 54)
+        self.assertEqual(c.check_emphasis(prs), [])
+
+
+class Repetition(unittest.TestCase):
+    def test_the_same_closing_bar_on_many_slides_is_reported(self):
+        prs = deck()
+        for _ in range(6):
+            sl = slide(prs)
+            text(sl, "Título", "Un título", 72, 44, 1136, 66, 34)
+            box(sl, "Fondo barra", 72, 609, 1136, 84)
+        self.assertTrue(c.check_repeated_closing(prs))
+        prs = deck()
+        for k in range(6):
+            sl = slide(prs)
+            text(sl, "Título", "Un título", 72, 44, 1136, 66, 34)
+            if k == 0:
+                box(sl, "Fondo barra", 72, 609, 1136, 84)
+        self.assertEqual(c.check_repeated_closing(prs), [])
+
+
+class SlideCounts(unittest.TestCase):
+    def build(self, per_theme):
+        prs = deck()
+        text(slide(prs), "Título", "Portada", 72, 200, 600, 100, 40)
+        for n, k in enumerate(per_theme, 1):
+            text(slide(prs), "Número", str(n), 72, 51, 150, 150, 88)
+            for _ in range(k):
+                text(slide(prs), "Título", "Contenido", 72, 44, 1136, 66, 34)
+        text(slide(prs), "Título", "Muchas gracias", 72, 300, 600, 100, 54)
+        return prs
+
+    def test_per_theme_and_per_outcome_ranges(self):
+        self.assertTrue(c.check_slide_counts(self.build([3, 5])))                       # theme 1 below 4
+        self.assertTrue(c.check_slide_counts(self.build([5, 5, 5]), {1: [1, 2, 3]}))      # 15 > ideal 14: ask first
+        self.assertEqual(c.check_slide_counts(self.build([5, 6]), {1: [1, 2]}), [])
+
+    def test_every_theme_at_the_maximum_is_reported(self):
+        self.assertTrue(c.check_slide_counts(self.build([6, 6, 6, 6])))
+
+
+@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "the glyph check measures with the macOS Arial files")
+class SectionNumber(unittest.TestCase):
+    def setUp(self):
+        c.use_fonts(FONTS)
+
+    def number(self, anchor, top_inset=0):
+        prs = deck()
+        sl = slide(prs)
+        box(sl, "Marco número", 72, 51, 150, 150)
+        tb = text(sl, "Número", "1", 72, 51, 150, 150, 88)
+        tf = tb.text_frame
+        tf.vertical_anchor = anchor
+        tf.paragraphs[0].alignment = PP_ALIGN.CENTER
+        tf.margin_top, tf.margin_bottom, tf.margin_left, tf.margin_right = top_inset * PX, 0, 0, 0
+        return prs
+
+    def test_a_number_not_centred_in_its_frame_is_reported(self):
+        self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
+
+    def test_a_centred_number_passes(self):
+        prs = self.number(MSO_ANCHOR.MIDDLE)
+        found = c.check_number_centering(prs)
+        if found:   # the ink of «1» is not where the line box is: move the box by the reported offsets
+            down, right = found[0][3]
+            tb = [s for s in prs.slides[0].shapes if s.name == "Número"][0]
+            tb.top, tb.left = int(tb.top + down * PX), int(tb.left + right * PX)
+        self.assertEqual(c.check_number_centering(prs), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

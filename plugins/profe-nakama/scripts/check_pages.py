@@ -1,12 +1,13 @@
 """Check the page layout of a generated practice/project DOCX without opening Word.
 
 Usage: PYTHONPATH=<python-docx deps> python3 check_pages.py file.docx
-Exit code 1 when a rule fails. Rules (user, 2026-10-12):
-- A table is never split across pages.
+Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
+- A table is never split across pages: every table keeps its rows together (no component is ever cut).
+- No blank page: a page break after a full page, with empty paragraphs before it, leaves an empty page.
 - A block (question + its list/table, kept together) that jumps to the next page must not leave
-  a gap larger than 15 % of the page at the bottom of the previous one.
+  a gap larger than 15% of the page at the bottom of the previous one.
 - No page starts with an empty line.
-- No page of the practice itself may hold less than 20 % content. The rubric and answer pages are
+- No page of the practice itself may hold less than 20% content. The rubric and answer pages are
   exempt from that minimum, but each must fit on ONE page.
 Short-answer questions are independent paragraphs: they may continue on the next page.
 The layout is an estimate built on docx_pages (Arial metrics, wrap, spacing, keep-with-next);
@@ -22,10 +23,11 @@ from docx.table import Table
 from docx_pages import blocks, eff_before, paragraph_lines, pt, resolve, row_heights, table_height
 
 MAX_GAP = 0.15
-LEADIN_GAP = 0.165   # shown as 16 %; 17 % or more must be reworked
+LEADIN_GAP = 0.165   # shown as 16%; 17% or more must be reworked
 LINE_TOL = 2.4   # calibrated on Word PDFs: the last line may end 2.2 pt past the margin
 RISK_PT = 8   # a block this close to the page end is a coin toss in Word
 MIN_FILL = 0.20
+BLANK_RISK = 0.85   # a page this full cannot take the empty paragraphs before a page break
 
 
 def splittable(table):
@@ -160,14 +162,25 @@ def check(path):
     section, after_break = "práctica", False
 
     def new_page():
-        nonlocal y
-        fills.append(y); sections.append(section); y = 0.0
+        nonlocal y, page_text
+        fills.append(y); sections.append(section); y = 0.0; page_text = False
 
 
+    page_text, empty_from = False, None   # whether the page holds visible text; where trailing empty paragraphs began
     for u in units(doc, width):
+        if u[0] == "break" and u[1] == "hard" and fills is not None:
+            # A page break after a full page: the empty paragraphs before it (and the paragraph that carries the
+            # break) spill onto a new page, which stays blank (creator, 2026-10-20: groups 4, 5 and 7 of the project).
+            if not page_text and (y > 0 or fills):
+                problems.append(f"página {len(fills) + 1}: página en blanco antes de «{u[2] or 'la sección siguiente'}»")
+            elif empty_from is not None and empty_from / height > BLANK_RISK:
+                problems.append(f"página {len(fills) + 1}: hay párrafos vacíos antes del salto de página y la página está casi llena "
+                                f"({empty_from / height:.0%}): Word puede pasarlos a otra página y dejar una página en blanco antes de "
+                                f"«{u[2] or 'la sección siguiente'}»")
         if u[0] == "break":
+            page_text, empty_from = False, None
             # «Page break before» on a heading: the rest of the page must not be a big gap (an outcome
-            # may leave up to 25 %; «Fuentes», the rubric and answer sections may start anywhere).
+            # may leave up to 25%; «Fuentes», the rubric and answer sections may start anywhere).
             if u[1] == "before" and y > 0 and len(fills) >= 2:
                 gap = (height - y) / height
                 free = u[2].startswith(("Fuentes", "Rúbrica", "Respuestas", "Hoja de respuestas", "Distribución"))
@@ -184,6 +197,11 @@ def check(path):
                        "respuestas" if label.startswith(("Respuestas", "Hoja de respuestas")) else
                        "distribución" if label.startswith("Distribución") else "práctica")
             after_break = False
+        if u[0] == "lines" and not u[2].strip():
+            if empty_from is None:
+                empty_from = y
+        elif u[0] in ("lines", "block"):
+            empty_from = None
         if u[0] == "lines":
             # An invisible carrier paragraph (exact height of 2 pt or less, e.g. the one that holds a page
             # break before a component) is not a visible empty line.
@@ -223,6 +241,8 @@ def check(path):
                 if k < len(hs) and y == 0 and k == 0:
                     pass
             POS.append((len(fills) + 1, y, "fin: " + u[2]))
+            if u[2].strip():
+                page_text = True
         else:
             _, h, label, has_table = u[:4]
             if h > height:
@@ -230,7 +250,7 @@ def check(path):
             first_el = u[4] if len(u) > 4 else None
             leads = first_el is not None and first_el.tag == qn("w:p") and \
                 "".join(t.text or "" for t in first_el.iter(qn("w:t"))).rstrip().endswith(":")
-            # creator, 2026-10-13: a block opened by a text that introduces a component may leave up to 16 %
+            # creator, 2026-10-13: a block opened by a text that introduces a component may leave up to 16%
             limit_here = 0.25 if label.startswith("Resultado de aprendizaje") else (LEADIN_GAP if leads else MAX_GAP)
             if y > 0 and (height - y) / height > limit_here and abs(height - y - h) < RISK_PT:
                 # Within the estimate's error (calibrated ±5 pt against Word): Word may decide either way.
@@ -239,7 +259,7 @@ def check(path):
                                 f"({height - y - h:+.0f} pt); Word podría pasarlo a la siguiente y dejar un hueco de {(height - y) / height:.0%}")
             if y + h > height and y > 0:
                 gap = (height - y + blank_tail) / height   # the blank the reader sees
-                limit = limit_here   # an outcome may start a page with < 25 % left; a lead-in block up to 16 %
+                limit = limit_here   # an outcome may start a page with < 25% left; a lead-in block up to 16%
                 if gap > limit:
                     JUMPS.append(u[4] if len(u) > 4 else None)
                     problems.append(f"página {len(fills) + 1}: hueco de {gap:.0%} porque «{label}» pasa entero a la página siguiente")
@@ -247,7 +267,7 @@ def check(path):
             if y == 0 and len(u) > 5:
                 h -= u[5]
             POS.append((len(fills) + 1, y, label))
-            y += h; blank_tail = 0.0
+            y += h; blank_tail = 0.0; page_text = True
     # Air around objects: a table or a picture never sits glued to the text above or below it.
     from docx.text.paragraph import Paragraph as _P
     def _txt(el): return "".join(x.text or "" for x in el.iter(qn("w:t"))).strip()
@@ -301,6 +321,12 @@ def check(path):
                         for w in run.text.split():
                             if f.getlength(w) / _pd.SCALE > usable:
                                 problems.append(f"palabra cortada en una celda: «{w}»")
+    # No component is ever cut (creator's golden rule, 2026-10-20): a table whose rows do not keep together may be split
+    # by Word between pages whatever the estimate says (the Antología's plain tables on pages 24/25 and 28/29).
+    for tbl in doc.tables:
+        if splittable(tbl):
+            problems.append(f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» no mantiene sus filas juntas: Word puede cortarla "
+                            "entre dos páginas (debe pasar entera a la página siguiente)")
     fills.append(y); sections.append(section)
     for n, (f, sec_name) in enumerate(zip(fills, sections), 1):
         share = f / height

@@ -1240,9 +1240,9 @@
    "quality": {
     "robin": {
      "first_try": false,
-     "corrections": 2,
+     "corrections": 3,
      "issues": 0,
-     "note": "Antología: tablas cortadas entre páginas 24-25 y 28-29"
+     "note": "Tablas cortadas (24/25, 28/29) y hueco al pie de la página 36 (creador, 2026-10-20)"
     },
     "brook": {
      "first_try": false,

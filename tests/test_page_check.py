@@ -211,6 +211,39 @@ class PageModel(unittest.TestCase):
         self.assertTrue(blocks[0][3])                       # the block holds the table
         self.assertAlmostEqual(blocks[0][1], docx_pages.table_height(box, WIDTH) + 12)
 
+    def test_a_table_whose_rows_do_not_keep_together_fails(self):
+        # Q1 (creator, 2026-10-20): Word split the Antología's plain tables on pages 24/25 and 28/29.
+        doc = Document()
+        self.table(doc, rows=4)
+        _, problems = self.check(doc)
+        self.assertTrue(any("no mantiene sus filas juntas" in p for p in problems), problems)
+        kept = Document()
+        t = self.table(kept, rows=4)
+        for row in list(t.rows)[:-1]:
+            for cell in row.cells:
+                cell.paragraphs[0].paragraph_format.keep_with_next = True
+        _, problems = self.check(kept)
+        self.assertFalse(any("no mantiene sus filas juntas" in p for p in problems), problems)
+
+    def test_empty_paragraphs_before_a_page_break_on_a_full_page_fail(self):
+        # Q18 (creator, 2026-10-20): groups 4, 5 and 7 of the project left a blank page before the rubric.
+        doc = Document()
+        lines_of(doc, 56, 10.8)                             # 93% of the page
+        exact(doc.add_paragraph(), 12)
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        exact(doc.add_paragraph("Rúbrica"), 12)
+        _, problems = self.check(doc)
+        self.assertTrue(any("página en blanco" in p for p in problems), problems)
+
+    def test_a_page_break_after_a_page_with_room_passes(self):
+        doc = Document()
+        lines_of(doc, 30, 10.8)
+        exact(doc.add_paragraph(), 12)
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        exact(doc.add_paragraph("Rúbrica"), 12)
+        _, problems = self.check(doc)
+        self.assertFalse(any("página en blanco" in p for p in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,18 @@ Cada versión lista las reglas que cambiaron, agrupadas por tipo de documento. C
 
 Las reglas para elegir el número de versión están en `CLAUDE.md`, en la raíz del repositorio.
 
+## Pendiente de publicar
+
+Reglas nuevas tras la revisión completa de una unidad por el creador (2026-10-20). El número de versión se decide al publicar.
+
+- **Todos los documentos:** nunca nombres de ciudades, cantones o regiones en ejemplos, casos ni títulos; nombres de casos sencillos, como los escribiría una persona («El hostal», «Pulpería», «Salón de belleza»), sin juegos de palabras, sin «de don/doña», sin «de los» ni calificativos de más; porcentajes sin espacio («94%»); nunca glosario; sin asteriscos ni acentos graves visibles; figuras numeradas sin saltos; las columnas con números, letras o «Sí»/«No» van centradas y las tablas de puntos terminan con una fila «Total»; ante cualquier duda se pregunta, nunca se supone.
+- **Rúbricas (prácticas, proyecto y examen):** solo «Logrado (3 pts)», «En proceso (2 pts)» y «No logrado (0 pts)»; «Logrado» cuando todo está hecho correctamente, «No logrado» solo cuando no hace nada o todo es erróneo, «En proceso» todo lo que queda en medio.
+- **Antología:** ninguna tabla se corta entre páginas: pasa entera a la página siguiente, agregando texto antes; los espacios grandes al final de una página se llenan con contenido. Sin glosario.
+- **Proyecto:** nunca una página en blanco antes de la rúbrica; temas de grupo concretos, sin hogares individualizados.
+- **Examen:** «Valor porcentual: 25%»; un caso vale de 2 a 5 puntos; nombres de casos sin ciudad.
+- **Presentación:** portada solo con la unidad y la persona docente; «Muchas gracias» solo con el nombre de la persona docente; número de sección centrado; imágenes modernas, nítidas y acordes al texto; filas de tabla de igual altura; ningún texto mayor que el título; sin puntos sueltos; imagen y tarjeta vecinas de la misma altura; cada presentación única, con 3 o 4 tipos de tarjetas y diapositivas que cambian el ritmo; animación una por una solo cuando la persona docente explica cada elemento; la cantidad de diapositivas sale de cada resultado de aprendizaje, nunca de otra presentación.
+- **Diagnóstico (chopper):** revisa todo lo anterior, con pasos de lectura para nombres, lugares, imágenes, variedad y animación.
+
 ## 1.0.0
 
 Primera versión publicada.

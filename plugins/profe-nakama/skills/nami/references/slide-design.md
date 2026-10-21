@@ -23,6 +23,19 @@ These defects reached the user after many iterations and are unacceptable. Every
 - **Examples are explainable at first sight.** A teacher must be able to explain a diagram from what the slide shows. Label every input, operation and output, use the same label on every parallel arrow, and avoid ambiguous words (e.g. «Nota: 85» can read as a grade; say what the data is and what changed).
 - **Diverse contexts.** Do not set every example in a school. Be creative and vary settings so students see that knowledge applies everywhere, preferring everyday situations they can understand without much explanation; settings the user once listed (bank, zoo, amusement park…) are only illustrations, not a closed list. **Authorities make sense:** when a case names an authority or role (ministry, principal, coordinator, counsellor, teacher, bank, company area…), it must be the one that really has that responsibility; never insert an institution just because of the setting (e.g. do not add the MEP to every school case). See [shared documents](../../luffy/references/shared-documents.md).
 
+## Rules from the complete unit review (creator, 2026-10-20)
+
+Each point below was sent back by the creator; `scripts/pptx_checks.py` checks the ones marked (checked), the rest are looked at on the rendered previews before delivery.
+
+- **Each deck is unique and distinctive («es OBLIGACIÓN que cada PPT sea única y distintiva»).** Never repeat the same closing element (e.g. a full-width dark card at the foot) on slide after slide or from one deck to the next (checked: the same full-width bar at the foot on more than a quarter of the content slides fails). Vary shapes, layouts and compositions inside the design system.
+- **Several card types, chosen per content:** define 3–4 card types in the design system (e.g. inverted colours, dashed border only, a tone of the palette, a plain outline) and use them all where they fit; plan slides that change the rhythm (a full-bleed image, a big figure, a quote) and dark contrasting slides between light ones. A flat deck with one card type repeated is rejected.
+- **No plain, empty-looking slides:** a slide with only text on a flat background needs an image or supporting shapes that carry meaning.
+- **Emphasis is never bigger than the title (checked):** a highlighted sentence keeps a size at or below the title's; it is emphasised with a shape or element (a band, a frame, a marker), never with a larger font.
+- **Tables (checked):** every body row has the same height: shorten the text that wraps to two lines, or give all rows the height of the tallest with the text vertically centred.
+- **No stray decorative dots (checked):** a dot, LED or marker appears on every sibling or on none; never a lone dot at the end of one table row.
+- **An image and a single card side by side have the same height and top (checked).**
+- **Section number centred (checked):** the theme number on a section slide is centred by its visible glyph in its frame, vertically and horizontally (digits have no descender, so a centred text line leaves the glyph high: move it down by the measured offset).
+
 ## Figures the exam can reuse (creator, 2026-10-12)
 
 - Use a diagram or figure (icons and shapes) only when it truly supports the knowledge: it explains it best, reinforces it or makes it understandable. Never add figures just to have exam material; decide by analysis. When such a figure exists, the exam's identification items can reuse it (a similar redrawn image in the Word exam keeps the MEP rule that the figure must resemble one seen in class).
@@ -36,6 +49,8 @@ These defects reached the user after many iterations and are unacceptable. Every
 
 ## 6. Fixed standard for cover, section and closing slides
 
+- **Cover (creator, 2026-10-20; checked):** only the unit of study (the literal unit title) and the teacher's name. Never «Especialidad», «Nivel», «Subárea» or the school year.
+- **Closing slide (creator, 2026-10-20; checked):** only «Muchas gracias» and the teacher's name; no unit title, labels or decorative status texts.
 - Creative layouts apply to content slides only. Cover, section-title and closing slides use ONE consistent layout across the whole deck (same image position, orientation and size, same title/subtitle placement). Never vary them per section.
 - Every section slide carries the theme's consecutive number, starting at 1 for the first theme (e.g. a large «1» … «5»), in the same position on all section slides.
 - Text inside pills, badges, labels and cards is vertically and horizontally centered in its container; never leave text hugging one edge of a large container. When a card holds a big number plus a short text, center both vertically as a group. Verify it programmatically (every text box inside a card, pill or badge has middle vertical anchor and the card is sized to its content) and visually on every preview; the parent must inspect all previews before delivery, because automated checks missed top-hugging text once.
@@ -47,13 +62,16 @@ These defects reached the user after many iterations and are unacceptable. Every
 
 ## 7. Numbers, units and chart labels
 
-- Attach the percent sign to the value with no space and at a smaller scale than the number when the number is a display figure: «20%», never «20 %» with a gap. Apply it everywhere in the deck.
+- Attach the percent sign to the value with no space and at a smaller scale than the number when the number is a display figure: «20%», never «20 %» with a gap (creator: «94%», never «94 %», in every document). Apply it everywhere in the deck.
 - A large standalone figure (e.g. a reading on a device screen) is perfectly centered in its container while it is the only content; supporting labels appear below it later.
 - Chart tags and captions say what the chart represents (e.g. «Nivel del tanque durante el día», «Consumo por hora»), not «Datos ilustrativos»; the fictional nature is already obvious in a teaching example.
 - Native charts do not inherit the deck fonts: explicitly set axes, tick labels, titles, data labels and legend to the deck's body font, and set the theme's major/minor fonts to the deck fonts so nothing falls back to Calibri or Aptos. Verify in the PowerPoint export.
 - Set the proofing language of every text run to Spanish (es-CR) so PowerPoint does not underline correct words; never style plain text as a hyperlink.
 
 ## 8. Image quality
+
+- **Modern and beautiful, always (creator, 2026-10-20):** people and homes look western, modern and upper-middle-class (white, Black or Latino people), in bright, tidy, current settings. Never an old living room, an old house, worn furniture or dated equipment, and never a pixelated or low-quality image (checked: an image with fewer than 1.5 pixels per design pixel looks blurry on a 1920-pixel projector).
+- **The image shows what the slide says:** look at each candidate against the slide's text before placing it; a blueprint is not a network diagram, and a laptop does not illustrate a slide about something else. If no free image shows the content, leave a labelled replaceable frame.
 
 - Use free-licensed images that look professional: bright, well lit, sharp, well composed, clean. No dark, blurry, shadowy or amateur snapshots unless the content specifically requires darkness.
 - Show attractive contexts: tidy, modern, middle-to-upper-class homes, schools and workplaces, unless the topic explicitly deals with situations that call for something else. Never use images of deterioration, poverty, neglect or visually unpleasant places.

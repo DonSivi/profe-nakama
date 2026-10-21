@@ -39,7 +39,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 1. Ask the questions of «Before building», one at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/exam/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`).
 3. Build with `scripts/exam_docx.py <spec.json> "<material folder>/examen/Examen <Unit title>.docx"`.
-4. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>`; set the spec's `paginas` to the real exam page count.
+4. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>` and `python3 scripts/content_checks.py <file>`; set the spec's `paginas` to the real exam page count.
 5. Show the exam with the coverage per instrument and the points per learning outcome, stop for approval, then hand back to luffy.
 
 ### Performance exam

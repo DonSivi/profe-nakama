@@ -109,6 +109,24 @@ class Diagnosis(unittest.TestCase):
         cat = next(c for c in report["categorias"] if c["categoria"] == "practicas")
         self.assertTrue(any(h["tipo"] == "carpeta" for h in cat["hallazgos"]))
 
+    def test_text_rules_are_part_of_the_diagnosis(self):
+        # Quality round (creator, 2026-10-20): AI-pattern case names and geographic names reach chopper's report.
+        doc(self.job / "practicas" / "RA2" / "Práctica 1 RA2 - El enrutador de don Mario.docx", kind="practica")
+        report, _ = diagnose(self.job)
+        self.assertIn("contenido", findings(report, "practicas", "Práctica 1 RA2 - El enrutador de don Mario.docx"))
+
+    def test_deck_rules_run_without_the_fonts_folder(self):
+        from pptx import Presentation
+        prs = Presentation()
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        tb = sl.shapes.add_textbox(0, 0, 3000000, 500000)
+        tb.text_frame.text = "ESPECIALIDAD"
+        path = self.job / "presentaciones" / f"{UNIT}.pptx"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        prs.save(path)
+        report, _ = diagnose(self.job)
+        self.assertIn("presentacion", findings(report, "presentaciones", f"{UNIT}.pptx"))
+
     def test_exit_code_signals_findings(self):
         self.assertEqual(self.code, 1)
 

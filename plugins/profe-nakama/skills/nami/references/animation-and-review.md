@@ -42,11 +42,13 @@ Record structural/schema, content, static visual and playback statuses independe
 
 ### Animation analysis, not one rule (user, 2026-10-12)
 
+- **Sequential only when the teacher reads item by item (creator, 2026-10-20):** reveal elements one click at a time only when the teacher will explain them one by one; when they belong together and are read as one idea (e.g. short bullet cards that complete one sentence, as on «Cómo actualizar el firmware»), they enter together, staggered automatically from one click. Three cards the teacher explains one after another (each with its own explanation) do go one per click. Decide per slide by asking «will the teacher stop on each one?», and write the decision in the storyboard.
+
 - **Sibling items appear one by one.** Pills, chips, cards and list items that enumerate parallel ideas each get their own step, in reading order: never several items in one step. A closing banner that sums them up comes after the last item.
 - **Explanations follow automatically.** When a text, card or banner explains what is on screen (e.g. the dark banner that gives the meaning of two percentage cards, or the conclusion of a diagram), it appears automatically after the element it explains (After Previous), not behind an extra click; otherwise the teacher may present an element without its meaning. Purely complementary information may wait for a click. Decide this per slide by analysis and record the decision in the storyboard.
 - **Never leave the title and intro alone (user, 2026-10-12).** An intro sentence ending in «:» or announcing a table, cards or a diagram needs that element to make sense: the first content block (a table's header plus first row, the first card, the diagram) appears automatically right after the intro. A slide that shows only a title and a sentence while waiting for a click is a defect.
 - **Series: one after another, automatically.** A long series of short items (chips, labels) appears one after another automatically from a single click, followed by its closing banner; never one click per chip. Clicks are for items the teacher discusses one at a time (table rows, step cards).
-- **Numbers carry their meaning.** A statistic (e.g. 99,9 %) always says «of what» on the slide (the percentage of the year in service) before or together with it.
+- **Numbers carry their meaning.** A statistic (e.g. 99,9%) always says «of what» on the slide (the percentage of the year in service) before or together with it.
 - **The verifier checks:** no step that reveals two or more sibling items; no explanatory element left behind a click right after the element it explains (flag it for review); every shape animated exactly once.
 
 ### Visual QA is mandatory (user, 2026-10-12)

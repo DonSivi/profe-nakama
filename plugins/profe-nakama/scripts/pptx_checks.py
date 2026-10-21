@@ -1,7 +1,11 @@
 """Comprobaciones de una presentación de profe-nakama: métricas reales de fuentes, ajuste de texto, solapes, tamaños
-mínimos, centrado en contenedores, alcance, paquete, movimiento (transiciones y clics) y fuentes incrustadas.
+mínimos, centrado en contenedores, alcance, paquete, movimiento (transiciones y clics) y fuentes incrustadas; y las
+reglas de la ronda de calidad (creador, 2026-10-20): portada solo con unidad y docente, número de sección centrado por su
+glifo, filas de tabla de igual altura, sin puntos decorativos sueltos, imagen y tarjeta vecinas de igual altura, imágenes
+sin baja resolución, ningún texto mayor que el título, sin el mismo cierre repetido, «Muchas gracias» solo con el nombre
+de la persona docente y la cantidad de diapositivas por tema y por RA.
 
-El ajuste usa las métricas reales de las fuentes del trabajo (Pillow/FreeType, +4 % de margen por kerning); es una
+El ajuste usa las métricas reales de las fuentes del trabajo (Pillow/FreeType, +4% de margen por kerning); es una
 APROXIMACIÓN y nunca abre Microsoft PowerPoint.
 
 Convenciones de nombres del generador de presentaciones: una forma cuyo nombre empieza con «~» es decoración
@@ -324,6 +328,274 @@ def recenter_slide(slide):
     walk(slide.shapes)
 
 
+# ---------------------------------------------------------------- reglas de la ronda de calidad (creador, 2026-10-20)
+def _texts(slide):
+    return [sh for sh in iter_shapes(slide.shapes) if _has_text(sh)]
+
+
+def _max_size(sh):
+    return max((r[1] for p in sh.text_frame.paragraphs for r in paragraph_runs(p) if r[0].strip()), default=0)
+
+
+def _is_section(slide):
+    """A section slide shows the theme number alone in big type (1 or 2 digits, 60 pt or more)."""
+    return any(re.fullmatch(r"\d{1,2}", sh.text_frame.text.strip()) and _max_size(sh) >= 60 for sh in _texts(slide))
+
+
+def _title(slide):
+    return next((sh for sh in _texts(slide) if sh.name.startswith("Título")), None)
+
+
+def _is_thanks(slide):
+    return any(re.fullmatch(r"muchas gracias[.!]*", sh.text_frame.text.strip(), re.I) for sh in _texts(slide))
+
+
+def check_cover(prs):
+    """Q5: the cover holds only the unit of study and the teacher's name; never «Especialidad» or «Nivel»."""
+    if not len(prs.slides):
+        return []
+    out = []
+    for sh in _texts(prs.slides[0]):
+        m = re.search(r"\b(especialidad|nivel|subárea|sección|año lectivo|curso lectivo)\b", sh.text_frame.text, re.I)
+        if m:
+            out.append((1, sh.name, f"la portada muestra «{sh.text_frame.text.strip()[:40]}»: solo van la unidad de estudio y "
+                        "el nombre de la persona docente", ""))
+    return out
+
+
+def check_thanks(prs, teacher=None):
+    """Q16: the «Muchas gracias» slide shows only «Muchas gracias» and the teacher's name."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        if not _is_thanks(slide):
+            continue
+        others = [sh.text_frame.text.strip() for sh in _texts(slide)
+                  if not re.fullmatch(r"muchas gracias[.!]*", sh.text_frame.text.strip(), re.I)]
+        allowed = [teacher] if teacher else others[:1] if len(others) == 1 else []
+        extra = [t for t in others if t not in allowed]
+        if extra:
+            out.append((idx, "Muchas gracias", "además de «Muchas gracias» y el nombre de la persona docente muestra: "
+                        + " / ".join("«" + t.replace("\n", " ")[:30] + "»" for t in extra), ""))
+        if teacher and teacher not in others:
+            out.append((idx, "Muchas gracias", f"falta el nombre de la persona docente («{teacher}»)", ""))
+    return out
+
+
+def _cells(slide):
+    """Cells of shape-built tables (shapes named «Celda…»/«Fila…») grouped by column, and native tables."""
+    cols = {}
+    for sh in iter_shapes(slide.shapes):
+        if sh.name.startswith(("Celda", "Fila")) and not _has_text(sh):
+            cols.setdefault(round(sh.left / EMU_PX), []).append(sh)
+    return [sorted(v, key=lambda s: s.top) for v in cols.values() if len(v) >= 3]
+
+
+def check_table_rows(prs, tol_px=2):
+    """Q10: every body row of a table has the same height (shorten the text or give every row the same height)."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        bad = None
+        for col in _cells(slide):
+            hs = [round(c.height / EMU_PX) for c in col[1:]]
+            if max(hs) - min(hs) > tol_px:
+                bad = hs
+        for sh in iter_shapes(slide.shapes):
+            if getattr(sh, "has_table", False) and sh.has_table:
+                hs = [round(r.height / EMU_PX) for r in list(sh.table.rows)[1:]]
+                if len(hs) >= 2 and max(hs) - min(hs) > tol_px:
+                    bad = hs
+        if bad:
+            out.append((idx, "tabla", f"filas de alturas distintas ({', '.join(str(h) for h in bad)} px): todas las filas "
+                        "miden lo mismo, con el texto centrado verticalmente", ""))
+    return out
+
+
+def check_stray_dots(prs, max_px=24, near_px=30):
+    """Q13: no decorative dot inside a table that the other rows do not have (the yellow dot on the last row)."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        cols = _cells(slide)
+        if not cols:
+            continue
+        cells = [c for col in cols for c in col]
+        x0, y0 = min(c.left for c in cells) - near_px * EMU_PX, min(c.top for c in cells) - near_px * EMU_PX
+        x1 = max(c.left + c.width for c in cells) + near_px * EMU_PX
+        y1 = max(c.top + c.height for c in cells) + near_px * EMU_PX
+        rows = max(len(col) for col in cols)
+        dots = [sh for sh in iter_shapes(slide.shapes) if not sh.name.startswith("~") and not _has_text(sh)
+                and sh.width <= max_px * EMU_PX and sh.height <= max_px * EMU_PX
+                and x0 <= sh.left <= x1 and y0 <= sh.top <= y1]
+        if 0 < len(dots) < rows - 1:
+            out.append((idx, dots[0].name, f"{len(dots)} punto(s) decorativo(s) suelto(s) en una tabla de {rows} filas", ""))
+    return out
+
+
+def _frame_of(slide, pic):
+    holders = [s for s in iter_shapes(slide.shapes) if s.shape_type == 1 and s is not pic and _inside(bbox(s), bbox(pic))]
+    return min(holders, key=lambda s: s.width * s.height) if holders else pic
+
+
+def check_image_card(prs, tol_px=3):
+    """Q15: an image and a single card side by side have the same height (and start at the same height)."""
+    out = []
+    H = prs.slide_height
+    for idx, slide in enumerate(prs.slides, 1):
+        leaves = list(iter_shapes(slide.shapes))
+        for pic in [s for s in leaves if s.shape_type == 13 and s.width > 150 * EMU_PX]:
+            fr = _frame_of(slide, pic)
+            fb = bbox(fr)
+            side = [s for s in leaves if s.shape_type == 1 and s is not fr and not s.name.startswith("~")
+                    and s.width > 150 * EMU_PX and s.height > 80 * EMU_PX and s.height < 0.9 * H
+                    and (s.left >= fb[2] - 2 * EMU_PX or s.left + s.width <= fb[0] + 2 * EMU_PX)
+                    and min(fb[3], s.top + s.height) - max(fb[1], s.top) > 40 * EMU_PX]
+            side = [s for s in side if not any(o is not s and _inside(bbox(o), bbox(s)) for o in side)]
+            if len(side) == 1:
+                card = side[0]
+                if abs(card.top - fr.top) > tol_px * EMU_PX or abs(card.height - fr.height) > tol_px * EMU_PX:
+                    out.append((idx, card.name, f"la imagen mide {fr.height / EMU_PX:.0f} px de alto y la tarjeta de al lado "
+                                f"{card.height / EMU_PX:.0f} px: deben medir lo mismo", ""))
+    return out
+
+
+MIN_PX_PER_DESIGN_PX = 1.5   # the 1280-wide design canvas is projected at 1920 px: fewer pixels look blurry
+
+
+def check_image_resolution(prs, minimum=MIN_PX_PER_DESIGN_PX):
+    """Q7: no low-resolution photo (it looks pixelated on the projector)."""
+    import io
+    from PIL import Image
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in iter_shapes(slide.shapes):
+            if sh.shape_type != 13 or sh.width < 100 * EMU_PX:
+                continue
+            try:
+                w, h = Image.open(io.BytesIO(sh.image.blob)).size
+            except Exception:
+                continue
+            vw, vh = w * (1 - sh.crop_left - sh.crop_right), h * (1 - sh.crop_top - sh.crop_bottom)
+            ratio = min(vw / (sh.width / EMU_PX), vh / (sh.height / EMU_PX))
+            if ratio < minimum:
+                out.append((idx, sh.name, f"imagen de baja resolución ({w}×{h} px para {sh.width / EMU_PX:.0f}×"
+                            f"{sh.height / EMU_PX:.0f} del diseño): se ve pixelada al proyectar", ""))
+    return out
+
+
+def check_emphasis(prs):
+    """Q11: a highlighted sentence is never larger than the slide's title (emphasise with a shape instead)."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        title = _title(slide)
+        if title is None or _is_section(slide) or _is_thanks(slide) or (idx == 1 and len(prs.slides) > 1):
+            continue
+        top = _max_size(title)
+        for sh in _texts(slide):
+            if sh is title:
+                continue
+            for p in sh.text_frame.paragraphs:
+                for t, size, face, bold in paragraph_runs(p):
+                    figure = re.fullmatch(r"[\d\s.,%+×x-]+", t.strip() or "0") is not None
+                    if t.strip() and not figure and size > top + 0.01:
+                        out.append((idx, sh.name, f"texto de {size:.0f} pt, mayor que el título ({top:.0f} pt)", t[:40]))
+                        break
+    return out
+
+
+def check_repeated_closing(prs, share=1 / 4):
+    """Q9: the same closing element (a full-width bar at the foot) is not repeated slide after slide."""
+    W, H = prs.slide_width, prs.slide_height
+    content, with_bar = 0, []
+    for idx, slide in enumerate(prs.slides, 1):
+        if _title(slide) is None or _is_section(slide) or _is_thanks(slide) or idx == 1:
+            continue
+        content += 1
+        if any(sh.shape_type == 1 and not sh.name.startswith("~") and sh.width >= 0.85 * W and sh.top >= 0.5 * H
+               for sh in iter_shapes(slide.shapes)):
+            with_bar.append(idx)
+    if content >= 3 and len(with_bar) > max(2, content * share):
+        return [(with_bar[0], "barra de cierre", f"la misma barra a todo lo ancho al pie se repite en {len(with_bar)} de "
+                 f"{content} diapositivas: cada presentación es única, varíe formas y composiciones", "")]
+    return []
+
+
+THEME_RANGE, OUTCOME_RANGE, OUTCOME_IDEAL = (4, 6), (10, 20), (10, 14)
+
+
+def theme_slide_counts(prs):
+    """Content slides per theme: the slides after each section slide, without the closing «Muchas gracias»."""
+    counts, current = [], None
+    for slide in prs.slides:
+        if _is_section(slide):
+            counts.append(0); current = len(counts) - 1
+        elif current is not None and not _is_thanks(slide):
+            counts[current] += 1
+    return counts
+
+
+def check_slide_counts(prs, outcomes=None):
+    """Q17: content slides per theme 4–6 and per learning outcome 10–20 (ideal 10–14, above it only with the teacher's
+    approval); every theme at the same maximum means the size was copied, not analysed. outcomes: {RA: [theme numbers]}."""
+    counts = theme_slide_counts(prs)
+    out = []
+    for n, k in enumerate(counts, 1):
+        if not THEME_RANGE[0] <= k <= THEME_RANGE[1]:
+            out.append((n, f"tema {n}", f"{k} diapositivas de contenido; el rango por tema es de 4 a 6", ""))
+    for ra, themes in sorted((outcomes or {}).items()):
+        k = sum(counts[t - 1] for t in themes if 0 < t <= len(counts))
+        if not OUTCOME_RANGE[0] <= k <= OUTCOME_RANGE[1]:
+            out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido; el rango por RA es de 10 a 20", ""))
+        elif k > OUTCOME_IDEAL[1]:
+            out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido, más que el ideal (10 a 14): solo con la aprobación "
+                        "de la persona docente, explicando por qué", ""))
+    if len(counts) >= 3 and len(set(counts)) == 1 and counts[0] == THEME_RANGE[1]:
+        out.append((0, "presentación", f"los {len(counts)} temas tienen exactamente {counts[0]} diapositivas, el máximo: el "
+                    "tamaño sale del análisis del contenido de cada tema, nunca de copiar el de otra presentación", ""))
+    return out
+
+
+def check_number_centering(prs, tol_px=4):
+    """Q6: a big number (section number, badge) is centred by its visible glyph in its frame, vertically and
+    horizontally. Needs use_fonts(). Returns (slide, name, message, (px to move down, px to move right))."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        leaves = list(iter_shapes(slide.shapes))
+        for sh in leaves:
+            if not (_has_text(sh) and re.fullmatch(r"\d{1,3}", sh.text_frame.text.strip()) and _max_size(sh) >= 40):
+                continue
+            cx, cy = sh.left + sh.width / 2, sh.top + sh.height / 2
+            frames = [s for s in leaves if s is not sh and s.shape_type == 1 and s.left <= cx <= s.left + s.width
+                      and s.top <= cy <= s.top + s.height and s.width < 4 * sh.width and s.height < 4 * sh.height]
+            fr = min(frames, key=lambda s: s.width * s.height) if frames else sh
+            lay = preview.layout(sh._element.find(".//p:txBody", NS), sh.width / EMU_PX, sh.height / EMU_PX)
+            ink = preview.visible_text_bbox(lay)
+            if ink is None:
+                continue
+            top = (sh.top - fr.top) / EMU_PX + ink[1]
+            bottom = fr.height / EMU_PX - ((sh.top - fr.top) / EMU_PX + ink[3])
+            left = (sh.left - fr.left) / EMU_PX + ink[0]
+            right = fr.width / EMU_PX - ((sh.left - fr.left) / EMU_PX + ink[2])
+            if abs(top - bottom) > tol_px or abs(left - right) > tol_px:
+                out.append((idx, sh.name, f"número «{sh.text_frame.text.strip()}» no centrado en su recuadro: arriba {top:.0f} px, "
+                            f"abajo {bottom:.0f} px, izquierda {left:.0f} px, derecha {right:.0f} px", ((bottom - top) / 2, (right - left) / 2)))
+    return out
+
+
+def quality_round(prs, outcomes=None, teacher=None, fonts=False):
+    """Every quality-round deck check, as (title, problems) groups."""
+    groups = [("portada con datos de más", check_cover(prs)),
+              ("diapositiva final con datos de más", check_thanks(prs, teacher)),
+              ("tabla con filas de alturas distintas", check_table_rows(prs)),
+              ("punto decorativo suelto", check_stray_dots(prs)),
+              ("imagen y tarjeta de alturas distintas", check_image_card(prs)),
+              ("imagen de baja resolución", check_image_resolution(prs)),
+              ("texto mayor que el título", check_emphasis(prs)),
+              ("elemento de cierre repetido", check_repeated_closing(prs)),
+              ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
+    if fonts:
+        groups.append(("número no centrado", check_number_centering(prs)))
+    return groups
+
+
 # ---------------------------------------------------------------- texto
 def slide_texts(prs):
     out = []
@@ -431,6 +703,7 @@ def main(argv):
               ("Formas encimadas o fuera de la diapositiva", check_overlap(prs)), ("Contenido no centrado en su contenedor", check_centering(prs)),
               ("Etiquetas fuera del borde de la pantalla", check_pills_inset(prs)),
               ("Términos fuera del alcance de la unidad", check_scope(slide_texts(prs), terms))]
+    report += [(t[0].upper() + t[1:], pr) for t, pr in quality_round(prs, fonts=True)]
     motion = motion_report(deck)
     report.append(("Elementos que entran «con anterior»", [(i, m["slide"], f'{m["with_prev"]} nodo(s)', "")
                                                          for i, m in enumerate(motion, 1) if m["with_prev"]]))
