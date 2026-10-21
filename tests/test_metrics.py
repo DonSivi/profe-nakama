@@ -556,8 +556,12 @@ class Results(unittest.TestCase):
 
     def test_a_version_shows_its_highlight_and_nothing_when_it_has_none(self):
         data = self.data(self.five_versions(), {"2.0.0": "Clover se suma a la tripulación."})
-        self.assertEqual(data["versions"][-1]["highlight"], "Clover se suma a la tripulación.")
+        self.assertEqual(data["versions"][-1]["highlight"], ["Clover se suma a la tripulación."])
         self.assertIsNone(data["versions"][0]["highlight"])
+
+    def test_a_version_highlight_can_be_several_paragraphs(self):
+        data = self.data(self.five_versions(), {"2.0.0": ["Lo memorable.", "Sus pilares.", "Lo importante."]})
+        self.assertEqual(data["versions"][-1]["highlight"], ["Lo memorable.", "Sus pilares.", "Lo importante."])
 
     def test_token_kinds_add_up_context_input_and_output_with_their_cost(self):
         s = Session()

@@ -288,6 +288,12 @@ def _highlights(path=None):
         return {}
 
 
+def _paragraphs(text):
+    """A version's highlight as a list of paragraphs (versions.json holds one string or several), or None."""
+    paras = [text] if isinstance(text, str) else list(text or [])
+    return [x for x in paras if x and x.strip()] or None
+
+
 RAW_KINDS = {"releido": "cache_read_tokens", "guardado": "cache_write_tokens", "entrada": "input_tokens",
              "salida": "output_tokens"}
 
@@ -376,7 +382,7 @@ def _versions(runs, highlights=None):
                  for k, raw in (("contexto", ["releido"]), ("entrada", ["guardado", "entrada"]), ("salida", ["salida"]))}
         out.append({
             "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
-            "legacy": parts.pop("legacy"), "highlight": highlights.get(key) or None,
+            "legacy": parts.pop("legacy"), "highlight": _paragraphs(highlights.get(key)),
             "beta": bool(run.get("beta")), "beta_reason": run.get("beta_reason") if run.get("beta") else None,
             # the mean of each RA really measured, apart from the arranque and the cierre, which happen once
             "por_ra": {k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4) if parts["ras"] else None
@@ -470,6 +476,7 @@ mark { background: none; color: var(--red); font-weight: 700; }
 .head { padding: 26px 0 8px; }
 .titlerow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap: balance; }
+.lead p { margin: 0 0 12px; } .lead p:last-child { margin: 0; }
 .lead { font-size: 18px; color: var(--ink-2); margin: 14px 0 0; max-width: 92ch; text-wrap: pretty; }
 .lead b { color: var(--ink); }
 
@@ -721,7 +728,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 <main class="wrap">
   <section class="view" id="home" aria-labelledby="h-home">
     <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
-      <p class="lead" id="lead"></p><div class="scale" data-scale hidden></div></div>
+      <div class="lead" id="lead"></div><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
     <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
     <div class="detail" id="detail"></div>
@@ -1138,7 +1145,7 @@ function home() {
 function homeOnce() {
   if (!cur) return home();
   document.getElementById("h-home").textContent = `Versión ${cur.version}`;
-  document.getElementById("lead").textContent = cur.highlight || "";
+  document.getElementById("lead").innerHTML = (cur.highlight || []).map(x => `<p>${x}</p>`).join("");
   document.getElementById("lead").hidden = !cur.highlight;
   document.getElementById("home-info").innerHTML = info(`Se midió ${cur.work}, con gentle-ai. ` +
     (prev ? `Cada «mejor» o «peor» es contra ${la(prev)}, la versión anterior, cuando midió ese número de RA.` :

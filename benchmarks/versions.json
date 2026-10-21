@@ -1,3 +1,8 @@
 {
- "1.0.0": "La primera tripulación completa: Luffy guía al docente y le pasa cada documento a su dueño, de la Antología al planeamiento. Todo sale en Word y PowerPoint editables, con el sello de su versión."
+ "1.0.0": "La primera tripulación completa: Luffy guía al docente y le pasa cada documento a su dueño, de la Antología al planeamiento. Todo sale en Word y PowerPoint editables, con el sello de su versión.",
+ "BETA": [
+  "Lo memorable de esta versión es que es la primera tripulación completa. Desde que el docente abre un tema hasta el planeamiento, cada documento tiene su dueño: Robin escribe la Antología, Usopp los cuestionarios, Brook las prácticas, Nami la presentación, Sanji el proyecto, Zoro el examen y Franky el planeamiento. Luffy dirige el trabajo, Chopper revisa un trabajo contra todas las reglas y Kuma limpia lo que sobra.",
+  "Sus pilares: un RA a la vez, y nada avanza sin la aprobación del docente; todo sale en Word y PowerPoint editables, con el sello de la versión que lo hizo; los validadores revisan cada documento antes de entregarlo; las correcciones del docente quedan guardadas como preferencias suyas, y el docente nunca tiene que abrir una terminal.",
+  "Lo importante: es la medición de referencia, con un tema de 7 RA hecho de punta a punta. La revisión del usuario encontró defectos (tablas cortadas entre páginas, páginas en blanco, nombres de casos que suenan artificiales, imágenes que no acompañan el texto, presentaciones repetitivas) que se corrigen en las reglas antes de la 1.0.0. Por eso no se compara con las versiones estables: es el punto de partida."
+ ]
 }
