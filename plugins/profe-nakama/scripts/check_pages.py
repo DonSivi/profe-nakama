@@ -381,6 +381,12 @@ def check(path):
     # No component is ever cut (creator's golden rule, 2026-10-20): a table whose rows do not keep together may be split
     # by Word between pages whatever the estimate says (the Antología's plain tables on pages 24/25 and 28/29).
     for tbl in doc.tables:
+        grid = tbl._tbl.tblGrid
+        wide = sum(int(g.get(qn("w:w"))) for g in grid.findall(qn("w:gridCol"))) / 20 if grid is not None else 0
+        if wide > width + 1:
+            # creator, 2026-10-20: tables written 37 in wide made Word stop laying out the rest of the Antología.
+            problems.append(f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» mide {wide / 72:.1f} pulgadas de ancho y el texto "
+                            f"{width / 72:.1f}: Word puede dejar de armar las páginas siguientes")
         if splittable(tbl):
             problems.append(f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» no mantiene sus filas juntas: Word puede cortarla "
                             "entre dos páginas (debe pasar entera a la página siguiente)")

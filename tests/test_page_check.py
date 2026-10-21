@@ -364,6 +364,14 @@ class PageModel(unittest.TestCase):
         fills, _ = self.check(doc)
         self.assertAlmostEqual(fills[1][0] * HEIGHT, 32)                      # 12 before + 20: kept at the top
 
+    def test_a_table_wider_than_the_text_fails(self):
+        doc = Document()
+        t = self.table(doc, rows=1)
+        for g in t._tbl.tblGrid.findall(qn("w:gridCol")):
+            g.set(qn("w:w"), "26000")                       # 2 x 18 in, on a 6 in text width
+        _, problems = self.check(doc)
+        self.assertTrue(any("pulgadas de ancho" in p for p in problems), problems)
+
     def test_empty_paragraphs_before_a_page_break_on_a_full_page_fail(self):
         # Q18 (creator, 2026-10-20): groups 4, 5 and 7 of the project left a blank page before the rubric.
         doc = Document()
