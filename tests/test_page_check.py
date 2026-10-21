@@ -243,6 +243,113 @@ class PageModel(unittest.TestCase):
         _, problems = self.check(kept)
         self.assertFalse(any("no mantiene sus filas juntas" in p for p in problems), problems)
 
+    # ---- calibrated on Word against the BETA Antología, 2026-10-20 (every element of 44 pages on Word's page)
+    def rows_table(self, doc, heights, header=False, cant_split=False):
+        """A one-column table of exact 12 pt lines: one row per entry, with that many lines."""
+        t = doc.add_table(rows=len(heights), cols=1)
+        for row, n in zip(t.rows, heights):
+            exact(row.cells[0].paragraphs[0], 12)
+            row.cells[0].paragraphs[0].add_run("\n".join(["línea"] * n))
+            if cant_split:
+                cs = OxmlElement("w:cantSplit"); cs.set(qn("w:val"), "true"); row._tr.get_or_add_trPr().append(cs)
+        if header:
+            th = OxmlElement("w:tblHeader"); th.set(qn("w:val"), "true"); t.rows[0]._tr.get_or_add_trPr().append(th)
+        return t
+
+    def test_a_header_row_comes_back_on_every_page_the_table_continues_on(self):
+        pages = []
+        for header in (False, True):
+            doc = Document()
+            lines_of(doc, 60, 10)                           # 600 pt: the header, then three rows fit
+            self.rows_table(doc, [1] * 11, header=header)
+            fills, _ = self.check(doc)
+            pages.append(fills[1][0] * HEIGHT)
+        self.assertAlmostEqual(pages[0], 7 * 12)
+        self.assertAlmostEqual(pages[1], 12 + 7 * 12)       # the header row is drawn again on top
+
+    def test_a_row_without_cant_split_breaks_line_by_line(self):
+        doc = Document()
+        lines_of(doc, 59, 10)                               # 590 + 12 + 12 = 614: 34 pt left, room for 2 lines
+        self.rows_table(doc, [1, 1, 6])
+        fills, _ = self.check(doc)
+        self.assertAlmostEqual(fills[1][0] * HEIGHT, 4 * 12)
+        doc = Document()
+        lines_of(doc, 59, 10)
+        self.rows_table(doc, [1, 1, 6], cant_split=True)    # «cantSplit»: the whole row moves
+        fills, _ = self.check(doc)
+        self.assertAlmostEqual(fills[1][0] * HEIGHT, 6 * 12)
+
+    def test_a_line_in_a_cell_never_crosses_the_margin(self):
+        doc = Document()
+        lines_of(doc, 59, 10)
+        t = self.rows_table(doc, [1, 1, 6])
+        exact(t.rows[1].cells[0].paragraphs[0], 11.5)       # 613.5: 34.5 pt left, a third line would need 36
+        fills, _ = self.check(doc)
+        self.assertAlmostEqual(fills[1][0] * HEIGHT, 4 * 12)
+
+    def test_the_thickest_top_border_of_a_row_sets_its_edge(self):
+        doc = Document()
+        plain = doc.add_table(rows=1, cols=3)
+        marked = doc.add_table(rows=1, cols=3)
+        for t in (plain, marked):
+            for cell in t._cells:
+                exact(cell.paragraphs[0], 12)
+        for k in (0, 2):                                    # two of three cells: a 4.5 pt top border
+            borders = OxmlElement("w:tcBorders"); top = OxmlElement("w:top")
+            top.set(qn("w:val"), "single"); top.set(qn("w:sz"), "36"); borders.append(top)
+            marked.rows[0].cells[k]._tc.get_or_add_tcPr().append(borders)
+        diff = docx_pages.row_heights(marked, WIDTH)[0] - docx_pages.row_heights(plain, WIDTH)[0]
+        self.assertAlmostEqual(diff, 4.5)
+
+    def test_a_character_arial_lacks_makes_its_line_taller(self):
+        doc = Document()
+        plain, symbol = doc.add_paragraph(), doc.add_paragraph()
+        for p, text in ((plain, "x  SSID poco recomendable"), (symbol, "✗  SSID poco recomendable")):
+            p.paragraph_format.line_spacing = 1.0
+            p.add_run(text).font.size = Pt(11)
+        self.assertAlmostEqual(docx_pages.paragraph_lines(plain, WIDTH)[0], 11 * docx_pages.LINE_EM)
+        self.assertAlmostEqual(docx_pages.paragraph_lines(symbol, WIDTH)[0], 11 * docx_pages.FALLBACK_LINE_EM)
+
+    def test_a_picture_line_is_the_picture_plus_the_font_descent(self):
+        from PIL import Image
+        png = self.tmp / "pic.png"
+        Image.new("RGB", (40, 40), "white").save(png)
+        doc = Document()
+        p = doc.add_paragraph()
+        p.add_run().add_picture(str(png), height=Pt(100))
+        size = docx_pages.run_size(p, p.runs[0])
+        self.assertAlmostEqual(docx_pages.paragraph_lines(p, WIDTH)[0], 100 + size * docx_pages.ARIAL_DESCENT_EM, places=1)
+
+    def test_a_merged_cell_of_a_fixed_table_spans_its_grid_columns(self):
+        doc = Document()
+        t = doc.add_table(rows=2, cols=2)
+        lay = OxmlElement("w:tblLayout"); lay.set(qn("w:type"), "fixed"); t._tbl.tblPr.append(lay)
+        for g, w_ in zip(t._tbl.tblGrid.findall(qn("w:gridCol")), (700, 9000)):   # 35 pt and 450 pt
+            g.set(qn("w:w"), str(w_))
+        head = t.cell(0, 0).merge(t.cell(0, 1))
+        exact(head.paragraphs[0], 12)
+        head.paragraphs[0].add_run("Buenas prácticas con las actualizaciones")
+        for cell in t.rows[1].cells:
+            exact(cell.paragraphs[0], 12)
+        self.assertAlmostEqual(docx_pages.row_heights(t, WIDTH)[0], 12)   # one line across both columns
+
+    def test_a_short_closing_paragraph_keeps_its_space_after(self):
+        doc = Document()
+        lines_of(doc, 62, 10)
+        exact(doc.add_paragraph("figura"), 10).paragraph_format.keep_with_next = True
+        exact(doc.add_paragraph("Figura 1. Pie"), 10, after=30)   # 640 + 30: the space after may cross the foot
+        exact(doc.add_paragraph("siguiente"), 5)                  # ...but what follows starts on the next page
+        fills, _ = self.check(doc)
+        self.assertEqual(len(fills), 2)
+
+    def test_a_block_ending_in_text_may_cross_the_margin_like_a_line(self):
+        doc = Document()
+        lines_of(doc, 63, 10)
+        exact(doc.add_paragraph("título"), 10).paragraph_format.keep_with_next = True
+        exact(doc.add_paragraph("texto"), 8.2)             # 630 + 10 + 8.2: ends 0.2 pt past the margin, page 1
+        fills, _ = self.check(doc)
+        self.assertEqual(len(fills), 1)
+
     def test_empty_paragraphs_before_a_page_break_on_a_full_page_fail(self):
         # Q18 (creator, 2026-10-20): groups 4, 5 and 7 of the project left a blank page before the rubric.
         doc = Document()

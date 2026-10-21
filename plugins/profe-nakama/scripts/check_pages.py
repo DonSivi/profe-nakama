@@ -66,7 +66,8 @@ def units(doc, width):
         if isinstance(item, Table) and splittable(item):
             # Rows never split, but this table may continue on the next page between rows:
             # its first row travels with whatever precedes it, the rest flow row by row.
-            hs = row_heights(item, width)
+            detail = []
+            hs = row_heights(item, width, detail)
             first = chain[0]._p if chain else item._tbl
             # The second row joins the block only when the first row keeps with it.
             row0 = list(item.rows)[0]
@@ -74,7 +75,15 @@ def units(doc, width):
             out.append(("block", chain_h + sum(hs[:n]), label or "tabla", True, first, chain_sb if chain else 0.0))
             chain, chain_h, has_table, label = [], 0.0, False, ""
             if len(hs) > n:
-                out.append(("lines", hs[n:], "filas", 0.0, "rows"))
+                # Header rows («repeat as header row») come back at the top of every page the table continues on.
+                reps = 0
+                for tr in item._tbl.findall(qn("w:tr")):
+                    trPr = tr.find(qn("w:trPr"))
+                    th = trPr.find(qn("w:tblHeader")) if trPr is not None else None
+                    if th is None or th.get(qn("w:val")) in ("false", "0"):
+                        break
+                    reps += 1
+                out.append(("lines", hs[n:], "filas", 0.0, "rows", 0.0, None, sum(hs[:reps]), detail[n:]))
             continue
         if isinstance(item, Table):
             # A table whose last row keeps with the next element (e.g. a word box above the table it serves)
@@ -129,8 +138,13 @@ def units(doc, width):
             # (widow/orphan control); the rest of it flows like any other paragraph.
             lines = paragraph_lines(p, width)
             head = eff_before(p) + sum(lines[:2])
-            out.append(("block", chain_h + head, label, has_table, chain[0]._p, chain_sb)); chain, chain_h, label = [], 0.0, ""
             rest = lines[2:]
+            tail = 0.0
+            if not rest:
+                # A short closing paragraph keeps its space after, which (like any last space after) may cross the
+                # foot of the page (calibrated on Word, 2026-10-20: figure + caption).
+                tail = pt(resolve(p, "space_after")); head += tail
+            out.append(("block", chain_h + head, label.strip() or p.text[:50], has_table, chain[0]._p, chain_sb, tail, True)); chain, chain_h, label = [], 0.0, ""
             if rest:
                 rest[-1] += pt(resolve(p, "space_after"))
                 out.append(("lines", rest, p.text[:50], 0.0, "free" if resolve(p, "widow_control") is False else "rest", pt(resolve(p, "space_after"))))
@@ -139,7 +153,7 @@ def units(doc, width):
         if lines:
             lines[0] += eff_before(p)
             lines[-1] += pt(resolve(p, "space_after"))
-        out.append(("lines", lines, p.text[:50], eff_before(p), "free" if resolve(p, "widow_control") is False else "par", pt(resolve(p, "space_after"))))
+        out.append(("lines", lines, p.text[:50], eff_before(p), "free" if resolve(p, "widow_control") is False else "par", pt(resolve(p, "space_after")), p._p))
     if chain:
         out.append(("block", chain_h, label, has_table, chain[0]._p, chain_sb))
     return out
@@ -147,12 +161,13 @@ def units(doc, width):
 
 LAST_DOC = None
 POS = []     # (page, y, label) where each block lands (filled by check; for diagnostics)
+STARTS = []  # (page, y, first XML element) where each free paragraph or block starts (filled by check; calibration)
 JUMPS = []   # first XML element of each block that jumped leaving a gap (filled by check)
 
 
 def check(path):
     global LAST_DOC
-    JUMPS.clear(); POS.clear()
+    JUMPS.clear(); POS.clear(); STARTS.clear()
     doc = LAST_DOC = Document(str(path))
     sec = doc.sections[0]
     width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700
@@ -222,7 +237,9 @@ def check(path):
                     acc += hs[k + m]; m += 1
                 left = len(hs) - k
                 if m >= left:
-                    if k == 0: POS.append((len(fills) + 1, y, u[2]))
+                    if k == 0:
+                        POS.append((len(fills) + 1, y, u[2]))
+                        if len(u) > 6: STARTS.append((len(fills) + 1, y, u[6]))
                     y = acc; k = len(hs); blank_tail = sa_last + 2.1; break
                 if kind in ("par", "rest"):   # Word's widow/orphan control, on unless a paragraph turns it off
                     # Word's widow/orphan control: never one line of a paragraph alone at the foot or the head
@@ -232,12 +249,43 @@ def check(path):
                         m -= 1
                         if kind == "par" and k == 0 and m < 2:
                             m = 0
+                if kind == "rows" and len(u) > 8 and k + m < len(hs):
+                    # A row without «cantSplit» breaks across the page line by line, in every cell at once
+                    # (calibrated on Word, 2026-10-20). Its first part fills this page; the rest goes on.
+                    can, edge, cells = u[8][k + m]
+                    if can and cells:
+                        room = height - acc - edge
+                        rests, placed = [], False
+                        for ct, pars, cb in cells:
+                            used, rest, full = ct, 0.0, True
+                            for pl, widow in pars:
+                                j = 0
+                                while full and j < len(pl) and used + pl[j] <= room:   # no tolerance inside a cell (calibrated 2026-10-20)
+                                    used += pl[j]; j += 1
+                                # no widow/orphan control inside a cell: Word left 3 lines of 4 on one page (2026-10-20)
+                                if j < len(pl):
+                                    full = False
+                                    rest += sum(pl[j:])
+                                placed = placed or j > 0
+                            rests.append(ct + rest + cb if rest else 0.0)
+                        if placed and max(rests) > 0:
+                            y = acc + edge
+                            hs[k + m] = max(rests)
+                            k += m
+                            new_page()
+                            if len(u) > 7 and u[7]:
+                                y += u[7]
+                            u8 = list(u[8]); u8[k] = (False, 0.0, cells); u = u[:8] + (u8,)
+                            continue
                 if m == 0 and y == 0:
                     m = 1   # a line taller than the page still has to go somewhere
                 if k == 0 and m >= 1:
                     POS.append((len(fills) + 1, y, u[2]))   # where the first line really lands
+                    if len(u) > 6: STARTS.append((len(fills) + 1, y, u[6]))
                 y += sum(hs[k:k + m]); k += m
                 new_page()
+                if kind == "rows" and k < len(hs) and len(u) > 7 and u[7]:
+                    y += u[7]   # the repeated header rows (calibrated on Word, 2026-10-20)
                 if k < len(hs) and y == 0 and k == 0:
                     pass
             POS.append((len(fills) + 1, y, "fin: " + u[2]))
@@ -257,7 +305,10 @@ def check(path):
                 JUMPS.append(u[4] if len(u) > 4 else None)
                 problems.append(f"página {len(fills) + 1}: «{label}» queda justo en el límite de la página "
                                 f"({height - y - h:+.0f} pt); Word podría pasarlo a la siguiente y dejar un hueco de {(height - y) / height:.0%}")
-            if y + h > height and y > 0:
+            tail = u[6] if len(u) > 6 else 0.0
+            # A block that ends in a line of text fits like any text line: its glyphs may cross the margin by LINE_TOL.
+            tol = LINE_TOL if len(u) > 7 and u[7] else 0.0
+            if y + h - tail - tol > height and y > 0:
                 gap = (height - y + blank_tail) / height   # the blank the reader sees
                 limit = limit_here   # an outcome may start a page with < 25% left; a lead-in block up to 16%
                 if gap > limit:
@@ -267,6 +318,7 @@ def check(path):
             if y == 0 and len(u) > 5:
                 h -= u[5]
             POS.append((len(fills) + 1, y, label))
+            if len(u) > 4 and u[4] is not None: STARTS.append((len(fills) + 1, y, getattr(u[4], "_p", u[4])))
             y += h; blank_tail = 0.0; page_text = True
     # Air around objects: a table or a picture never sits glued to the text above or below it.
     from docx.text.paragraph import Paragraph as _P

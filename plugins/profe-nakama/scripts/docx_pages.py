@@ -11,15 +11,53 @@ from pathlib import Path
 
 from docx import Document
 from docx.oxml.ns import qn
-from docx.table import Table
+from docx.table import Table, _Cell as Cell
 from docx.text.paragraph import Paragraph
 from PIL import ImageFont
 
 FONT_DIR = Path("/System/Library/Fonts/Supplemental")
 FONT_FILES = {False: "Arial.ttf", True: "Arial Bold.ttf"}
 LINE_EM = (1854 + 434 + 67) / 2048  # Arial ascent + descent + line gap, in em
+ARIAL_DESCENT_EM = 434 / 2048
+# A character Arial lacks (✓, ✗…) is drawn by Word from Segoe UI Symbol, whose line is taller: ascent 1.079 em plus
+# descent 0.251 em (calibrated on Word, 2026-10-20: rows starting with «✗» measured about 2 pt more at 11 pt).
+FALLBACK_LINE_EM = 1.079 + 0.251
 _fonts = {}
+_covered = {}
 SCALE = 100
+
+
+def _cmap(path):
+    """The code points a TrueType font draws (cmap formats 4 and 12), read straight from the file."""
+    import struct
+    data = Path(path).read_bytes()
+    n = struct.unpack(">H", data[4:6])[0]
+    tables = {data[12 + 16 * i:16 + 16 * i]: struct.unpack(">I", data[20 + 16 * i:24 + 16 * i])[0] for i in range(n)}
+    base = tables[b"cmap"]
+    out = set()
+    for i in range(struct.unpack(">H", data[base + 2:base + 4])[0]):
+        off = base + struct.unpack(">I", data[base + 8 + 8 * i:base + 12 + 8 * i])[0]
+        fmt = struct.unpack(">H", data[off:off + 2])[0]
+        if fmt == 4:
+            segs = struct.unpack(">H", data[off + 6:off + 8])[0] // 2
+            ends = struct.unpack(f">{segs}H", data[off + 14:off + 14 + 2 * segs])
+            starts = struct.unpack(f">{segs}H", data[off + 16 + 2 * segs:off + 16 + 4 * segs])
+            for a, b in zip(starts, ends):
+                if a != 0xFFFF:
+                    out.update(range(a, b + 1))
+        elif fmt == 12:
+            groups = struct.unpack(">I", data[off + 12:off + 16])[0]
+            for g in range(groups):
+                a, b, _ = struct.unpack(">III", data[off + 16 + 12 * g:off + 28 + 12 * g])
+                out.update(range(a, b + 1))
+    return out
+
+
+def covered(ch, bold=False):
+    """Whether Arial draws this character itself (else Word takes it from a fallback font)."""
+    if bold not in _covered:
+        _covered[bold] = _cmap(FONT_DIR / FONT_FILES[bold])
+    return ord(ch) in _covered[bold]
 
 
 def font(size, bold):
@@ -102,18 +140,27 @@ def paragraph_lines(p, width):
     # run) and only real spaces separate words; each word is (width, space width after it, size).
     from docx.text.run import Run
     words, cur_w, cur_size, last_sw = [], 0.0, 0.0, 0.0
+    tall = set()      # indexes of words holding a character Arial lacks
+    cur_tall = False
     for run in (Run(r, p) for r in p._p.iter(qn("w:r"))):   # includes runs inside hyperlinks
         size, bold = run_size(p, run), run_bold(p, run)
         f = font(size, bold)
         for ch_part in re.split(r"( |\n)", run.text):
             if ch_part == " ":
-                if cur_w: words.append((cur_w, f.getlength(" ") / SCALE, cur_size)); cur_w, cur_size = 0.0, 0.0
+                if cur_w:
+                    if cur_tall: tall.add(len(words))
+                    words.append((cur_w, f.getlength(" ") / SCALE, cur_size)); cur_w, cur_size, cur_tall = 0.0, 0.0, False
             elif ch_part == "\n":
-                if cur_w: words.append((cur_w, 0.0, cur_size)); cur_w, cur_size = 0.0, 0.0
+                if cur_w:
+                    if cur_tall: tall.add(len(words))
+                    words.append((cur_w, 0.0, cur_size)); cur_w, cur_size, cur_tall = 0.0, 0.0, False
                 words.append(("\n", 0.0, size))
             elif ch_part:
                 cur_w += f.getlength(ch_part) / SCALE; cur_size = max(cur_size, size)
-    if cur_w: words.append((cur_w, 0.0, cur_size))
+                cur_tall = cur_tall or any(not covered(c, bold) for c in ch_part if c not in "\t\xa0")
+    if cur_w:
+        if cur_tall: tall.add(len(words))
+        words.append((cur_w, 0.0, cur_size))
     numbered = p._p.pPr is not None and p._p.pPr.numPr is not None
     left = (resolve(p, "left_indent") or 0)
     left = left.pt if hasattr(left, "pt") else 0
@@ -124,25 +171,32 @@ def paragraph_lines(p, width):
     multiple = spacing if isinstance(spacing, float) else None
     sizes = [s for w_, _, s in words if w_ != "\n" and s] or [run_size(p, p.runs[0]) if p.runs else 12.0]
     lines, cur, cur_max = [], (first if not numbered else 0), 0.0
+    tall_lines, cur_has_tall = set(), False
     if numbered:
         cur += font(12, True).getlength("10. ") / SCALE
-    for w, sw, size in words:
+    for k, (w, sw, size) in enumerate(words):
         if w == "\n":
-            lines.append(cur_max or size); cur, cur_max = 0, 0.0
+            if cur_has_tall: tall_lines.add(len(lines))
+            lines.append(cur_max or size); cur, cur_max, cur_has_tall = 0, 0.0, False
             continue
         if cur > 0 and cur + w > avail:
-            lines.append(cur_max or size); cur, cur_max = 0, 0.0
+            if cur_has_tall: tall_lines.add(len(lines))
+            lines.append(cur_max or size); cur, cur_max, cur_has_tall = 0, 0.0, False
         cur += w + sw
         cur_max = max(cur_max, size)
+        cur_has_tall = cur_has_tall or k in tall
+    if cur_has_tall: tall_lines.add(len(lines))
     lines.append(cur_max or max(sizes))
     if multiple is not None:
-        out = [s * LINE_EM * multiple for s in lines]
+        out = [s * (FALLBACK_LINE_EM if i in tall_lines else LINE_EM) * multiple for i, s in enumerate(lines)]
     else:
         out = [spacing.pt for _ in lines]  # exact/at-least spacing
     # Inline pictures: the line holding a picture is as tall as the picture.
     pics = [int(e.get("cy")) / 12700 for e in p._p.iter("{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent")]
     if pics:
-        out[0] = max(out[0], max(pics) + 4)
+        # The picture stands on the baseline: its line is the picture plus the font's descent (calibrated on
+        # Word, 2026-10-20: 134.9 pt and 287.5 pt pictures gave lines 2.4-2.8 pt taller, Arial descent 0.212 em).
+        out[0] = max(out[0], max(pics) + max(sizes) * ARIAL_DESCENT_EM)
     return out
 
 
@@ -231,20 +285,44 @@ def effective_widths(table, width):
 
 
 def _fixed_widths(table, row, width):
-    """Cell widths of a row as Word draws them. Cells whose widths add up to more than the table may hold
-    (its own dxa width, else the text width) are shrunk in proportion: Word lays them out that way
-    (calibrated on Word against a 45-page Antología, 2026-10-20: tables written 34 in wide wrapped as if 7 in)."""
-    cells = row.cells
-    ws = [c.width / 12700 if c.width else width / len(cells) for c in cells]
+    """Cell widths of a row as Word draws a fixed-layout table: each cell spans its grid columns (gridSpan), and a grid
+    wider than the table may be (its own dxa width, else the text width) is shrunk in proportion (calibrated on Word
+    against a 45-page Antología, 2026-10-20: tables written 34 in wide wrapped as if 7 in, minus their outer cell margins)."""
+    cells = row._tr.tc_lst
+    grid = [int(g.get(qn("w:w"))) / 20 for g in table._tbl.tblGrid.findall(qn("w:gridCol"))] if table._tbl.tblGrid is not None else []
+    spans = []
+    for tc in cells:
+        gs = tc.tcPr.find(qn("w:gridSpan")) if tc.tcPr is not None else None
+        spans.append(int(gs.get(qn("w:val"))) if gs is not None else 1)
+    if not grid or sum(spans) > len(grid):
+        ws = [Cell(tc, table).width / 12700 if Cell(tc, table).width else width / len(cells) for tc in cells]
+        return _expand(row, cells, ws)
     tw = table._tbl.tblPr.find(qn("w:tblW"))
     limit = int(tw.get(qn("w:w"))) / 20 if tw is not None and tw.get(qn("w:type")) == "dxa" and int(tw.get(qn("w:w")) or 0) else width
     limit = min(limit, width) if limit else width
-    total = sum(ws)
-    return [x * limit / total for x in ws] if total > limit + 1 else ws
+    total = sum(grid)
+    if total > limit + 1:
+        # Word fits the whole table, its outer cell margins included, inside that width.
+        mar = table._tbl.tblPr.find(qn("w:tblCellMar"))
+        fit = limit - _twips(mar, "left", 5.4) - _twips(mar, "right", 5.4)
+        grid = [g * fit / total for g in grid]
+    ws, k = [], 0
+    for n in spans:
+        ws.append(sum(grid[k:k + n])); k += n
+    return _expand(row, cells, ws)
 
 
-def row_heights(table, width):
-    """Row heights as Word draws them: text + cell padding (table or cell margins) + the border between rows."""
+def _expand(row, cells, ws):
+    """python-docx lists a merged cell once per grid column it spans: give each listed cell its tc's width."""
+    by_tc = {id(tc): w_ for tc, w_ in zip(cells, ws)}
+    return [by_tc.get(id(c._tc), ws[0]) for c in row.cells]
+
+
+def row_heights(table, width, detail=None):
+    """Row heights as Word draws them: text + cell padding (table or cell margins) + the border between rows.
+    With a list as `detail`, also appends per row (can split, top edge, [(top pad, paragraphs, bottom pad) per cell]),
+    each paragraph being (line heights, widow control) with its space before on the first line and its space after on
+    the last: what a row needs to break across pages line by line."""
     tblPr = table._tbl.tblPr
     mar = tblPr.find(qn("w:tblCellMar"))
     top, bottom = _twips(mar, "top", 0.0), _twips(mar, "bottom", 0.0)
@@ -262,6 +340,7 @@ def row_heights(table, width):
     for i, row in enumerate(rows):
         h = 0.0
         fixed = _fixed_widths(table, row, width)
+        cells_lines, seen = [], set()
         for k_, cell in enumerate(row.cells):
             tcPr = cell._tc.tcPr
             cm = tcPr.find(qn("w:tcMar")) if tcPr is not None else None
@@ -272,6 +351,14 @@ def row_heights(table, width):
             ch = ct + cb + sum(eff_before(cp) + sum(paragraph_lines(cp, cw)) +
                                pt(resolve(cp, "space_after")) for cp in cell.paragraphs)
             h = max(h, ch)
+            if detail is not None and id(cell._tc) not in seen:
+                seen.add(id(cell._tc))
+                pars = []
+                for cp in cell.paragraphs:
+                    pl = list(paragraph_lines(cp, cw))
+                    pl[0] += eff_before(cp); pl[-1] += pt(resolve(cp, "space_after"))
+                    pars.append((pl, resolve(cp, "widow_control") is not False))
+                cells_lines.append((ct, pars, cb))
         trh = row._tr.find(qn("w:trPr") + "/" + qn("w:trHeight")) if row._tr.trPr is not None else None
         if trh is not None:
             h = max(h, int(trh.get(qn("w:val"))) / 20)   # minimum row height, twips -> points
@@ -280,18 +367,24 @@ def row_heights(table, width):
             tcPr = c._tc.tcPr
             b = tcPr.find(qn("w:tcBorders")) if tcPr is not None else None
             return _border(b, side) if b is not None and b.find(qn(f"w:{side}")) is not None else None
+        # Each cell's top edge: its own border, else the border of the cell above, else the table's. The row is
+        # as tall as its thickest edge (calibrated on Word, 2026-10-20: a 4.5 pt top border on two of three cells).
         default = _border(tb, "top") if i == 0 else inside
-        tops = [cell_side(c, "top") for c in row.cells]
-        bots = [cell_side(c, "bottom") for c in rows[i - 1].cells] if i > 0 else [None]
-        if all(v is not None for v in tops):
-            edge = max(tops)
-        elif i > 0 and all(v is not None for v in bots):
-            edge = max(bots)
-        else:
-            edge = default
+        above = rows[i - 1].cells if i > 0 else []
+        edges = []
+        for k_, c in enumerate(row.cells):
+            v = cell_side(c, "top")
+            if v is None and i > 0 and len(above) == len(row.cells):
+                v = cell_side(above[k_], "bottom")
+            edges.append(default if v is None else v)
+        edge = max(edges) if edges else default
         if i == len(rows) - 1:
             edge += _border(tb, "bottom")
         out.append(h + edge)
+        if detail is not None:
+            trPr = row._tr.trPr
+            cs = trPr.find(qn("w:cantSplit")) if trPr is not None else None
+            detail.append((cs is None or cs.get(qn("w:val")) in ("false", "0"), edge, cells_lines))
     return out
 
 
