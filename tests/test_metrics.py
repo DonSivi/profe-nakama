@@ -559,6 +559,14 @@ class Results(unittest.TestCase):
         self.assertEqual(data["versions"][-1]["highlight"], ["Clover se suma a la tripulación."])
         self.assertIsNone(data["versions"][0]["highlight"])
 
+    def test_the_versions_timeline_lists_every_summary_newest_first_with_its_date(self):
+        page = benchmark_report.page(self.five_versions(), {"1.0.0": "Primera.", "2.0.0": "Nueva.", "BETA": "Beta."})
+        history = json.loads(page.split("const H = ", 1)[1].split(";\n", 1)[0])
+        self.assertEqual([h["version"] for h in history], ["2.0.0", "1.0.0", "BETA"])
+        self.assertEqual(history[0]["text"], ["Nueva."])
+        self.assertTrue(history[0]["date"])
+        self.assertIsNone(history[2]["date"])                # a summary with no measurement has no date
+
     def test_a_version_highlight_can_be_several_paragraphs(self):
         data = self.data(self.five_versions(), {"2.0.0": ["Lo memorable.", "Sus pilares.", "Lo importante."]})
         self.assertEqual(data["versions"][-1]["highlight"], ["Lo memorable.", "Sus pilares.", "Lo importante."])

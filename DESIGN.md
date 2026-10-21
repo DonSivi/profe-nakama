@@ -80,6 +80,10 @@ Pick the chart for the data, not for the identity.
 - **Tables answer the pointer:** a row gets a tone-2 background and its first cell an ink underline (in the crew table, only the skill's name, never the component under it); key rows inside a detail are focusable and get the same treatment.
 - Timing: 150–320 ms, `cubic-bezier(0.23, 1, 0.32, 1)` (never ease-in); entrances only inside the detail (bars grow, the donut turns in). With reduced motion, movement is removed and numbers jump to their value.
 
+## Versions screen
+
+«Versiones» (between Benchmarks and Skills) is a vertical timeline of every version's paragraph from `benchmarks/versions.json`, newest first: a dotted ink line, a square marker per version (the newest filled red, its name in red), the name in Dela Gothic One with the date it was measured, and its paragraph. The same paragraph opens the home under «Versión X.Y.Z», always four lines.
+
 ## Skills screen
 
 Luffy's card and «El orden de un trabajo» (its own card and title) share the first row, half and half, at the same height; the other skills follow three to a row, equal height per row (two, then one, on narrow screens). A card shows only what the skill does (one or two lines), who it talks to (icon and name, unboxed, jumping to that card) and its model and effort; the component already shows under the skill's name. The One Piece link and the details open in the skill's detail, with the same modal as the home: the component is its title, and the skill's name is set large in the display face. Icons come from open libraries (Material Design Icons; Chopper's deer from MingCute, both Apache-2.0, noted in `tools/skill_icons.py` only), in paper on an ink square. The component line is red.

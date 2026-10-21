@@ -18,7 +18,7 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
    - subir la versión (reglas abajo) en `plugins/profe-nakama/.claude-plugin/plugin.json`;
    - agregar la entrada en `plugins/profe-nakama/CHANGELOG.md`;
    - medir la versión nueva (ver «Benchmarks» abajo);
-   - escribir en `benchmarks/versions.json` un párrafo de unas tres líneas que empiece «Esta versión…», en tono serio y formal, sin nombrar el plugin ni referencias a One Piece: qué genera, sus funciones principales, para qué sirve, a quién ayuda y qué gana el usuario con esta versión (nunca lo que le falta ni lo que trae la próxima), que el panel muestra bajo «Versión X.Y.Z»;
+   - escribir en `benchmarks/versions.json` el párrafo de la versión: siempre cuatro líneas, que empiezan «Esta versión…», en tono serio y formal, sin nombrar el plugin ni referencias a One Piece. Habla solo de lo que esa versión aporta, mejora, optimiza o revoluciona, sin repetir lo que ya hacían las anteriores ni decir lo que falta o lo que trae la próxima. El panel lo muestra bajo «Versión X.Y.Z» y en la línea de tiempo de «Versiones», la más reciente primero;
    - fusionar en `main`;
    - etiquetar `vX.Y.Z`;
    - subir `main` y la etiqueta.

@@ -405,8 +405,19 @@ def _favicon(logo):
     return "data:image/svg+xml;base64," + base64.b64encode(logo.encode("utf-8")).decode("ascii")
 
 
+def _history(runs, highlights):
+    """Every version's summary for the «Versiones» timeline, newest first, with the date it was measured (None if never)."""
+    dates = {}
+    for run in runs:
+        key = "BETA" if run.get("beta") else run["version"]
+        dates[key] = max(dates.get(key) or "", run.get("date") or "") or None
+    return [{"version": v, "text": _paragraphs(text), "date": dates.get(v)}
+            for v, text in sorted(highlights.items(), key=lambda kv: version_key(kv[0]), reverse=True) if _paragraphs(text)]
+
+
 def page(runs, highlights=None):
     """The benchmarks dashboard: the current version on its own, the last five versions side by side, and the crew."""
+    highlights = _highlights() if highlights is None else highlights
     versions = _versions(runs, highlights)
     data = None
     if versions:
@@ -419,6 +430,7 @@ def page(runs, highlights=None):
     logo = _logo()
     html = (PAGE.replace("__FAVICON__", _favicon(logo))
             .replace("__SKILLS__", json.dumps({"list": skills}, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__HISTORY__", json.dumps(_history(runs, highlights), ensure_ascii=False).replace("</", "<\\/"))
             .replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/")))
     for n in range(html.count("__LOGO__")):
         html = html.replace("__LOGO__", logo.replace('id="pn-cut"', f'id="pn-cut{n}"').replace("#pn-cut)", f"#pn-cut{n})"), 1)
@@ -476,6 +488,16 @@ mark { background: none; color: var(--red); font-weight: 700; }
 .head { padding: 26px 0 8px; }
 .titlerow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap: balance; }
+.timeline { list-style: none; margin: 40px 0 0; padding: 0 0 0 40px; position: relative; max-width: 78ch; }
+.timeline::before { content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px; border-left: 2.5px dotted var(--ink); }
+.timeline li { position: relative; padding: 0 0 44px; }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline .dot { position: absolute; left: -40px; top: 8px; width: 20px; height: 20px; background: var(--panel); border: 2.5px solid var(--ink); }
+.timeline li.now .dot { background: var(--red); }
+.tl-h { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.tl-h h2 { font-size: 30px; margin: 0; line-height: 1.1; } .timeline li.now h2 { color: var(--red); }
+.tl-d { font-size: 14px; color: var(--ink-3); }
+.timeline p { font-size: 17px; line-height: 1.65; margin: 10px 0 0; color: var(--ink); text-wrap: pretty; }
 .lead p { margin: 0 0 12px; } .lead p:last-child { margin: 0; }
 .lead { font-size: 18px; color: var(--ink-2); margin: 14px 0 0; max-width: 92ch; text-wrap: pretty; }
 .lead b { color: var(--ink); }
@@ -721,7 +743,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 <body>
 <header class="wrap bar">__LOGO__<span class="wm disp">profe-nakama</span>
   <nav class="tabs" aria-label="Vistas">
-    <a href="#version" data-view="home" id="tab-home">Versión actual</a><a href="#comparar" data-view="compare">Benchmarks</a><a href="#skills" data-view="crewview">Skills</a>
+    <a href="#version" data-view="home" id="tab-home">Versión actual</a><a href="#comparar" data-view="compare">Benchmarks</a><a href="#versiones" data-view="history">Versiones</a><a href="#skills" data-view="crewview">Skills</a>
   </nav>
 </header>
 
@@ -739,6 +761,11 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
   <section class="view" id="compare" aria-labelledby="h-compare" hidden>
     <div class="head"><h1 class="disp" id="h-compare">Benchmarks</h1><p class="lead" id="c-lead"></p><div class="scale" data-scale hidden></div></div>
     <div id="c-body"></div>
+  </section>
+
+  <section class="view" id="history" aria-labelledby="h-history" hidden>
+    <div class="head"><h1 class="disp" id="h-history">Versiones</h1><p class="lead">Lo que aportó cada versión, de la más reciente a la primera.</p></div>
+    <ol class="timeline" id="timeline"></ol>
   </section>
 
   <section class="view" id="crewview" aria-labelledby="h-crew" hidden>
@@ -759,6 +786,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 <script>
 const D = __DATA__;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const H = __HISTORY__;
 const SK = __SKILLS__;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const ICONS = {
@@ -930,7 +958,7 @@ function scales() {
 }
 
 // ---- views
-const VIEWS = {"#version": "home", "#comparar": "compare", "#skills": "crewview"};
+const VIEWS = {"#version": "home", "#comparar": "compare", "#versiones": "history", "#skills": "crewview"};
 function show() {
   const v = VIEWS[location.hash] || "home";
   for (const id of Object.values(VIEWS)) document.getElementById(id).hidden = id !== v;
@@ -1280,9 +1308,17 @@ function crewView() {
     if (el && e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); detail(el); } });
 }
 
+function timeline() {
+  const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const day = d => { const [y, m, n] = d.split("-").map(Number); return `${n} de ${MONTHS[m - 1]} de ${y}`; };
+  document.getElementById("timeline").innerHTML = H.length ? H.map((h, i) => `<li class="${i === 0 ? "now" : ""}"><span class="dot" aria-hidden="true"></span>` +
+    `<div class="tl-h"><h2 class="disp">${h.version}</h2>${h.date ? `<span class="tl-d">${day(h.date)}</span>` : ""}</div>` +
+    h.text.map(x => `<p>${x}</p>`).join("") + `</li>`).join("") : `<li><p>Todavía no hay versiones descritas.</p></li>`;
+}
+
 if (!VIEWS[location.hash]) history.replaceState(null, "", "#version");
 if (cur) scales();
-crewView();
+crewView(); timeline();
 homeOnce(); show();
 </script>
 </body>
