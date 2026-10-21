@@ -1272,7 +1272,7 @@ function crewView() {
   // The detail: the component as its title, the skill's name in the display face, and everything the card leaves out.
   const detail = el => { const s = SKI[el.dataset.skill];
     openModal(s.role, "", `<div class="m-skill${s.soon ? " soon" : ""}"><span class="badge">${skIcon(s.key)}</span><h3 class="disp">${s.name}${s.soon ? '<span class="tag">Próximamente</span>' : ""}</h3></div>` +
-      `<p>${s.does}</p><div class="talks"><span class="talks-h">Habla con</span>${plain(s.talks)}<p>${s.talks_text}</p></div>` +
+      `${(s.long || [s.does]).map(x => `<p>${x}</p>`).join("")}<div class="talks"><span class="talks-h">Habla con</span>${plain(s.talks)}<p>${s.talks_text}</p></div>` +
       `<p class="m-op"><b>En One Piece.</b> ${s.op}</p>${modelLine(s.key)}`); };
   box.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) { e.stopPropagation(); go(b.dataset.go); return; }
     const el = e.target.closest("[data-skill]"); if (el) detail(el); });
