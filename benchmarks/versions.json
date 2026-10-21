@@ -1,4 +1,4 @@
 {
  "1.0.0": "La primera tripulación completa: Luffy guía al docente y le pasa cada documento a su dueño, de la Antología al planeamiento. Todo sale en Word y PowerPoint editables, con el sello de su versión.",
- "BETA": "profe-nakama ayuda a los docentes de colegios técnicos a preparar el material de una unidad desde su programa de estudio: Antología, cuestionarios, prácticas, presentación, proyecto, examen y planeamiento, en Word y PowerPoint editables, revisados y aprobados por el docente."
+ "BETA": "Esta versión genera, a partir de la unidad de estudio que suministra el docente, la Antología y su resumen, cuestionarios, prácticas, proyecto, examen, presentación y planeamiento. El trabajo es interactivo: cada componente se aprueba antes del siguiente y cumple reglas de diseño, estilo y formato."
 }
