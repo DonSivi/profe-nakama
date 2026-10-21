@@ -409,6 +409,21 @@ class Collect(unittest.TestCase):
             self.assertAlmostEqual(sum(c[key] for part in parts for c in part.values()),
                                    sum(c[key] for c in m["components"].values()))
 
+    def test_a_new_session_does_not_carry_the_last_skill_of_the_previous_one(self):
+        first, second = Session(), Session()
+        first.human("Hacé el planeamiento")
+        first.say("profe-nakama:franky", out=10)
+        second.t, second.n = 7200, 100                          # a later session: chopper's diagnosis
+        second.human("Hacé el diagnóstico")
+        second.say(None, out=7)                                 # before chopper loads, no skill is at work yet
+        second.say("profe-nakama:chopper", out=5)
+        a, b = self.tmp / "a", self.tmp / "b"
+        a.mkdir(), b.mkdir()
+        m = metrics.measure(*metrics.read_sessions([first.save(a), second.save(b)]))["components"]
+        self.assertEqual(m["franky"]["output_tokens"], 10)
+        self.assertEqual(m["otros"]["output_tokens"], 7)
+        self.assertEqual(m["chopper"]["output_tokens"], 5)
+
     def test_a_topic_made_over_several_sessions_is_one_run_with_its_ras_in_order(self):
         first, second = Session(), Session()
         first.human("Quiero la unidad")
@@ -423,7 +438,7 @@ class Collect(unittest.TestCase):
         m = metrics.measure(*metrics.read_sessions([second.save(b), first.save(a)]))
         self.assertEqual([r["n"] for r in m["segments"]["ras"]], [1, 2])
         self.assertEqual(m["session"]["cost_usd"], 1.5)
-        self.assertEqual((m["components"]["otros"]["iterations"], m["components"]["robin"]["iterations"]), (1, 1))
+        self.assertEqual((m["components"]["otros"]["iterations"], m["components"]["robin"]["iterations"]), (2, 0))   # each session opens with no skill
         self.assertEqual(m["components"]["robin"]["active_seconds"], 2 + 2)     # the night between is not work
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

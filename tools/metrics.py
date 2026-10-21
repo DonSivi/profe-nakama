@@ -206,7 +206,13 @@ def measure(timeline, everything=None):
     documents, sources, last_built = {}, 0, {}
     found = {"named": 0, "document": 0, "carried": 0}       # how each message's skill was found
     prev = None
+    session = None
     for r in timeline:
+        if not r.get("_sub") and r.get("_session") != session:
+            # A new session starts with no skill at work: the previous session's last skill does not carry over.
+            if session is not None:
+                current, loaded = OTHER, None
+            session = r.get("_session")
         kind = r.get("type")
         msg = r.get("message") or {}
         if kind == "assistant":
