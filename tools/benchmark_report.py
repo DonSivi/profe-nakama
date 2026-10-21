@@ -194,7 +194,7 @@ TOKEN_KINDS = [
      "Lo que escribe el modelo, su razonamiento incluido."),
 ]
 
-# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is planned).
+# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is shown as active since the BETA, creator 2026-10-20).
 SKILLS = [
     {"key": "luffy", "role": "Capitán", "short": "Abre cada tema, sabe qué paso sigue y le pasa cada documento a su dueño.", "makes": "Ningún documento: dirige el trabajo",
      "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo "
@@ -214,11 +214,10 @@ SKILLS = [
      "talks": ["luffy", "usopp", "brook", "nami", "clover"],
      "talks_text": "La llama Luffy. Usopp y Brook trabajan sobre cada RA que ella termina; Nami y Clover, sobre la Antología aprobada.",
      "op": "Nico Robin es la arqueóloga que lee lo que nadie más puede, y sus manos brotan donde hagan falta."},
-    {"key": "clover", "role": "Resumen", "short": "Hará el resumen de la Antología cuando esté aprobada completa.", "makes": "El resumen de la Antología", "soon": True,
-     "does": "Hará el resumen cuando la Antología esté aprobada completa, solo con su propio texto. Mientras tanto lo "
-             "hace Robin, y los benchmarks ya lo miden aparte.",
+    {"key": "clover", "role": "Resumen", "short": "Hace el resumen de la Antología cuando está aprobada completa.", "makes": "El resumen de la Antología",
+     "does": "Hace el resumen cuando la Antología está aprobada completa, solo con su propio texto.",
      "talks": ["luffy", "robin"],
-     "talks_text": "La llamará Luffy, y partirá de la Antología de Robin.",
+     "talks_text": "La llama Luffy, y parte de la Antología de Robin.",
      "op": "El profesor Clover de Ohara fue el maestro de Robin: nadie mejor para resumir el libro de su alumna."},
     {"key": "usopp", "role": "Cuestionarios", "short": "Escribe diez preguntas con respuesta por tema y arma el cuestionario de cada RA.", "makes": "Un cuestionario por RA",
      "does": "Escribe diez preguntas con su respuesta por tema y arma el cuestionario de cada RA.",
