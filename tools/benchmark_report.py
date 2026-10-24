@@ -1,4 +1,4 @@
-"""The benchmark report: an interactive HTML page (benchmarks/report.html) and a summary in README.md.
+"""The benchmark report: an interactive HTML page (docs/index.html, published with GitHub Pages) and a summary in README.md.
 
 Both read benchmarks/results.json (tools/metrics.py). Each run is one topic the creator made from scratch with one plugin
 version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). «Alfa» runs are references only:
@@ -95,6 +95,9 @@ def _change(new, old, more_is_better):
     return f"{'🟢' if better else '🔴'} {'▲' if pct > 0 else '▼'} {abs(pct):.0f}%"
 
 
+PAGES_URL = "https://donsivi.github.io/profe-nakama/"   # docs/index.html of the going-merry branch, on GitHub Pages
+
+
 def readme_section(runs):
     """The README's summary, from stable runs only: «Alfa» (references) and «beta» (pre-release) are never published."""
     stable = [r for r in runs if not r.get("alfa") and r["version"].lower() not in ("alfa", "beta")]
@@ -136,7 +139,7 @@ def readme_section(runs):
     lines += ["", "```mermaid", "xychart-beta", '    title "Consumo por versión (miles de tokens)"',
               "    x-axis [" + ", ".join(f'"{v}"' for v in versions) + "]",
               "    bar [" + ", ".join(f"{summary[v][mode]['total']['consumo']:.0f}" for v in versions) + "]", "```",
-              "", "El informe completo, con cada medida por componente y versión, está en `benchmarks/report.html`.", END]
+              "", f"El informe completo, con cada medida por componente y versión, está en [{PAGES_URL}]({PAGES_URL}).", END]
     return "\n".join(lines)
 
 

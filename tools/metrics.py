@@ -29,7 +29,7 @@ Usage:
       --corrections 2 --issues 0 [--note "…"] [--mode clean]
       keep the creator's quality verdict on a finished component (the corrections count as repeated work)
   python3 tools/metrics.py report
-      write benchmarks/report.html and the summary in README.md (latest stable version against the three before it)
+      write docs/index.html (the GitHub Pages panel) and the summary in README.md (latest stable version against the three before it)
 """
 import json
 import re
@@ -458,9 +458,9 @@ def main(argv):
     v.add_argument("--note", default="")
     v.add_argument("--mode", default="gentle-ai", choices=["gentle-ai", "clean"])
     v.add_argument("--results", default=str(RESULTS))
-    r = sub.add_parser("report", help="write benchmarks/report.html and the README summary")
+    r = sub.add_parser("report", help="write docs/index.html and the README summary")
     r.add_argument("--results", default=str(RESULTS))
-    r.add_argument("--html", default=str(ROOT / "benchmarks" / "report.html"))
+    r.add_argument("--html", default=str(ROOT / "docs" / "index.html"))
     r.add_argument("--readme", default=str(ROOT / "README.md"))
     args = parser.parse_args(argv)
     if args.command == "collect":

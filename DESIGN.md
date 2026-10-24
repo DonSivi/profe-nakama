@@ -2,7 +2,7 @@
 
 The identity of profe-nakama, chosen by the creator on 2026-10-18. It is a manga page: ink on white paper, panels outlined in ink, grey tones. The three colours of Luffy's outfit each do one job. One Piece is the background in ideas, never copied artwork.
 
-Used today by the benchmarks dashboard (`tools/benchmark_report.py` → `benchmarks/report.html`). Any future page of profe-nakama (README art, docs, a site) follows it.
+Used today by the benchmarks dashboard (`tools/benchmark_report.py` → `docs/index.html`, published with GitHub Pages from the going-merry branch). Any future page of profe-nakama (README art, docs, a site) follows it.
 
 ## Logo: «la fruta del saber»
 

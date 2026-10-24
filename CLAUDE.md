@@ -5,13 +5,22 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
 ## Quién hace qué
 
 - **El mantenimiento técnico lo hace Claude.** El creador pide los cambios en lenguaje natural; Claude se encarga de ramas, commits, versión, registro de cambios, etiquetas y publicación.
-- **Publicar** (fusionar en `main` y subir a GitHub) se hace cuando el creador lo pide o lo confirma. La primera publicación (1.0.0) espera los ejemplos de examen de ejecución del creador. Al terminar cada cambio, Claude pregunta en una línea si lo publica. Excepción: las actualizaciones de las skills de terceros (ver abajo), que el creador ya autorizó publicar cuando pregunta por ellas.
+- **Publicar** (copiar el plugin a `main` y subir a GitHub) se hace cuando el creador lo pide o lo confirma. La primera publicación (1.0.0) espera los ejemplos de examen de ejecución del creador. Al terminar cada cambio, Claude pregunta en una línea si lo publica. Excepción: las actualizaciones de las skills de terceros (ver abajo), que el creador ya autorizó publicar cuando pregunta por ellas.
 - **El plugin es inmutable para los docentes**: nunca se cambia porque un docente lo pida; eso va a sus preferencias (`skills/luffy/references/preferences.md`). Solo el creador cambia el plugin, desde este repositorio.
 
 ## Ramas y publicación
 
-1. Cada cambio se trabaja en una rama `cambio/<tema-corto>` creada desde `main`.
-2. Antes de publicar, todo esto debe pasar:
+Un solo repositorio, con dos ramas de distinto contenido (creador, 2026-10-24):
+
+| Rama | Qué tiene | Quién la baja |
+| --- | --- | --- |
+| `main` | solo lo que el docente necesita: `.claude-plugin/marketplace.json`, `plugins/profe-nakama/`, `README.md`, `LICENSE`, `.gitignore` | todos los docentes: Claude Code baja solo la rama principal, sin las demás |
+| `going-merry` | todo: el plugin y además las pruebas (`tests/`), la medición (`tools/`, `benchmarks/`), el panel (`docs/index.html`, publicado con GitHub Pages), el diseño (`DESIGN.md`, `PRODUCT.md`, `brand/`) y este archivo | nadie: es la rama de trabajo del creador |
+
+Nunca se fusiona `going-merry` en `main`: el panel, la medición y las pruebas no deben llegar a los docentes.
+
+1. Cada cambio se trabaja en una rama `cambio/<tema-corto>` creada desde `going-merry`, y vuelve a `going-merry`.
+2. Antes de publicar, todo esto debe pasar (en `going-merry`):
    - `PYTHONPATH=<componentes> python3 -m unittest discover -s tests`, donde `<componentes>` es una carpeta con python-docx, python-pptx, lxml, Pillow y numpy (`python3 plugins/profe-nakama/scripts/setup_environment.py <carpeta>` la arma);
    - `claude plugin validate ./plugins/profe-nakama` y `claude plugin validate .`.
 3. Publicar:
@@ -19,19 +28,22 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
    - agregar la entrada en `plugins/profe-nakama/CHANGELOG.md`;
    - medir la versión nueva (ver «Benchmarks» abajo);
    - escribir en `benchmarks/versions.json` el párrafo de la versión: siempre cuatro líneas, que empiezan «Esta versión…», en tono serio y formal, sin nombrar el plugin ni referencias a One Piece. Habla solo de lo que esa versión aporta, mejora, optimiza o revoluciona, sin repetir lo que ya hacían las anteriores ni decir lo que falta o lo que trae la próxima. El panel lo muestra bajo «Versión X.Y.Z» y en la línea de tiempo de «Versiones», la más reciente primero;
-   - fusionar en `main`;
-   - etiquetar `vX.Y.Z`;
-   - subir `main` y la etiqueta.
+   - confirmar todo eso en `going-merry`;
+   - pasar a `main` **solo** los archivos de su lista (`git switch main`, `git checkout going-merry -- .claude-plugin plugins/profe-nakama README.md LICENSE .gitignore`, borrar en `main` lo que se haya borrado en el plugin) y confirmar con el mensaje de la versión;
+   - comprobar que `main` no tiene nada más que su lista (`git ls-tree --name-only main`);
+   - etiquetar `vX.Y.Z` en `main`;
+   - subir `main`, `going-merry` y la etiqueta.
 4. Los docentes reciben una versión nueva **solo cuando cambia `version`**: con la actualización automática activada, les llega sola; si no, con `/plugin marketplace update profe-nakama`. Un cambio subido sin subir la versión no les llega.
+5. **El panel en internet** (GitHub Pages): se publica desde `going-merry`, carpeta `/docs`. Se actualiza solo cada vez que se sube `going-merry` con el panel regenerado. Dirección: https://donsivi.github.io/profe-nakama/.
 
 ## Benchmarks (`tools/metrics.py`)
 
 Miden consumo, tiempo, trabajo repetido, errores, iteraciones y calidad de cada componente, versión contra versión. Son solo del creador: no forman parte del plugin. Se miden **solo al cambiar de versión**, como último paso antes de publicar. No hay pruebas automáticas: desde la primera versión estable, las únicas mediciones válidas son las manuales del creador (creador, 2026-10-20).
 
 1. El creador hace de cero, con la versión nueva, un tema de un proyecto real suyo (todas las etapas que quiera, en una o varias sesiones).
-2. Claude junta todas las sesiones de ese tema y las mide como una sola: `python3 tools/metrics.py collect <sesión1.jsonl> <sesión2.jsonl> … --version X.Y.Z --scenario <tema>`. Volver a medir la misma versión y el mismo tema reemplaza su medición.
+2. Claude junta todas las sesiones de ese tema y las mide como una sola. Claude Code guarda cada sesión en `~/.claude/projects/<carpeta del trabajo, con «/» cambiada por «-»>/<sesión>.jsonl`, y el trabajo de sus subagentes en `<sesión>/subagents/` (se mide junto, sin hacer nada): el creador solo dice en qué carpeta hizo la prueba. `python3 tools/metrics.py collect <sesión1.jsonl> <sesión2.jsonl> … --version X.Y.Z --scenario <tema>`. Volver a medir la misma versión y el mismo tema reemplaza su medición.
 3. Calidad: Claude anota los veredictos y comentarios del creador sobre cada componente terminado (`python3 tools/metrics.py verdict …`); cada corrección que pidió cuenta como trabajo repetido («rechazados por el usuario»).
-4. `python3 tools/metrics.py report`: actualiza `benchmarks/report.html` y la sección «Rendimiento por versión» del README (la última versión estable contra las tres anteriores).
+4. `python3 tools/metrics.py report`: actualiza el panel `docs/index.html` y la sección «Rendimiento por versión» del README (la última versión estable contra las tres anteriores).
 
 Las mediciones automáticas hechas antes de la primera versión estable se llaman **Alfa**: quedan solo como referencia, nunca se comparan con otras versiones ni salen en el README (`--alfa`). La prueba manual del creador previa a la 1.0.0 es la versión **beta** (`--version beta`): todas las skills en Opus, sin modelo ni esfuerzo propios; se compara con la 1.0.0, que agrega el modelo y el esfuerzo por skill y solo se publica si mejora las métricas de la beta (creador, 2026-10-24). Ni la Alfa ni la beta salen en el README. Se mide con gentle-ai. El selector de RA llega hasta el mayor número de RA medido; los RA que una versión no midió se estiman con su promedio por RA.
 
