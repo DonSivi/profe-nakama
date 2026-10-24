@@ -10,8 +10,11 @@ its documents' stamps. Without either, the folder is «unlinked» and chopper di
 Usage:
   python3 topic.py start <folder> "<topic title>"   link the folder to a new hidden topic folder (or find it again)
   python3 topic.py find <folder>                      print the link as JSON; exit 2 when the folder is unlinked
-Statuses: linked, relinked (recovered from the stamps), unlinked; «other» when the folder holds another topic;
-«invalid» for the home folder (start only).
+  python3 topic.py relink <folder> <topic id>         link an unlinked folder again to a known topic (the id that
+                                                      Engram remembers when the marker and the stamps are gone)
+Statuses: linked, relinked (recovered from the stamps or the id), unlinked; «other» when the folder holds another
+topic; «invalid» for the home folder (start, relink); «unknown» for an id with no hidden folder and «taken» for a
+topic still linked to another folder (relink).
 """
 import json
 import os
@@ -154,10 +157,30 @@ def start(folder, title):
     return {"status": "linked", "id": topic_id, "topic": title, "hidden": str(hidden)}
 
 
+def relink(folder, topic_id):
+    """Link the folder again to an existing topic; never takes a topic that another folder still carries."""
+    folder = Path(folder)
+    if folder.resolve() in (Path.home().resolve(), home().resolve()) or (folder / MARKER).is_dir():
+        raise NotAMaterialFolder(str(folder))
+    found = find(folder)
+    if found["status"] != "unlinked":
+        if found["id"] != topic_id:
+            raise OtherTopic(found["topic"])
+        return found
+    hidden = hidden_for(topic_id)
+    if not hidden:
+        return {"status": "unknown", "id": topic_id}
+    if still_linked(hidden):
+        return {"status": "taken", "id": topic_id}
+    record = remember(hidden, folder)
+    write_marker(folder, record["id"], record["topic"])
+    return {"status": "relinked", "id": record["id"], "topic": record["topic"], "hidden": str(hidden)}
+
+
 def main(argv):
-    if len(argv) == 3 and argv[0] == "start":
+    if len(argv) == 3 and argv[0] in ("start", "relink"):
         try:
-            print(json.dumps(start(argv[1], argv[2]), ensure_ascii=False))
+            print(json.dumps((start if argv[0] == "start" else relink)(argv[1], argv[2]), ensure_ascii=False))
         except OtherTopic as other:
             print(json.dumps({"status": "other", "topic": str(other)}, ensure_ascii=False))
             return 3

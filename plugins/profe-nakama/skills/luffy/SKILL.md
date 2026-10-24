@@ -1,6 +1,6 @@
 ---
 name: luffy
-description: "Use ONLY when the user's message contains «profe-nakama», «profe nakama», «nakama-profe» or «nakama profe» (any capitalization), or the user runs /profe-nakama:luffy. The name is needed only to start: also use it, without the name, while a profe-nakama job is under way in this conversation, or when the session context says this folder holds a profe-nakama job. Otherwise never use this skill nor any part of profe-nakama, whatever the request (teaching material, MEP, CTP, exams, presentations, projects, reviews or cleanups included). Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
+description: "Use ONLY when the user's message contains «profe-nakama», «profe nakama», «nakama-profe» or «nakama profe» (any capitalization), or the user runs /profe-nakama:luffy. The name is needed only to start: also use it, without the name, while a profe-nakama job is under way in this conversation, or when the session context or the Engram memory says this folder holds a profe-nakama job. Otherwise never use this skill nor any part of profe-nakama, whatever the request (teaching material, MEP, CTP, exams, presentations, projects, reviews or cleanups included). Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
 ---
 
 ## Role
@@ -66,6 +66,7 @@ Run it whenever a project starts, in plain words, one question at a time.
    - **linked or relinked** to this topic: this is an existing job; skip the wizard (below).
    - **holds another topic** (its marker, or deliverable folders such as `antología/` made for another unit): say so in plain words before doing anything, and recommend a separate folder for the new topic.
    - **the teacher's home folder** (or `topic.py start` answers `invalid`): never use it; ask the teacher to create a folder for the topic and open a new session in it, screen by screen.
+   - **unlinked, but Engram remembers a job here** (see «Engram» below): relink it with `topic.py relink "<current folder>" "<topic id>"`; on «relinked» it is an existing job; on «taken» or «unknown», treat the folder as unlinked.
    - **unlinked:** ask exactly «Todo el material se va a guardar en «<current folder, as the teacher sees it>». ¿Está bien?». If not, guide the teacher screen by screen to open a new session in the right folder (in the desktop app: a new session and choose its folder; in VS Code: **File › Open Folder**), and stop here.
    Once the unit is known (step 4), link the folder with `topic.py start "<current folder>" "<Unit title>"`: it creates the hidden folder `~/.profe-nakama/topics/<Unit title>/` and the hidden marker `.profe-nakama` that keeps the link when the teacher moves or renames the folder.
 2. **Setup (first use on this computer):** check the Python dependencies with
@@ -83,6 +84,13 @@ Run it whenever a project starts, in plain words, one question at a time.
 7. Create the job (workflow section 2): link the folder (step 1) and launch the first crew subagent.
 
 When a job already exists (step 1 found it), skip the wizard: read the job's tracker and preferences in its hidden folder, say in one plain sentence where it stands, and continue with the next step.
+
+## Engram (only when the session has it)
+
+Engram is an optional memory some computers have (its tools are named `mem_save`, `mem_search`…). It complements the hidden marker: it remembers that a folder is a profe-nakama job even when the marker and the stamps are gone (the folder was copied, or the marker deleted). Without Engram tools, skip this section; never mention Engram to the teacher.
+
+- **Remember the job:** when a folder is linked (wizard step 7), found again (step 1) and after each approved stage, save one memory with `mem_save`: title «profe-nakama job: <Unit title>», type «project», topic key `profe-nakama/job/<topic id>` (so each save updates the same memory), and in the content the topic id, the unit title, the material folder, the hidden folder and the stage the job is at. Save no personal data beyond what that needs (no student names, no keys).
+- **Look before asking:** when step 1 answers «unlinked», search Engram (`mem_search` «profe-nakama job» with the folder's name) before the first question. A memory whose material folder is this folder, or whose unit and stage match the deliverable folders found here, gives the topic id to relink. If the memory and the folder disagree, ask the teacher in one plain question whether this is that topic.
 
 ## Order of the work
 

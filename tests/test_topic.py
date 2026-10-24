@@ -71,6 +71,27 @@ class TopicLink(unittest.TestCase):
         self.assertEqual(found["hidden"], first["hidden"])
         self.assertTrue((self.folder / topic.MARKER).exists())
 
+    def test_lost_marker_is_recovered_from_the_topic_id_engram_remembers(self):
+        # creator, 2026-10-24: Engram complements the marker; with the remembered id the folder links again.
+        first = topic.start(self.folder, TITLE)
+        (self.folder / topic.MARKER).unlink()
+        self.assertEqual(topic.find(self.folder)["status"], "unlinked")
+        found = topic.relink(self.folder, first["id"])
+        self.assertEqual(found["status"], "relinked")
+        self.assertEqual(found["hidden"], first["hidden"])
+        self.assertEqual(topic.find(self.folder)["status"], "linked")
+
+    def test_relink_never_steals_a_topic_still_linked_elsewhere(self):
+        first = topic.start(self.folder, TITLE)
+        other = self.tmp / "Copia"
+        other.mkdir()
+        self.assertEqual(topic.relink(other, first["id"])["status"], "taken")
+        self.assertFalse((other / topic.MARKER).exists())
+
+    def test_relink_with_an_unknown_id_changes_nothing(self):
+        self.assertEqual(topic.relink(self.folder, "no-such-id")["status"], "unknown")
+        self.assertFalse((self.folder / topic.MARKER).exists())
+
     def test_folder_without_marker_or_stamps_is_unlinked(self):
         self.assertEqual(topic.find(self.folder)["status"], "unlinked")
         self.assertEqual(topic.main(["find", str(self.folder)]), 2)
