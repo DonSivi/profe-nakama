@@ -16,6 +16,7 @@ sys.path.insert(0, str(SCRIPTS))
 from docx import Document  # noqa: E402
 
 import language  # noqa: E402
+import diagnosis  # noqa: E402
 import stamp  # noqa: E402
 
 UNIT = "Redes de prueba"
@@ -55,6 +56,12 @@ class Diagnosis(unittest.TestCase):
         doc(self.job / "planeamiento" / "Plan de práctica pedagógica.docx", spanish=False, kind="planeamiento")
         self.report, self.code = diagnose(self.job)
 
+    def test_beta_comes_before_every_numbered_version(self):
+        # creator, 2026-10-24: the manual run before 1.0.0 is stamped literally «beta»; 1.0.0 then updates its documents.
+        self.assertLess(diagnosis.version_tuple("beta"), diagnosis.version_tuple("1.0.0"))
+        self.assertLess(diagnosis.version_tuple("Alfa"), diagnosis.version_tuple("beta"))
+        self.assertEqual(diagnosis.version_tuple("beta"), diagnosis.version_tuple("beta"))
+
     def test_reports_current_version(self):
         self.assertEqual(self.report["version_actual"], stamp.plugin_version())
 
@@ -79,7 +86,7 @@ class Diagnosis(unittest.TestCase):
             for info in zin.infolist():
                 data = zin.read(info.filename)
                 if info.filename == "docProps/custom.xml":
-                    data = data.replace(stamp.plugin_version().encode(), b"0.9.0")
+                    data = data.replace(stamp.plugin_version().encode(), b"Alfa")   # made before the current version
                 zout.writestr(info, data)
         shutil.move(tmp, xml_path)
         report, _ = diagnose(self.job)

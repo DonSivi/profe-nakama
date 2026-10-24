@@ -56,7 +56,8 @@ def plain(text):
 
 
 def version_tuple(v):
-    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+    """«1.2.0» → (1, 2, 0); «Alfa» and «beta», the runs before the first stable version, come before every number."""
+    return {"alfa": (-2,), "beta": (-1,)}.get((v or "").lower()) or tuple(int(x) for x in re.findall(r"\d+", v or ""))
 
 
 def document_findings(path, category, unit, opts):
