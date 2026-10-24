@@ -85,15 +85,28 @@ def read_session(path):
     return read_sessions([path])
 
 
+def _agent_type(transcript):
+    """The subagent a transcript belongs to, from the sidecar Claude Code writes beside it (agent-<id>.meta.json)."""
+    meta = transcript.with_name(transcript.stem + ".meta.json")
+    try:
+        data = json.loads(meta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return next((data[k] for k in ("agentType", "subagentType", "subagent_type", "agentName", "name") if data.get(k)), None)
+
+
 def read_sessions(paths):
     """The records of every session of one topic, in time order: a real project spans several sessions."""
     records = []
     for path in map(Path, paths):
         for f in [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl")):
+            agent = _agent_type(f) if f != path else None
             for line in f.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)
                     r["_sub"], r["_session"] = f != path, str(path)
+                    if agent:
+                        r["_agent"] = agent
                     records.append(r)
     return sorted((r for r in records if r.get("timestamp")), key=lambda r: r["timestamp"]), records
 
@@ -215,13 +228,15 @@ def measure(timeline, everything=None):
             session = r.get("_session")
         kind = r.get("type")
         msg = r.get("message") or {}
+        # A crew subagent (profe-nakama:<name>) works for its own skill, whatever luffy's conversation is doing.
+        crew = component(r.get("_agent")) if r.get("_agent") and component(r.get("_agent")) != OTHER else None
         if kind == "assistant":
             # Claude Code names the skill only in the turn that loaded it: a message without one stays with the
             # current component; a message of another skill is not profe-nakama's work.
             skill = r.get("attributionSkill")
             if skill and not r["_sub"] and skill != loaded:
                 loaded, current = skill, component(skill)
-            owner = _owner(msg)
+            owner = _owner(msg) if not crew else None
             if owner and current not in KEEP_THEIR_WORK:
                 current = owner
             if msg.get("id") not in seen_ids:
@@ -233,7 +248,7 @@ def measure(timeline, everything=None):
                 at = 0 if segment == "arranque" else segment
                 if marks and max(marks) > at:
                     segment = min(max(marks), at + 1)      # one learning outcome after the other, never back
-        owner = current
+        owner = crew or current
         here = parts[(segment, owner)]
         if kind in ("assistant", "user"):
             # Time between two messages belongs to whoever worked in it. The wait before a new turn (a person's

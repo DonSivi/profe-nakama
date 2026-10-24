@@ -409,6 +409,25 @@ class Collect(unittest.TestCase):
             self.assertAlmostEqual(sum(c[key] for part in parts for c in part.values()),
                                    sum(c[key] for c in m["components"].values()))
 
+    def test_a_crew_subagent_s_work_belongs_to_its_skill(self):
+        main, sub = Session(), Session()
+        main.human("Hacé la práctica del RA1")
+        main.say("profe-nakama:luffy", out=10)                  # luffy launches brook as a subagent
+        sub.t, sub.n = main.t, 100                             # its own message ids
+        sub.say(None, out=40)                                   # the subagent's records name no skill
+        sub.say(None, out=2)
+        main.say(None, out=5)                                   # back in luffy's conversation
+        folder = self.tmp / "s"
+        folder.mkdir()
+        path = main.save(folder)
+        subs = folder / path.stem / "subagents"
+        subs.mkdir(parents=True)
+        (subs / "agent-a1.jsonl").write_text("\n".join(json.dumps(r) for r in sub.records), encoding="utf-8")
+        (subs / "agent-a1.meta.json").write_text(json.dumps({"agentType": "profe-nakama:brook"}), encoding="utf-8")
+        m = metrics.measure(*metrics.read_session(path))["components"]
+        self.assertEqual(m["brook"]["output_tokens"], 42)
+        self.assertEqual(m["luffy"]["output_tokens"], 15)        # luffy's own messages stay luffy's
+
     def test_a_new_session_does_not_carry_the_last_skill_of_the_previous_one(self):
         first, second = Session(), Session()
         first.human("Hacé el planeamiento")

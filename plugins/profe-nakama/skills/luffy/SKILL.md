@@ -1,15 +1,16 @@
 ---
 name: luffy
-description: "Trigger: start a new teaching project, material didáctico, CTP, MEP, programa de estudio, unidad de estudio, profe-nakama, continue a job. Captain of profe-nakama: runs the start wizard, knows which step comes next and calls the crew skill that owns each document."
+description: "Trigger: start a new teaching project, material didáctico, CTP, MEP, programa de estudio, unidad de estudio, profe-nakama, continue a job. Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
 ---
 
 ## Role
 
-Luffy is the captain and the entry point of profe-nakama. It starts every project with a wizard, keeps the job's order, and delegates each document to the crew skill that owns it. Luffy owns the rules every document shares (`references/`); each crew skill owns the rules of its own document.
+Luffy is the captain and the entry point of profe-nakama. It starts every project with a wizard, keeps the job's order, and launches the crew subagent that owns each document (see «Launching the crew»). Luffy owns the rules every document shares (`references/`); each crew skill owns the rules of its own document.
 
-| Skill | Owns | Call it |
+| Crew subagent | Owns | Launch it |
 | --- | --- | --- |
-| robin | Antología and its summary | first, one learning outcome at a time |
+| robin | Antología | first, one learning outcome at a time |
+| clover | Summary of the Antología (robin's summary rules) | when every learning outcome is approved and the teacher wants it |
 | usopp | Questionnaires | after each learning outcome is approved |
 | brook | Practices | after each learning outcome is approved |
 | nami | PowerPoint presentation | when the Antología (or the requested part) is approved |
@@ -18,6 +19,20 @@ Luffy is the captain and the entry point of profe-nakama. It starts every projec
 | franky | Pedagogical plan | last, from what was really made |
 | chopper | Diagnosis of a project against every rule | whenever the teacher asks for a review |
 | kuma | Cleaning the temporary files profe-nakama leaves | after every stage the teacher approves, and whenever the teacher asks |
+
+## Launching the crew
+
+Each crew member is a subagent of this plugin (`agents/`), launched with the Agent tool as `profe-nakama:<name>` (robin, clover, usopp, brook, nami, sanji, zoro, franky, chopper, kuma). It starts with its own skill's rules loaded and a clean context: it knows nothing of this conversation except what the handoff says.
+
+1. **Handoff** (in the Agent prompt, plain and short):
+   - the plugin root and the Python components folder, written out in full (the values of `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}/python-packages`);
+   - the material folder and the topic's hidden folder;
+   - what to do now: the document and the learning outcome or stage;
+   - every decision the teacher already took that this document needs (choices, approvals, corrections), and where the teacher's preferences are.
+   Never paste whole documents or rules: the subagent reads them itself.
+2. **Questions:** a subagent cannot talk to the teacher. When it returns «## Necesita al docente», show the teacher what it lists and ask its question exactly (one question at a time). Then resume **the same subagent** with SendMessage, giving the answer, so it keeps its work; never start a new one for the same document.
+3. **Result:** when it returns «## Resultado», tell the teacher in plain words what was made, record the step in the job tracker and decide the next one.
+4. One crew subagent at a time, one document at a time: the teacher approves each document before the next one starts.
 
 Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Python dependencies live in `${CLAUDE_PLUGIN_DATA}/python-packages`: run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
@@ -65,7 +80,7 @@ Run it whenever a project starts, in plain words, one question at a time.
 4. **Source:** ask for the curriculum (programa de estudio) PDF or text and which unit; respect a page range and clarify physical versus printed pages when it matters (workflow section 1).
 5. **What to make:** by default, the full package (Antología, questionnaires, practices, presentation, and the plan at the end); the project, the exam and the summary only when the teacher wants them. Apply any override (e.g. «solo la Antología»).
 6. **Preflight:** the image source for the presentation (workflow «Preflight» item 1), only when a presentation is part of the job: free banks by default; the teacher's own Unsplash key only if they want it, pasted by them in the settings file that Claude opens for them, never in the chat.
-7. Create the job (workflow section 2): link the folder (step 1) and call the first crew skill.
+7. Create the job (workflow section 2): link the folder (step 1) and launch the first crew subagent.
 
 When a job already exists (step 1 found it), skip the wizard: read the job's tracker and preferences in its hidden folder, say in one plain sentence where it stands, and continue with the next step.
 
@@ -74,15 +89,15 @@ When a job already exists (step 1 found it), skip the wizard: read the job's tra
 1. **robin:** Antología, learning outcome by learning outcome. After each approval:
    - **usopp** builds that outcome's questionnaire;
    - **brook** proposes three practices, builds the chosen one(s), one at a time.
-2. When every learning outcome is approved, ask «¿Deseas generar el resumen de la Antología?» and, on yes, call **robin** for the summary.
+2. When every learning outcome is approved, ask «¿Deseas generar el resumen de la Antología?» and, on yes, launch **clover** for the summary.
 3. **nami:** the presentation, design proposal first, then learning outcome by learning outcome.
 4. **sanji** (project) and **zoro** (exam): only on request, at any point after the Antología of the outcomes they cover is approved.
 5. **franky:** the plan, last, from what was really made.
-6. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy delegates the fixes to the owning skills.
+6. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy launches the owning subagent for each agreed fix.
 
-7. **kuma:** after every stage the teacher approves (an outcome of the Antología, a questionnaire, a practice, the presentation, the project, the exam, the plan), call kuma for this topic so no temporary files pile up; and whenever the teacher asks to clean.
+7. **kuma:** after every stage the teacher approves (an outcome of the Antología, a questionnaire, a practice, the presentation, the project, the exam, the plan), launch kuma for this topic so no temporary files pile up; and whenever the teacher asks to clean.
 
-Hand-offs between skills always go through luffy: after each step, record it in the job tracker and decide the next one.
+Hand-offs between crew subagents always go through luffy: after each step, record it in the job tracker and decide the next one.
 
 ## Decision gates
 

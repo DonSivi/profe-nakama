@@ -61,7 +61,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 ### Presentations
 
-- The deck rules live in the nami skill (`skills/nami/`), which luffy calls for the presentation.
+- The deck rules live in the nami skill (`skills/nami/`), which luffy launches as the nami subagent for the presentation.
 
 ## 4b. Changing delivered documents
 
@@ -77,7 +77,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 ### Skills and dependencies
 
 - Resolve each needed skill by runtime/registry/path and read its full current `SKILL.md` before claiming it loaded; load PDF, DOCX and PPTX capabilities only for actual inputs/outputs.
-- Only for a requested deck, call the nami skill; it reads its own [setup](../../nami/references/preparation.md).
+- Only for a requested deck, launch the nami subagent; it reads its own [setup](../../nami/references/preparation.md).
 - `frontend-design` informs visual planning when installed, while `data-storytelling-slides` is conditional on real data or a meaningful comparison.
 - Install only from verified pinned sources/approved local bundles within authorized permissions; if blocked, report the exact missing dependency and affected scope.
 
