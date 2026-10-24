@@ -33,7 +33,7 @@ Miden consumo, tiempo, trabajo repetido, errores, iteraciones y calidad de cada 
 3. Calidad: Claude anota los veredictos y comentarios del creador sobre cada componente terminado (`python3 tools/metrics.py verdict …`); cada corrección que pidió cuenta como trabajo repetido («rechazados por el usuario»).
 4. `python3 tools/metrics.py report`: actualiza `benchmarks/report.html` y la sección «Rendimiento por versión» del README (la última versión estable contra las tres anteriores).
 
-Las mediciones anteriores a la primera versión estable se llaman **BETA**, sin número: quedan solo como referencia, nunca se comparan con versiones estables ni salen en el README (`--beta`). Se mide con gentle-ai. El selector de RA llega hasta el mayor número de RA medido; los RA que una versión no midió se estiman con su promedio por RA.
+Las mediciones automáticas hechas antes de la primera versión estable se llaman **Alfa**: quedan solo como referencia, nunca se comparan con otras versiones ni salen en el README (`--alfa`). La prueba manual del creador previa a la 1.0.0 es la versión **beta** (`--version beta`): todas las skills en Opus, sin modelo ni esfuerzo propios; se compara con la 1.0.0, que agrega el modelo y el esfuerzo por skill y solo se publica si mejora las métricas de la beta (creador, 2026-10-24). Ni la Alfa ni la beta salen en el README. Se mide con gentle-ai. El selector de RA llega hasta el mayor número de RA medido; los RA que una versión no midió se estiman con su promedio por RA.
 
 ## Versionado: `MAYOR.MENOR.CORRECCIÓN`
 

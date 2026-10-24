@@ -446,8 +446,8 @@ class Collect(unittest.TestCase):
                           "--results", str(self.tmp / "r.json")])
         self.assertEqual(json.loads(out.getvalue())["session"]["cost_usd"], 1.5)
 
-    def test_beta_sorts_before_every_numbered_version(self):
-        self.assertEqual(sorted(["1.0.0", "BETA", "0.9.1"], key=metrics.version_key), ["BETA", "0.9.1", "1.0.0"])
+    def test_alfa_then_beta_come_before_every_numbered_version(self):
+        self.assertEqual(sorted(["1.0.0", "beta", "Alfa", "0.9.1"], key=metrics.version_key), ["Alfa", "beta", "0.9.1", "1.0.0"])
 
     def test_cli_prints_the_measurement(self):
         s = Session()
@@ -575,9 +575,9 @@ class Results(unittest.TestCase):
         self.assertIsNone(data["versions"][0]["highlight"])
 
     def test_the_versions_timeline_lists_every_summary_newest_first_with_its_date(self):
-        page = benchmark_report.page(self.five_versions(), {"1.0.0": "Primera.", "2.0.0": "Nueva.", "BETA": "Beta."})
+        page = benchmark_report.page(self.five_versions(), {"1.0.0": "Primera.", "2.0.0": "Nueva.", "Alfa": "Alfa."})
         history = json.loads(page.split("const H = ", 1)[1].split(";\n", 1)[0])
-        self.assertEqual([h["version"] for h in history], ["2.0.0", "1.0.0", "BETA"])
+        self.assertEqual([h["version"] for h in history], ["2.0.0", "1.0.0", "Alfa"])
         self.assertEqual(history[0]["text"], ["Nueva."])
         self.assertTrue(history[0]["date"])
         self.assertIsNone(history[2]["date"])                # a summary with no measurement has no date
@@ -670,31 +670,35 @@ class Results(unittest.TestCase):
         self.assertTrue(v["legacy"])
         self.assertEqual(v["ras"], 1)                      # a scenario without a file counts as one RA
 
-    def test_a_run_can_be_kept_as_beta(self):
-        metrics.record(self.session(gentle=True), "1.0.0", "practica", self.results, beta=True, beta_reason="Reparto impreciso.")
-        metrics.record(self.session(gentle=True, name="b"), "1.1.0", "practica", self.results)
+    def test_a_run_can_be_kept_as_alfa(self):
+        metrics.record(self.session(gentle=True), "Alfa", "practica", self.results, alfa=True, alfa_reason="Reparto impreciso.")
+        metrics.record(self.session(gentle=True, name="b"), "beta", "practica", self.results)
         runs = self.runs()
-        self.assertEqual([(r["beta"], r.get("beta_reason")) for r in runs], [(True, "Reparto impreciso."), (False, None)])
+        self.assertEqual([(r["version"], r["alfa"], r.get("alfa_reason")) for r in runs],
+                         [("Alfa", True, "Reparto impreciso."), ("beta", False, None)])
         with contextlib.redirect_stdout(io.StringIO()):
-            metrics.main(["collect", str(self.session(gentle=True, name="c")), "--version", "1.2.0", "--scenario", "practica",
-                          "--beta", "--results", str(self.results)])
-        self.assertTrue(self.runs()[-1]["beta"])
+            metrics.main(["collect", str(self.session(gentle=True, name="c")), "--version", "Alfa", "--scenario", "otra",
+                          "--alfa", "--results", str(self.results)])
+        self.assertTrue([r for r in self.runs() if r["scenario"] == "otra"][0]["alfa"])
 
-    def test_the_readme_shows_nothing_from_beta_runs(self):
-        metrics.record(self.session(gentle=True), "1.0.0", "practica", self.results, beta=True)
+    def test_the_readme_shows_nothing_from_alfa_or_beta(self):
+        metrics.record(self.session(gentle=True), "Alfa", "practica", self.results, alfa=True)
+        metrics.record(self.session(gentle=True, name="b"), "beta", "practica", self.results)
         section = benchmark_report.readme_section(self.runs())
         self.assertIn("Todavía no hay una versión estable medida.", section)
-        self.assertNotIn("1.0.0", section)
+        self.assertNotIn("Alfa", section)
+        self.assertNotIn("beta", section.replace("xychart-beta", ""))
 
-    def test_beta_versions_are_marked_and_never_compared_with_stable_ones(self):
-        metrics.record(self.session(gentle=True), "1.0.0", "practica", self.results, beta=True, beta_reason="Reparto impreciso.")
-        metrics.record(self.session(gentle=True, name="b"), "1.1.0", "practica", self.results)
+    def test_alfa_is_marked_and_beta_is_compared_like_any_version(self):
+        metrics.record(self.session(gentle=True), "Alfa", "practica", self.results, alfa=True, alfa_reason="Reparto impreciso.")
+        metrics.record(self.session(gentle=True, name="b"), "beta", "practica", self.results)
+        metrics.record(self.session(gentle=True, name="c"), "1.0.0", "practica", self.results)
         versions = self.data(self.runs(), {})["versions"]
-        self.assertEqual([(v["version"], v["beta"], v["beta_reason"]) for v in versions],
-                         [("1.0.0", True, "Reparto impreciso."), ("1.1.0", False, None)])
+        self.assertEqual([(v["version"], v["alfa"], v["alfa_reason"]) for v in versions],
+                         [("Alfa", True, "Reparto impreciso."), ("beta", False, None), ("1.0.0", False, None)])
         section = benchmark_report.readme_section(self.runs())
-        self.assertIn("**1.1.0**", section)
-        self.assertNotIn("1.0.0", section)
+        self.assertIn("**1.0.0**", section)                 # the README publishes stable versions only
+        self.assertNotIn("Alfa", section)
 
     def test_the_skills_screen_has_every_skill_with_its_icon(self):
         page = benchmark_report.page([])

@@ -1,7 +1,7 @@
 """The benchmark report: an interactive HTML page (benchmarks/report.html) and a summary in README.md.
 
 Both read benchmarks/results.json (tools/metrics.py). Each run is one topic the creator made from scratch with one plugin
-version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). «BETA» runs are references only:
+version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). «Alfa» runs are references only:
 never compared with stable versions, never in the README.
 """
 import base64
@@ -96,8 +96,8 @@ def _change(new, old, more_is_better):
 
 
 def readme_section(runs):
-    """The README's summary, from stable runs only: beta runs are references and are never published."""
-    stable = [r for r in runs if not r.get("beta")]
+    """The README's summary, from stable runs only: «Alfa» (references) and «beta» (pre-release) are never published."""
+    stable = [r for r in runs if not r.get("alfa") and r["version"].lower() not in ("alfa", "beta")]
     summary = {v: m for v, m in summarize(stable).items() if MODE in m}
     if not summary:
         return f"{START}\n_Todavía no hay una versión estable medida._\n{END}"
@@ -194,7 +194,7 @@ TOKEN_KINDS = [
      "Lo que escribe el modelo, su razonamiento incluido."),
 ]
 
-# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is shown as active since the BETA, creator 2026-10-20).
+# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is shown as active since the Alfa, creator 2026-10-20).
 SKILLS = [
     {"key": "luffy", "role": "Capitán", "short": "Abre cada tema, sabe qué paso sigue y le pasa cada documento a su dueño.", "makes": "Ningún documento: dirige el trabajo",
      "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo "
@@ -382,7 +382,7 @@ def _versions(runs, highlights=None):
         out.append({
             "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
             "legacy": parts.pop("legacy"), "highlight": _paragraphs(highlights.get(key)),
-            "beta": bool(run.get("beta")), "beta_reason": run.get("beta_reason") if run.get("beta") else None,
+            "alfa": bool(run.get("alfa")), "alfa_reason": run.get("alfa_reason") if run.get("alfa") else None,
             # the mean of each RA really measured, apart from the arranque and the cierre, which happen once
             "por_ra": {k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4) if parts["ras"] else None
                        for k in ("costo", "tiempo", "consumo")}, "parts": parts, "meta": meta,
@@ -408,7 +408,7 @@ def _history(runs, highlights):
     """Every version's summary for the «Versiones» timeline, newest first, with the date it was measured (None if never)."""
     dates = {}
     for run in runs:
-        key = "BETA" if run.get("beta") else run["version"]
+        key = "Alfa" if run.get("alfa") else run["version"]
         dates[key] = max(dates.get(key) or "", run.get("date") or "") or None
     return [{"version": v, "text": _paragraphs(text), "date": dates.get(v)}
             for v, text in sorted(highlights.items(), key=lambda kv: version_key(kv[0]), reverse=True) if _paragraphs(text)]
@@ -830,8 +830,8 @@ function change(now, old, more) {
 // Every version is measured on a real topic of its own, of any size: versions are compared per RA, not per topic.
 const same = () => true;
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
-// Beta versions are references: never compared with stable ones. While there is no stable version, the betas show.
-const STABLE = V.filter(v => !v.beta), POOL = STABLE.length ? STABLE : V;
+// «Alfa» runs are references: never compared with the measured versions («beta», 1.0.0…). While nothing else is measured, Alfa shows.
+const STABLE = V.filter(v => !v.alfa), POOL = STABLE.length ? STABLE : V;
 const cur = POOL[POOL.length - 1];
 const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
 const prev = cur ? [...POOL.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
@@ -1203,7 +1203,7 @@ function compare() {
   const ws = vs.map(v => at(v)), single = vs.length < 2;
   const val = (i, k) => ws[i] ? ws[i][k] : null;
   const b = ws[ws.length - 1], ia = ws.length - 2, a = single ? null : ws[ia], first = ws.find(w => w) || b;
-  lead.innerHTML = (cur.beta ? "Todavía no hay una versión estable medida: estos puntos son de la BETA, solo como referencia. " : "") +
+  lead.innerHTML = (cur.alfa ? "Todavía no hay una versión medida a mano: estos puntos son de la Alfa, solo como referencia. " : "") +
     (single ? `Por ahora hay una sola versión medida: ${la(cur, "<b>", "</b>")} es el punto de partida. ` +
     "Cada versión nueva se suma a estos gráficos, hasta las últimas 5."
     : `Las ${vs.length} últimas versiones. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`);

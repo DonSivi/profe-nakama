@@ -1,4 +1,4 @@
-"""The generators themselves follow the creator's BETA review (2026-10-20): what the checks catch is never produced.
+"""The generators themselves follow the creator's Alfa review (2026-10-20): what the checks catch is never produced.
 
 Run: PYTHONPATH=<python-docx deps> python3 -m unittest discover -s tests
 """

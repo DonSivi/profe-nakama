@@ -243,7 +243,7 @@ class PageModel(unittest.TestCase):
         _, problems = self.check(kept)
         self.assertFalse(any("no mantiene sus filas juntas" in p for p in problems), problems)
 
-    # ---- calibrated on Word against the BETA Antología, 2026-10-20 (every element of 44 pages on Word's page)
+    # ---- calibrated on Word against the Alfa Antología, 2026-10-20 (every element of 44 pages on Word's page)
     def rows_table(self, doc, heights, header=False, cant_split=False):
         """A one-column table of exact 12 pt lines: one row per entry, with that many lines."""
         t = doc.add_table(rows=len(heights), cols=1)

@@ -1,7 +1,7 @@
 {
  "runs": [
   {
-   "version": "BETA",
+   "version": "Alfa",
    "scenario": "antologia-ra1",
    "mode": "clean",
    "date": "2026-10-18",
@@ -86,11 +86,11 @@
     }
    },
    "quality": {},
-   "beta": true,
-   "beta_reason": "El reparto entre skills es impreciso y no se contaron los rechazos de los validadores que corrieron dentro de scripts."
+   "alfa": true,
+   "alfa_reason": "El reparto entre skills es impreciso y no se contaron los rechazos de los validadores que corrieron dentro de scripts."
   },
   {
-   "version": "BETA",
+   "version": "Alfa",
    "scenario": "antologia-ra1",
    "mode": "gentle-ai",
    "date": "2026-10-18",
@@ -322,11 +322,11 @@
     "cierre": {}
    },
    "quality": {},
-   "beta": true,
-   "beta_reason": "El reparto entre skills es impreciso (la mayoría de los mensajes no dicen qué skill trabajaba) y la forma de contar los rechazos de los validadores cambió durante la medición."
+   "alfa": true,
+   "alfa_reason": "El reparto entre skills es impreciso (la mayoría de los mensajes no dicen qué skill trabajaba) y la forma de contar los rechazos de los validadores cambió durante la medición."
   },
   {
-   "version": "BETA",
+   "version": "Alfa",
    "scenario": "unidad-completa",
    "mode": "gentle-ai",
    "date": "2026-10-19",
@@ -1351,8 +1351,8 @@
      "note": "Sin rechazos en la revisión del creador (2026-10-20)"
     }
    },
-   "beta": true,
-   "beta_reason": "El reparto entre skills es impreciso (la mayoría de los mensajes no dicen qué skill trabajaba) y la forma de contar los rechazos de los validadores cambió durante la medición."
+   "alfa": true,
+   "alfa_reason": "El reparto entre skills es impreciso (la mayoría de los mensajes no dicen qué skill trabajaba) y la forma de contar los rechazos de los validadores cambió durante la medición."
   }
  ]
 }

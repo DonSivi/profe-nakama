@@ -20,10 +20,10 @@ path or a skill's instructions, one after the other, never back) and «cierre» 
 project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
 
 Usage:
-  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version 1.0.0 --scenario <tema>] [--beta]
+  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version beta|1.0.0 --scenario <tema>] [--alfa]
       print the measurement as JSON. A topic made over several sessions is collected in one call: its sessions add up
       into one run, with its RA parts in order. With --version, keep it in benchmarks/results.json as that version's run
-      of that topic (measuring it again replaces it). --beta keeps it only as a reference («BETA»): never compared with
+      of that topic (measuring it again replaces it). --alfa keeps it only as a reference («Alfa»): never compared with
       stable versions, never in the README.
   python3 tools/metrics.py verdict --version 1.0.0 --scenario <tema> --component robin --first-try no
       --corrections 2 --issues 0 [--note "…"] [--mode clean]
@@ -364,8 +364,9 @@ class NotFound(Exception):
 
 
 def version_key(version):
-    """«1.2.0» → (1, 2, 0); «BETA», the reference measurements before the first stable version, sorts first."""
-    return (-1,) if version == "BETA" else tuple(int(x) for x in re.findall(r"\d+", version)[:3])
+    """«1.2.0» → (1, 2, 0). «Alfa» (the automatic reference runs) sorts first, then «beta» (the creator's manual run
+    before the first stable version), then the numbered versions."""
+    return {"alfa": (-2,), "beta": (-1,)}.get(version.lower()) or tuple(int(x) for x in re.findall(r"\d+", version)[:3])
 
 
 def load(path=RESULTS):
@@ -380,20 +381,20 @@ def _write(data, path):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def record(session, version, scenario, path=RESULTS, beta=False, beta_reason=None):
+def record(session, version, scenario, path=RESULTS, alfa=False, alfa_reason=None):
     """Measure a topic's sessions (one file, or the list of every session of the topic) and keep them as one run of that
     version, scenario (the topic) and mode (clean or gentle-ai).
-    Measuring the same version again replaces its run; its quality verdicts are kept. A beta run is kept only as a
-    reference: the reports never compare it with stable versions nor publish it."""
+    Measuring the same version again replaces its run; its quality verdicts are kept. An «Alfa» run is kept only as a
+    reference: the reports never compare it with other versions nor publish it."""
     timeline, everything = read_sessions(session if isinstance(session, (list, tuple)) else [session])
     measured = measure(timeline, everything)
     mode = "gentle-ai" if measured["session"]["gentle_ai"] else "clean"
     run = {"version": version, "scenario": scenario, "mode": mode,
            "date": timeline[0]["timestamp"][:10] if timeline else None,
            "session": measured["session"], "components": measured["components"],
-           "segments": measured["segments"], "quality": {}, "beta": bool(beta)}
-    if beta and beta_reason:
-        run["beta_reason"] = beta_reason
+           "segments": measured["segments"], "quality": {}, "alfa": bool(alfa)}
+    if alfa and alfa_reason:
+        run["alfa_reason"] = alfa_reason
     data = load(path)
     for old in data["runs"]:
         if (old["version"], old["scenario"], old["mode"]) == (version, scenario, mode):
@@ -429,8 +430,8 @@ def main(argv):
     c.add_argument("session", nargs="+", help="every session file of the topic")
     c.add_argument("--version", help="also keep it as the run of this plugin version")
     c.add_argument("--scenario", default="manual", help="scenario name (default: manual)")
-    c.add_argument("--beta", action="store_true", help="keep it as a beta run: a reference, never a stable version")
-    c.add_argument("--beta-reason", help="why the run is beta, in Spanish")
+    c.add_argument("--alfa", action="store_true", help="keep it as an «Alfa» run: a reference, never compared")
+    c.add_argument("--alfa-reason", help="why the run is a reference only, in Spanish")
     c.add_argument("--results", default=str(RESULTS))
     v = sub.add_parser("verdict", help="keep the creator's quality verdict on a finished component")
     v.add_argument("--version", required=True)
@@ -449,7 +450,7 @@ def main(argv):
     args = parser.parse_args(argv)
     if args.command == "collect":
         if args.version:
-            out = record(args.session, args.version, args.scenario, args.results, args.beta, args.beta_reason)
+            out = record(args.session, args.version, args.scenario, args.results, args.alfa, args.alfa_reason)
         else:
             out = measure(*read_sessions(args.session))
         print(json.dumps(out, ensure_ascii=False, indent=2))
