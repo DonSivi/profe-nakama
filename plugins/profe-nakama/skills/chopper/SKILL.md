@@ -1,6 +1,6 @@
 ---
 name: chopper
-description: "Trigger: doctor, diagnóstico, revisar el proyecto, revisar los documentos, chequear reglas, actualizar documentos viejos, review a job. Diagnoses a teaching job against every profe-nakama rule, reports findings per document category, and hands the agreed fixes to luffy."
+description: "Use ONLY when the user asks to review or diagnose a profe-nakama job (a folder with the .profe-nakama marker) or names chopper. Never for code reviews, other documents or anything outside profe-nakama. Diagnoses the job against every profe-nakama rule, reports findings per document category, and hands the agreed fixes to luffy."
 ---
 
 ## Role

@@ -1,6 +1,6 @@
 ---
 name: brook
-description: "Trigger: práctica, prácticas, practice, worksheet, rúbrica de práctica. Proposes three practice alternatives per learning outcome and builds the one the teacher chooses, with its rubric and answers. Called by luffy."
+description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names brook or the job's practices inside that job. Never for other worksheets or exercises. Proposes three practice alternatives per learning outcome and builds the chosen one, with its rubric and answers."
 ---
 
 ## Role

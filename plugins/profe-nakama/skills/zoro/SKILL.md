@@ -1,6 +1,6 @@
 ---
 name: zoro
-description: "Trigger: examen, prueba, prueba parcial, examen escrito, examen de ejecución, exam. Designs and builds the unit exam (written by default, or performance when the content is mastered in a tool), with its distribution page and answer sheet. Called by luffy."
+description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names zoro or the job's exam inside that job. Never for any other exam, test or quiz. Designs and builds the unit exam (written, or performance when the content is mastered in a tool), with its distribution page and answer sheet."
 ---
 
 ## Role

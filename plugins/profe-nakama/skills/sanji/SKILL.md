@@ -1,6 +1,6 @@
 ---
 name: sanji
-description: "Trigger: proyecto, proyecto grupal, proyecto de investigación, group project. Designs a group research project step by step and builds one project document per group with a common rubric. Called by luffy."
+description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names sanji or the job's group project inside that job. Never for any other project. Designs the unit's group research project step by step and builds one document per group with a common rubric."
 ---
 
 ## Role

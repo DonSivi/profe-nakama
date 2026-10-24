@@ -1,6 +1,6 @@
 ---
 name: usopp
-description: "Writes the questions and builds the questionnaire of one approved learning outcome. Launched by luffy with the job's context; never talks to the teacher directly."
+description: "Writes the questions and builds the questionnaire of one approved learning outcome. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:usopp

@@ -1,6 +1,6 @@
 ---
 name: luffy
-description: "Trigger: start a new teaching project, material didáctico, CTP, MEP, programa de estudio, unidad de estudio, profe-nakama, continue a job. Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
+description: "Use ONLY when the user names profe-nakama (or runs /profe-nakama:luffy), asks to prepare MEP Costa Rica technical-college (CTP) teaching material from an official «programa de estudio» / «unidad de estudio», or continues a profe-nakama job (a folder with the .profe-nakama marker). Never for any other teaching material, course, language learning, documentation or project. Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
 ---
 
 ## Role

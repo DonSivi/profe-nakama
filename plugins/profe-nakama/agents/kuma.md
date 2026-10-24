@@ -1,6 +1,6 @@
 ---
 name: kuma
-description: "Removes the temporary files of an approved stage and lists the rest for the teacher. Launched by luffy with the job's context; never talks to the teacher directly."
+description: "Removes the temporary files of an approved stage and lists the rest for the teacher. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:kuma

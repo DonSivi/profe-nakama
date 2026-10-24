@@ -1,6 +1,6 @@
 ---
 name: kuma
-description: "Trigger: limpiar, limpieza, liberar espacio, borrar temporales, archivos que sobran, basura, kuma, clean up. Sweeps what profe-nakama leaves on the teacher's computer that no longer serves: removes temporary files after every approved stage, and lists the rest for the teacher to decide."
+description: "Use ONLY when the user asks to clean what profe-nakama leaves on the computer, names kuma, or luffy launches it after an approved stage. Never for cleaning any other file, folder or disk. Removes profe-nakama's temporary files and lists the rest for the teacher to decide."
 ---
 
 ## Role

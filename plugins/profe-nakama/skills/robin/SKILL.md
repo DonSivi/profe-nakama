@@ -1,6 +1,6 @@
 ---
 name: robin
-description: "Trigger: Antología, libro del estudiante, resumen de la Antología, student book, book summary. Writes the Antología one learning outcome at a time and, when it is finished, its summary. Called by luffy."
+description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names robin or the Antología inside that job. Never for other books, summaries or texts. Writes the Antología one learning outcome at a time."
 ---
 
 ## Role

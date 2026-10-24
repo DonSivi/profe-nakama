@@ -1,6 +1,6 @@
 ---
 name: robin
-description: "Writes the Antología of one learning outcome (text and document) and fixes it in place. Launched by luffy with the job's context; never talks to the teacher directly."
+description: "Writes the Antología of one learning outcome (text and document) and fixes it in place. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:robin

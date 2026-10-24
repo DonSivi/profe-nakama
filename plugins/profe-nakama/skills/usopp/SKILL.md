@@ -1,6 +1,6 @@
 ---
 name: usopp
-description: "Trigger: cuestionario, cuestionarios, preguntas de repaso, banco de preguntas, question bank. Writes ten questions with answers per theme and builds one questionnaire per learning outcome. Called by luffy."
+description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names usopp or the job's questionnaires inside that job. Never for other quizzes or question banks. Writes ten questions with answers per theme and builds one questionnaire per learning outcome."
 ---
 
 ## Role

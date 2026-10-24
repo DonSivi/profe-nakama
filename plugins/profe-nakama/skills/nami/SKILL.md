@@ -1,6 +1,6 @@
 ---
 name: nami
-description: "Trigger: presentación, PowerPoint, diapositivas, PPTX, deck. Builds the unit's editable PowerPoint lecture deck from the approved Antología: design proposal, content per learning outcome, slides, animation and visual review. Called by luffy."
+description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names nami or the job's presentation inside that job. Never for any other presentation, PowerPoint or deck. Builds the unit's editable PowerPoint lecture deck from the approved Antología."
 ---
 
 ## Role

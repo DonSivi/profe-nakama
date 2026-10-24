@@ -1,6 +1,6 @@
 ---
 name: zoro
-description: "Designs and builds the unit exam with its distribution page and answer sheet. Launched by luffy with the job's context; never talks to the teacher directly."
+description: "Designs and builds the unit exam with its distribution page and answer sheet. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:zoro

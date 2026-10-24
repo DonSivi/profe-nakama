@@ -1,6 +1,6 @@
 ---
 name: franky
-description: "Trigger: planeamiento, plan de práctica pedagógica, planificación, plantilla MEP de planeamiento. Builds the MEP «Plan de práctica pedagógica» of the unit from the materials that were really made. Called by luffy."
+description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names franky or the job's MEP «Plan de práctica pedagógica» inside that job. Never for other plans or schedules. Builds the plan of the unit from the materials that were really made."
 ---
 
 ## Role

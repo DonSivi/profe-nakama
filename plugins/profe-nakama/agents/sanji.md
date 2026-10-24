@@ -1,6 +1,6 @@
 ---
 name: sanji
-description: "Designs the group project step by step and builds one document per group. Launched by luffy with the job's context; never talks to the teacher directly."
+description: "Designs the group project step by step and builds one document per group. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:sanji

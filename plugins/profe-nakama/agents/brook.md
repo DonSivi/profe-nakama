@@ -1,6 +1,6 @@
 ---
 name: brook
-description: "Proposes three practices for one learning outcome and builds the one the teacher chooses. Launched by luffy with the job's context; never talks to the teacher directly."
+description: "Proposes three practices for one learning outcome and builds the one the teacher chooses. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:brook

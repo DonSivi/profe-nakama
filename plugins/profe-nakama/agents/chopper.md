@@ -1,6 +1,6 @@
 ---
 name: chopper
-description: "Diagnoses a job against every profe-nakama rule and reports findings per category. Launched by luffy with the job's context; never talks to the teacher directly."
+description: "Diagnoses a job against every profe-nakama rule and reports findings per category. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:chopper
