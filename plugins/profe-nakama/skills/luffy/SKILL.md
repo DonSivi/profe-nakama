@@ -1,6 +1,6 @@
 ---
 name: luffy
-description: "Use ONLY when the user's message contains «profe-nakama», «profe nakama», «nakama-profe» or «nakama profe» (any capitalization), or the user runs /profe-nakama:luffy. Without those words never use this skill nor any part of profe-nakama, whatever the request (teaching material, MEP, CTP, exams, presentations, projects, reviews or cleanups included). Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
+description: "Use ONLY when the user's message contains «profe-nakama», «profe nakama», «nakama-profe» or «nakama profe» (any capitalization), or the user runs /profe-nakama:luffy. The name is needed only to start: also use it, without the name, while a profe-nakama job is under way in this conversation, or when the session context says this folder holds a profe-nakama job. Otherwise never use this skill nor any part of profe-nakama, whatever the request (teaching material, MEP, CTP, exams, presentations, projects, reviews or cleanups included). Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
 ---
 
 ## Role
