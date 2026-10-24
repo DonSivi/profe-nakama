@@ -1,6 +1,6 @@
 ---
 name: clover
-description: "Writes the summary of the approved Antología. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
+description: "Writes the summary of the approved Antología. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:robin

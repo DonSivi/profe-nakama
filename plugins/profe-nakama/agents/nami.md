@@ -1,6 +1,6 @@
 ---
 name: nami
-description: "Builds the unit's PowerPoint deck: design proposal, then content per learning outcome. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
+description: "Builds the unit's PowerPoint deck: design proposal, then content per learning outcome. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:nami

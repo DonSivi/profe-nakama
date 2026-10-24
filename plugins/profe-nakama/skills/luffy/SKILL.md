@@ -1,6 +1,6 @@
 ---
 name: luffy
-description: "Use ONLY when the user names profe-nakama (or runs /profe-nakama:luffy), asks to prepare MEP Costa Rica technical-college (CTP) teaching material from an official «programa de estudio» / «unidad de estudio», or continues a profe-nakama job (a folder with the .profe-nakama marker). Never for any other teaching material, course, language learning, documentation or project. Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
+description: "Use ONLY when the user's message contains «profe-nakama», «profe nakama», «nakama-profe» or «nakama profe» (any capitalization), or the user runs /profe-nakama:luffy. Without those words never use this skill nor any part of profe-nakama, whatever the request (teaching material, MEP, CTP, exams, presentations, projects, reviews or cleanups included). Captain of profe-nakama: runs the start wizard, knows which step comes next and launches the crew subagent that owns each document."
 ---
 
 ## Role

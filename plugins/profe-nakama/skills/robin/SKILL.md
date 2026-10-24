@@ -1,6 +1,7 @@
 ---
 name: robin
-description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names robin or the Antología inside that job. Never for other books, summaries or texts. Writes the Antología one learning outcome at a time."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the Antología."
+user-invocable: false
 ---
 
 ## Role

@@ -67,7 +67,7 @@ El segundo abre la ficha del plugin: elegí **Install for you (user scope)** par
 2. Presioná el botón **+** junto al cuadro de texto, elegí **Plugins** y luego **Add plugin**.
 3. Elegí **profe-nakama** y la opción para tu cuenta.
 
-Para comprobar que quedó instalado, escribí `/` en Claude Code: deberían aparecer las skills que empiezan con `/profe-nakama:`.
+Para comprobar que quedó instalado, escribí `/` en Claude Code: debería aparecer `/profe-nakama:luffy`.
 
 ## Empezar a trabajar
 
@@ -77,7 +77,7 @@ Abrí Claude Code en la carpeta donde querés guardar tu material y escribí:
 /profe-nakama:luffy
 ```
 
-O simplemente contale a Claude lo que necesitás, por ejemplo *«quiero armar el material de la unidad Internet de todo con el programa de décimo»*. Luffy te hace unas pocas preguntas, una a la vez (tu nombre, tu colegio, el programa y qué materiales querés), y va armando todo **resultado de aprendizaje por resultado de aprendizaje**, mostrándote cada parte antes de seguir.
+O contale a Claude lo que necesitás **nombrando a profe-nakama**, por ejemplo *«profe-nakama, quiero armar el material de la unidad Internet de todo con el programa de décimo»*. Sin el nombre «profe-nakama» (o «profe nakama»), Claude no usa el plugin: así nunca se activa por error en tus otros trabajos. Para seguir otro día, abrí Claude Code en la carpeta del tema y escribí *«profe-nakama, sigamos»*. Luffy te hace unas pocas preguntas, una a la vez (tu nombre, tu colegio, el programa y qué materiales querés), y va armando todo **resultado de aprendizaje por resultado de aprendizaje**, mostrándote cada parte antes de seguir.
 
 Creá una carpeta para cada tema y abrí Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy te pregunta primero si esa es la carpeta correcta. Podés moverla o cambiarle el nombre cuando quieras: Profe Nakama la sigue reconociendo. Tus datos de trabajo y tus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
 

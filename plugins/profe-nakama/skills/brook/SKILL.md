@@ -1,6 +1,7 @@
 ---
 name: brook
-description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names brook or the job's practices inside that job. Never for other worksheets or exercises. Proposes three practice alternatives per learning outcome and builds the chosen one, with its rubric and answers."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the practices."
+user-invocable: false
 ---
 
 ## Role

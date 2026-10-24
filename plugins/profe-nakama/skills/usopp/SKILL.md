@@ -1,6 +1,7 @@
 ---
 name: usopp
-description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names usopp or the job's questionnaires inside that job. Never for other quizzes or question banks. Writes ten questions with answers per theme and builds one questionnaire per learning outcome."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the questionnaires."
+user-invocable: false
 ---
 
 ## Role

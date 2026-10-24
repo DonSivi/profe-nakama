@@ -1,6 +1,6 @@
 ---
 name: franky
-description: "Builds the MEP «Plan de práctica pedagógica» from the materials really made. profe-nakama only: launched by luffy inside a profe-nakama job, never for any other task; never talks to the teacher directly."
+description: "Builds the MEP «Plan de práctica pedagógica» from the materials really made. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
 model: inherit
 skills:
   - profe-nakama:franky

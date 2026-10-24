@@ -1,6 +1,7 @@
 ---
 name: kuma
-description: "Use ONLY when the user asks to clean what profe-nakama leaves on the computer, names kuma, or luffy launches it after an approved stage. Never for cleaning any other file, folder or disk. Removes profe-nakama's temporary files and lists the rest for the teacher to decide."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the cleanup of temporary files."
+user-invocable: false
 ---
 
 ## Role

@@ -1,6 +1,7 @@
 ---
 name: chopper
-description: "Use ONLY when the user asks to review or diagnose a profe-nakama job (a folder with the .profe-nakama marker) or names chopper. Never for code reviews, other documents or anything outside profe-nakama. Diagnoses the job against every profe-nakama rule, reports findings per document category, and hands the agreed fixes to luffy."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the diagnosis of a job."
+user-invocable: false
 ---
 
 ## Role

@@ -1,6 +1,7 @@
 ---
 name: sanji
-description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names sanji or the job's group project inside that job. Never for any other project. Designs the unit's group research project step by step and builds one document per group with a common rubric."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the group project."
+user-invocable: false
 ---
 
 ## Role

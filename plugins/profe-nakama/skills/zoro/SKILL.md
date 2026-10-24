@@ -1,6 +1,7 @@
 ---
 name: zoro
-description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names zoro or the job's exam inside that job. Never for any other exam, test or quiz. Designs and builds the unit exam (written, or performance when the content is mastered in a tool), with its distribution page and answer sheet."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the unit exam."
+user-invocable: false
 ---
 
 ## Role

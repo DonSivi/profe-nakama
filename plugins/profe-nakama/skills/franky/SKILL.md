@@ -1,6 +1,7 @@
 ---
 name: franky
-description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names franky or the job's MEP «Plan de práctica pedagógica» inside that job. Never for other plans or schedules. Builds the plan of the unit from the materials that were really made."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the pedagogical plan."
+user-invocable: false
 ---
 
 ## Role

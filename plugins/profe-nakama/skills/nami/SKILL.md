@@ -1,6 +1,7 @@
 ---
 name: nami
-description: "Only inside a profe-nakama job (a folder with the .profe-nakama marker): launched by luffy as a subagent, or when the teacher names nami or the job's presentation inside that job. Never for any other presentation, PowerPoint or deck. Builds the unit's editable PowerPoint lecture deck from the approved Antología."
+description: "Internal part of profe-nakama: never invoke it from a user's request, whatever the user says. Only the crew subagent that luffy launches loads it. Rules of the lecture deck."
+user-invocable: false
 ---
 
 ## Role
