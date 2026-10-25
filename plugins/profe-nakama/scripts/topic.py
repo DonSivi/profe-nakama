@@ -65,6 +65,32 @@ def read_marker(folder):
         return None
 
 
+NOTE_START, NOTE_END = "<!-- profe-nakama -->", "<!-- /profe-nakama -->"
+
+
+def write_note(folder, title):
+    """Keep the hidden .claude/CLAUDE.md that Claude Code reads by itself on every session in the folder.
+
+    Only the profe-nakama block is written or replaced; anything else in the file is the teacher's and stays.
+    """
+    path = Path(folder) / ".claude" / "CLAUDE.md"
+    block = (f"{NOTE_START}\nThis folder is the profe-nakama job «{title}». For any request about this material "
+             "(continue, review, fix, update, clean up, a new document) use the profe-nakama:luffy skill; the "
+             f"teacher does not need to name profe-nakama here.\n{NOTE_END}\n")
+    try:
+        old = path.read_text(encoding="utf-8") if path.exists() else ""
+        if NOTE_START in old and NOTE_END in old:
+            head, rest = old.split(NOTE_START, 1)
+            new = head + block + rest.split(NOTE_END, 1)[1].lstrip("\n")
+        else:
+            new = old + ("\n" if old and not old.endswith("\n") else "") + ("\n" if old else "") + block
+        if new != old:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(new, encoding="utf-8")
+    except OSError:
+        pass   # the marker and the stamps still hold the link
+
+
 def write_marker(folder, topic_id, title):
     path = Path(folder) / MARKER
     if os.name == "nt" and path.exists():
@@ -72,6 +98,7 @@ def write_marker(folder, topic_id, title):
     path.write_text(json.dumps({"id": topic_id, "topic": title}, ensure_ascii=False), encoding="utf-8")
     if os.name == "nt":   # a leading dot does not hide a file on Windows
         subprocess.run(["attrib", "+h", str(path)], capture_output=True)
+    write_note(folder, title)
 
 
 def records():
@@ -125,6 +152,7 @@ def find(folder):
         hidden = hidden_for(marker.get("id"))
         if hidden:
             record = remember(hidden, folder)
+            write_note(folder, record["topic"])
             return {"status": "linked", "id": record["id"], "topic": record["topic"], "hidden": str(hidden)}
     for topic_id in stamped_ids(folder):
         hidden = hidden_for(topic_id)

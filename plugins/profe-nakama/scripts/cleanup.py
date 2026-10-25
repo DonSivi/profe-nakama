@@ -1,6 +1,6 @@
 """kuma's sweep: what profe-nakama leaves on the teacher's computer that no longer serves (creator, 2026-10-17).
 
-Never touched: the deliverables and the hidden marker in the material folder, the teacher's preferences, and each
+Never touched: the deliverables, the hidden marker and the hidden .claude/CLAUDE.md note in the material folder, the teacher's preferences, and each
 topic's work files (book.md, specs, fonts, downloaded images, manifest, diagnoses), which later stages and
 changes after delivery still need.
 

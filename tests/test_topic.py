@@ -49,7 +49,7 @@ class TopicLink(unittest.TestCase):
         self.assertEqual(Path(record["folder"]), self.folder.resolve())
         marker = json.loads((self.folder / topic.MARKER).read_text(encoding="utf-8"))
         self.assertEqual(marker, {"id": record["id"], "topic": TITLE})
-        self.assertEqual(os.listdir(self.folder), [topic.MARKER])   # no topic subfolder, no container
+        self.assertEqual(sorted(os.listdir(self.folder)), [".claude", topic.MARKER])   # only hidden links: no topic subfolder, no container
 
     def test_moved_or_renamed_folder_is_still_recognized(self):
         first = topic.start(self.folder, TITLE)
@@ -91,6 +91,29 @@ class TopicLink(unittest.TestCase):
     def test_relink_with_an_unknown_id_changes_nothing(self):
         self.assertEqual(topic.relink(self.folder, "no-such-id")["status"], "unknown")
         self.assertFalse((self.folder / topic.MARKER).exists())
+
+    def test_linking_writes_the_hidden_claude_note_for_the_folder(self):
+        # creator, 2026-10-24: Claude Code reads .claude/CLAUDE.md by itself on every session in the folder.
+        topic.start(self.folder, TITLE)
+        note = (self.folder / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn(TITLE, note)
+        self.assertIn("profe-nakama:luffy", note)
+
+    def test_a_lost_claude_note_comes_back_when_the_folder_is_found(self):
+        topic.start(self.folder, TITLE)
+        shutil.rmtree(self.folder / ".claude")
+        topic.find(self.folder)
+        self.assertIn(TITLE, (self.folder / ".claude" / "CLAUDE.md").read_text(encoding="utf-8"))
+
+    def test_the_teachers_own_claude_note_is_kept(self):
+        own = self.folder / ".claude" / "CLAUDE.md"
+        own.parent.mkdir()
+        own.write_text("Mis notas.\n", encoding="utf-8")
+        topic.start(self.folder, TITLE)
+        topic.find(self.folder)
+        note = own.read_text(encoding="utf-8")
+        self.assertTrue(note.startswith("Mis notas."))
+        self.assertEqual(note.count("profe-nakama:luffy"), 1)
 
     def test_folder_without_marker_or_stamps_is_unlinked(self):
         self.assertEqual(topic.find(self.folder)["status"], "unlinked")
