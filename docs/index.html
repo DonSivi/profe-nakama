@@ -250,6 +250,8 @@ button.mate-link:hover, button.mate-link:focus-visible { text-decoration-color: 
 @media (max-width: 760px) { .crewgrid { grid-template-columns: 1fr; } }
 
 /* ---- the detail modal */
+html { scrollbar-gutter: stable; }
+html:has(dialog.modal[open]) { overflow: hidden; }
 dialog.modal { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 2.5px solid var(--ink); background: var(--panel);
   color: var(--ink); overflow: auto; overscroll-behavior: contain; }
 dialog.modal[open] { animation: pop 240ms var(--ease-out); }
@@ -261,6 +263,9 @@ dialog.modal.closing::backdrop { animation: fade 160ms var(--ease-out) reverse f
 @keyframes fade { from { opacity: 0; } }
 .m-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px 22px; background: var(--panel); border-bottom: 2px solid var(--ink); }
 .m-head h2 { margin: 0; font-size: 20px; line-height: 1.25; flex: 1; }
+#m-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; }
+#m-icon:empty { display: none; }
+#m-icon > svg, #m-icon > img { width: 40px; height: 40px; display: block; }
 .x { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--panel); color: var(--ink); cursor: pointer;
   transition: background-color 140ms var(--ease-out), transform 120ms var(--ease-out); }
 .x svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; fill: none; }
@@ -596,17 +601,6 @@ function versionTable(cols) {
     cols.map(c => `<th>${c.label}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>` +
     (others.length ? "" : `<p class="note">Es la primera versión medida sobre este trabajo: las siguientes se suman a esta tabla.</p>`);
 }
-// What each part of the run cost: the arranque, each RA measured and the cierre.
-function byRA(key, unit) {
-  const P = cur.parts, total = part => Object.values(part).reduce((t, f) => t + (f[key] || 0), 0);
-  const rows = [["Arranque", total(P.arranque), "a"], ...P.ras.map((p, i) => [`RA${i + 1}`, total(p), "r" + i]), ["Cierre", total(P.cierre), "c"]]
-    .filter(([, x], i, all) => x > 0 || (i > 0 && i < all.length - 1));
-  if (rows.length < 2) return "";
-  const max = Math.max(...rows.map(r => r[1])) || 1;
-  return `<h3>Por RA</h3><p class="cap">Lo medido en cada parte del trabajo: antes del primer RA, cada RA, y el cierre (resumen, presentación, proyecto, examen y planeamiento).</p>` +
-    `<div class="bars">${rows.map(([label, x, k]) => `<div class="bl${x === max ? " top" : ""}" data-key="${k}"><div class="bl-top"><span>${label}</span><b>${nv(x, unit)}</b></div>` +
-    `<span class="tr"><i style="--w:${Math.max(x / max * 100, 1.5)}%"></i></span></div>`).join("")}</div>`;
-}
 const sumSkills = (w, k) => Object.values(w.skills).reduce((t, s) => t + (s[k] || 0), 0);
 
 // ---- home: the current version, alone
@@ -676,17 +670,17 @@ const NO_ERRORS = ["Ningún error", "Ningún validador encontró problemas y nin
 const NO_REDO = ["Nada se rehízo", "Ningún documento tuvo que hacerse de nuevo."];
 const CARDS = [
   {ic: "costo", q: "¿En qué skill se fue el dinero?", tip: "Costo estimado de cada skill: el costo de la prueba repartido según los tokens que usó cada una y el precio de cada tipo de token.",
-   body: w => donut(w, 5), full: w => donut(w) + byRA("costo", "USD"), more: w => hidden(w, "costo"), cols: skillCol("Costo", "costo", "USD")},
+   body: w => donut(w, 5), full: w => donut(w), more: w => hidden(w, "costo"), cols: skillCol("Costo", "costo", "USD")},
   {ic: "costo", q: "¿Qué tipo de token costó más?", tip: "Cuánto costó cada tipo de token. " + KIND_NOTE,
    body: w => kindsList(w, "costo", "USD"), full: w => kindsList(w, "costo", "USD"), cols: kindCols("costo", "USD")},
   {ic: "tiempo", q: "¿En qué skill se fue el tiempo?", tip: "Minutos de trabajo de cada skill, sin contar lo que tarda el docente en responder.",
-   body: w => bars(w, "tiempo", "min", 5), full: w => bars(w, "tiempo", "min") + byRA("tiempo", "min"), more: w => hidden(w, "tiempo"), cols: skillCol("Tiempo", "tiempo", "min")},
+   body: w => bars(w, "tiempo", "min", 5), full: w => bars(w, "tiempo", "min"), more: w => hidden(w, "tiempo"), cols: skillCol("Tiempo", "tiempo", "min")},
   {ic: "tropiezos", q: "¿Dónde se tropezó?", tip: "Documentos con errores que encontró un validador, scripts que fallaron y trabajo que se hizo otra vez sin necesidad.",
    body: w => Math.round(w.tropiezos) ? bars(w, "tropiezos", "veces", 5) : none(...NO_ERRORS),
    full: w => Math.round(w.tropiezos) ? bars(w, "tropiezos", "veces") + why(w, "tropiezos") : none(...NO_ERRORS),
    more: w => hidden(w, "tropiezos"), cols: skillCol("Errores", "tropiezos", "veces")},
   {ic: "consumo", q: "¿Qué skill procesó más tokens?", tip: "Todo el texto que procesó cada skill, en tokens: contexto, entrada y salida.",
-   body: w => bars(w, "consumo", "M", 5), full: w => bars(w, "consumo", "M") + byRA("consumo", "M"), more: w => hidden(w, "consumo"), cols: skillCol("Tokens", "consumo", "M")},
+   body: w => bars(w, "consumo", "M", 5), full: w => bars(w, "consumo", "M"), more: w => hidden(w, "consumo"), cols: skillCol("Tokens", "consumo", "M")},
   {ic: "consumo", q: "¿Cómo se repartieron los tokens?", tip: "Los tokens de cada tipo: contexto, entrada y salida. El contexto suele ser casi todo, porque se vuelve a procesar en cada respuesta.",
    body: w => kindsList(w, "tokens", "M"), full: w => kindsList(w, "tokens", "M"), cols: kindCols("tokens", "M")},
   {ic: "dobles", q: "¿Dónde repitió trabajo?", tip: "Documentos que se rehicieron porque un validador los rechazó antes de entregarlos, o porque los rechazó el usuario.",
@@ -696,7 +690,6 @@ const CARDS = [
   {ic: "primera", q: "¿Dónde salió a la primera?", tip: "Según la revisión que el usuario hace de cada documento.",
    body: ticks, full: ticks, cols: [{label: "A la primera", unit: "%", get: w => w.primera}]},
 ];
-const TILE_BY_RA = {costo: "USD", tiempo: "min", consumo: "M"};
 
 function home() {
   if (!cur) {
@@ -740,7 +733,6 @@ function homeOnce() {
     const m = M.find(x => x.key === t.dataset.key), w = W(), raw = w[m.key];
     openModal(m.name, icon(m.key, "ic sm"), `<p class="tq">${m.q}</p><p class="m-big">${raw == null ? "Sin revisar" : nv(raw, m.unit)}</p>` +
       `<p class="cap">${m.explain} ${m.more ? "Más alto es mejor." : "Más bajo es mejor."}</p>` + t.querySelector(".delta").outerHTML +
-      (TILE_BY_RA[m.key] ? byRA(m.key, TILE_BY_RA[m.key]) : "") +
       versionTable([{label: m.name, unit: m.unit, get: x => x[m.key]}]));
   });
   opens(document.getElementById("detail"), ".card", el => { const c = CARDS[+el.dataset.key.slice(1)], w = W();
