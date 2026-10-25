@@ -1053,10 +1053,10 @@ const sumSkills = (w, k) => Object.values(w.skills).reduce((t, s) => t + (s[k] |
 // ---- home: the current version, alone
 const rank = (w, k) => Object.entries(w.skills).sort((a, b) => (b[1][k] || 0) - (a[1][k] || 0));
 function bars(w, k, unit, limit = 0) {
-  let rows = rank(w, k).filter(([, s]) => s[k] > 1e-9); const max = rows.length ? rows[0][1][k] : 1;
-  if (limit) rows = rows.slice(0, limit);
+  let rows = rank(w, k); const max = (rows.length && rows[0][1][k]) || 1;
+  if (limit) rows = rows.filter(([, s]) => s[k] > 1e-9).slice(0, limit);     // a card shows the top ones; the modal, every skill with its 0
   return `<div class="bars">${rows.map(([n, s], i) => `<div class="bl${i === 0 ? " top" : ""}" data-key="${n}"><div class="bl-top"><span>${name(n)}${limit ? "" : `<small>${who(n)}</small>`}</span>` +
-    `<b>${nv(s[k], unit)}</b></div><span class="tr"><i style="--w:${Math.max(s[k] / max * 100, 2)}%"></i></span></div>`).join("")}</div>`;
+    `<b>${nv(s[k] || 0, unit)}</b></div><span class="tr"><i style="--w:${s[k] > 1e-9 ? Math.max(s[k] / max * 100, 2) : 0}%"></i></span></div>`).join("")}</div>`;
 }
 function hidden(w, k, limit = 5) { const n = rank(w, k).filter(([, s]) => s[k] > 1e-9).length - limit; return n > 0 ? `y ${n} más` : ""; }
 function donut(w, limit = 0) {
@@ -1064,12 +1064,12 @@ function donut(w, limit = 0) {
   let off = 0; const R = 60, C = 2 * Math.PI * R;
   const arcs = rows.map(([n, s], i) => { const fr = s.costo / sum, d = `<circle class="seg" data-key="${n}" data-i="${i}" cx="75" cy="75" r="${R}" fill="none" stroke="var(--rank-${Math.min(i, 5)})" stroke-width="24" ` +
     `style="stroke-dasharray:${Math.max(fr * C - 2, 0.5).toFixed(2)} ${C.toFixed(2)};stroke-dashoffset:${(-off * C).toFixed(2)}" transform="rotate(-90 75 75)"><title>${name(n)}: ${Math.round(fr * 100)}%</title></circle>`; off += fr; return d; }).join("");
-  const keyRows = limit ? rows.slice(0, limit) : rows;
+  const keyRows = limit ? rows.slice(0, limit) : rank(w, "costo");
   const top = rows.length ? rows[0][1].costo / sum * 100 : 0;
   return `<div class="donut-wrap"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="Parte del costo de cada skill"><g data-key="arcs">${arcs}</g>` +
     `<text x="75" y="84" text-anchor="middle" font-size="28" font-family="Dela Gothic One" fill="var(--red)">${nv(top, "%").replace(/^<span/, "<tspan").replace(/<\/span>$/, "</tspan>")}</text></svg>` +
     `<ul class="key">${keyRows.map(([n, s], i) => `<li data-key="${n}" data-i="${i}" class="${i === 0 ? "top" : ""}"><i class="sw" style="background:var(--rank-${Math.min(i, 5)})"></i>` +
-    `<span class="kn">${name(n)}</span><span class="dots"></span><b>${nv(s.costo, "USD")}</b></li>`).join("")}</ul></div>`;
+    `<span class="kn">${name(n)}</span><span class="dots"></span><b>${nv(s.costo || 0, "USD")}</b></li>`).join("")}</ul></div>`;
 }
 function hoverKeys(root) {     // a donut slice and its row light up together
   root.querySelectorAll(".donut-wrap").forEach(wr => {
