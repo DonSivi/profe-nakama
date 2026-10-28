@@ -44,6 +44,12 @@ class Approved(unittest.TestCase):
         self.assertEqual(out, "«Cuestionario RA1.docx» no estaba en la carpeta: lo repuse desde la copia aprobada.\n")
         self.assertEqual(self.doc.read_bytes(), b"v1")
 
+    def test_drop_removes_the_copy_but_never_the_document(self):
+        approved.save(self.topic, self.material, self.doc)
+        self.assertEqual(self.run_main("drop", str(self.topic), str(self.material), str(self.doc)), (0, ""))
+        self.assertFalse((self.topic / "approved" / "cuestionarios" / "Cuestionario RA1.docx").exists())
+        self.assertTrue(self.doc.exists())
+
     def test_nothing_missing_prints_nothing(self):
         approved.save(self.topic, self.material, self.doc)
         self.assertEqual(self.run_main("check", str(self.topic), str(self.material)), (0, ""))

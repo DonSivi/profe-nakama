@@ -1,14 +1,15 @@
-"""One copy of each approved document, so approved work is never lost (creator, 2026-10-25).
+"""A copy of the Antología and the presentation while they grow outcome by outcome (creator, 2026-10-28).
 
-During the beta test an approved questionnaire vanished from the material folder and had no copy. Now, when the
-teacher approves a document, `save` keeps ONE copy of it in the topic's hidden folder (`<topic>/approved/`, the same
-path it has in the material folder), replacing the previous one. Never a copy in the teacher's folders. On resuming a
-job and before each stage, `check` finds every approved document missing from the material folder and, with
---restore, puts its copy back (so the teacher's own touches made before the approval are kept).
+Only these two are approved one learning outcome at a time, so they are not finished until the last one. While they
+grow, `save` keeps ONE copy of each in the topic's hidden folder (`<topic>/approved/`, the same path it has in the
+material folder), replacing the previous one, and `check --restore` puts it back if it goes missing. When the last
+outcome is approved, `drop` removes the copy. Every other document is finished when it is approved and gets no copy:
+documents are never duplicated just in case, and a document the teacher deletes is the teacher's call.
 
 Usage:
   python3 approved.py save <topic folder> <material folder> <document>
   python3 approved.py check [--restore] <topic folder> <material folder>
+  python3 approved.py drop <topic folder> <material folder> <document>
 check prints one plain line per missing document (restored or not) and ends with 1 when one was missing.
 """
 import shutil
@@ -26,6 +27,13 @@ def save(topic, material, document):
     return target
 
 
+def drop(topic, material, document):
+    rel = Path(document).resolve().relative_to(Path(material).resolve())
+    copy = Path(topic) / FOLDER / rel
+    if copy.exists():
+        copy.unlink()
+
+
 def missing(topic, material):
     base = Path(topic) / FOLDER
     if not base.is_dir():
@@ -37,6 +45,9 @@ def missing(topic, material):
 def main(argv):
     if argv[:1] == ["save"] and len(argv) == 4:
         save(*argv[1:])
+        return 0
+    if argv[:1] == ["drop"] and len(argv) == 4:
+        drop(*argv[1:])
         return 0
     if argv[:1] == ["check"]:
         restore = "--restore" in argv
