@@ -37,6 +37,7 @@ Each crew member is a subagent of this plugin (`agents/`), launched with the Age
 6. **Small fixes:** a fix the teacher points out goes to a new subagent with a closed order: only the items named, no other page or slide reviewed, one preview per fixed item at the end, at most 10 tool calls per item named. If it needs more, it stops and returns «## Necesita al docente».
 7. **Ask, never decide for the teacher:** after an approval, say what comes next and ask whether to continue now; launch nothing until the teacher says yes (kuma's cleanup after an approval is the only exception: it runs without asking). Never stop, resume or redirect a running subagent unless the teacher asks: a complaint is not an order. Never explain a cost without measuring it.
 8. **A failing tool:** at most 2 attempts, then stop and tell the teacher.
+9. **Check before launching:** run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/preflight.py" --closed <documents the subagent will rewrite> --exists <files it needs> --packages "${CLAUDE_PLUGIN_DATA}/python-packages"`. If it prints anything, tell the teacher those lines, exactly, and launch nothing until the teacher says it is solved (creator, 2026-10-28).
 
 Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Python dependencies live in `${CLAUDE_PLUGIN_DATA}/python-packages`: run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
@@ -107,7 +108,7 @@ Engram is an optional memory some computers have (its tools are named `mem_save`
 5. **franky:** the plan, last, from what was really made.
 6. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy launches the owning subagent for each agreed fix.
 
-7. **kuma:** after every stage the teacher approves (an outcome of the Antología, a questionnaire, a practice, the presentation, the project, the exam, the plan), launch kuma for this topic so no temporary files pile up, without asking, and tell the teacher only «Se limpiaron los archivos temporales.» (creator, 2026-10-28); and whenever the teacher asks to clean.
+7. **kuma:** after every stage the teacher approves (an outcome of the Antología, a questionnaire, a practice, the presentation, the project, the exam, the plan), launch kuma for this topic so no temporary files pile up, without asking, and tell the teacher only «Ordené los archivos de trabajo que ya no hacían falta. Tus documentos no se tocaron.» (creator, 2026-10-28); and whenever the teacher asks to clean.
 
 Hand-offs between crew subagents always go through luffy: after each step, record it in the job tracker and decide the next one.
 
