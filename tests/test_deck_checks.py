@@ -221,6 +221,23 @@ class SectionNumber(unittest.TestCase):
         text(slide(prs), "Dato", "7", 72, 51, 60, 40, 16)
         self.assertEqual(c.check_number_centering(prs), [])
 
+    def bullet_and_text(self, marker_top):
+        prs = deck()
+        sl = slide(prs)
+        box(sl, "Viñeta", 72, marker_top, 12, 12)
+        tb = text(sl, "Texto", "Genera ideas nuevas y útiles para el negocio", 100, 50, 500, 120, 24)
+        tb.text_frame.vertical_anchor = MSO_ANCHOR.TOP
+        tb.text_frame.margin_top = tb.text_frame.margin_bottom = 0
+        return prs
+
+    def test_a_bullet_below_its_first_line_is_reported_and_its_offset_fixes_it(self):
+        prs = self.bullet_and_text(80)
+        found = c.check_marker_alignment(prs)
+        self.assertEqual(len(found), 1)
+        mk = [s for s in prs.slides[0].shapes if s.name == "Viñeta"][0]
+        mk.top = int(mk.top + found[0][3] * PX)
+        self.assertEqual(c.check_marker_alignment(prs), [])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 

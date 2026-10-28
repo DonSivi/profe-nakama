@@ -584,6 +584,38 @@ def check_number_centering(prs, tol_px=4):
     return out
 
 
+def check_marker_alignment(prs, tol_px=2, gap_px=60, max_px=56):
+    """A list marker (bullet, step circle, icon) sits level with the FIRST line of its text: its centre on the centre
+    of that line's capitals, from the baseline to the capital height, measured on the real glyphs (creator,
+    2026-10-28). Needs use_fonts(). Returns (slide, name, message, px to move the marker down)."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        leaves = list(iter_shapes(slide.shapes))
+        texts = [s for s in leaves if _has_text(s) and len(s.text_frame.text.strip()) > 3]
+        for mk in leaves:
+            if mk.name.startswith("~") or mk.shape_type not in (1, 13) or mk.width > max_px * EMU_PX \
+                    or mk.height > max_px * EMU_PX or (_has_text(mk) and len(mk.text_frame.text.strip()) > 3):
+                continue
+            right, cy = mk.left + mk.width, mk.top + mk.height / 2
+            near = [t for t in texts if 0 <= t.left - right <= gap_px * EMU_PX and t.top <= cy <= t.top + t.height]
+            if not near:
+                continue
+            t = min(near, key=lambda x: x.left - right)
+            lay = preview.layout(t._element.find(".//p:txBody", NS), t.width / EMU_PX, t.height / EMU_PX)
+            runs = [r for r in (lay["lines"][0]["runs"] if lay["lines"] else []) if r[0].strip()]
+            if not runs:
+                continue
+            _, size, face, bold = runs[0][:4]
+            cap = preview.ink_bbox("H", face, bold, size / 0.75)[1]          # negative: above the baseline
+            base = t.top / EMU_PX + lay["lines"][0]["baseline"]
+            want = base + cap / 2
+            got = cy / EMU_PX
+            if abs(got - want) > tol_px:
+                out.append((idx, mk.name, f"marcador no alineado con la primera línea de «{t.text_frame.text.strip()[:30]}»: "
+                            f"{got - want:+.0f} px", want - got))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("portada con datos de más", check_cover(prs)),
@@ -597,6 +629,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
     if fonts:
         groups.append(("número no centrado", check_number_centering(prs)))
+        groups.append(("marcador no alineado con su texto", check_marker_alignment(prs)))
     return groups
 
 
