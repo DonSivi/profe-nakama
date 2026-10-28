@@ -1353,6 +1353,857 @@
    },
    "alfa": true,
    "alfa_reason": "El reparto entre skills es impreciso (la mayoría de los mensajes no dicen qué skill trabajaba) y la forma de contar los rechazos de los validadores cambió durante la medición."
+  },
+  {
+   "version": "beta",
+   "scenario": "unidad-completa",
+   "mode": "gentle-ai",
+   "date": "2026-10-25",
+   "session": {
+    "cost_usd": null,
+    "active_seconds": 22372.8,
+    "gentle_ai": true,
+    "attribution": {
+     "named": 5,
+     "document": 28,
+     "carried": 1579
+    },
+    "claude_code": "2.1.310"
+   },
+   "components": {
+    "brook": {
+     "messages": 184,
+     "input_tokens": 414,
+     "output_tokens": 182783,
+     "cache_read_tokens": 31964699,
+     "cache_write_tokens": 2316084,
+     "tokens_by_model": {
+      "claude-opus-5-5": 34463980,
+      "<synthetic>": 0
+     },
+     "tool_calls": 153,
+     "tool_errors": 15,
+     "check_rejections": 30,
+     "retries": 15,
+     "duplicates": 0,
+     "regenerated_documents": 11,
+     "rebuilds": 9,
+     "failed_checks": 15,
+     "tool_seconds": 55.1,
+     "active_seconds": 1768.4,
+     "iterations": 8,
+     "models": {
+      "claude-opus-5-5": 182
+     },
+     "efforts": {
+      "medium": 182
+     },
+     "thinking_tokens": 54701
+    },
+    "clover": {
+     "messages": 59,
+     "input_tokens": 130,
+     "output_tokens": 50899,
+     "cache_read_tokens": 7193862,
+     "cache_write_tokens": 347416,
+     "tokens_by_model": {
+      "claude-opus-5-5": 7592307,
+      "<synthetic>": 0
+     },
+     "tool_calls": 50,
+     "tool_errors": 0,
+     "check_rejections": 2,
+     "retries": 0,
+     "duplicates": 0,
+     "regenerated_documents": 2,
+     "rebuilds": 0,
+     "failed_checks": 0,
+     "tool_seconds": 135.1,
+     "active_seconds": 584.0,
+     "iterations": 9,
+     "models": {
+      "claude-opus-5-5": 57
+     },
+     "efforts": {
+      "medium": 57
+     },
+     "thinking_tokens": 12731
+    },
+    "franky": {
+     "messages": 37,
+     "input_tokens": 78,
+     "output_tokens": 29120,
+     "cache_read_tokens": 6145101,
+     "cache_write_tokens": 262391,
+     "tokens_by_model": {
+      "claude-opus-5-5": 6436690
+     },
+     "tool_calls": 29,
+     "tool_errors": 2,
+     "check_rejections": 0,
+     "retries": 2,
+     "duplicates": 0,
+     "regenerated_documents": 0,
+     "rebuilds": 2,
+     "failed_checks": 0,
+     "tool_seconds": 4.1,
+     "active_seconds": 265.0,
+     "iterations": 4,
+     "models": {
+      "claude-opus-5-5": 37
+     },
+     "efforts": {
+      "medium": 37
+     },
+     "thinking_tokens": 11791
+    },
+    "kuma": {
+     "messages": 60,
+     "input_tokens": 120,
+     "output_tokens": 13048,
+     "cache_read_tokens": 3074500,
+     "cache_write_tokens": 974931,
+     "tokens_by_model": {
+      "claude-opus-5-5": 4062599
+     },
+     "tool_calls": 43,
+     "tool_errors": 0,
+     "check_rejections": 0,
+     "retries": 0,
+     "duplicates": 20,
+     "regenerated_documents": 0,
+     "rebuilds": 0,
+     "failed_checks": 0,
+     "tool_seconds": 5.6,
+     "active_seconds": 153.2,
+     "iterations": 0,
+     "models": {
+      "claude-opus-5-5": 60
+     },
+     "efforts": {
+      "medium": 60
+     },
+     "thinking_tokens": 979
+    },
+    "luffy": {
+     "messages": 53,
+     "input_tokens": 130,
+     "output_tokens": 21722,
+     "cache_read_tokens": 5847582,
+     "cache_write_tokens": 262472,
+     "tokens_by_model": {
+      "claude-opus-5-5": 6131906
+     },
+     "tool_calls": 37,
+     "tool_errors": 1,
+     "check_rejections": 0,
+     "retries": 0,
+     "duplicates": 0,
+     "regenerated_documents": 0,
+     "rebuilds": 0,
+     "failed_checks": 0,
+     "tool_seconds": 6.0,
+     "active_seconds": 232.7,
+     "iterations": 14,
+     "models": {
+      "claude-opus-5-5": 53
+     },
+     "efforts": {
+      "medium": 53
+     },
+     "thinking_tokens": 1403
+    },
+    "nami": {
+     "messages": 960,
+     "input_tokens": 2036,
+     "output_tokens": 1189076,
+     "cache_read_tokens": 214303862,
+     "cache_write_tokens": 13052561,
+     "tokens_by_model": {
+      "claude-opus-5-5": 228547535,
+      "<synthetic>": 0
+     },
+     "tool_calls": 1011,
+     "tool_errors": 37,
+     "check_rejections": 36,
+     "retries": 21,
+     "duplicates": 7,
+     "regenerated_documents": 0,
+     "rebuilds": 5,
+     "failed_checks": 0,
+     "tool_seconds": 3936.4,
+     "active_seconds": 14745.3,
+     "iterations": 61,
+     "models": {
+      "claude-opus-5-5": 947
+     },
+     "efforts": {
+      "medium": 947
+     },
+     "thinking_tokens": 391502
+    },
+    "otros": {
+     "messages": 2,
+     "input_tokens": 4,
+     "output_tokens": 159,
+     "cache_read_tokens": 101912,
+     "cache_write_tokens": 53451,
+     "tokens_by_model": {
+      "claude-opus-5-5": 155526
+     },
+     "tool_calls": 1,
+     "tool_errors": 0,
+     "check_rejections": 0,
+     "retries": 0,
+     "duplicates": 0,
+     "regenerated_documents": 0,
+     "rebuilds": 0,
+     "failed_checks": 0,
+     "tool_seconds": 0.1,
+     "active_seconds": 5.0,
+     "iterations": 2,
+     "models": {
+      "claude-opus-5-5": 2
+     },
+     "efforts": {
+      "medium": 2
+     },
+     "thinking_tokens": 34
+    },
+    "robin": {
+     "messages": 171,
+     "input_tokens": 388,
+     "output_tokens": 165007,
+     "cache_read_tokens": 33830502,
+     "cache_write_tokens": 1748604,
+     "tokens_by_model": {
+      "claude-opus-5-5": 35744501,
+      "<synthetic>": 0
+     },
+     "tool_calls": 140,
+     "tool_errors": 2,
+     "check_rejections": 17,
+     "retries": 2,
+     "duplicates": 5,
+     "regenerated_documents": 7,
+     "rebuilds": 2,
+     "failed_checks": 0,
+     "tool_seconds": 405.8,
+     "active_seconds": 1980.1,
+     "iterations": 23,
+     "models": {
+      "claude-opus-5-5": 170
+     },
+     "efforts": {
+      "medium": 170
+     },
+     "thinking_tokens": 34372
+    },
+    "usopp": {
+     "messages": 86,
+     "input_tokens": 208,
+     "output_tokens": 79684,
+     "cache_read_tokens": 14287522,
+     "cache_write_tokens": 1284768,
+     "tokens_by_model": {
+      "claude-opus-5-5": 15652182
+     },
+     "tool_calls": 65,
+     "tool_errors": 0,
+     "check_rejections": 0,
+     "retries": 0,
+     "duplicates": 0,
+     "regenerated_documents": 0,
+     "rebuilds": 3,
+     "failed_checks": 0,
+     "tool_seconds": 14.2,
+     "active_seconds": 736.6,
+     "iterations": 8,
+     "models": {
+      "claude-opus-5-5": 86
+     },
+     "efforts": {
+      "medium": 86
+     },
+     "thinking_tokens": 18230
+    }
+   },
+   "segments": {
+    "arranque": {
+     "luffy": {
+      "messages": 23,
+      "input_tokens": 48,
+      "output_tokens": 6560,
+      "cache_read_tokens": 2241106,
+      "cache_write_tokens": 30467,
+      "tool_calls": 19,
+      "tool_errors": 1,
+      "check_rejections": 0,
+      "failed_checks": 0,
+      "retries": 0,
+      "duplicates": 0,
+      "regenerated_documents": 0,
+      "rebuilds": 0,
+      "tool_seconds": 4.1,
+      "active_seconds": 75.8,
+      "iterations": 6
+     },
+     "otros": {
+      "messages": 2,
+      "input_tokens": 4,
+      "output_tokens": 159,
+      "cache_read_tokens": 101912,
+      "cache_write_tokens": 53451,
+      "tool_calls": 1,
+      "tool_errors": 0,
+      "check_rejections": 0,
+      "failed_checks": 0,
+      "retries": 0,
+      "duplicates": 0,
+      "regenerated_documents": 0,
+      "rebuilds": 0,
+      "tool_seconds": 0.1,
+      "active_seconds": 5.0,
+      "iterations": 2
+     },
+     "robin": {
+      "messages": 35,
+      "input_tokens": 70,
+      "output_tokens": 36779,
+      "cache_read_tokens": 4510157,
+      "cache_write_tokens": 177141,
+      "tool_calls": 39,
+      "tool_errors": 0,
+      "check_rejections": 5,
+      "failed_checks": 0,
+      "retries": 0,
+      "duplicates": 0,
+      "regenerated_documents": 3,
+      "rebuilds": 0,
+      "tool_seconds": 46.3,
+      "active_seconds": 396.1,
+      "iterations": 0
+     }
+    },
+    "ras": [
+     {
+      "n": 1,
+      "components": {
+       "brook": {
+        "messages": 18,
+        "input_tokens": 38,
+        "output_tokens": 19611,
+        "cache_read_tokens": 1838524,
+        "cache_write_tokens": 121642,
+        "tool_calls": 17,
+        "tool_errors": 0,
+        "check_rejections": 1,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 1,
+        "rebuilds": 1,
+        "tool_seconds": 4.8,
+        "active_seconds": 193.3,
+        "iterations": 0
+       },
+       "kuma": {
+        "messages": 6,
+        "input_tokens": 12,
+        "output_tokens": 1124,
+        "cache_read_tokens": 280199,
+        "cache_write_tokens": 121269,
+        "tool_calls": 4,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.5,
+        "active_seconds": 13.4,
+        "iterations": 0
+       },
+       "luffy": {
+        "messages": 20,
+        "input_tokens": 54,
+        "output_tokens": 11301,
+        "cache_read_tokens": 2330628,
+        "cache_write_tokens": 107000,
+        "tool_calls": 11,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 1.1,
+        "active_seconds": 104.9,
+        "iterations": 6
+       },
+       "robin": {
+        "messages": 1,
+        "input_tokens": 2,
+        "output_tokens": 1236,
+        "cache_read_tokens": 177141,
+        "cache_write_tokens": 674,
+        "tool_calls": 1,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.1,
+        "active_seconds": 14.6,
+        "iterations": 0
+       },
+       "usopp": {
+        "messages": 16,
+        "input_tokens": 34,
+        "output_tokens": 19355,
+        "cache_read_tokens": 1465060,
+        "cache_write_tokens": 230148,
+        "tool_calls": 14,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 3.1,
+        "active_seconds": 191.2,
+        "iterations": 0
+       }
+      }
+     },
+     {
+      "n": 2,
+      "components": {
+       "brook": {
+        "messages": 25,
+        "input_tokens": 60,
+        "output_tokens": 43009,
+        "cache_read_tokens": 4025095,
+        "cache_write_tokens": 355181,
+        "tool_calls": 20,
+        "tool_errors": 6,
+        "check_rejections": 11,
+        "failed_checks": 6,
+        "retries": 6,
+        "duplicates": 0,
+        "regenerated_documents": 3,
+        "rebuilds": 1,
+        "tool_seconds": 12.8,
+        "active_seconds": 389.6,
+        "iterations": 0
+       },
+       "kuma": {
+        "messages": 10,
+        "input_tokens": 20,
+        "output_tokens": 2152,
+        "cache_read_tokens": 481639,
+        "cache_write_tokens": 191110,
+        "tool_calls": 7,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 3,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.9,
+        "active_seconds": 21.9,
+        "iterations": 0
+       },
+       "luffy": {
+        "messages": 10,
+        "input_tokens": 28,
+        "output_tokens": 3861,
+        "cache_read_tokens": 1275848,
+        "cache_write_tokens": 125005,
+        "tool_calls": 7,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.8,
+        "active_seconds": 52.1,
+        "iterations": 2
+       },
+       "robin": {
+        "messages": 50,
+        "input_tokens": 116,
+        "output_tokens": 43598,
+        "cache_read_tokens": 8975669,
+        "cache_write_tokens": 227171,
+        "tool_calls": 36,
+        "tool_errors": 2,
+        "check_rejections": 2,
+        "failed_checks": 0,
+        "retries": 2,
+        "duplicates": 3,
+        "regenerated_documents": 3,
+        "rebuilds": 2,
+        "tool_seconds": 36.6,
+        "active_seconds": 455.6,
+        "iterations": 11
+       },
+       "usopp": {
+        "messages": 33,
+        "input_tokens": 82,
+        "output_tokens": 30471,
+        "cache_read_tokens": 4892784,
+        "cache_write_tokens": 469226,
+        "tool_calls": 24,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 3,
+        "tool_seconds": 6.0,
+        "active_seconds": 279.9,
+        "iterations": 4
+       }
+      }
+     },
+     {
+      "n": 3,
+      "components": {
+       "brook": {
+        "messages": 3,
+        "input_tokens": 8,
+        "output_tokens": 953,
+        "cache_read_tokens": 612360,
+        "cache_write_tokens": 4241,
+        "tool_calls": 4,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.4,
+        "active_seconds": 21.5,
+        "iterations": 0
+       },
+       "kuma": {
+        "messages": 5,
+        "input_tokens": 10,
+        "output_tokens": 1188,
+        "cache_read_tokens": 288076,
+        "cache_write_tokens": 53128,
+        "tool_calls": 4,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 1,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.4,
+        "active_seconds": 13.9,
+        "iterations": 0
+       },
+       "robin": {
+        "messages": 16,
+        "input_tokens": 34,
+        "output_tokens": 26065,
+        "cache_read_tokens": 3490095,
+        "cache_write_tokens": 229998,
+        "tool_calls": 15,
+        "tool_errors": 0,
+        "check_rejections": 4,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 1,
+        "rebuilds": 0,
+        "tool_seconds": 89.4,
+        "active_seconds": 331.0,
+        "iterations": 0
+       }
+      }
+     },
+     {
+      "n": 4,
+      "components": {
+       "brook": {
+        "messages": 1,
+        "input_tokens": 4,
+        "output_tokens": 466,
+        "cache_read_tokens": 206361,
+        "cache_write_tokens": 2107,
+        "tool_calls": 0,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.0,
+        "active_seconds": 2.8,
+        "iterations": 0
+       },
+       "robin": {
+        "messages": 2,
+        "input_tokens": 4,
+        "output_tokens": 2075,
+        "cache_read_tokens": 455404,
+        "cache_write_tokens": 2254,
+        "tool_calls": 2,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 1,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 0.2,
+        "active_seconds": 30.3,
+        "iterations": 1
+       }
+      }
+     },
+     {
+      "n": 5,
+      "components": {
+       "brook": {
+        "messages": 72,
+        "input_tokens": 168,
+        "output_tokens": 79501,
+        "cache_read_tokens": 16391295,
+        "cache_write_tokens": 1541787,
+        "tool_calls": 58,
+        "tool_errors": 8,
+        "check_rejections": 16,
+        "failed_checks": 8,
+        "retries": 8,
+        "duplicates": 0,
+        "regenerated_documents": 7,
+        "rebuilds": 7,
+        "tool_seconds": 26.8,
+        "active_seconds": 774.5,
+        "iterations": 2
+       },
+       "clover": {
+        "messages": 22,
+        "input_tokens": 42,
+        "output_tokens": 35168,
+        "cache_read_tokens": 2487789,
+        "cache_write_tokens": 230801,
+        "tool_calls": 24,
+        "tool_errors": 0,
+        "check_rejections": 2,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 2,
+        "rebuilds": 0,
+        "tool_seconds": 131.2,
+        "active_seconds": 413.4,
+        "iterations": 0
+       },
+       "kuma": {
+        "messages": 33,
+        "input_tokens": 66,
+        "output_tokens": 6956,
+        "cache_read_tokens": 1742994,
+        "cache_write_tokens": 487291,
+        "tool_calls": 24,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 15,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 3.1,
+        "active_seconds": 88.2,
+        "iterations": 0
+       },
+       "robin": {
+        "messages": 67,
+        "input_tokens": 162,
+        "output_tokens": 55254,
+        "cache_read_tokens": 16222036,
+        "cache_write_tokens": 1111366,
+        "tool_calls": 47,
+        "tool_errors": 0,
+        "check_rejections": 6,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 1,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 233.3,
+        "active_seconds": 752.6,
+        "iterations": 11
+       },
+       "usopp": {
+        "messages": 37,
+        "input_tokens": 92,
+        "output_tokens": 29858,
+        "cache_read_tokens": 7929678,
+        "cache_write_tokens": 585394,
+        "tool_calls": 27,
+        "tool_errors": 0,
+        "check_rejections": 0,
+        "failed_checks": 0,
+        "retries": 0,
+        "duplicates": 0,
+        "regenerated_documents": 0,
+        "rebuilds": 0,
+        "tool_seconds": 5.2,
+        "active_seconds": 265.6,
+        "iterations": 4
+       }
+      }
+     }
+    ],
+    "cierre": {
+     "brook": {
+      "messages": 65,
+      "input_tokens": 136,
+      "output_tokens": 39243,
+      "cache_read_tokens": 8891064,
+      "cache_write_tokens": 291126,
+      "tool_calls": 54,
+      "tool_errors": 1,
+      "check_rejections": 2,
+      "failed_checks": 1,
+      "retries": 1,
+      "duplicates": 0,
+      "regenerated_documents": 0,
+      "rebuilds": 0,
+      "tool_seconds": 10.3,
+      "active_seconds": 386.8,
+      "iterations": 6
+     },
+     "clover": {
+      "messages": 37,
+      "input_tokens": 88,
+      "output_tokens": 15731,
+      "cache_read_tokens": 4706073,
+      "cache_write_tokens": 116615,
+      "tool_calls": 26,
+      "tool_errors": 0,
+      "check_rejections": 0,
+      "failed_checks": 0,
+      "retries": 0,
+      "duplicates": 0,
+      "regenerated_documents": 0,
+      "rebuilds": 0,
+      "tool_seconds": 3.9,
+      "active_seconds": 170.5,
+      "iterations": 9
+     },
+     "franky": {
+      "messages": 37,
+      "input_tokens": 78,
+      "output_tokens": 29120,
+      "cache_read_tokens": 6145101,
+      "cache_write_tokens": 262391,
+      "tool_calls": 29,
+      "tool_errors": 2,
+      "check_rejections": 0,
+      "failed_checks": 0,
+      "retries": 2,
+      "duplicates": 0,
+      "regenerated_documents": 0,
+      "rebuilds": 2,
+      "tool_seconds": 4.1,
+      "active_seconds": 265.0,
+      "iterations": 4
+     },
+     "kuma": {
+      "messages": 6,
+      "input_tokens": 12,
+      "output_tokens": 1628,
+      "cache_read_tokens": 281592,
+      "cache_write_tokens": 122133,
+      "tool_calls": 4,
+      "tool_errors": 0,
+      "check_rejections": 0,
+      "failed_checks": 0,
+      "retries": 0,
+      "duplicates": 1,
+      "regenerated_documents": 0,
+      "rebuilds": 0,
+      "tool_seconds": 0.6,
+      "active_seconds": 15.8,
+      "iterations": 0
+     },
+     "nami": {
+      "messages": 960,
+      "input_tokens": 2036,
+      "output_tokens": 1189076,
+      "cache_read_tokens": 214303862,
+      "cache_write_tokens": 13052561,
+      "tool_calls": 1011,
+      "tool_errors": 37,
+      "check_rejections": 36,
+      "failed_checks": 0,
+      "retries": 21,
+      "duplicates": 7,
+      "regenerated_documents": 0,
+      "rebuilds": 5,
+      "tool_seconds": 3936.4,
+      "active_seconds": 14745.3,
+      "iterations": 61
+     }
+    }
+   },
+   "quality": {
+    "robin": {
+     "first_try": false,
+     "corrections": 2,
+     "issues": 0,
+     "note": "Portada con otro formato; ejemplos solo de la especialidad."
+    },
+    "clover": {
+     "first_try": true,
+     "corrections": 0,
+     "issues": 0,
+     "note": ""
+    },
+    "usopp": {
+     "first_try": false,
+     "corrections": 4,
+     "issues": 0,
+     "note": "RA1: preguntas convertidas en casos, luego compuestas y mal elegidas; RA2: preguntas compuestas y corrección con una pregunta por subtema. La pérdida del RA1 (externa) no se cuenta."
+    },
+    "brook": {
+     "first_try": false,
+     "corrections": 10,
+     "issues": 3,
+     "note": "Propuestas RA2 rechazadas; grupos sin preguntar; respuestas de un solo grupo; dibujo; hoja de respuestas ilegible; líneas faltantes; RA5 rechazada; póster; ejemplos de la especialidad; documento «Actividad» inventado. Quedan en la práctica del RA4: sin aire tras las líneas, una pregunta sin líneas y otra con una sola."
+    },
+    "nami": {
+     "first_try": false,
+     "corrections": 35,
+     "issues": 0,
+     "note": "3 rondas de propuestas de diseño; RA1: 9 errores; RA2: 8; diapositivas aprobadas rotas y la problemática en 3 intentos; RA3: círculos, foto pixelada y viñetas, dos veces mal corregidas; RA5: aire, animación, secuencia, subtítulos y chip. Contadas en las notas de la prueba."
+    },
+    "franky": {
+     "first_try": true,
+     "corrections": 0,
+     "issues": 1,
+     "note": "Ofreció «actividades» que ninguna regla prevé."
+    }
+   },
+   "alfa": false
   }
  ]
 }

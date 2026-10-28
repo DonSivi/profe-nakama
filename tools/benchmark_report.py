@@ -838,8 +838,8 @@ function change(now, old, more) {
 // Every version is measured on a real topic of its own, of any size: versions are compared per RA, not per topic.
 const same = () => true;
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
-// «Alfa» runs are references: never compared with the measured versions («beta», 1.0.0…). While nothing else is measured, Alfa shows.
-const STABLE = V.filter(v => !v.alfa), POOL = STABLE.length ? STABLE : V;
+// Every version is compared, the automatic «Alfa» included, until the creator retires it (creator, 2026-10-28).
+const POOL = V;
 const cur = POOL[POOL.length - 1];
 const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
 const prev = cur ? [...POOL.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
@@ -848,7 +848,8 @@ const la = (v, pre = "", post = "") => `la ${pre}${vname(v)}${post}`;
 const La = v => { const t = la(v); return t[0].toUpperCase() + t.slice(1); };
 // The figures of a version for the chosen N; the RAs it did not measure take its own average per RA.
 const at = v => compose(v, N);
-const MAXRA = () => Math.max(...POOL.map(v => v.ras));
+// The selector stops at the RAs the latest version measured: the comparison is made at its size (creator, 2026-10-28).
+const MAXRA = () => cur.ras;
 const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
 const SKI = Object.fromEntries(SK.list.map(s => [s.key, s]));
 const skIcon = (k, cls = "") => { const s = SKI[k]; if (!s) return "";
