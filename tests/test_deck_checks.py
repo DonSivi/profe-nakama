@@ -255,6 +255,20 @@ class SectionNumber(unittest.TestCase):
     def test_an_arrow_clear_of_the_text_passes(self):
         self.assertEqual(c.check_arrows_over_text(self.arrow_and_text(200)), [])
 
+    def subtitle_over_boxes(self, box_top):
+        prs = deck()
+        sl = slide(prs)
+        tb = text(sl, "Subtítulo", "Economía lineal", 72, 300, 300, 30, 18)
+        tb.text_frame.margin_top = tb.text_frame.margin_bottom = 0
+        box(sl, "Extraer", 72, box_top, 200, 50)
+        return prs
+
+    def test_a_subtitle_glued_to_its_boxes_is_reported(self):
+        self.assertEqual(len(c.check_subtitle_air(self.subtitle_over_boxes(330))), 1)
+
+    def test_a_subtitle_with_air_passes(self):
+        self.assertEqual(c.check_subtitle_air(self.subtitle_over_boxes(350)), [])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 

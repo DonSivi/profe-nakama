@@ -642,6 +642,30 @@ def check_arrows_over_text(prs, samples=60):
     return out
 
 
+def check_subtitle_air(prs, min_px=10, reach_px=60, max_words=6):
+    """A short heading over a figure, a table or a set of boxes keeps air below its letters: never glued to what it
+    heads (creator, 2026-10-28). Measured from the bottom of the visible letters. Needs use_fonts()."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        leaves = list(iter_shapes(slide.shapes))
+        for t in leaves:
+            if not _has_text(t) or not 0 < len(t.text_frame.text.split()) <= max_words:
+                continue
+            lay = preview.layout(t._element.find(".//p:txBody", NS), t.width / EMU_PX, t.height / EMU_PX)
+            ink = preview.visible_text_bbox(lay)
+            if not ink:
+                continue
+            bottom, x0, x1 = t.top / EMU_PX + ink[3], t.left / EMU_PX + ink[0], t.left / EMU_PX + ink[2]
+            below = [s for s in leaves if s is not t and not s.name.startswith("~") and not _contains(bbox(s), bbox(t))
+                     and s.left / EMU_PX < x1 and (s.left + s.width) / EMU_PX > x0
+                     and -2 < s.top / EMU_PX - bottom < reach_px and s.top > t.top]
+            if below:
+                gap = min(s.top / EMU_PX for s in below) - bottom
+                if gap < min_px:
+                    out.append((idx, t.name, f"subtítulo «{t.text_frame.text.strip()[:30]}» sin aire abajo: {gap:.0f} px", ""))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("portada con datos de más", check_cover(prs)),
@@ -657,6 +681,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
         groups.append(("número no centrado", check_number_centering(prs)))
         groups.append(("marcador no alineado con su texto", check_marker_alignment(prs)))
         groups.append(("flecha encima de un texto", check_arrows_over_text(prs)))
+        groups.append(("subtítulo sin aire abajo", check_subtitle_air(prs)))
     return groups
 
 
