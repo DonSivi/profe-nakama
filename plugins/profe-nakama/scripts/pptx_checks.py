@@ -616,6 +616,32 @@ def check_marker_alignment(prs, tol_px=2, gap_px=60, max_px=56):
     return out
 
 
+def check_arrows_over_text(prs, samples=60):
+    """No arrow or connector crosses the visible letters of any text (creator, 2026-10-27). Connectors are named
+    «~…» and the overlap check skips them, so they are checked here, along their real path. Needs use_fonts()."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        leaves = list(iter_shapes(slide.shapes))
+        inks = []
+        for t in leaves:
+            if not _has_text(t):
+                continue
+            lay = preview.layout(t._element.find(".//p:txBody", NS), t.width / EMU_PX, t.height / EMU_PX)
+            ink = preview.visible_text_bbox(lay)
+            if ink:
+                x, y = t.left / EMU_PX, t.top / EMU_PX
+                inks.append((t, (x + ink[0], y + ink[1], x + ink[2], y + ink[3])))
+        for ln in leaves:
+            if not hasattr(ln, "begin_x"):
+                continue
+            x0, y0, x1, y1 = (v / EMU_PX for v in (ln.begin_x, ln.begin_y, ln.end_x, ln.end_y))
+            for t, (a, b, c2, d) in inks:
+                if any(a + 1 < x0 + (x1 - x0) * k / samples < c2 - 1 and b + 1 < y0 + (y1 - y0) * k / samples < d - 1
+                       for k in range(samples + 1)):
+                    out.append((idx, f"{ln.name} / {t.name}", "flecha encima del texto «" + t.text_frame.text.strip()[:30] + "»", ""))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("portada con datos de más", check_cover(prs)),
@@ -630,6 +656,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     if fonts:
         groups.append(("número no centrado", check_number_centering(prs)))
         groups.append(("marcador no alineado con su texto", check_marker_alignment(prs)))
+        groups.append(("flecha encima de un texto", check_arrows_over_text(prs)))
     return groups
 
 

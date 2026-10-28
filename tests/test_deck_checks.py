@@ -238,6 +238,23 @@ class SectionNumber(unittest.TestCase):
         mk.top = int(mk.top + found[0][3] * PX)
         self.assertEqual(c.check_marker_alignment(prs), [])
 
+    def arrow_and_text(self, y):
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Paso", "Definir el problema que vale la pena resolver", 100, 100, 400, 60, 20)
+        c_ = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, int(80 * PX), int(y * PX), int(600 * PX), int(y * PX))
+        c_.name = "~Enlace"
+        return prs
+
+    def test_an_arrow_across_a_text_is_reported(self):
+        found = c.check_arrows_over_text(self.arrow_and_text(120))
+        self.assertEqual(len(found), 1)
+        self.assertIn("flecha encima del texto", found[0][2])
+
+    def test_an_arrow_clear_of_the_text_passes(self):
+        self.assertEqual(c.check_arrows_over_text(self.arrow_and_text(200)), [])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 
