@@ -42,4 +42,4 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 
 ## Output
 
-After an approved stage: nothing, or one line when it freed more than 50 MB. When the teacher asked: how many files went to the Trash and how much space was freed, or «Todo estaba limpio.».
+After an approved stage: only «Se limpiaron los archivos temporales.», with no counts or details (creator, 2026-10-28). When the teacher asked: how many files went to the Trash and how much space was freed, or «Todo estaba limpio.».
