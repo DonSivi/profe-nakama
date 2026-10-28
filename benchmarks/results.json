@@ -1360,7 +1360,8 @@
    "mode": "gentle-ai",
    "date": "2026-10-25",
    "session": {
-    "cost_usd": null,
+    "cost_usd": 207.4065,
+    "cost_source": "tokens",
     "active_seconds": 22372.8,
     "gentle_ai": true,
     "attribution": {

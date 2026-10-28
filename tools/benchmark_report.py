@@ -40,7 +40,9 @@ def summarize(runs):
         slot = out[run["version"]].setdefault(run["mode"], {"components": defaultdict(lambda: defaultdict(float)),
                                                              "cost": 0.0, "verdicts": [], "scenarios": []})
         slot["scenarios"].append(run["scenario"])
-        slot["cost"] += run["session"].get("cost_usd") or 0.0
+        if run["session"].get("cost_usd") is None:
+            raise SystemExit(f"La versión {run['version']} ({run['scenario']}) no tiene costo: volvé a medirla con metrics.py collect.")
+        slot["cost"] += run["session"]["cost_usd"]
         for name, figures in run["components"].items():
             for key, _, _, read, _ in DIMENSIONS:
                 slot["components"][name][key] += read(figures)
@@ -362,7 +364,9 @@ def _versions(runs, highlights=None):
     out = []
     for key in sorted(by, key=version_key):
         run = _main_run(by[key])
-        cost = run["session"].get("cost_usd") or 0.0
+        cost = run["session"].get("cost_usd")
+        if cost is None:            # a missing cost shown as zero reads as a saving: measure it again instead
+            raise SystemExit(f"La versión {key} ({run['scenario']}) no tiene costo: volvé a medirla con metrics.py collect.")
         weight = sum(_price_weight(c) for c in run["components"].values()) or 1
         parts = _parts(run, cost / weight)
         ras = max(1, len(parts["ras"]))

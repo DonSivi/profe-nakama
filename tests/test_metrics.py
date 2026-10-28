@@ -91,6 +91,30 @@ class Collect(unittest.TestCase):
         self.assertEqual(m["robin"]["cache_read_tokens"], 200)
         self.assertEqual(m["robin"]["tokens_by_model"], {"claude-opus-5-5": 2 * (2 + 100 + 50) + 50})
 
+    def test_without_a_cost_record_the_cost_is_the_price_of_the_tokens(self):
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", out=1000)            # 2 in, 1000 out, 100 read, 50 written for one hour
+        session = self.measure(s)["session"]
+        self.assertEqual(session["cost_source"], "tokens")
+        self.assertEqual(session["cost_usd"], round((2 * 4 + 1000 * 20 + 100 * 0.20 + 50 * 8) / 1e6, 4))
+
+    def test_the_recorded_cost_wins_over_the_price_of_the_tokens(self):
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", out=1000)
+        s.records.append({"type": "cost-state", "timestamp": s._ts(), "totalCostUSD": 1.5})
+        session = self.measure(s)["session"]
+        self.assertEqual((session["cost_usd"], session["cost_source"]), (1.5, "registro"))
+
+    def test_a_model_with_no_price_stops_the_measurement(self):
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", model="claude-nuevo-9")
+        with self.assertRaises(SystemExit) as stop:
+            self.measure(s)
+        self.assertIn("claude-nuevo-9", str(stop.exception))
+
     def test_work_outside_the_plugin_skills_goes_to_otros(self):
         s = Session()
         s.say(None, out=5)
@@ -564,7 +588,22 @@ class Results(unittest.TestCase):
         self.assertEqual([v["version"] for v in data["versions"]], ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
         brook = data["versions"][-1]["skills"]["brook"]
         self.assertEqual(brook["consumo"], round(2.152 / 1000, 3))             # millions of tokens
-        self.assertEqual(data["versions"][3]["costo"], 0.0)
+        cost = next(r for r in metrics.load(self.results)["runs"] if r["version"] == "1.2.0")["session"]["cost_usd"]
+        self.assertGreater(cost, 0)                                              # priced from the tokens, never zero
+        self.assertEqual(data["versions"][3]["costo"], round(cost, 2))
+
+    def test_report_refuses_a_version_with_no_cost(self):
+        self.five_versions()
+        data = metrics.load(self.results)
+        data["runs"][0]["session"]["cost_usd"] = None
+        self.results.write_text(json.dumps(data), encoding="utf-8")
+        readme = self.tmp / "README.md"
+        readme.write_text("# Profe Nakama\n", encoding="utf-8")
+        html = self.tmp / "report.html"
+        with self.assertRaises(SystemExit) as stop:
+            metrics.main(["report", "--results", str(self.results), "--html", str(html), "--readme", str(readme)])
+        self.assertIn("no tiene costo", str(stop.exception))
+        self.assertFalse(html.exists())
 
     def test_every_measure_carries_its_plain_explanation(self):
         page = benchmark_report.page(self.five_versions())
