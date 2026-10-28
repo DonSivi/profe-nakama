@@ -201,6 +201,26 @@ class SectionNumber(unittest.TestCase):
         tf.margin_top, tf.margin_bottom, tf.margin_left, tf.margin_right = top_inset * PX, 0, 0, 0
         return prs
 
+    def small_badge(self, shift_px):
+        prs = deck()
+        sl = slide(prs)
+        box(sl, "Círculo", 72, 51, 32, 32)
+        tb = text(sl, "Número", "3", 72, 51 + shift_px, 32, 32, 16)
+        tb.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tb.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+        tb.text_frame.margin_top = tb.text_frame.margin_bottom = tb.text_frame.margin_left = tb.text_frame.margin_right = 0
+        return prs
+
+    def test_a_small_badge_number_off_centre_is_reported(self):
+        found = c.check_number_centering(self.small_badge(6))
+        self.assertEqual(len(found), 1)
+        self.assertIn("«3» no centrado", found[0][2])
+
+    def test_a_small_number_with_no_frame_is_not_checked(self):
+        prs = deck()
+        text(slide(prs), "Dato", "7", 72, 51, 60, 40, 16)
+        self.assertEqual(c.check_number_centering(prs), [])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 

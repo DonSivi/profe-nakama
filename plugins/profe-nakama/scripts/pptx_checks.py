@@ -554,17 +554,20 @@ def check_slide_counts(prs, outcomes=None):
 
 
 def check_number_centering(prs, tol_px=4):
-    """Q6: a big number (section number, badge) is centred by its visible glyph in its frame, vertically and
+    """Q6: a number (section number, step badge, of any size) is centred by its visible glyph in its frame, vertically and
     horizontally. Needs use_fonts(). Returns (slide, name, message, (px to move down, px to move right))."""
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         leaves = list(iter_shapes(slide.shapes))
         for sh in leaves:
-            if not (_has_text(sh) and re.fullmatch(r"\d{1,3}", sh.text_frame.text.strip()) and _max_size(sh) >= 40):
+            if not (_has_text(sh) and re.fullmatch(r"\d{1,3}", sh.text_frame.text.strip())):
                 continue
+            big = _max_size(sh) >= 40      # small numbers (badges, step circles) are checked inside their frame only
             cx, cy = sh.left + sh.width / 2, sh.top + sh.height / 2
             frames = [s for s in leaves if s is not sh and s.shape_type == 1 and s.left <= cx <= s.left + s.width
                       and s.top <= cy <= s.top + s.height and s.width < 4 * sh.width and s.height < 4 * sh.height]
+            if not frames and not big:
+                continue
             fr = min(frames, key=lambda s: s.width * s.height) if frames else sh
             lay = preview.layout(sh._element.find(".//p:txBody", NS), sh.width / EMU_PX, sh.height / EMU_PX)
             ink = preview.visible_text_bbox(lay)
@@ -574,7 +577,8 @@ def check_number_centering(prs, tol_px=4):
             bottom = fr.height / EMU_PX - ((sh.top - fr.top) / EMU_PX + ink[3])
             left = (sh.left - fr.left) / EMU_PX + ink[0]
             right = fr.width / EMU_PX - ((sh.left - fr.left) / EMU_PX + ink[2])
-            if abs(top - bottom) > tol_px or abs(left - right) > tol_px:
+            tol = tol_px if big else min(tol_px, 2)     # a small circle shows even 3 px (creator, 2026-10-27)
+            if abs(top - bottom) > tol or abs(left - right) > tol:
                 out.append((idx, sh.name, f"número «{sh.text_frame.text.strip()}» no centrado en su recuadro: arriba {top:.0f} px, "
                             f"abajo {bottom:.0f} px, izquierda {left:.0f} px, derecha {right:.0f} px", ((bottom - top) / 2, (right - left) / 2)))
     return out
