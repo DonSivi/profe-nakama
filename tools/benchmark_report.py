@@ -842,8 +842,8 @@ function change(now, old, more) {
 // Every version is measured on a real topic of its own, of any size: versions are compared per RA, not per topic.
 const same = () => true;
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
-// Every version is compared, the automatic «Alfa» included, until the creator retires it (creator, 2026-10-28).
-const POOL = V;
+// Runs kept only as references (--alfa) are never compared with the measured versions; while nothing else is measured, they show.
+const STABLE = V.filter(v => !v.alfa), POOL = STABLE.length ? STABLE : V;
 const cur = POOL[POOL.length - 1];
 const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
 const prev = cur ? [...POOL.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;

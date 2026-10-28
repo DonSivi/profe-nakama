@@ -20,7 +20,7 @@ path or a skill's instructions, one after the other, never back) and «cierre» 
 project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
 
 Usage:
-  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version beta|1.0.0 --scenario <tema>] [--alfa]
+  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version Alfa|Beta|1.0.0 --scenario <tema>] [--alfa]
       print the measurement as JSON. A topic made over several sessions is collected in one call: its sessions add up
       into one run, with its RA parts in order. With --version, keep it in benchmarks/results.json as that version's run
       of that topic (measuring it again replaces it). --alfa keeps it only as a reference («Alfa»): never compared with
@@ -52,7 +52,7 @@ SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\
 NOT_A_MODEL = {"<synthetic>", "?"}       # records Claude Code writes for an API error
 # US$ per million tokens: input, output, cache read, cache write for 5 minutes, cache write for 1 hour (writes cost
 # 1.25× and 2× the input). Used when the session holds no cost record (Claude Code stopped writing it in 2.1.3xx);
-# it reproduces the recorded cost of the Alfa run to the cent.
+# it reproduced to the cent the cost Claude Code had recorded for the earlier automatic runs.
 PRICES = {
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0, 8.0),
     "claude-opus-5": (5.0, 25.0, 0.50, 6.25, 10.0),
@@ -417,8 +417,8 @@ class NotFound(Exception):
 
 
 def version_key(version):
-    """«1.2.0» → (1, 2, 0). «Alfa» (the automatic reference runs) sorts first, then «beta» (the creator's manual run
-    before the first stable version), then the numbered versions."""
+    """«1.2.0» → (1, 2, 0). «Alfa» (the creator's manual run before the fixes) sorts first, then «Beta» (the manual run
+    with every fix applied), then the numbered versions."""
     return {"alfa": (-2,), "beta": (-1,)}.get(version.lower()) or tuple(int(x) for x in re.findall(r"\d+", version)[:3])
 
 
