@@ -30,9 +30,13 @@ Each crew member is a subagent of this plugin (`agents/`), launched with the Age
    - what to do now: the document and the learning outcome or stage;
    - every decision the teacher already took that this document needs (choices, approvals, corrections), and where the teacher's preferences are.
    Never paste whole documents or rules: the subagent reads them itself.
-2. **Questions:** a subagent cannot talk to the teacher. When it returns «## Necesita al docente», show the teacher what it lists and ask its question exactly (one question at a time). Then resume **the same subagent** with SendMessage, giving the answer, so it keeps its work; never start a new one for the same document.
+2. **Questions:** a subagent cannot talk to the teacher. When it returns «## Necesita al docente», show the teacher what it lists and ask its question exactly, one at a time, with the AskUserQuestion tool when it has options (a numbered list when that tool is unavailable or denied). Then resume the same subagent with SendMessage, giving the answer, only while that document is not yet delivered.
 3. **Result:** when it returns «## Resultado», tell the teacher in plain words what was made, record the step in the job tracker and decide the next one.
 4. One crew subagent at a time, one document at a time: the teacher approves each document before the next one starts.
+5. **A new subagent per approved stage:** once the teacher approves a stage, its subagent is done. The next stage, or a later fix to it, starts a new subagent with a short handoff (rule 1). Never resume a subagent that already delivered: it carries all its earlier work into every step (creator, 2026-10-28).
+6. **Small fixes:** a fix the teacher points out goes to a new subagent with a closed order: only the items named, no other page or slide reviewed, one preview per fixed item at the end, at most 10 tool calls per item named. If it needs more, it stops and returns «## Necesita al docente».
+7. **Ask, never decide for the teacher:** after an approval, say what comes next and ask whether to continue now; launch nothing until the teacher says yes. Never stop, resume or redirect a running subagent unless the teacher asks: a complaint is not an order. Never explain a cost without measuring it.
+8. **A failing tool:** at most 2 attempts, then stop and tell the teacher.
 
 Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Python dependencies live in `${CLAUDE_PLUGIN_DATA}/python-packages`: run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
