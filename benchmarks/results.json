@@ -949,10 +949,10 @@
      "note": "Temas rechazados dos veces: ambiguos, con el contexto acotado de más, adelantando a quién se le vende y repitiendo el caso de las tutorías."
     },
     "zoro": {
-     "first_try": true,
-     "corrections": 0,
+     "first_try": false,
+     "corrections": 2,
      "issues": 1,
-     "note": "Queda un ejercicio partido entre dos páginas."
+     "note": "Dos cambios pedidos, uno de ellos eliminar un ejercicio; queda un ejercicio partido entre dos páginas."
     }
    },
    "alfa": false
