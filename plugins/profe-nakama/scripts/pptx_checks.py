@@ -666,6 +666,42 @@ def check_subtitle_air(prs, min_px=10, reach_px=60, max_words=6):
     return out
 
 
+def check_flow_order(prs):
+    """The animation follows the flow (creator, 2026-10-28): each arrow enters after the box it leaves and before the
+    box it points to, and an arrow between animated boxes is animated too (every element on its own)."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        seq = slide._element.find(".//p:cTn[@nodeType='mainSeq']", NS)
+        order = []
+        for e in (seq.iter("{%s}spTgt" % NS["p"]) if seq is not None else []):
+            if e.get("spid") not in order:
+                order.append(e.get("spid"))
+        if not order:
+            continue
+        tops = list(slide.shapes)
+        boxes = [s for s in tops if not hasattr(s, "begin_x")]
+
+        def at(x, y):
+            hit = [s for s in boxes if s.left <= x <= s.left + s.width and s.top <= y <= s.top + s.height]
+            return min(hit, key=lambda s: s.width * s.height) if hit else None
+        for ln in tops:
+            if not hasattr(ln, "begin_x"):
+                continue
+            src, dst = at(ln.begin_x, ln.begin_y), at(ln.end_x, ln.end_y)
+            pos = {str(s.shape_id): order.index(str(s.shape_id)) for s in (ln, src, dst) if s is not None and str(s.shape_id) in order}
+            me = pos.get(str(ln.shape_id))
+            ends = [pos.get(str(s.shape_id)) for s in (src, dst) if s is not None]
+            if me is None:
+                if any(v is not None for v in ends):
+                    out.append((idx, ln.name, "flecha sin animación propia entre elementos animados", ""))
+                continue
+            if src is not None and pos.get(str(src.shape_id)) is not None and pos[str(src.shape_id)] > me:
+                out.append((idx, ln.name, f"la flecha entra antes que «{src.name}», de donde sale", ""))
+            if dst is not None and pos.get(str(dst.shape_id)) is not None and pos[str(dst.shape_id)] < me:
+                out.append((idx, ln.name, f"la flecha entra después de «{dst.name}», a donde apunta", ""))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("portada con datos de más", check_cover(prs)),
@@ -674,6 +710,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("punto decorativo suelto", check_stray_dots(prs)),
               ("imagen y tarjeta de alturas distintas", check_image_card(prs)),
               ("imagen de baja resolución", check_image_resolution(prs)),
+              ("animación fuera del orden del flujo", check_flow_order(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]

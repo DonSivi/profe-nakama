@@ -269,6 +269,31 @@ class SectionNumber(unittest.TestCase):
     def test_a_subtitle_with_air_passes(self):
         self.assertEqual(c.check_subtitle_air(self.subtitle_over_boxes(350)), [])
 
+    def flow(self, order):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        a = box(sl, "Caja 1", 72, 100, 100, 50)
+        b = box(sl, "Caja 2", 300, 100, 100, 50)
+        ar = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, int(172 * PX), int(125 * PX), int(300 * PX), int(125 * PX))
+        ar.name = "~Enlace"
+        named = {"a": a, "ar": ar, "b": b}
+        pptx_engine.add_builds(sl, [dict(trig="click", kind=None, shapes=[named[k] for k in order])])
+        return prs
+
+    def test_animation_in_flow_order_passes(self):
+        self.assertEqual(c.check_flow_order(self.flow(["a", "ar", "b"])), [])
+
+    def test_an_arrow_before_its_source_box_is_reported(self):
+        found = c.check_flow_order(self.flow(["ar", "a", "b"]))
+        self.assertEqual([f[2] for f in found], ["la flecha entra antes que «Caja 1», de donde sale"])
+
+    def test_an_arrow_without_its_own_animation_is_reported(self):
+        found = c.check_flow_order(self.flow(["a", "b"]))
+        self.assertEqual([f[2] for f in found], ["flecha sin animación propia entre elementos animados"])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 
