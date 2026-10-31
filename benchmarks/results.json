@@ -6,14 +6,14 @@
    "mode": "gentle-ai",
    "date": "2026-10-25",
    "session": {
-    "cost_usd": 207.4065,
-    "cost_source": "tokens",
-    "active_seconds": 22372.8,
+    "cost_usd": 241.051,
+    "cost_source": "registro",
+    "active_seconds": 23565.5,
     "gentle_ai": true,
     "attribution": {
      "named": 5,
      "document": 28,
-     "carried": 1579
+     "carried": 1717
     },
     "claude_code": "2.1.310"
    },
@@ -77,32 +77,33 @@
      "thinking_tokens": 12731
     },
     "franky": {
-     "messages": 37,
-     "input_tokens": 78,
-     "output_tokens": 29120,
-     "cache_read_tokens": 6145101,
-     "cache_write_tokens": 262391,
+     "messages": 81,
+     "input_tokens": 186,
+     "output_tokens": 42889,
+     "cache_read_tokens": 18821356,
+     "cache_write_tokens": 733717,
      "tokens_by_model": {
-      "claude-opus-5-5": 6436690
+      "claude-opus-5-5": 19598148,
+      "<synthetic>": 0
      },
-     "tool_calls": 29,
+     "tool_calls": 47,
      "tool_errors": 2,
      "check_rejections": 0,
      "retries": 2,
      "duplicates": 0,
      "regenerated_documents": 0,
-     "rebuilds": 2,
+     "rebuilds": 3,
      "failed_checks": 0,
-     "tool_seconds": 4.1,
-     "active_seconds": 265.0,
-     "iterations": 4,
+     "tool_seconds": 6.2,
+     "active_seconds": 519.1,
+     "iterations": 19,
      "models": {
-      "claude-opus-5-5": 37
+      "claude-opus-5-5": 80
      },
      "efforts": {
-      "medium": 37
+      "medium": 80
      },
-     "thinking_tokens": 11791
+     "thinking_tokens": 13595
     },
     "kuma": {
      "messages": 60,
@@ -246,6 +247,34 @@
      },
      "thinking_tokens": 34372
     },
+    "sanji": {
+     "messages": 40,
+     "input_tokens": 110,
+     "output_tokens": 19130,
+     "cache_read_tokens": 7482333,
+     "cache_write_tokens": 115680,
+     "tokens_by_model": {
+      "claude-opus-5-5": 7617253
+     },
+     "tool_calls": 20,
+     "tool_errors": 2,
+     "check_rejections": 1,
+     "retries": 2,
+     "duplicates": 0,
+     "regenerated_documents": 0,
+     "rebuilds": 0,
+     "failed_checks": 1,
+     "tool_seconds": 6.4,
+     "active_seconds": 243.0,
+     "iterations": 5,
+     "models": {
+      "claude-opus-5-5": 40
+     },
+     "efforts": {
+      "medium": 40
+     },
+     "thinking_tokens": 4851
+    },
     "usopp": {
      "messages": 86,
      "input_tokens": 208,
@@ -273,6 +302,34 @@
       "medium": 86
      },
      "thinking_tokens": 18230
+    },
+    "zoro": {
+     "messages": 54,
+     "input_tokens": 122,
+     "output_tokens": 40232,
+     "cache_read_tokens": 8246638,
+     "cache_write_tokens": 415410,
+     "tokens_by_model": {
+      "claude-opus-5-5": 8702402
+     },
+     "tool_calls": 44,
+     "tool_errors": 5,
+     "check_rejections": 5,
+     "retries": 5,
+     "duplicates": 0,
+     "regenerated_documents": 1,
+     "rebuilds": 1,
+     "failed_checks": 4,
+     "tool_seconds": 12.0,
+     "active_seconds": 472.6,
+     "iterations": 3,
+     "models": {
+      "claude-opus-5-5": 54
+     },
+     "efforts": {
+      "medium": 54
+     },
+     "thinking_tokens": 18050
     }
    },
    "segments": {
@@ -757,22 +814,22 @@
       "iterations": 9
      },
      "franky": {
-      "messages": 37,
-      "input_tokens": 78,
-      "output_tokens": 29120,
-      "cache_read_tokens": 6145101,
-      "cache_write_tokens": 262391,
-      "tool_calls": 29,
+      "messages": 81,
+      "input_tokens": 186,
+      "output_tokens": 42889,
+      "cache_read_tokens": 18821356,
+      "cache_write_tokens": 733717,
+      "tool_calls": 47,
       "tool_errors": 2,
       "check_rejections": 0,
       "failed_checks": 0,
       "retries": 2,
       "duplicates": 0,
       "regenerated_documents": 0,
-      "rebuilds": 2,
-      "tool_seconds": 4.1,
-      "active_seconds": 265.0,
-      "iterations": 4
+      "rebuilds": 3,
+      "tool_seconds": 6.2,
+      "active_seconds": 519.1,
+      "iterations": 19
      },
      "kuma": {
       "messages": 6,
@@ -809,6 +866,42 @@
       "tool_seconds": 3936.4,
       "active_seconds": 14745.3,
       "iterations": 61
+     },
+     "sanji": {
+      "messages": 40,
+      "input_tokens": 110,
+      "output_tokens": 19130,
+      "cache_read_tokens": 7482333,
+      "cache_write_tokens": 115680,
+      "tool_calls": 20,
+      "tool_errors": 2,
+      "check_rejections": 1,
+      "failed_checks": 1,
+      "retries": 2,
+      "duplicates": 0,
+      "regenerated_documents": 0,
+      "rebuilds": 0,
+      "tool_seconds": 6.4,
+      "active_seconds": 243.0,
+      "iterations": 5
+     },
+     "zoro": {
+      "messages": 54,
+      "input_tokens": 122,
+      "output_tokens": 40232,
+      "cache_read_tokens": 8246638,
+      "cache_write_tokens": 415410,
+      "tool_calls": 44,
+      "tool_errors": 5,
+      "check_rejections": 5,
+      "failed_checks": 4,
+      "retries": 5,
+      "duplicates": 0,
+      "regenerated_documents": 1,
+      "rebuilds": 1,
+      "tool_seconds": 12.0,
+      "active_seconds": 472.6,
+      "iterations": 3
      }
     }
    },
@@ -848,6 +941,18 @@
      "corrections": 0,
      "issues": 1,
      "note": "Ofreció «actividades» que ninguna regla prevé."
+    },
+    "sanji": {
+     "first_try": false,
+     "corrections": 2,
+     "issues": 0,
+     "note": "Temas rechazados dos veces: ambiguos, con el contexto acotado de más, adelantando a quién se le vende y repitiendo el caso de las tutorías."
+    },
+    "zoro": {
+     "first_try": true,
+     "corrections": 0,
+     "issues": 1,
+     "note": "Queda un ejercicio partido entre dos páginas."
     }
    },
    "alfa": false
