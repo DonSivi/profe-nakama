@@ -357,6 +357,23 @@ class SectionNumber(unittest.TestCase):
     def test_an_intro_followed_by_its_content_passes(self):
         self.assertEqual(c.check_intro_alone(self.intro(True)), [])
 
+    def listed(self, sentence):
+        prs = deck()
+        text(slide(prs), "Introducción", sentence, 72, 100, 1100, 80)
+        return c.check_listed_items(prs)
+
+    def test_a_paragraph_listing_more_than_three_items_is_reported(self):
+        found = self.listed("Rasgos: creatividad, iniciativa, liderazgo, perseverancia, tolerancia al riesgo y visión.")
+        self.assertEqual([f[2] for f in found], ["un párrafo enumera 6 elementos: más de tres van en otra forma "
+                                                 "(chips, tarjetas u otro recurso)"])
+
+    def test_three_items_in_a_paragraph_pass(self):
+        self.assertEqual(self.listed("Busca clientes, socios y proveedores."), [])
+
+    def test_clauses_joined_by_commas_are_not_a_list(self):
+        self.assertEqual(self.listed("Sin clientes no hay ventas; además, indica qué necesita, evalúa la calidad y, "
+                                     "con su opinión, atrae o aleja a otros compradores."), [])
+
     def chips(self, rows, start=72, fill=(200, 60, 60), sl=None, prs=None):
         """Chip rows under a title at x=72 on a 1280-wide slide: the content spans 72 to 1208."""
         from pptx.dml.color import RGBColor

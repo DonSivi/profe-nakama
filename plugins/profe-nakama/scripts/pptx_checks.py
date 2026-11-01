@@ -794,6 +794,38 @@ def check_intro_alone(prs):
     return out
 
 
+def _listed_items(text, max_words=5):
+    """How many items a sentence lists («a, b, c y d»): short comma-separated parts closed by «y», «e», «o» or «u»."""
+    most = 0
+    for sentence in re.split(r"[.;:!?]", text):
+        parts = [x.strip() for x in sentence.split(",")]
+        tail = re.split(r"\s+(?:y|e|o|u)\s+", parts[-1])
+        if len(parts) < 2 or len(tail) != 2 or any(re.search(r"\s(?:y|e|o|u)$", x) for x in parts[:-1]):
+            continue
+        items = [x for x in tail if x]
+        for part in reversed(parts[:-1]):
+            if not part or len(part.split()) > max_words:
+                break
+            items.append(part)
+        if all(len(x.split()) <= max_words for x in tail):
+            most = max(most, len(items))
+    return most
+
+
+def check_listed_items(prs):
+    """Up to three items, in the text (slide-design.md): a paragraph that lists more than three items shows them in
+    another form (chips, cards or another resource of the design system)."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in _texts(slide):
+            for p in sh.text_frame.paragraphs:
+                n = _listed_items("".join(r.text for r in p.runs))
+                if n > 3:
+                    out.append((idx, sh.name, f"un párrafo enumera {n} elementos: más de tres van en otra forma "
+                                              "(chips, tarjetas u otro recurso)", ""))
+    return out
+
+
 def _chips(slide):
     """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
     vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
@@ -884,6 +916,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("elementos animados en bloque", check_block_motion(prs)),
               ("introducción sola esperando un clic", check_intro_alone(prs)),
               ("chips desalineados, huérfanos o repetidos", check_chip_rows(prs)),
+              ("más de tres elementos enumerados en un párrafo", check_listed_items(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
