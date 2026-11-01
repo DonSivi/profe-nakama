@@ -294,6 +294,32 @@ class SectionNumber(unittest.TestCase):
         found = c.check_flow_order(self.flow(["a", "b"]))
         self.assertEqual([f[2] for f in found], ["flecha sin animación propia entre elementos animados"])
 
+    def grouped(self, separate):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        g = sl.shapes.add_group_shape()
+        g.name = "Pasos"
+        first = g.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, 72 * PX, 100 * PX, 200 * PX, 80 * PX)
+        first.text_frame.text = "Extraer"
+        if separate:    # two boxes and the arrow between them, all in one group
+            g.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 272 * PX, 140 * PX, 400 * PX, 140 * PX)
+            g.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, 400 * PX, 100 * PX, 200 * PX, 80 * PX).text_frame.text = "Producir"
+        else:           # one card: its title and its text inside its box
+            text_in = g.shapes.add_textbox(90 * PX, 140 * PX, 160 * PX, 30 * PX)
+            text_in.text_frame.text = "Se sacan los recursos"
+        pptx_engine.add_builds(sl, [dict(trig="click", kind=None, shapes=[g])])
+        return prs
+
+    def test_elements_animated_as_one_block_are_reported(self):
+        found = c.check_block_motion(self.grouped(True))
+        self.assertEqual([f[2] for f in found], ["3 elementos entran juntos, con una sola animación"])
+
+    def test_a_card_animated_as_one_passes(self):
+        self.assertEqual(c.check_block_motion(self.grouped(False)), [])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 

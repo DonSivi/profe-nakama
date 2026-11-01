@@ -702,6 +702,45 @@ def check_flow_order(prs):
     return out
 
 
+def check_block_motion(prs):
+    """Every element on its own animation (creator, 2026-10-28: «animar cada elemento individualmente»): an animated
+    group must not hold an arrow between two of its boxes, nor two or more boxes of the same size with their text side
+    by side (steps). A composite element (a number, its name and its text; a rule over its text; labels inside a card;
+    a chart's axes) is one element."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        seq = slide._element.find(".//p:cTn[@nodeType='mainSeq']", NS)
+        animated = {e.get("spid") for e in seq.iter("{%s}spTgt" % NS["p"])} if seq is not None else set()
+        for g in slide.shapes:
+            if g.shape_type != 6 or str(g.shape_id) not in animated or g.name.startswith("Foto:"):
+                continue
+            leaves = list(iter_shapes(g.shapes))
+            texts = [bbox(sh) for sh in leaves if _has_text(sh)]
+            framed = [sh for sh in leaves if sh.shape_type == 1 and not hasattr(sh, "begin_x")
+                      and (_has_text(sh) or any(_contains(bbox(sh), t) for t in texts))]
+            framed = [sh for sh in framed if not any(o is not sh and o.width * o.height > sh.width * sh.height
+                                                     and _contains(bbox(o), bbox(sh)) for o in leaves)]
+
+            def near(x, y, gap=24 * EMU_PX):     # the box an arrow's end touches (arrows stop short of their boxes)
+                return next((i for i, sh in enumerate(framed) if sh.left - gap <= x <= sh.left + sh.width + gap
+                             and sh.top - gap <= y <= sh.top + sh.height + gap), None)
+
+            def links(ln):
+                a, b = near(ln.begin_x, ln.begin_y), near(ln.end_x, ln.end_y)
+                return a is not None and b is not None and a != b
+            arrows = [sh for sh in leaves if hasattr(sh, "begin_x") and links(sh)]
+            sizes = {}
+            for sh in framed:
+                key = next((k for k in sizes if abs(k[0] - sh.width) <= 2 * EMU_PX and abs(k[1] - sh.height) <= 2 * EMU_PX),
+                           (sh.width, sh.height))
+                sizes.setdefault(key, []).append(sh)
+            repeated = max((len(v) for v in sizes.values()), default=0)
+            n = len(arrows) + (repeated if repeated > 1 else 0)
+            if arrows or repeated > 1:
+                out.append((idx, g.name, f"{max(n, 2)} elementos entran juntos, con una sola animación", ""))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("portada con datos de más", check_cover(prs)),
@@ -711,6 +750,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("imagen y tarjeta de alturas distintas", check_image_card(prs)),
               ("imagen de baja resolución", check_image_resolution(prs)),
               ("animación fuera del orden del flujo", check_flow_order(prs)),
+              ("elementos animados en bloque", check_block_motion(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
