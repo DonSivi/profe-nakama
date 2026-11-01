@@ -6,14 +6,14 @@
    "mode": "gentle-ai",
    "date": "2026-10-25",
    "session": {
-    "cost_usd": 241.051,
-    "cost_source": "registro",
-    "active_seconds": 23565.5,
+    "cost_usd": 224.8024,
+    "cost_source": "tokens",
+    "active_seconds": 24146.2,
     "gentle_ai": true,
     "attribution": {
      "named": 5,
      "document": 28,
-     "carried": 1717
+     "carried": 1771
     },
     "claude_code": "2.1.310"
    },
@@ -47,6 +47,34 @@
      },
      "thinking_tokens": 54701
     },
+    "chopper": {
+     "messages": 50,
+     "input_tokens": 100,
+     "output_tokens": 34570,
+     "cache_read_tokens": 9176806,
+     "cache_write_tokens": 283854,
+     "tokens_by_model": {
+      "claude-opus-5-5": 9495330
+     },
+     "tool_calls": 56,
+     "tool_errors": 1,
+     "check_rejections": 0,
+     "retries": 1,
+     "duplicates": 0,
+     "regenerated_documents": 0,
+     "rebuilds": 0,
+     "failed_checks": 0,
+     "tool_seconds": 51.7,
+     "active_seconds": 517.4,
+     "iterations": 0,
+     "models": {
+      "claude-opus-5-5": 50
+     },
+     "efforts": {
+      "medium": 50
+     },
+     "thinking_tokens": 15690
+    },
     "clover": {
      "messages": 59,
      "input_tokens": 130,
@@ -77,16 +105,16 @@
      "thinking_tokens": 12731
     },
     "franky": {
-     "messages": 81,
-     "input_tokens": 186,
-     "output_tokens": 42889,
-     "cache_read_tokens": 18821356,
-     "cache_write_tokens": 733717,
+     "messages": 85,
+     "input_tokens": 196,
+     "output_tokens": 45206,
+     "cache_read_tokens": 20190766,
+     "cache_write_tokens": 738430,
      "tokens_by_model": {
-      "claude-opus-5-5": 19598148,
+      "claude-opus-5-5": 20974598,
       "<synthetic>": 0
      },
-     "tool_calls": 47,
+     "tool_calls": 48,
      "tool_errors": 2,
      "check_rejections": 0,
      "retries": 2,
@@ -94,16 +122,16 @@
      "regenerated_documents": 0,
      "rebuilds": 3,
      "failed_checks": 0,
-     "tool_seconds": 6.2,
-     "active_seconds": 519.1,
-     "iterations": 19,
+     "tool_seconds": 6.3,
+     "active_seconds": 558.4,
+     "iterations": 22,
      "models": {
-      "claude-opus-5-5": 80
+      "claude-opus-5-5": 84
      },
      "efforts": {
-      "medium": 80
+      "medium": 84
      },
-     "thinking_tokens": 13595
+     "thinking_tokens": 13901
     },
     "kuma": {
      "messages": 60,
@@ -795,6 +823,24 @@
       "active_seconds": 386.8,
       "iterations": 6
      },
+     "chopper": {
+      "messages": 50,
+      "input_tokens": 100,
+      "output_tokens": 34570,
+      "cache_read_tokens": 9176806,
+      "cache_write_tokens": 283854,
+      "tool_calls": 56,
+      "tool_errors": 1,
+      "check_rejections": 0,
+      "failed_checks": 0,
+      "retries": 1,
+      "duplicates": 0,
+      "regenerated_documents": 0,
+      "rebuilds": 0,
+      "tool_seconds": 51.7,
+      "active_seconds": 517.4,
+      "iterations": 0
+     },
      "clover": {
       "messages": 37,
       "input_tokens": 88,
@@ -814,12 +860,12 @@
       "iterations": 9
      },
      "franky": {
-      "messages": 81,
-      "input_tokens": 186,
-      "output_tokens": 42889,
-      "cache_read_tokens": 18821356,
-      "cache_write_tokens": 733717,
-      "tool_calls": 47,
+      "messages": 85,
+      "input_tokens": 196,
+      "output_tokens": 45206,
+      "cache_read_tokens": 20190766,
+      "cache_write_tokens": 738430,
+      "tool_calls": 48,
       "tool_errors": 2,
       "check_rejections": 0,
       "failed_checks": 0,
@@ -827,9 +873,9 @@
       "duplicates": 0,
       "regenerated_documents": 0,
       "rebuilds": 3,
-      "tool_seconds": 6.2,
-      "active_seconds": 519.1,
-      "iterations": 19
+      "tool_seconds": 6.3,
+      "active_seconds": 558.4,
+      "iterations": 22
      },
      "kuma": {
       "messages": 6,
