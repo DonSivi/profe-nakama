@@ -909,6 +909,41 @@ def check_resource_rotation(prs):
     return out
 
 
+def _table_boxes(slide):
+    """The boxes (left, top, right, bottom) of the slide's tables: native ones and shape-built ones (_cells)."""
+    boxes = [bbox(sh) for sh in iter_shapes(slide.shapes) if getattr(sh, "has_table", False)]
+    cells = [sh for col in _cells(slide) for sh in col]
+    if cells:
+        boxes.append((min(s.left for s in cells), min(s.top for s in cells),
+                      max(s.left + s.width for s in cells), max(s.top + s.height for s in cells)))
+    return boxes
+
+
+def check_table_text(prs, max_lines=2, max_words=60):
+    """Tables, without abuse (slide-design.md): every cell takes two lines at most and the whole table holds about
+    60 words at most, headings included; otherwise the content goes in another component."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for box in _table_boxes(slide):
+            frames = []
+            for sh in iter_shapes(slide.shapes):
+                if getattr(sh, "has_table", False) and bbox(sh) == box:
+                    frames += [(cell.text_frame, _emu_pt(col.width - cell.margin_left - cell.margin_right))
+                               for row in sh.table.rows
+                               for cell, col in zip(row.cells, sh.table.columns)]
+                elif _has_text(sh) and _inside(box, bbox(sh)):
+                    l, _t, r, _b = _insets(sh.text_frame)
+                    frames.append((sh.text_frame, _emu_pt(sh.width - l - r)))
+            words = sum(len(tf.text.split()) for tf, _w in frames)
+            lines = max((sum(wrap_count(paragraph_runs(p), w) for p in tf.paragraphs if p.text.strip())
+                         for tf, w in frames), default=0)
+            if lines > max_lines:
+                out.append((idx, "Tabla", f"una celda ocupa {lines} líneas (máximo {max_lines}): va en otro componente", ""))
+            if words > max_words:
+                out.append((idx, "Tabla", f"la tabla tiene {words} palabras (máximo {max_words}): va en otro componente", ""))
+    return out
+
+
 def _chips(slide):
     """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
     vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
@@ -1011,6 +1046,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
         groups.append(("flecha encima de un texto", check_arrows_over_text(prs)))
         groups.append(("subtítulo sin aire abajo", check_subtitle_air(prs)))
         groups.append(("párrafo largo en cursiva", check_long_italic(prs)))
+        groups.append(("tabla con mucho texto", check_table_text(prs)))
     return groups
 
 

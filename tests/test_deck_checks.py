@@ -285,6 +285,28 @@ class SectionNumber(unittest.TestCase):
     def test_a_subtitle_with_air_passes(self):
         self.assertEqual(c.check_subtitle_air(self.subtitle_over_boxes(350)), [])
 
+    def table(self, rows, cols=2, width=250):
+        """A native table of `rows` × `cols`, every cell holding `text` (a function of row and column)."""
+        prs = deck()
+        sl = slide(prs)
+        frame = sl.shapes.add_table(len(rows), cols, 72 * PX, 150 * PX, cols * width * PX, len(rows) * 50 * PX)
+        for r, texts in enumerate(rows):
+            for col, t in enumerate(texts):
+                frame.table.cell(r, col).text = t
+        return [f[2] for f in c.check_table_text(prs)]
+
+    def test_a_short_table_passes(self):
+        self.assertEqual(self.table([["Criterio", "Peso"], ["Costo", "30%"], ["Demanda", "40%"]]), [])
+
+    def test_a_cell_of_more_than_two_lines_is_reported(self):
+        long = "Inscribirse ante la municipalidad y el ministerio antes de abrir el local al público en general"
+        self.assertEqual(self.table([["Trámite", "Qué hacer"], ["Patente", long]]),
+                         ["una celda ocupa 5 líneas (máximo 2): va en otro componente"])
+
+    def test_a_table_of_more_than_sixty_words_is_reported(self):
+        rows = [["Uno dos tres", "cuatro cinco seis"] for _ in range(11)]
+        self.assertEqual(self.table(rows, width=400), ["la tabla tiene 66 palabras (máximo 60): va en otro componente"])
+
     def italic(self, sentence, italic=True):
         prs = deck()
         tb = text(slide(prs), "Destacado", sentence, 72, 300, 500, 120)
