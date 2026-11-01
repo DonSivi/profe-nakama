@@ -826,6 +826,27 @@ def check_listed_items(prs):
     return out
 
 
+OFFICE_HIGHLIGHTS = {"FFFF00", "00FFFF", "FF00FF", "00FF00", "0000FF", "FF0000", "000080", "008080", "008000",
+                     "800080", "800000", "808000", "808080", "C0C0C0", "000000"}
+
+
+def check_highlight(prs):
+    """Emphasis in the text (slide-design.md): a highlighter uses only colours of the design system, the ones the deck
+    paints with elsewhere; Office's own highlighter colours (yellow, cyan, magenta and the rest) never."""
+    a = NS["a"]
+    paint = {c.get("val", "").upper() for slide in prs.slides
+             for c in slide._element.iterfind(".//{%s}solidFill/{%s}srgbClr" % (a, a))}
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in _texts(slide):
+            for hl in sh._element.iterfind(".//{%s}highlight" % a):
+                clr = hl.find("{%s}srgbClr" % a)
+                val = clr.get("val", "").upper() if clr is not None else ""
+                if not val or val in OFFICE_HIGHLIGHTS or val not in paint:
+                    out.append((idx, sh.name, f"resaltado con un color que no es de la paleta ({val or 'de Office'})", ""))
+    return out
+
+
 def _chips(slide):
     """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
     vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
@@ -917,6 +938,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("introducción sola esperando un clic", check_intro_alone(prs)),
               ("chips desalineados, huérfanos o repetidos", check_chip_rows(prs)),
               ("más de tres elementos enumerados en un párrafo", check_listed_items(prs)),
+              ("resaltado fuera de la paleta", check_highlight(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]

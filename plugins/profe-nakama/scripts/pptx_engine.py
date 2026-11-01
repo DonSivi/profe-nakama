@@ -49,6 +49,7 @@ class Design:
         self.background = "FFFFFF"                                       # slide background (fill spec)
         self.photo_frame = "222222"                                  # photo bezel fill (fill spec)
         self.light = "F2F3F5"                                       # text on dark frames
+        self.palette = []                                        # the design system's other colours (hex)
         self.images = Path(".")                                   # folder of <key>.jpg photos
         self.alt = {}                                               # key -> alt text
         self.pending = {}                                        # key -> description of a suggested image
@@ -196,14 +197,31 @@ def arrow(shapes, x1, y1, x2, y2, color=None, w=4, head=True, dash=None, name="~
 
 
 # ------------------------------------------------------------------ text
-def R(text, size, face=None, bold=False, color=None):
-    """A run: (text, size pt, typeface, bold, colour). Bold body/title text uses the bold role of the design."""
+# Office's own highlighter colours: never in a deck (slide-design.md, «Emphasis in the text»).
+OFFICE_HIGHLIGHTS = {"FFFF00", "00FFFF", "FF00FF", "00FF00", "0000FF", "FF0000", "000080", "008080", "008000",
+                     "800080", "800000", "808000", "808080", "C0C0C0", "000000"}
+
+
+def palette_colors():
+    """Every colour of the job's design system, as upper-case hex."""
+    tokens = [D.ink, D.soft_ink, D.accent, D.shadow_color, D.light, D.background, D.photo_frame, *D.palette]
+    return {t.upper() for t in tokens if isinstance(t, str) and re.fullmatch(r"[0-9A-Fa-f]{6}", t)}
+
+
+def R(text, size, face=None, bold=False, color=None, highlight=None):
+    """A run: (text, size pt, typeface, bold, colour[, highlight]). Bold body/title text uses the bold role of the
+    design. A highlight is a colour of the design's palette, never one of Office's own highlighter colours."""
     face = face or D.body_font
     if bold and face == D.body_font:
         face = D.body_bold_font
     if bold and face == D.title_font:
         face = D.title_bold_font
-    return (text, size, face, bold, color or D.soft_ink)
+    run = (text, size, face, bold, color or D.soft_ink)
+    if highlight is None:
+        return run
+    if highlight.upper() in OFFICE_HIGHLIGHTS or highlight.upper() not in palette_colors():
+        raise ValueError(f"resaltado {highlight}: solo colores de la paleta del diseño")
+    return run + (highlight.upper(),)
 
 
 def P(runs, align="l", pitch=None, after=0, before=0):
@@ -220,8 +238,7 @@ def _pitch(par):
 
 
 def _rr(run):
-    t, s, f, b, _c = run
-    return (t, s, f, b)
+    return tuple(run[:4])
 
 
 def measure(paras, width_px):
@@ -277,11 +294,15 @@ def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
         af = etree.SubElement(ppr, qn("a:spcAft"))
         etree.SubElement(af, qn("a:spcPts"), val=str(int(par["after"] * 100)))
         etree.SubElement(ppr, qn("a:buNone"))
-        for text, size, face, bold, color in par["runs"]:
+        for run in par["runs"]:
+            text, size, face, bold, color = run[:5]
             r = etree.SubElement(p, qn("a:r"))
             rpr = etree.SubElement(r, qn("a:rPr"), lang="es-CR", sz=str(int(round(size * 100))), b="1" if bold else "0", dirty="0")
             sf = etree.SubElement(rpr, qn("a:solidFill"))
             etree.SubElement(sf, qn("a:srgbClr"), val=color)
+            if len(run) > 5:
+                hl = etree.SubElement(rpr, qn("a:highlight"))
+                etree.SubElement(hl, qn("a:srgbClr"), val=run[5])
             etree.SubElement(rpr, qn("a:latin"), typeface=face)
             etree.SubElement(rpr, qn("a:cs"), typeface=face)
             t = etree.SubElement(r, qn("a:t"))

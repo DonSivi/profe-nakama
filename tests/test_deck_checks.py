@@ -374,6 +374,47 @@ class SectionNumber(unittest.TestCase):
         self.assertEqual(self.listed("Sin clientes no hay ventas; además, indica qué necesita, evalúa la calidad y, "
                                      "con su opinión, atrae o aleja a otros compradores."), [])
 
+    def highlighted(self, color, card="2E6B5E"):
+        """A card painted in the palette and a sentence whose key word is highlighted with `color`."""
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine as e
+        from pptx.dml.color import RGBColor
+        from pptx.oxml.ns import qn
+        prs = deck()
+        sl = slide(prs)
+        painted = box(sl, "Tarjeta", 72, 300, 400, 100)
+        painted.fill.solid()
+        painted.fill.fore_color.rgb = RGBColor.from_string(card)
+        tb = sl.shapes.add_textbox(72 * PX, 100 * PX, 900 * PX, 60 * PX)
+        tb.name = "Introducción"
+        e.write_text(tb, [e.P([e.R("Lo ", 20, "Arial"), e.R("clave", 20, "Arial", color="111111") + (color,)])])
+        return prs, tb._element.find(".//" + qn("a:highlight"))
+
+    def test_a_highlight_from_the_palette_passes(self):
+        prs, hl = self.highlighted("2E6B5E")
+        self.assertIsNotNone(hl)
+        self.assertEqual(c.check_highlight(prs), [])
+
+    def test_office_yellow_highlight_is_reported(self):
+        prs, _ = self.highlighted("FFFF00")
+        self.assertEqual([f[2] for f in c.check_highlight(prs)], ["resaltado con un color que no es de la paleta (FFFF00)"])
+
+    def test_a_highlight_colour_the_deck_never_paints_with_is_reported(self):
+        prs, _ = self.highlighted("E4C9A8")
+        self.assertEqual([f[2] for f in c.check_highlight(prs)], ["resaltado con un color que no es de la paleta (E4C9A8)"])
+
+    def test_the_engine_refuses_a_highlight_outside_the_palette(self):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine as e
+        e.use_design(accent="2E6B5E")
+        try:
+            self.assertEqual(e.R("clave", 20, highlight="2e6b5e")[5], "2E6B5E")
+            for bad in ("FFFF00", "E4C9A8"):
+                with self.assertRaisesRegex(ValueError, "solo colores de la paleta"):
+                    e.R("clave", 20, highlight=bad)
+        finally:
+            e.use_design(accent="444444")
+
     def chips(self, rows, start=72, fill=(200, 60, 60), sl=None, prs=None):
         """Chip rows under a title at x=72 on a 1280-wide slide: the content spans 72 to 1208."""
         from pptx.dml.color import RGBColor

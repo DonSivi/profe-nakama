@@ -22,7 +22,8 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH
 Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentation/`, as three parts:
 
 1. **Design** (`diseno.py`): the chosen system as tokens and the design's own pieces.
-   - `pptx_engine.use_design(fonts_dir=<fonts>, title_font=…, title_bold_font=…, body_font=…, body_bold_font=…, ink=…, soft_ink=…, accent=…, background=<fill>, photo_frame=<fill>, light=…, images=<image folder>, alt={…}, pending={…})`.
+   - `pptx_engine.use_design(fonts_dir=<fonts>, title_font=…, title_bold_font=…, body_font=…, body_bold_font=…, ink=…, soft_ink=…, accent=…, background=<fill>, photo_frame=<fill>, light=…, palette=[<the system's other colours>], images=<image folder>, alt={…}, pending={…})`.
+   - A highlighted word: `R(text, size, …, highlight=<a palette colour>)`; any other colour stops the build.
    - Plus the design's own components (cards, labels, frames, motifs), built with the engine's primitives.
    - Optionally `color_fix` for photos, and `pending_frame` for the design's own replaceable frame.
 2. **Content** (`contenido.py`): the approved storyboard as a list of slides: `{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto", "builds", and the fields its builder reads}`. Text is transcribed from the approved proposal without changing words.
