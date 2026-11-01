@@ -285,6 +285,25 @@ class SectionNumber(unittest.TestCase):
     def test_a_subtitle_with_air_passes(self):
         self.assertEqual(c.check_subtitle_air(self.subtitle_over_boxes(350)), [])
 
+    def italic(self, sentence, italic=True):
+        prs = deck()
+        tb = text(slide(prs), "Destacado", sentence, 72, 300, 500, 120)
+        for run in tb.text_frame.paragraphs[0].runs:
+            run.font.italic = italic
+        return c.check_long_italic(prs)
+
+    LONG = "Ser emprendedor es una actitud: buscar oportunidades, asumir riesgos con cuidado y aprender de cada intento."
+
+    def test_an_italic_paragraph_of_two_or_more_lines_is_reported(self):
+        self.assertEqual([f[2] for f in self.italic(self.LONG)],
+                         ["párrafo en cursiva de 4 líneas: la cursiva ocupa una línea como máximo"])
+
+    def test_an_italic_line_passes(self):
+        self.assertEqual(self.italic("Una actitud, no un título."), [])
+
+    def test_the_same_paragraph_without_italics_passes(self):
+        self.assertEqual(self.italic(self.LONG, italic=False), [])
+
     def flow(self, order):
         sys.path.insert(0, str(Path(c.__file__).parent))
         import pptx_engine

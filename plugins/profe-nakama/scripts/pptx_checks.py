@@ -847,6 +847,31 @@ def check_highlight(prs):
     return out
 
 
+def _italic(run):
+    rpr = run._r.find("a:rPr", NS)
+    latin = rpr.find("a:latin", NS) if rpr is not None else None
+    return (rpr is not None and rpr.get("i") == "1") or (latin is not None and "italic" in latin.get("typeface", "").lower())
+
+
+def check_long_italic(prs, title_words=6):
+    """Italics, short (slide-design.md): an italic text takes one line at most; never a paragraph of two or more lines
+    in italics, which does not read well on a slide. A title or subtitle (up to six words) may set itself apart."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in _texts(slide):
+            l, _t, r, _b = _insets(sh.text_frame)
+            width = _emu_pt(sh.width - l - r)
+            for p in sh.text_frame.paragraphs:
+                chars = lambda runs: sum(len(x.text.strip()) for x in runs)
+                if chars([x for x in p.runs if _italic(x)]) * 2 <= chars(p.runs) or len(p.text.split()) <= title_words:
+                    continue
+                lines = wrap_count(paragraph_runs(p), width)
+                if lines > 1:
+                    out.append((idx, sh.name, f"párrafo en cursiva de {lines} líneas: la cursiva ocupa una línea como máximo",
+                                p.text[:40]))
+    return out
+
+
 def _chips(slide):
     """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
     vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
@@ -947,6 +972,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
         groups.append(("marcador no alineado con su texto", check_marker_alignment(prs)))
         groups.append(("flecha encima de un texto", check_arrows_over_text(prs)))
         groups.append(("subtítulo sin aire abajo", check_subtitle_air(prs)))
+        groups.append(("párrafo largo en cursiva", check_long_italic(prs)))
     return groups
 
 
