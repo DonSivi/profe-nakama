@@ -373,14 +373,9 @@ def measure(timeline, everything=None):
     def slim(seg):
         return {name: {k: round(c[k], 1) if isinstance(c[k], float) else c[k] for k in SEGMENT_FIGURES}
                 for (s, name), c in sorted(parts.items(), key=lambda kv: kv[0][1]) if s == seg}
-    last_cost = {}                  # each session keeps its own running total: the topic's cost adds their last ones
-    for r in everything:
-        if r.get("type") == "cost-state" and not r.get("_sub"):
-            last_cost[r.get("_session")] = r["totalCostUSD"]
-    # The cost Claude Code recorded; without that record, the price of the tokens; never a missing cost taken as zero.
-    if last_cost:
-        cost, cost_source = round(sum(last_cost.values()), 4), "registro"
-    elif not unpriced:
+    # Always the price of the tokens: Claude Code stops recording the cost partway (2.1.310), so its last record
+    # leaves out the later work; never a missing cost taken as zero.
+    if not unpriced:
         cost, cost_source = round(priced, 4), "tokens"
     else:
         raise SystemExit("No se puede calcular el costo: no hay precio para " + ", ".join(sorted(unpriced))
