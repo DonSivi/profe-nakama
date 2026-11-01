@@ -357,6 +357,42 @@ class SectionNumber(unittest.TestCase):
     def test_an_intro_followed_by_its_content_passes(self):
         self.assertEqual(c.check_intro_alone(self.intro(True)), [])
 
+    def chips(self, rows, start=72, fill=(200, 60, 60), sl=None, prs=None):
+        """Chip rows under a title at x=72 on a 1280-wide slide: the content spans 72 to 1208."""
+        from pptx.dml.color import RGBColor
+        prs = prs or deck()
+        sl = sl or slide(prs)
+        text(sl, "Título", "Rasgos", 72, 40, 600, 50, 36)
+        span = rows[0][0] * rows[0][1] + (rows[0][0] - 1) * rows[0][2]
+        for r, (n, width, gap) in enumerate(rows):
+            x = start + (span - (n * width + (n - 1) * gap)) / 2     # later rows centred under the first
+            for k in range(n):
+                ch = box(sl, f"Chip {r}{k}", x + k * (width + gap), 300 + r * 60, width, 40, MSO_SHAPE.ROUNDED_RECTANGLE)
+                ch.text_frame.text = f"Rasgo {r}{k}"
+                ch.fill.solid()
+                ch.fill.fore_color.rgb = RGBColor(*fill)
+        return prs
+
+    def test_a_chip_row_across_the_full_width_passes(self):
+        self.assertEqual(c.check_chip_rows(self.chips([(4, 269, 20)])), [])      # 4 x 269 + 3 x 20 = 1136
+
+    def test_a_chip_row_hugging_the_left_is_reported(self):
+        found = c.check_chip_rows(self.chips([(4, 150, 20)]))
+        self.assertEqual([f[2] for f in found], ["la fila de chips no ocupa el ancho del contenedor"])
+
+    def test_an_orphan_chip_is_reported(self):
+        found = c.check_chip_rows(self.chips([(4, 269, 20), (1, 269, 20)]))
+        self.assertEqual([f[2] for f in found], ["un chip huérfano en la última fila"])
+
+    def test_the_same_chip_style_on_consecutive_slides_is_reported(self):
+        prs = self.chips([(4, 269, 20)])
+        self.chips([(4, 269, 20)], prs=prs)
+        found = c.check_chip_rows(prs)
+        self.assertEqual([(f[0], f[2]) for f in found], [(2, "el mismo estilo de chip que la diapositiva anterior")])
+        prs = self.chips([(4, 269, 20)])
+        self.chips([(4, 269, 20)], prs=prs, fill=(40, 90, 160))
+        self.assertEqual(c.check_chip_rows(prs), [])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 

@@ -794,6 +794,83 @@ def check_intro_alone(prs):
     return out
 
 
+def _chips(slide):
+    """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
+    vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
+    texts = [sh for sh in iter_shapes(slide.shapes) if _has_text(sh)]
+
+    def label(sh):              # the chip's own text, or the text box laid over it
+        own = [sh] if _has_text(sh) else [t for t in texts if t is not sh and _contains(bbox(sh), bbox(t))]
+        return own[0].text_frame.text.strip() if len(own) == 1 else None
+    pills = [sh for sh in iter_shapes(slide.shapes) if sh.shape_type == 1 and not hasattr(sh, "begin_x")
+             and sh.height <= 56 * EMU_PX and sh.width > sh.height and label(sh)
+             and "\n" not in label(sh) and len(label(sh).split()) <= 4]
+    shapes = [sh for sh in iter_shapes(slide.shapes) if sh.shape_type == 1]
+
+    def own_card(p):            # a card's header or tag: a bigger shape holds this pill and no other pill beside it
+        beside = [q for q in pills if q is not p and abs(q.top + q.height / 2 - p.top - p.height / 2) <= 3 * EMU_PX]
+        return any(o is not p and o.width * o.height > p.width * p.height and _contains(bbox(o), bbox(p))
+                   and not any(_contains(bbox(o), bbox(q)) for q in beside) for o in shapes)
+    pills = [p for p in pills if not own_card(p)]
+    rows = []
+    for sh in sorted(pills, key=lambda s: (s.top + s.height / 2, s.left)):
+        mid = sh.top + sh.height / 2
+        if rows and abs(rows[-1][0].top + rows[-1][0].height / 2 - mid) <= 3 * EMU_PX:
+            rows[-1].append(sh)
+        else:
+            rows.append([sh])
+    kept = []
+    for i, r in enumerate(rows):        # a row of three or more, and the shorter row right under it
+        if len(r) >= 3 or (kept and kept[-1] is rows[i - 1]):
+            kept.append(r)
+    return [sorted(r, key=lambda s: s.left) for r in kept]
+
+
+def _chip_style(sh):
+    fill = None
+    try:
+        if sh.fill.type == 1:
+            fill = str(sh.fill.fore_color.rgb)
+    except Exception:
+        pass
+    return (sh.auto_shape_type if sh.shape_type == 1 else None, fill, bool(sh.line.fill.type))
+
+
+def check_chip_rows(prs, tol_px=8):
+    """Chip rows (slide-design.md, «Chip rows»): a row spans the full width of its container with even gaps; a last row
+    with one chip under a fuller row is an orphan; the same chip style does not repeat on consecutive slides."""
+    out, before = [], None
+    for idx, slide in enumerate(prs.slides, 1):
+        rows = _chips(slide)
+        title = _title(slide)
+        styles = set()
+        for r, row in enumerate(rows):
+            styles.update(_chip_style(sh) for sh in row)
+            left, right = row[0].left, row[-1].left + row[-1].width
+            boxes = [sh for sh in iter_shapes(slide.shapes) if sh not in row and sh.shape_type == 1
+                     and _contains(bbox(sh), (left, row[0].top, right, row[0].top + row[0].height))]
+            if boxes:
+                cont = min(boxes, key=lambda s: s.width * s.height)
+                inset = min(left - cont.left, cont.left + cont.width - right)
+                span = (cont.left + inset, cont.left + cont.width - inset)
+            elif title is not None:
+                span = (title.left, prs.slide_width - title.left)
+            else:
+                continue
+            if r == 0 or len(row) > 1:
+                if abs(left - span[0]) > tol_px * EMU_PX or abs(right - span[1]) > tol_px * EMU_PX:
+                    out.append((idx, row[0].name, "la fila de chips no ocupa el ancho del contenedor", ""))
+                gaps = [b.left - (a.left + a.width) for a, b in zip(row, row[1:])]
+                if gaps and max(gaps) - min(gaps) > 4 * EMU_PX:
+                    out.append((idx, row[0].name, "chips repartidos con espacios desparejos", ""))
+            if r > 0 and len(row) == 1 and len(rows[r - 1]) > 1:
+                out.append((idx, row[0].name, "un chip huérfano en la última fila", ""))
+        if styles and before and styles & before:
+            out.append((idx, rows[0][0].name, "el mismo estilo de chip que la diapositiva anterior", ""))
+        before = styles
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("portada con datos de más", check_cover(prs)),
@@ -806,6 +883,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("animación fuera del orden del flujo", check_flow_order(prs)),
               ("elementos animados en bloque", check_block_motion(prs)),
               ("introducción sola esperando un clic", check_intro_alone(prs)),
+              ("chips desalineados, huérfanos o repetidos", check_chip_rows(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
