@@ -741,6 +741,26 @@ def check_block_motion(prs):
     return out
 
 
+def check_intro_alone(prs):
+    """Never the title and intro alone (animation-and-review.md, «Never leave the title and intro alone»): when the last
+    automatic element is a text ending in «:», what it announces (a table's heading and first row, the first card, the
+    diagram) enters automatically too, not on a click."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        seq = slide._element.find(".//p:cTn[@nodeType='mainSeq']", NS)
+        if seq is None:
+            continue
+        pars = seq.find("p:childTnLst", NS).findall("p:par", NS)
+        auto = [p for p in pars if p.find("p:cTn/p:stCondLst/p:cond[@evt='onBegin']", NS) is not None]
+        if not auto or len(pars) == len(auto):
+            continue
+        ids = [e.get("spid") for e in auto[-1].iter("{%s}spTgt" % NS["p"])]
+        last = next((sh for sh in slide.shapes if ids and str(sh.shape_id) == ids[-1]), None)
+        if last is not None and _has_text(last) and last.text_frame.text.strip().endswith(":"):
+            out.append((idx, last.name, "la introducción termina en «:» y lo que anuncia espera un clic", ""))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("portada con datos de más", check_cover(prs)),
@@ -751,6 +771,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("imagen de baja resolución", check_image_resolution(prs)),
               ("animación fuera del orden del flujo", check_flow_order(prs)),
               ("elementos animados en bloque", check_block_motion(prs)),
+              ("introducción sola esperando un clic", check_intro_alone(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]

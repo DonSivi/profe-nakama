@@ -320,6 +320,27 @@ class SectionNumber(unittest.TestCase):
     def test_a_card_animated_as_one_passes(self):
         self.assertEqual(c.check_block_motion(self.grouped(False)), [])
 
+    def intro(self, table_auto):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        prs = deck()
+        sl = slide(prs)
+        title = text(sl, "Título", "Trámites", 72, 40, 600, 50, 36)
+        intro = text(sl, "Introducción", "Antes de abrir hay que hacer estos trámites:", 72, 100, 900, 40)
+        row1 = box(sl, "Fila 1", 72, 200, 900, 40)
+        row2 = box(sl, "Fila 2", 72, 240, 900, 40)
+        steps = [dict(trig="auto", kind=None, shapes=[title, intro] + ([row1] if table_auto else []))]
+        steps += [dict(trig="click", kind=None, shapes=[sh]) for sh in ([row2] if table_auto else [row1, row2])]
+        pptx_engine.add_builds(sl, steps)
+        return prs
+
+    def test_an_intro_left_alone_waiting_for_a_click_is_reported(self):
+        found = c.check_intro_alone(self.intro(False))
+        self.assertEqual([f[2] for f in found], ["la introducción termina en «:» y lo que anuncia espera un clic"])
+
+    def test_an_intro_followed_by_its_content_passes(self):
+        self.assertEqual(c.check_intro_alone(self.intro(True)), [])
+
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
 
