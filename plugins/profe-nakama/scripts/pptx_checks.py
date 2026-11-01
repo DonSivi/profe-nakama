@@ -481,6 +481,39 @@ def check_image_resolution(prs, minimum=MIN_PX_PER_DESIGN_PX):
     return out
 
 
+def check_image_sharpness(prs, minimum=4.0):
+    """No blurry or enlarged photo (creator, 2026-10-28: «escogió una imagen de mala calidad pixelada»), even with enough
+    pixels. At its size on the slide, the photo is compared with itself halved and enlarged back: a sharp photo loses
+    detail somewhere (its sharpest 1% of 16 px blocks); one enlarged from a smaller photo loses almost nothing. The
+    threshold sits between the least sharp approved photo of the beta test (5.45) and copies enlarged three times (2.65)."""
+    import io
+    import numpy as np
+    from PIL import Image
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in iter_shapes(slide.shapes):
+            if sh.shape_type != 13 or sh.width < 100 * EMU_PX:
+                continue
+            try:
+                im = Image.open(io.BytesIO(sh.image.blob)).convert("L")
+            except Exception:
+                continue
+            W, H = im.size
+            w, h = int(sh.width / EMU_PX), int(sh.height / EMU_PX)
+            im = im.crop((int(W * sh.crop_left), int(H * sh.crop_top), int(W * (1 - sh.crop_right)),
+                          int(H * (1 - sh.crop_bottom)))).resize((w, h), Image.LANCZOS)
+            a = np.asarray(im, float)
+            if a.std() < 2:             # a flat fill has no detail to lose
+                continue
+            back = np.asarray(im.resize((w // 2, h // 2), Image.LANCZOS).resize((w, h), Image.LANCZOS), float)
+            e = np.abs(a - back)[:h // 16 * 16, :w // 16 * 16]
+            sharpest = np.percentile(e.reshape(h // 16, 16, w // 16, 16).mean(axis=(1, 3)), 99)
+            if sharpest < minimum:
+                out.append((idx, sh.name, f"foto borrosa o agrandada desde una más chica (nitidez {sharpest:.1f}, "
+                            f"mínimo {minimum:g}): se ve pixelada al proyectar", ""))
+    return out
+
+
 def check_emphasis(prs):
     """Q11: a highlighted sentence is never larger than the slide's title (emphasise with a shape instead)."""
     out = []
@@ -769,6 +802,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("punto decorativo suelto", check_stray_dots(prs)),
               ("imagen y tarjeta de alturas distintas", check_image_card(prs)),
               ("imagen de baja resolución", check_image_resolution(prs)),
+              ("foto borrosa o pixelada", check_image_sharpness(prs)),
               ("animación fuera del orden del flujo", check_flow_order(prs)),
               ("elementos animados en bloque", check_block_motion(prs)),
               ("introducción sola esperando un clic", check_intro_alone(prs)),

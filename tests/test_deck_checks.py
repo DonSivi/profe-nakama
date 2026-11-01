@@ -125,6 +125,22 @@ class ImageAndCard(unittest.TestCase):
         box(sl, "Fondo barra", 72, 124, 600, 500)
         self.assertEqual(c.check_image_card(prs), [])
 
+    def photo(self, made_from):
+        import numpy as np
+        detail = Image.fromarray(np.random.default_rng(1).integers(0, 255, (made_from[1], made_from[0], 3), dtype=np.uint8))
+        buf = io.BytesIO()
+        detail.resize((1200, 900), Image.BICUBIC).save(buf, "PNG")
+        buf.seek(0)
+        prs = deck()
+        slide(prs).shapes.add_picture(buf, 100 * PX, 100 * PX, 600 * PX, 450 * PX)
+        return prs
+
+    def test_a_photo_enlarged_from_a_small_one_is_reported(self):
+        self.assertEqual(len(c.check_image_sharpness(self.photo((150, 112)))), 1)
+
+    def test_a_sharp_photo_passes(self):
+        self.assertEqual(c.check_image_sharpness(self.photo((1200, 900))), [])
+
     def test_low_resolution_images_are_reported(self):
         prs = deck()
         picture(slide(prs), 100, 100, 546, 594, px=(440, 479))
