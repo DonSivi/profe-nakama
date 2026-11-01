@@ -472,6 +472,9 @@ def balanced_lines(text_, size, face, bold, w, align_color=None):
     return best or [text_]
 
 
+RESOURCES = "recursos: "   # prefix of a slide's internal name that lists its resources (pptx_checks reads it)
+
+
 class Sl:
     """Una diapositiva: formas, título, grupos de clic."""
 
@@ -609,9 +612,25 @@ class Sl:
         seen = [sh.shape_id for st in out for sh in st["shapes"]]
         assert len(seen) == len(set(seen)), f"{self.spec['key']}: forma en dos pasos"
         self.final_steps = out
+        self._record_resources()
         add_transition(self.s, "med" if self.spec["tipo"] in ("portada", "seccion", "despedida") else "fast")
         if out:
             add_builds(self.s, out)
+
+    def _record_resources(self):
+        """Writes the slide's declared resources (spec «recursos») where the deck checks read them: the slide's
+        internal name, which the teacher never sees. A content slide must declare them; cards and chips name their
+        design («tarjetas:invertida», «chips:contorno»), and «candidato» marks content that could have gone in chips."""
+        res = self.spec.get("recursos")
+        if res is None:
+            if self.spec["tipo"] == "contenido":
+                raise ValueError(f"{self.spec['key']}: falta «recursos» (los recursos que usa la diapositiva)")
+            return
+        res = [r.strip().lower() for r in res]
+        bare = [r for r in res if r in ("tarjetas", "chips")]
+        if bare:
+            raise ValueError(f"{self.spec['key']}: {bare[0]} sin diseño (p. ej. «{bare[0]}:invertida»)")
+        self.s._element.find(qn("p:cSld")).set("name", RESOURCES + "; ".join(res))
 
     def _is_photo(self, sh):
         return sh.name.startswith(self.PHOTO)

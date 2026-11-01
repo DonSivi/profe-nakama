@@ -434,6 +434,44 @@ class SectionNumber(unittest.TestCase):
         finally:
             e.use_design(accent="444444")
 
+    def rotation(self, *slides):
+        """A deck whose slides declared these resources (None: a slide without the record)."""
+        prs = deck()
+        for res in slides:
+            sl = slide(prs)
+            if res is not None:
+                sl._element.find("p:cSld", c.NS).set("name", "recursos: " + "; ".join(res))
+        return [f[:3] for f in c.check_resource_rotation(prs)]
+
+    def test_the_same_resource_on_consecutive_slides_is_reported(self):
+        self.assertEqual(self.rotation(["tabla"], ["tabla", "imagen"]), [(2, "", "repite tabla de la diapositiva anterior")])
+
+    def test_different_resources_on_consecutive_slides_pass(self):
+        self.assertEqual(self.rotation(["tabla"], ["imagen"], ["tabla"], []), [])
+
+    def test_a_slide_without_the_record_breaks_the_comparison(self):
+        self.assertEqual(self.rotation(["tabla"], None, ["tabla"]), [])
+
+    def test_cards_repeating_the_design_they_used_last_are_reported(self):
+        self.assertEqual(self.rotation(["tarjetas:invertida"], ["imagen"], ["tarjetas:invertida"]),
+                         [(3, "", "tarjetas con el mismo diseño que la última vez (invertida)")])
+
+    def test_cards_rotating_their_designs_pass(self):
+        self.assertEqual(self.rotation(["tarjetas:invertida"], ["imagen"], ["tarjetas:contorno"]), [])
+
+    def test_chips_back_before_two_candidates_in_another_form_are_reported(self):
+        found = self.rotation(["chips:pastilla"], ["imagen"], ["candidato", "tarjetas:contorno"], ["tabla"], ["chips:contorno"])
+        self.assertEqual(found, [(5, "", "chips otra vez antes de dos candidatos mostrados de otra forma")])
+
+    def test_chips_back_after_two_candidates_in_another_form_pass(self):
+        self.assertEqual(self.rotation(["chips:pastilla"], ["imagen"], ["candidato", "tarjetas:contorno"], ["tabla"],
+                                       ["candidato", "diagrama"], ["imagen"], ["chips:contorno"]), [])
+
+    def test_chips_repeating_their_last_design_are_reported(self):
+        found = self.rotation(["chips:pastilla"], ["imagen"], ["candidato", "tabla"], ["imagen"], ["candidato", "diagrama"],
+                              ["imagen"], ["chips:pastilla"])
+        self.assertEqual(found, [(7, "", "chips con el mismo diseño que la última vez (pastilla)")])
+
     def chips(self, rows, start=72, fill=(200, 60, 60), sl=None, prs=None):
         """Chip rows under a title at x=72 on a 1280-wide slide: the content spans 72 to 1208."""
         from pptx.dml.color import RGBColor

@@ -872,6 +872,43 @@ def check_long_italic(prs, title_words=6):
     return out
 
 
+def slide_resources(slide):
+    """The resources a slide declared when it was built (pptx_engine «recursos»), or None for a slide without them
+    (one the teacher added, or an older deck)."""
+    name = slide._element.find("p:cSld", NS).get("name", "")
+    if not name.startswith("recursos: "):
+        return None
+    return [r for r in name[len("recursos: "):].split("; ") if r]
+
+
+def check_resource_rotation(prs):
+    """Resources rotate (slide-design.md): no resource repeats on consecutive slides (text aside); cards and chips
+    never repeat the design they used last; after a slide with chips, the next two chip candidates take another form."""
+    out, last_design, since_chips = [], {}, None
+    prev = None
+    for idx, slide in enumerate(prs.slides, 1):
+        res = slide_resources(slide)
+        if res is None:
+            prev = None
+            continue
+        kinds = {r.split(":")[0] for r in res} - {"candidato"}
+        if prev is not None:
+            for kind in sorted(kinds & prev):
+                out.append((idx, "", f"repite {kind} de la diapositiva anterior", ""))
+        prev = kinds
+        for r in res:
+            kind, _, design = r.partition(":")
+            if kind in ("tarjetas", "chips"):
+                if last_design.get(kind) == design:
+                    out.append((idx, "", f"{kind} con el mismo diseño que la última vez ({design})", ""))
+                last_design[kind] = design
+        if "chips" in kinds or "candidato" in res:
+            if "chips" in kinds and since_chips is not None and since_chips < 2:
+                out.append((idx, "", "chips otra vez antes de dos candidatos mostrados de otra forma", ""))
+            since_chips = 0 if "chips" in kinds else (None if since_chips is None else since_chips + 1)
+    return out
+
+
 def _chips(slide):
     """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
     vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
@@ -964,6 +1001,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("chips desalineados, huérfanos o repetidos", check_chip_rows(prs)),
               ("más de tres elementos enumerados en un párrafo", check_listed_items(prs)),
               ("resaltado fuera de la paleta", check_highlight(prs)),
+              ("recursos repetidos", check_resource_rotation(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]

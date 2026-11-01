@@ -40,7 +40,7 @@ class Motion(unittest.TestCase):
 
     def build(self, kind):
         deck = m.Deck()
-        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido"}, 1)
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "recursos": []}, 1)
         sl.title("Una diapositiva de prueba")
         a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Primer bloque")], name="Bloque A")
         b, _ = m.text(sl.sh, 72, 300, 500, [m.body("Segundo bloque")], name="Bloque B")
@@ -66,7 +66,7 @@ class Motion(unittest.TestCase):
 
     def test_a_shape_not_listed_is_still_animated(self):
         deck = m.Deck()
-        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido"}, 1)
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "recursos": []}, 1)
         sl.title("Título")
         a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Listado")], name="Bloque A")
         extra, _ = m.text(sl.sh, 72, 320, 500, [m.body("Sin listar")], name="Bloque extra")
@@ -76,6 +76,30 @@ class Motion(unittest.TestCase):
         deck.prs.save(out)
         xml = zipfile.ZipFile(out).read("ppt/slides/slide1.xml").decode()
         self.assertIn(f'spid="{extra.shape_id}"', xml)
+
+class Resources(unittest.TestCase):
+    def setUp(self):
+        Design.setUp(self)
+
+    def finalize(self, spec):
+        deck = m.Deck()
+        sl = m.Sl(deck, dict(key="prueba", tipo="contenido", **spec), 1)
+        sl.title("Título")
+        sl.finalize(auto=1)
+        return sl.s
+
+    def test_declared_resources_are_recorded_for_the_checks(self):
+        slide = self.finalize({"recursos": ["Tarjetas:invertida", "imagen"]})
+        self.assertEqual(m.chk.slide_resources(slide), ["tarjetas:invertida", "imagen"])
+
+    def test_a_content_slide_without_resources_stops_the_build(self):
+        with self.assertRaisesRegex(ValueError, "falta «recursos»"):
+            self.finalize({})
+
+    def test_cards_without_their_design_stop_the_build(self):
+        with self.assertRaisesRegex(ValueError, "tarjetas sin diseño"):
+            self.finalize({"recursos": ["tarjetas"]})
+
 
 if __name__ == "__main__":
     unittest.main()
