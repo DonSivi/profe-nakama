@@ -40,7 +40,9 @@ def summarize(runs):
         slot = out[run["version"]].setdefault(run["mode"], {"components": defaultdict(lambda: defaultdict(float)),
                                                              "cost": 0.0, "verdicts": [], "scenarios": []})
         slot["scenarios"].append(run["scenario"])
-        slot["cost"] += run["session"].get("cost_usd") or 0.0
+        if run["session"].get("cost_usd") is None:
+            raise SystemExit(f"La versión {run['version']} ({run['scenario']}) no tiene costo: volvé a medirla con metrics.py collect.")
+        slot["cost"] += run["session"]["cost_usd"]
         for name, figures in run["components"].items():
             for key, _, _, read, _ in DIMENSIONS:
                 slot["components"][name][key] += read(figures)
@@ -397,7 +399,9 @@ def _versions(runs, highlights=None):
     out = []
     for key in sorted(by, key=version_key):
         run = _main_run(by[key])
-        cost = run["session"].get("cost_usd") or 0.0
+        cost = run["session"].get("cost_usd")
+        if cost is None:            # a missing cost shown as zero reads as a saving: measure it again instead
+            raise SystemExit(f"La versión {key} ({run['scenario']}) no tiene costo: volvé a medirla con metrics.py collect.")
         weight = sum(_price_weight(c) for c in run["components"].values()) or 1
         parts = _parts(run, cost / weight)
         ras = max(1, len(parts["ras"]))
@@ -873,7 +877,7 @@ function change(now, old, more) {
 // Every version is measured on a real topic of its own, of any size: versions are compared per RA, not per topic.
 const same = () => true;
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
-// «Alfa» runs are references: never compared with the measured versions («beta», 1.0.0…). While nothing else is measured, Alfa shows.
+// Runs kept only as references (--alfa) are never compared with the measured versions; while nothing else is measured, they show.
 const STABLE = V.filter(v => !v.alfa), POOL = STABLE.length ? STABLE : V;
 const cur = POOL[POOL.length - 1];
 const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
@@ -883,7 +887,8 @@ const la = (v, pre = "", post = "") => `la ${pre}${vname(v)}${post}`;
 const La = v => { const t = la(v); return t[0].toUpperCase() + t.slice(1); };
 // The figures of a version for the chosen N; the RAs it did not measure take its own average per RA.
 const at = v => compose(v, N);
-const MAXRA = () => Math.max(...POOL.map(v => v.ras));
+// The selector stops at the RAs the latest version measured: the comparison is made at its size (creator, 2026-10-28).
+const MAXRA = () => cur.ras;
 const name = n => D.crew[n] || n, who = n => D.roles[n] || n;      // the skill first, its component below
 const SKI = Object.fromEntries(SK.list.map(s => [s.key, s]));
 const skIcon = (k, cls = "") => { const s = SKI[k]; if (!s) return "";

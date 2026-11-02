@@ -20,7 +20,7 @@ path or a skill's instructions, one after the other, never back) and «cierre» 
 project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
 
 Usage:
-  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version beta|1.0.0 --scenario <tema>] [--alfa]
+  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version Alfa|Beta|1.0.0 --scenario <tema>] [--alfa]
       print the measurement as JSON. A topic made over several sessions is collected in one call: its sessions add up
       into one run, with its RA parts in order. With --version, keep it in benchmarks/results.json as that version's run
       of that topic (measuring it again replaces it). --alfa keeps it only as a reference («Alfa»): never compared with
@@ -50,6 +50,30 @@ CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis)\.py\b")
 # Work on the summary: its rules, its generator, or a path in its folder (resumen/ for the teacher, summary/ in the topic).
 SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\"'/])(?:resumen|summary)/")
 NOT_A_MODEL = {"<synthetic>", "?"}       # records Claude Code writes for an API error
+# US$ per million tokens: input, output, cache read, cache write for 5 minutes, cache write for 1 hour (writes cost
+# 1.25× and 2× the input). Used when the session holds no cost record (Claude Code stopped writing it in 2.1.3xx);
+# it reproduced to the cent the cost Claude Code had recorded for the earlier automatic runs.
+PRICES = {
+    "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0, 8.0),
+    "claude-opus-5": (5.0, 25.0, 0.50, 6.25, 10.0),
+    "claude-fable-5-1": (10.0, 50.0, 0.25, 12.5, 20.0),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.20, 2.5, 4.0),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125, 0.20),
+}
+
+
+def message_cost(model, usage):
+    """The price of one API message from its usage, or None when the model has no price here."""
+    if model not in PRICES:
+        return None
+    p_in, p_out, p_read, p_5m, p_1h = PRICES[model]
+    write = usage.get("cache_creation_input_tokens", 0)
+    split = usage.get("cache_creation") or {}
+    w5, w1 = split.get("ephemeral_5m_input_tokens"), split.get("ephemeral_1h_input_tokens")
+    if w5 is None and w1 is None:
+        w5, w1 = 0, write          # Claude Code caches for one hour
+    return (usage.get("input_tokens", 0) * p_in + usage.get("output_tokens", 0) * p_out
+            + usage.get("cache_read_input_tokens", 0) * p_read + (w5 or 0) * p_5m + (w1 or 0) * p_1h) / 1e6
 # Any document a command names, quoted (it may hold spaces) or not.
 ANY_DOCUMENT = re.compile(r""""([^"]+\.(?:docx|pptx))"|'([^']+\.(?:docx|pptx))'|([^"'\s=(]+\.(?:docx|pptx))\b""")
 # The plugin's generators, and the topic's own build scripts (build_ra1.py, build_deck.py): a command that runs or imports
@@ -218,6 +242,7 @@ def measure(timeline, everything=None):
     # part, or a new RA's text) it is the next version; with nothing in between it is a «rebuild», kept apart.
     documents, sources, last_built = {}, 0, {}
     found = {"named": 0, "document": 0, "carried": 0}       # how each message's skill was found
+    priced, unpriced = 0.0, set()                           # the cost from the tokens, and the models with no price
     prev = None
     session = None
     for r in timeline:
@@ -270,6 +295,12 @@ def measure(timeline, everything=None):
                 c["cache_read_tokens"] += u.get("cache_read_input_tokens", 0)
                 c["cache_write_tokens"] += u.get("cache_creation_input_tokens", 0)
                 model = msg.get("model", "?")
+                if model not in NOT_A_MODEL:
+                    paid = message_cost(model, u)
+                    if paid is None:
+                        unpriced.add(model)
+                    else:
+                        priced += paid
                 c["tokens_by_model"][model] = c["tokens_by_model"].get(model, 0) + u.get("input_tokens", 0) + \
                     u.get("output_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
                 if model not in NOT_A_MODEL:
@@ -342,14 +373,16 @@ def measure(timeline, everything=None):
     def slim(seg):
         return {name: {k: round(c[k], 1) if isinstance(c[k], float) else c[k] for k in SEGMENT_FIGURES}
                 for (s, name), c in sorted(parts.items(), key=lambda kv: kv[0][1]) if s == seg}
-    last_cost = {}                  # each session keeps its own running total: the topic's cost adds their last ones
-    for r in everything:
-        if r.get("type") == "cost-state" and not r.get("_sub"):
-            last_cost[r.get("_session")] = r["totalCostUSD"]
-    cost = [sum(last_cost.values())] if last_cost else []
+    # Always the price of the tokens: Claude Code stops recording the cost partway (2.1.310), so its last record
+    # leaves out the later work; never a missing cost taken as zero.
+    if not unpriced:
+        cost, cost_source = round(priced, 4), "tokens"
+    else:
+        raise SystemExit("No se puede calcular el costo: no hay precio para " + ", ".join(sorted(unpriced))
+                         + ". Agregalo a PRICES en tools/metrics.py.")
     turns = [r.get("durationMs", 0) for r in everything
              if r.get("type") == "system" and r.get("subtype") == "turn_duration" and not r.get("_sub")]
-    return {"session": {"cost_usd": round(cost[-1], 4) if cost else None,
+    return {"session": {"cost_usd": cost, "cost_source": cost_source,
                         # headless runs write no turn times: then the components' own time
                         "active_seconds": round(sum(turns) / 1000 if turns else
                                                 sum(c["active_seconds"] for c in comps.values()), 1),
@@ -379,8 +412,8 @@ class NotFound(Exception):
 
 
 def version_key(version):
-    """«1.2.0» → (1, 2, 0). «Alfa» (the automatic reference runs) sorts first, then «beta» (the creator's manual run
-    before the first stable version), then the numbered versions."""
+    """«1.2.0» → (1, 2, 0). «Alfa» (the creator's manual run before the fixes) sorts first, then «Beta» (the manual run
+    with every fix applied), then the numbered versions."""
     return {"alfa": (-2,), "beta": (-1,)}.get(version.lower()) or tuple(int(x) for x in re.findall(r"\d+", version)[:3])
 
 

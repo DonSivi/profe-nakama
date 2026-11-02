@@ -91,6 +91,32 @@ class Collect(unittest.TestCase):
         self.assertEqual(m["robin"]["cache_read_tokens"], 200)
         self.assertEqual(m["robin"]["tokens_by_model"], {"claude-opus-5-5": 2 * (2 + 100 + 50) + 50})
 
+    def test_without_a_cost_record_the_cost_is_the_price_of_the_tokens(self):
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", out=1000)            # 2 in, 1000 out, 100 read, 50 written for one hour
+        session = self.measure(s)["session"]
+        self.assertEqual(session["cost_source"], "tokens")
+        self.assertEqual(session["cost_usd"], round((2 * 4 + 1000 * 20 + 100 * 0.20 + 50 * 8) / 1e6, 4))
+
+    def test_the_recorded_cost_is_ignored_the_tokens_are_priced(self):
+        # Claude Code stops recording the cost partway (2.1.310): a stale record would leave out the later work.
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", out=1000)
+        s.records.append({"type": "cost-state", "timestamp": s._ts(), "totalCostUSD": 1.5})
+        session = self.measure(s)["session"]
+        self.assertEqual(session["cost_source"], "tokens")
+        self.assertEqual(session["cost_usd"], round((2 * 4 + 1000 * 20 + 100 * 0.20 + 50 * 8) / 1e6, 4))
+
+    def test_a_model_with_no_price_stops_the_measurement(self):
+        s = Session()
+        s.human("Quiero la Antología")
+        s.say("profe-nakama:robin", model="claude-nuevo-9")
+        with self.assertRaises(SystemExit) as stop:
+            self.measure(s)
+        self.assertIn("claude-nuevo-9", str(stop.exception))
+
     def test_work_outside_the_plugin_skills_goes_to_otros(self):
         s = Session()
         s.say(None, out=5)
@@ -313,11 +339,9 @@ class Collect(unittest.TestCase):
         s.records += [
             {"type": "system", "subtype": "turn_duration", "durationMs": 4200, "timestamp": s._ts()},
             {"type": "system", "subtype": "turn_duration", "durationMs": 800, "timestamp": s._ts()},
-            {"type": "cost-state", "totalCostUSD": 0.5},
-            {"type": "cost-state", "totalCostUSD": 1.25},
         ]
         session = self.measure(s)["session"]
-        self.assertEqual((session["cost_usd"], session["active_seconds"], session["gentle_ai"]), (1.25, 5.0, False))
+        self.assertEqual((session["cost_usd"], session["active_seconds"], session["gentle_ai"]), (0.0006, 5.0, False))
         self.assertEqual(session["claude_code"], "2.1.300")
         s.records.append({"type": "attachment", "timestamp": s._ts(), "attachment": {
             "type": "instructions", "files": [{"content": "# Agent Teams Lite — Orchestrator Instructions"}]}})
@@ -447,23 +471,21 @@ class Collect(unittest.TestCase):
         first, second = Session(), Session()
         first.human("Quiero la unidad")
         first.run("profe-nakama:robin", 'python3 scripts/anthology_docx.py b.md "antología/Antología RA1.docx"')
-        first.records.append({"type": "cost-state", "totalCostUSD": 1.0})
         second.t, second.n = 7200, 100                          # the next day, a new session of the same topic
         second.human("Sigamos con el RA2")
         second.run("profe-nakama:robin", 'python3 scripts/anthology_docx.py b.md "antología/Antología RA2.docx"')
-        second.records.append({"type": "cost-state", "totalCostUSD": 0.5})
         a, b = self.tmp / "a", self.tmp / "b"
         a.mkdir(), b.mkdir()
         m = metrics.measure(*metrics.read_sessions([second.save(b), first.save(a)]))
         self.assertEqual([r["n"] for r in m["segments"]["ras"]], [1, 2])
-        self.assertEqual(m["session"]["cost_usd"], 1.5)
+        self.assertEqual(m["session"]["cost_usd"], 0.0013)        # both sessions' tokens
         self.assertEqual((m["components"]["otros"]["iterations"], m["components"]["robin"]["iterations"]), (2, 0))   # each session opens with no skill
         self.assertEqual(m["components"]["robin"]["active_seconds"], 2 + 2)     # the night between is not work
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             metrics.main(["collect", str(first.save(a)), str(second.save(b)), "--version", "1.0.0", "--scenario", "Redes",
                           "--results", str(self.tmp / "r.json")])
-        self.assertEqual(json.loads(out.getvalue())["session"]["cost_usd"], 1.5)
+        self.assertEqual(json.loads(out.getvalue())["session"]["cost_usd"], 0.0013)
 
     def test_alfa_then_beta_come_before_every_numbered_version(self):
         self.assertEqual(sorted(["1.0.0", "beta", "Alfa", "0.9.1"], key=metrics.version_key), ["Alfa", "beta", "0.9.1", "1.0.0"])
@@ -564,7 +586,22 @@ class Results(unittest.TestCase):
         self.assertEqual([v["version"] for v in data["versions"]], ["1.0.0", "1.0.1", "1.1.0", "1.2.0", "2.0.0"])
         brook = data["versions"][-1]["skills"]["brook"]
         self.assertEqual(brook["consumo"], round(2.152 / 1000, 3))             # millions of tokens
-        self.assertEqual(data["versions"][3]["costo"], 0.0)
+        cost = next(r for r in metrics.load(self.results)["runs"] if r["version"] == "1.2.0")["session"]["cost_usd"]
+        self.assertGreater(cost, 0)                                              # priced from the tokens, never zero
+        self.assertEqual(data["versions"][3]["costo"], round(cost, 2))
+
+    def test_report_refuses_a_version_with_no_cost(self):
+        self.five_versions()
+        data = metrics.load(self.results)
+        data["runs"][0]["session"]["cost_usd"] = None
+        self.results.write_text(json.dumps(data), encoding="utf-8")
+        readme = self.tmp / "README.md"
+        readme.write_text("# Profe Nakama\n", encoding="utf-8")
+        html = self.tmp / "report.html"
+        with self.assertRaises(SystemExit) as stop:
+            metrics.main(["report", "--results", str(self.results), "--html", str(html), "--readme", str(readme)])
+        self.assertIn("no tiene costo", str(stop.exception))
+        self.assertFalse(html.exists())
 
     def test_every_measure_carries_its_plain_explanation(self):
         page = benchmark_report.page(self.five_versions())
