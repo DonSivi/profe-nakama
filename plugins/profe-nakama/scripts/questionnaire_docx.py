@@ -15,7 +15,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-from practice_docx import C, J, L, add_runs, keep, para, set_font
+from practice_docx import C, J, L, add_runs, inline_numbering, keep, para, set_font
 from language import spanish
 from stamp import apply
 from header import base_document, set_crest
@@ -82,6 +82,8 @@ def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     md = open(md_path, encoding="utf-8").read()
     data = {n: (t, qs) for n, t, qs in themes(md)}
     bad = check_questions([qq for n in wanted for qq, _a in data[n][1]], theme_prose(md))
+    bad += [(qq, "respuesta con numeración seguida en un solo párrafo: la pregunta pide una sola cosa")
+            for n in wanted for qq, a in data[n][1] if inline_numbering(a)]
     if bad:
         sys.exit("Preguntas que no son de repaso:\n" + "\n".join(f"- {qq} → {why}" for qq, why in bad))
     for k, n in enumerate(wanted):

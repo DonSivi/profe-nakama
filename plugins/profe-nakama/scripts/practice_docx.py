@@ -153,6 +153,40 @@ def written(item):
     return not item.get("tabla") and not item.get("opciones") and not item.get("correspondencia")
 
 
+INLINE_LIST = re.compile(r"(^|\s)1[.)]\s.+\s2[.)]\s", re.S)
+
+
+def inline_numbering(answer):
+    """True for an answer numbered inline inside one paragraph («1. … 2. …»), which must be a list instead."""
+    return isinstance(answer, str) and bool(INLINE_LIST.search(answer))
+
+
+def answer_list(doc, parts, indent=0.3):
+    """A multi-part answer (creator, 2026-10-25): one numbered part per line with a hanging indent, left-aligned;
+    a part given as [text, alternative, …] lists its other valid answers under it, one level deeper."""
+    hang = Inches(0.3)
+    last = None
+    for k, part in enumerate(parts, 1):
+        text, subs = (part[0], part[1:]) if isinstance(part, list) else (part, [])
+        for level, line in [(0, f"{k}. {text}")] + [(1, f"– {s}") for s in subs]:
+            last = para(doc, line, align=L, after=2)
+            last.paragraph_format.left_indent = Inches(indent) + hang * (level + 1)
+            last.paragraph_format.first_line_indent = -hang
+    if last is not None:
+        last.paragraph_format.space_after = Pt(8)
+
+
+def answer_block(doc, answer, indent=0.3):
+    """«Respuesta: …» on one paragraph, or «Respuestas:» in bold on its own line above the numbered list."""
+    if isinstance(answer, list):
+        head = para(doc, "**Respuestas:**", align=L, after=2)
+        head.paragraph_format.left_indent = Inches(indent)
+        answer_list(doc, answer, indent)
+        return
+    p = para(doc, f"**Respuesta:** {answer}", after=4)
+    p.paragraph_format.left_indent = Inches(indent)
+
+
 def check_practice(spec):
     """[(where, problem)] of the practice rules the build enforces (creator, 2026-11-01)."""
     out = [(w, f"«{t}» pide dibujar") for w, t in drawing_requests(spec)]
@@ -165,6 +199,8 @@ def check_practice(spec):
                                    "con todos los datos para responder"))
     for part in spec["partes"]:
         for item in part["items"]:
+            if inline_numbering(item.get("respuesta")):
+                out.append((item["id"], "respuesta con numeración seguida en un solo párrafo: escríbala como lista"))
             if written(item) and item.get("lineas", 3) < MIN_LINES and not item.get("construir"):
                 out.append((item["id"], f"pregunta escrita con menos de {MIN_LINES} líneas de respuesta: ponga "
                                         f"{MIN_LINES} o más, o declare un espacio para construir («construir»)"))
@@ -544,8 +580,7 @@ def build(spec, out):
             # On the teacher's page a lone item is named by its part, so each answer is easy to find.
             label = item_label(part, item) or f"**{part['titulo'].split(' – ')[0]}.** "
             para(doc, f"{label}{item['pregunta']}", before=8, after=2)
-            p = para(doc, f"**Respuesta:** {item['respuesta']}", after=4)
-            p.paragraph_format.left_indent = Inches(0.3)
+            answer_block(doc, item["respuesta"])
     doc.core_properties.title = f"Práctica {spec['numero']} - {spec['titulo']}"
     center_all(doc)
     doc.save(out)
