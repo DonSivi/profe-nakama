@@ -35,6 +35,7 @@ import pptx_checks as chk
 PX = 9525
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 # ------------------------------------------------------------------ design system of the job
 class Design:
@@ -44,11 +45,14 @@ class Design:
         self.title_font, self.title_bold_font = "Arial", "Arial"       # font roles (typefaces as the deck names them)
         self.body_font, self.body_bold_font = "Arial", "Arial"
         self.ink, self.soft_ink = "111111", "333333"            # main and body text colours
+        self.content_size = 22                                 # content text, the same on every slide (20 to 22 pt)
         self.accent = "444444"                                      # glow, arrows, frame dashes
         self.shadow_color = "141618"                                      # shadow colour
-        self.background = "FFFFFF"                                       # slide background (fill spec)
+        self.background = "FFFFFF"                                       # base background of every slide (fill or background spec)
+        self.inverted = None                       # inverted slides: the Design fields that change, e.g. {background, ink, soft_ink}
         self.photo_frame = "222222"                                  # photo bezel fill (fill spec)
         self.light = "F2F3F5"                                       # text on dark frames
+        self.palette = []                                        # the design system's other colours (hex)
         self.images = Path(".")                                   # folder of <key>.jpg photos
         self.alt = {}                                               # key -> alt text
         self.pending = {}                                        # key -> description of a suggested image
@@ -65,6 +69,10 @@ def use_design(fonts_dir=None, **tokens):
     for k, v in tokens.items():
         if not hasattr(D, k):
             raise ValueError(f"campo de diseño desconocido: {k}")
+        if k == "inverted" and v is not None:
+            unknown = [f for f in v if not hasattr(D, f) or f == "inverted"]
+            if unknown or "background" not in v:
+                raise ValueError(f"fondo invertido: necesita «background» y solo campos de diseño ({', '.join(unknown)})")
         setattr(D, k, Path(v) if k == "images" else v)
     if fonts_dir:
         chk.use_fonts(fonts_dir)
@@ -103,6 +111,89 @@ def fill_xml(spec):
         return (f'<a:pattFill xmlns:a="{A_NS}" prst="{spec[1]}"><a:fgClr>{_clr(spec[2])}</a:fgClr>'
                 f'<a:bgClr>{_clr(spec[3])}</a:bgClr></a:pattFill>')
     raise ValueError(spec)
+
+
+# ------------------------------------------------------------------ base background (slide-design.md, «Backgrounds»)
+BG_PX = (1920, 1080)          # rendered backgrounds: 1.5 pixels per design pixel
+BG_IMAGE = ("n", "d", "i")    # noise over a fill, soft blurred blobs over a fill, the design's own image
+_bg_cache = {}
+
+
+def _rgb(hex_):
+    return tuple(int(hex_[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _ramp(spec, w, h):
+    """Position 0-1 of every pixel along a linear ("l", angle, stops) or radial ("r", stops[, rect]) spec, and its stops."""
+    import math
+    import numpy as np
+    y, x = np.mgrid[0:h, 0:w]
+    if spec[0] == "l":
+        a = math.radians(spec[1])
+        t, stops = x / w * math.cos(a) + y / h * math.sin(a), spec[2]
+    else:
+        l, t_, _r, _b = spec[2] if len(spec) > 2 else (50000, 50000, 50000, 50000)
+        t, stops = np.hypot(x / w - l / 100000, y / h - t_ / 100000), spec[1]
+    return (t - t.min()) / max(t.max() - t.min(), 1e-9), [st[0] / 100 for st in stops], stops
+
+
+def _layer_array(spec, w, h):
+    """Any background spec drawn as an (h, w, 3) float array; noise and blur take any other spec as their base, so
+    they mix (blur under noise, noise over a gradient)."""
+    import numpy as np
+    from PIL import ImageDraw, ImageFilter
+    if isinstance(spec, str):
+        spec = ("s", spec)
+    kind = spec[0]
+    if kind == "s":
+        return np.ones((h, w, 3)) * np.array(_rgb(spec[1]), float)
+    if kind in ("l", "r"):
+        t, pos, stops = _ramp(spec, w, h)
+        return np.stack([np.interp(t, pos, [_rgb(st[1])[ch] for st in stops]) for ch in range(3)], axis=-1)
+    if kind == "n":
+        arr = _layer_array(spec[1], w, h)
+        grain = np.random.default_rng(7).normal(0, spec[2] * 255, (h, w, 1))
+        if len(spec) > 3:                      # where the grain shows: a linear or radial ramp of strengths 0-1
+            t, pos, stops = _ramp(spec[3], w, h)
+            grain = grain * np.interp(t, pos, [st[1] for st in stops])[..., None]
+        return np.clip(arr + grain, 0, 255)
+    if kind == "d":
+        k = w / 1280
+        img = Image.fromarray(_layer_array(spec[1], w, h).astype("uint8"))
+        for x, y, r, hex_, alpha in spec[2]:      # only the mask is blurred, so no dark halo creeps in
+            mask = Image.new("L", (w, h), 0)
+            ImageDraw.Draw(mask).ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=int(alpha * 255))
+            img = Image.composite(Image.new("RGB", (w, h), _rgb(hex_)), img, mask.filter(ImageFilter.GaussianBlur(spec[3] * k)))
+        return np.asarray(img, float)
+    if kind == "i":
+        return np.asarray(Image.open(spec[1]).convert("RGB").resize((w, h), Image.LANCZOS), float)
+    raise ValueError(f"fondo desconocido: {spec}")
+
+
+def render_background(spec):
+    """JPEG bytes of a background spec that is drawn as an image (BG_IMAGE). ("n", base, amount[, where]) grain of
+    strength amount (0-1) over any base, optionally only where a ramp says, e.g. ("l", 0, [(0, 0), (100, 1)]) from
+    clean to grainy, or ("r", [(0, 1), (60, 0)], (20000, 30000, 20000, 30000)) a grainy zone; ("d", base,
+    [(x, y, r, hex, alpha)...], blur) soft colour blobs (design px) blurred over any base; ("i", path) the design's
+    own image (texture, shapes), stretched to the slide. Bases nest: noise over blur over a gradient."""
+    key = repr(spec)
+    if key not in _bg_cache:
+        import numpy as np
+        buf = io.BytesIO()
+        Image.fromarray(np.clip(_layer_array(spec, *BG_PX), 0, 255).astype("uint8")).save(buf, "JPEG", quality=92)
+        _bg_cache[key] = buf.getvalue()
+    return _bg_cache[key]
+
+
+def background_xml(part, spec):
+    """The <p:bg> of a slide or master part: a fill, or a rendered background embedded once per package."""
+    if not isinstance(spec, str) and spec is not None and spec[0] in BG_IMAGE:
+        _img, rid = part.get_or_add_image_part(io.BytesIO(render_background(spec)))
+        fill = (f'<a:blipFill xmlns:a="{A_NS}" xmlns:r="{R_NS}" dpi="0" rotWithShape="1"><a:blip r:embed="{rid}"/>'
+                f'<a:srcRect/><a:stretch><a:fillRect/></a:stretch></a:blipFill>')
+    else:
+        fill = fill_xml(spec)
+    return etree.fromstring(f'<p:bg xmlns:p="{P_NS}"><p:bgPr>{fill}<a:effectLst xmlns:a="{A_NS}"/></p:bgPr></p:bg>')
 
 
 def line_xml(spec, head=False):
@@ -196,14 +287,32 @@ def arrow(shapes, x1, y1, x2, y2, color=None, w=4, head=True, dash=None, name="~
 
 
 # ------------------------------------------------------------------ text
-def R(text, size, face=None, bold=False, color=None):
-    """A run: (text, size pt, typeface, bold, colour). Bold body/title text uses the bold role of the design."""
+# Office's own highlighter colours: never in a deck (slide-design.md, «Emphasis in the text»).
+OFFICE_HIGHLIGHTS = {"FFFF00", "00FFFF", "FF00FF", "00FF00", "0000FF", "FF0000", "000080", "008080", "008000",
+                     "800080", "800000", "808000", "808080", "C0C0C0", "000000"}
+
+
+def palette_colors():
+    """Every colour of the job's design system, as upper-case hex."""
+    tokens = [D.ink, D.soft_ink, D.accent, D.shadow_color, D.light, D.background, D.photo_frame, *D.palette,
+              *(D.inverted or {}).values()]
+    return {t.upper() for t in tokens if isinstance(t, str) and re.fullmatch(r"[0-9A-Fa-f]{6}", t)}
+
+
+def R(text, size, face=None, bold=False, color=None, highlight=None):
+    """A run: (text, size pt, typeface, bold, colour[, highlight]). Bold body/title text uses the bold role of the
+    design. A highlight is a colour of the design's palette, never one of Office's own highlighter colours."""
     face = face or D.body_font
     if bold and face == D.body_font:
         face = D.body_bold_font
     if bold and face == D.title_font:
         face = D.title_bold_font
-    return (text, size, face, bold, color or D.soft_ink)
+    run = (text, size, face, bold, color or D.soft_ink)
+    if highlight is None:
+        return run
+    if highlight.upper() in OFFICE_HIGHLIGHTS or highlight.upper() not in palette_colors():
+        raise ValueError(f"resaltado {highlight}: solo colores de la paleta del diseño")
+    return run + (highlight.upper(),)
 
 
 def P(runs, align="l", pitch=None, after=0, before=0):
@@ -220,8 +329,7 @@ def _pitch(par):
 
 
 def _rr(run):
-    t, s, f, b, _c = run
-    return (t, s, f, b)
+    return tuple(run[:4])
 
 
 def measure(paras, width_px):
@@ -277,11 +385,15 @@ def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
         af = etree.SubElement(ppr, qn("a:spcAft"))
         etree.SubElement(af, qn("a:spcPts"), val=str(int(par["after"] * 100)))
         etree.SubElement(ppr, qn("a:buNone"))
-        for text, size, face, bold, color in par["runs"]:
+        for run in par["runs"]:
+            text, size, face, bold, color = run[:5]
             r = etree.SubElement(p, qn("a:r"))
             rpr = etree.SubElement(r, qn("a:rPr"), lang="es-CR", sz=str(int(round(size * 100))), b="1" if bold else "0", dirty="0")
             sf = etree.SubElement(rpr, qn("a:solidFill"))
             etree.SubElement(sf, qn("a:srgbClr"), val=color)
+            if len(run) > 5:
+                hl = etree.SubElement(rpr, qn("a:highlight"))
+                etree.SubElement(hl, qn("a:srgbClr"), val=run[5])
             etree.SubElement(rpr, qn("a:latin"), typeface=face)
             etree.SubElement(rpr, qn("a:cs"), typeface=face)
             t = etree.SubElement(r, qn("a:t"))
@@ -298,8 +410,56 @@ def text(shapes, x, y, w, paras, h=None, anchor="m", name="Texto", pad=3):
     return tb, h
 
 
-def body(text_, size=22, color=None, bold=False, align="l", pitch=None, after=0):
-    return P(R(text_, size, D.body_font, bold, color), align=align, pitch=pitch, after=after)
+# ------------------------------------------------------------------ centring on the visible letters
+def center_ink(tb, rounds=2):
+    """Moves the visible letters of a text box onto the centre of the box, horizontally and vertically, through its
+    insets: for a number in its circle or a label in its chip, give the text box the container's own position and
+    size. Measured on the real glyphs (use_design(fonts_dir=…) first), as check_number_centering measures them."""
+    tf = tb.text_frame
+    w, h = tb.width / PX, tb.height / PX
+    for _ in range(rounds):
+        ink = chk.preview.visible_text_bbox(chk.preview.layout(tb._element.find(qn("p:txBody")), w, h))
+        if ink is None:
+            return tb
+        dx, dy = w / 2 - (ink[0] + ink[2]) / 2, h / 2 - (ink[1] + ink[3]) / 2
+        hor = (tf.margin_left - tf.margin_right) / PX + 2 * dx
+        ver = (tf.margin_top - tf.margin_bottom) / PX + 2 * dy
+        tf.margin_left, tf.margin_right = E(max(hor, 0)), E(max(-hor, 0))
+        tf.margin_top, tf.margin_bottom = E(max(ver, 0)), E(max(-ver, 0))
+    return tb
+
+
+def numbered_disc(shapes, cx, cy, n, d, size, fill, color, face=None, line=None, name=None):
+    """A number in a circle of diameter d centred on (cx, cy), the digit centred by its visible glyph.
+    Returns (circle, number)."""
+    name = name or f"Marcador {n}"
+    disc = box(shapes, cx - d / 2, cy - d / 2, d, d, "ellipse", fill=fill, line=line, name=name)
+    nb, _ = text(shapes, cx - d / 2, cy - d / 2, d, [P(R(str(n), size, face, False, color), "c", pitch=size * 1.2)],
+                 h=d, anchor="m", name=f"Número {n}")
+    return disc, center_ink(nb)
+
+
+def first_line_middle(tb):
+    """The y (px) of the middle of the first line's capitals of a text box, from the baseline to the capital height,
+    on the real glyphs: where a marker (bullet, number circle, icon) beside the text puts its centre."""
+    lay = chk.preview.layout(tb._element.find(qn("p:txBody")), tb.width / PX, tb.height / PX)
+    runs = [r for r in (lay["lines"][0]["runs"] if lay["lines"] else []) if r[0].strip()]
+    if not runs:
+        raise ValueError(f"{tb.name}: sin texto para alinear el marcador")
+    _, size, face, bold = runs[0][:4]
+    cap = chk.preview.ink_bbox("H", face, bold, size / 0.75)[1]
+    return tb.top / PX + lay["lines"][0]["baseline"] + cap / 2
+
+
+def align_marker(marker, tb):
+    """Moves a marker shape (or group) so its centre sits on the middle of the first line's capitals of tb."""
+    marker.top = E(first_line_middle(tb) - marker.height / PX / 2)
+    return marker
+
+
+def body(text_, size=None, color=None, bold=False, align="l", pitch=None, after=0):
+    """A content paragraph, at the design's content size unless a role of another importance asks otherwise."""
+    return P(R(text_, size or D.content_size, D.body_font, bold, color), align=align, pitch=pitch, after=after)
 
 
 def group(shapes, name):
@@ -352,7 +512,13 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame)."""
     if not (D.images / f"{key}.jpg").exists():
         draw = D.pending_frame or pending_frame
-        return draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
+        before = len(sl.deck.images)
+        g = draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
+        g.name = f"{PENDING}{key}"          # the images stage finds the slides still waiting by this name
+        if len(sl.deck.images) == before:
+            sl.deck.images.append((sl.n, key, "pendiente"))
+        sl.deck.frames[key] = (w, h)
+        return g
     g = group(parent, name or f"Foto: {key}")
     gs = g.shapes
     if bezel:
@@ -376,10 +542,13 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     return g
 
 
+PENDING = "Marco de imagen pendiente: "
+
+
 def pending_frame(sl, parent, key, x, y, w, h, desc):
     """Neutral labelled replaceable frame «Imagen sugerida: …» (no suitable free image). A design may draw its own
     by setting D.pending_frame with this same signature."""
-    g = group(parent, f"Marco de imagen pendiente: {key}")
+    g = group(parent, f"{PENDING}{key}")
     gs = g.shapes
     box(gs, x, y, w, h, "round", r=20, fill=D.photo_frame, shadow="card", name="Marco de foto")
     box(gs, x + 16, y + 16, w - 32, h - 32, "round", r=14, fill=None, line=(D.accent, 3, "dash"), name="Borde de marco reemplazable")
@@ -409,17 +578,16 @@ class Deck:
         cSld = self.prs.slide_master._element.find(qn("p:cSld"))
         for bg in cSld.findall(qn("p:bg")):
             cSld.remove(bg)
-        cSld.insert(0, self._bg())
+        cSld.insert(0, background_xml(self.prs.slide_master.part, D.background))
         self.images = []      # (n diapositiva, clave, 'foto'|'pendiente')
+        self.frames = {}      # clave pendiente -> (ancho, alto) del marco en px de diseño
         self.records = []
 
-    @staticmethod
-    def _bg():
-        return etree.fromstring(f'<p:bg xmlns:p="{P_NS}"><p:bgPr>{fill_xml(D.background)}<a:effectLst xmlns:a="{A_NS}"/></p:bgPr></p:bg>')
-
     def new_slide(self):
+        """A blank slide on the current background (D.background: the base one, or the inverted one while an
+        inverted slide is being built)."""
         s = self.prs.slides.add_slide(self.prs.slide_layouts[6])
-        s._element.find(qn("p:cSld")).insert(0, self._bg())
+        s._element.find(qn("p:cSld")).insert(0, background_xml(s.part, D.background))
         return s
 
 
@@ -451,11 +619,23 @@ def balanced_lines(text_, size, face, bold, w, align_color=None):
     return best or [text_]
 
 
+RESOURCES = "recursos: "   # prefix of a slide's internal name that lists its resources (pptx_checks reads it)
+
+
 class Sl:
     """Una diapositiva: formas, título, grupos de clic."""
 
+    _saved = None    # the design tokens an inverted slide replaced, until its finalize (or the next slide)
+
     def __init__(self, deck, spec, n):
         self.deck, self.spec, self.n = deck, spec, n
+        Sl._restore()
+        if spec.get("fondo") == "invertido":
+            if not D.inverted:
+                raise ValueError(f"{spec['key']}: fondo invertido sin «inverted» en el diseño")
+            Sl._saved = {k: getattr(D, k) for k in D.inverted}
+            for k, v in D.inverted.items():
+                setattr(D, k, v)
         self.s = deck.new_slide()
         self.sh = self.s.shapes
         self.steps = []      # pasos listados, en orden de lectura
@@ -476,6 +656,13 @@ class Sl:
     def then(self, *objs, kind=None):
         """An explanatory step that appears automatically after the element it explains."""
         self.click(*objs, kind=kind, after=True)
+
+    @staticmethod
+    def _restore():
+        if Sl._saved:
+            for k, v in Sl._saved.items():
+                setattr(D, k, v)
+        Sl._saved = None
 
     @property
     def clicks(self):
@@ -588,9 +775,31 @@ class Sl:
         seen = [sh.shape_id for st in out for sh in st["shapes"]]
         assert len(seen) == len(set(seen)), f"{self.spec['key']}: forma en dos pasos"
         self.final_steps = out
+        self._record_resources()
+        Sl._restore()
         add_transition(self.s, "med" if self.spec["tipo"] in ("portada", "seccion", "despedida") else "fast")
         if out:
             add_builds(self.s, out)
+
+    def _record_resources(self):
+        """Writes the slide's declared resources (spec «recursos») where the deck checks read them: the slide's
+        internal name, which the teacher never sees. A content slide must declare them; cards and chips name their
+        design («tarjetas:invertida», «chips:contorno»), and «candidato» marks content that could have gone in chips.
+        The learning outcome («ra:N») and an inverted background («fondo:invertido») go first."""
+        res = self.spec.get("recursos")
+        content = self.spec["tipo"] == "contenido"
+        if res is None:
+            if content:
+                raise ValueError(f"{self.spec['key']}: falta «recursos» (los recursos que usa la diapositiva)")
+            return
+        if content and not self.spec.get("ra"):
+            raise ValueError(f"{self.spec['key']}: falta «ra» (el número del resultado de aprendizaje)")
+        res = ([f"ra:{self.spec['ra']}"] if content else []) + \
+            (["fondo:invertido"] if self.spec.get("fondo") == "invertido" else []) + [r.strip().lower() for r in res]
+        bare = [r for r in res if r in ("tarjetas", "chips")]
+        if bare:
+            raise ValueError(f"{self.spec['key']}: {bare[0]} sin diseño (p. ej. «{bare[0]}:invertida»)")
+        self.s._element.find(qn("p:cSld")).set("name", RESOURCES + "; ".join(res))
 
     def _is_photo(self, sh):
         return sh.name.startswith(self.PHOTO)

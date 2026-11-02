@@ -19,6 +19,8 @@ sys.path.insert(0, str(SCRIPTS))
 import stamp  # noqa: E402
 
 UNIT = "Redes de prueba"
+from docx.oxml.ns import qn  # noqa: E402
+
 SOURCE = f"""# {UNIT}
 
 # Conceptos de red
@@ -78,6 +80,20 @@ class Builder(unittest.TestCase):
         self.assertEqual(self.text[0], UNIT)
         self.assertIn("Subárea de prueba", self.text[1])
         self.assertIn("Docente: Nombre del docente", self.text[1])
+
+    def test_a_blank_line_separates_the_subtitle_from_the_teacher(self):
+        from docx import Document
+        cover = Document(self.out).paragraphs[1]
+        self.assertEqual(cover.text.split("\n"), ["Subárea de prueba", "", "Docente: Nombre del docente"])
+
+    def test_the_year_goes_alone_centred_at_the_foot_of_the_cover(self):
+        from docx import Document
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        year = next(p for p in Document(self.out).paragraphs if p.text == "Décimo año")
+        self.assertEqual(year.alignment, WD_ALIGN_PARAGRAPH.CENTER)
+        frame = year._p.pPr.find(qn("w:framePr"))
+        self.assertEqual((frame.get(qn("w:vAnchor")), frame.get(qn("w:yAlign"))), ("margin", "bottom"))
+        self.assertLess(self.text.index("Décimo año"), self.text.index("Contenido"))
 
     def test_outcomes_and_numbered_themes(self):
         for expected in ("Resultado de aprendizaje 1", "Describir las redes.", "1. Conceptos de red",

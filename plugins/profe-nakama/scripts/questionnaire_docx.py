@@ -2,6 +2,7 @@
 
 Usage: PYTHONPATH=<python-docx deps> python3 questionnaire_docx.py book.md out.docx <ra_number> "<ra text>" <theme numbers, e.g. 1,2,3>
        --school "<school name>" [--crest <crest image>]   (the school decides the crest, as in every document)
+Refuses questions that read as cases or ask more than one thing (check_questions).
 Takes the «### Preguntas del tema N» lists (question + «**Respuesta:**») of the book markdown, segmented by theme.
 Same text format as the book (Arial 12, justified), the institutional header (logos) and the RA in a
 «Resultado de aprendizaje» banner at the top of the content.
@@ -14,7 +15,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-from practice_docx import C, J, L, add_runs, keep, para, set_font
+from practice_docx import C, J, L, add_runs, inline_numbering, keep, para, set_font
 from language import spanish
 from stamp import apply
 from header import base_document, set_crest
@@ -35,6 +36,40 @@ def themes(md):
     return out
 
 
+MAX_WORDS = 25
+AMOUNT = re.compile(r"[₡$€]|\b(colones|dólares|euros)\b", re.I)
+SECOND = re.compile(r"\by\s+(qué|cuál|cuáles|cómo|dónde|cuándo|cuánto|cuánta|cuántos|cuántas|quién|quiénes|en qué|por qué|para qué)\b", re.I)
+
+
+def check_questions(questions, prose):
+    """Review questions, never cases, one thing each (usopp, questions.md): [(question, problem)]. A case has more
+    than 25 words, a person's name (a capitalised word mid-sentence that the theme's prose never uses) or amounts;
+    a compound question has two question marks or «… y qué/cuáles/en qué/por qué…»."""
+    out = []
+    for qn in questions:
+        words = qn.split()
+        if len(words) > MAX_WORDS:
+            out.append((qn, f"parece un caso: más de {MAX_WORDS} palabras"))
+        for prev, w in zip(words, words[1:]):
+            name = w.strip("¿?¡!.,;:()«»\"")
+            if (name[:1].isupper() and name[1:].islower() and not prev.endswith((".", "?", "!", ":"))
+                    and not re.search(rf"\b{re.escape(name)}\b", prose)):
+                out.append((qn, f"parece un caso: nombra a {name}"))
+                break
+        if AMOUNT.search(qn):
+            out.append((qn, "parece un caso: lleva montos"))
+        if qn.count("?") > 1 or qn.count("¿") > 1 or SECOND.search(qn):
+            out.append((qn, "pide más de una cosa"))
+    return out
+
+
+def theme_prose(md):
+    """The book markdown without its question and answer lines."""
+    lines = md.splitlines()
+    return "\n".join(line for i, line in enumerate(lines) if "**Respuesta:**" not in line and not (
+        re.match(r"\s*\d+\.\s", line) and i + 1 < len(lines) and "**Respuesta:**" in lines[i + 1]))
+
+
 def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     # Same institutional header as every document (the two logos; creator, 2026-10-16) and the school's crest.
     if not school:
@@ -44,7 +79,13 @@ def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     set_font(doc.styles["Normal"])
     doc.styles["Normal"].paragraph_format.space_after = Pt(0)
 
-    data = {n: (t, qs) for n, t, qs in themes(open(md_path, encoding="utf-8").read())}
+    md = open(md_path, encoding="utf-8").read()
+    data = {n: (t, qs) for n, t, qs in themes(md)}
+    bad = check_questions([qq for n in wanted for qq, _a in data[n][1]], theme_prose(md))
+    bad += [(qq, "respuesta con numeración seguida en un solo párrafo: la pregunta pide una sola cosa")
+            for n in wanted for qq, a in data[n][1] if inline_numbering(a)]
+    if bad:
+        sys.exit("Preguntas que no son de repaso:\n" + "\n".join(f"- {qq} → {why}" for qq, why in bad))
     for k, n in enumerate(wanted):
         title, qs = data[n]
         assert qs, (n, "tema sin preguntas")

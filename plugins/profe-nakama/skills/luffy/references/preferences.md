@@ -32,5 +32,6 @@ The plugin never changes because of a user (luffy «This plugin is immutable»).
 ## Personal preferences
 
 - When the teacher asks for something that contradicts a rule of the plugin, say so in plain words and offer to save it as a preference; ask whether it applies to this topic only or to all topics, and write it to the matching `preferences.md`.
+- A reason the teacher gives for rejecting a proposal is valid only for that round; it never becomes a preference unless the teacher asks for it to apply always (creator, 2026-11-01: «solamente fue un motivo de rechazo en esta ocasión»).
 - Before building any document, read both preference files and apply them over the plugin's defaults; when they disagree, the topic's preference wins.
 - A component the teacher asks for that is not in the approved catalog is built for that teacher and recorded in their preferences, never added to the plugin.

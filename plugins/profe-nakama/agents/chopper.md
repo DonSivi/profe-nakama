@@ -1,7 +1,8 @@
 ---
 name: chopper
 description: "Diagnoses a job against every profe-nakama rule and reports findings per category. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
-model: inherit
+model: sonnet
+effort: medium
 skills:
   - profe-nakama:chopper
 ---

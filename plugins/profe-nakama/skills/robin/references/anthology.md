@@ -7,6 +7,7 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 ## Structure
 
 - Order: cover › «Contenido» (table of contents) › themes › «Fuentes».
+- **Cover (creator, 2026-10-25):** the title; the subárea or especialidad (`portada_subtitulo`); a blank line; «Docente: …»; and the year (`portada_anio`, e.g. «Undécimo año») alone, centred at the foot of the cover, above the page number. Header and sizes unchanged.
 - **No glossary, ever («Prohibido el glosario», creator, 2026-10-20):** the book has no «Glosario» section; every term is explained where it is taught. `scripts/finish_anthology.py` removes one if it appears and `scripts/content_checks.py` fails it.
 - Use the unit title literally as the Word and PPT main title.
 - Use real Word heading and list styles, cover, table of contents and page numbers.
@@ -78,10 +79,6 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 
 - «Fuentes» never shows raw URLs: each source ends with a clickable link labelled «Ir a la fuente» («Ir a la fuente 1», «2»… when it has several).
 - Many pages of the same resource (e.g. every NIST glossary term) collapse into ONE global link to that resource.
-
-## After the Antología is approved
-
-- When every learning outcome of the Antología is approved, ask the user: «¿Deseas generar el resumen de la Antología?». On yes, build the complete summary following [summary](summary.md) (creator, 2026-10-15).
 
 ## Expanding the Antología after other materials exist (creator, 2026-10-15)
 

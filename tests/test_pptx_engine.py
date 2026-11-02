@@ -28,6 +28,13 @@ class Design(unittest.TestCase):
     def test_runs_take_the_design_defaults(self):
         self.assertEqual(m.R("Hola", 20), ("Hola", 20, "Arial", False, "2A2F3A"))
 
+    def test_content_paragraphs_take_the_design_content_size(self):
+        m.use_design(content_size=20)
+        try:
+            self.assertEqual(m.body("Texto")["runs"][0][1], 20)
+        finally:
+            m.use_design(content_size=22)
+
     def test_background_uses_the_design(self):
         deck = m.Deck()
         xml = deck.prs.slide_master._element.xml
@@ -40,7 +47,7 @@ class Motion(unittest.TestCase):
 
     def build(self, kind):
         deck = m.Deck()
-        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido"}, 1)
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": []}, 1)
         sl.title("Una diapositiva de prueba")
         a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Primer bloque")], name="Bloque A")
         b, _ = m.text(sl.sh, 72, 300, 500, [m.body("Segundo bloque")], name="Bloque B")
@@ -66,7 +73,7 @@ class Motion(unittest.TestCase):
 
     def test_a_shape_not_listed_is_still_animated(self):
         deck = m.Deck()
-        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido"}, 1)
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": []}, 1)
         sl.title("Título")
         a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Listado")], name="Bloque A")
         extra, _ = m.text(sl.sh, 72, 320, 500, [m.body("Sin listar")], name="Bloque extra")
@@ -76,6 +83,191 @@ class Motion(unittest.TestCase):
         deck.prs.save(out)
         xml = zipfile.ZipFile(out).read("ppt/slides/slide1.xml").decode()
         self.assertIn(f'spid="{extra.shape_id}"', xml)
+
+class Resources(unittest.TestCase):
+    def setUp(self):
+        Design.setUp(self)
+
+    def finalize(self, spec):
+        deck = m.Deck()
+        sl = m.Sl(deck, dict(key="prueba", tipo="contenido", **{"ra": 1, **spec}), 1)
+        sl.title("Título")
+        sl.finalize(auto=1)
+        return sl.s
+
+    def test_declared_resources_are_recorded_for_the_checks(self):
+        slide = self.finalize({"recursos": ["Tarjetas:invertida", "imagen"]})
+        self.assertEqual(m.chk.slide_resources(slide), ["ra:1", "tarjetas:invertida", "imagen"])
+
+    def test_a_content_slide_without_its_learning_outcome_stops_the_build(self):
+        with self.assertRaisesRegex(ValueError, "falta «ra»"):
+            self.finalize({"ra": None, "recursos": []})
+
+    def test_a_content_slide_without_resources_stops_the_build(self):
+        with self.assertRaisesRegex(ValueError, "falta «recursos»"):
+            self.finalize({})
+
+    def test_cards_without_their_design_stop_the_build(self):
+        with self.assertRaisesRegex(ValueError, "tarjetas sin diseño"):
+            self.finalize({"recursos": ["tarjetas"]})
+
+
+class Backgrounds(unittest.TestCase):
+    """The base background every slide shares: solid, gradient, noise, blur or the design's own image (S4)."""
+
+    def setUp(self):
+        Design.setUp(self)
+        self.dir = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        m.use_design(background="F4F6FA", inverted=None)
+
+    def deck(self, background, slides=2):
+        m.use_design(background=background)
+        deck = m.Deck()
+        for _ in range(slides):
+            deck.new_slide()
+        out = self.dir / "d.pptx"
+        deck.prs.save(out)
+        return out
+
+    def first_slide(self, path):
+        from pptx import Presentation
+        return Presentation(path).slides[0]
+
+    def media(self, path):
+        return [n for n in zipfile.ZipFile(path).namelist() if n.startswith("ppt/media/")]
+
+    def test_noise_is_drawn_over_the_base_colour_and_embedded_once(self):
+        out = self.deck(("n", "203040", 0.08))
+        self.assertEqual(len(self.media(out)), 1)
+        img = m.chk.preview.render_slide(self.first_slide(out), scale=0.5, ss=1).convert("L")
+        from PIL import ImageStat
+        stat = ImageStat.Stat(img)
+        self.assertGreater(stat.stddev[0], 3)                          # grain, not a flat colour
+        self.assertLess(abs(stat.mean[0] - 45), 8)                     # around the base (luma of 203040)
+
+    def test_noise_can_sit_on_a_gradient(self):
+        out = self.deck(("n", ("l", 0, [(0, "000000", 1), (100, "FFFFFF", 1)]), 0.05))
+        img = m.chk.preview.render_slide(self.first_slide(out), scale=0.5, ss=1).convert("L")
+        self.assertLess(img.getpixel((20, 180)), 60)
+        self.assertGreater(img.getpixel((620, 180)), 190)
+
+    def test_blur_spreads_soft_colour_blobs_over_the_base(self):
+        out = self.deck(("d", "FFFFFF", [(320, 360, 260, "0A84FF", 1.0)], 120))
+        bg = lambda x, y: m.chk.preview.bg_color_at(self.first_slide(out), x, y)
+        near, far = bg(320, 360), bg(1240, 40)
+        self.assertGreater(near[2] - near[0], 60)                      # blue where the blob sits
+        self.assertGreater(min(far), 240)                              # the base far from it
+
+    def grain(self, img, box):
+        from PIL import ImageStat
+        return ImageStat.Stat(img.crop(box)).stddev[0]
+
+    def test_noise_can_cover_only_part_of_the_slide(self):
+        out = self.deck(("n", "F4F1EA", 0.08, ("l", 0, [(0, 0), (40, 0), (100, 1)])))     # clean left, grainy right
+        img = m.chk.preview.render_slide(self.first_slide(out), scale=0.5, ss=1).convert("L")
+        self.assertLess(self.grain(img, (10, 100, 150, 250)), 1.5)
+        self.assertGreater(self.grain(img, (490, 100, 630, 250)), 3)
+
+    def test_noise_mixes_over_a_blur(self):
+        blur = ("d", "FFFFFF", [(320, 360, 260, "0A84FF", 1.0)], 120)
+        clean = m.chk.preview.render_slide(self.first_slide(self.deck(blur)), scale=0.5, ss=1).convert("L")
+        out = self.deck(("n", blur, 0.06))
+        near = m.chk.preview.bg_color_at(self.first_slide(out), 320, 360)
+        self.assertGreater(near[2] - near[0], 60)
+        img = m.chk.preview.render_slide(self.first_slide(out), scale=0.5, ss=1).convert("L")
+        self.assertGreater(self.grain(img, (500, 20, 630, 120)), self.grain(clean, (500, 20, 630, 120)) + 1.5)
+
+    def test_the_design_can_bring_its_own_background_image(self):
+        from PIL import Image
+        Image.new("RGB", (1920, 1080), (200, 30, 60)).save(self.dir / "fondo.png")
+        out = self.deck(("i", self.dir / "fondo.png"))
+        got = m.chk.preview.bg_color_at(self.first_slide(out), 600, 300)
+        self.assertLessEqual(max(abs(a - b) for a, b in zip(got, (200, 30, 60))), 2)    # JPEG-encoded
+
+
+class Inverted(unittest.TestCase):
+    """The inverted background, the only one that breaks the base, with its own text colours (S3)."""
+
+    def setUp(self):
+        Design.setUp(self)
+        m.use_design(inverted=dict(background="101820", ink="F4F6FA", soft_ink="DDE3EE"))
+
+    def tearDown(self):
+        m.use_design(inverted=None)
+
+    def build(self, **extra):
+        deck = m.Deck()
+        sl = m.Sl(deck, dict(key="prueba", tipo="contenido", ra=2, recursos=["tabla"], **extra), 1)
+        seen = (m.D.ink, m.D.soft_ink)
+        sl.title("Título")
+        sl.finalize(auto=1)
+        return sl.s, seen
+
+    def test_an_inverted_slide_takes_the_inverted_background_and_text_colours(self):
+        slide, seen = self.build(fondo="invertido")
+        self.assertEqual(seen, ("F4F6FA", "DDE3EE"))
+        bg = slide._element.find(m.qn("p:cSld")).find(m.qn("p:bg"))
+        self.assertIn('val="101820"', m.etree.tostring(bg).decode())
+        self.assertEqual(m.chk.slide_resources(slide), ["ra:2", "fondo:invertido", "tabla"])
+
+    def test_the_design_tokens_come_back_after_the_inverted_slide(self):
+        self.build(fondo="invertido")
+        self.assertEqual((m.D.ink, m.D.soft_ink, m.D.background), ("101820", "2A2F3A", "F4F6FA"))
+
+    def test_a_normal_slide_keeps_the_base(self):
+        slide, seen = self.build()
+        self.assertEqual(seen, ("101820", "2A2F3A"))
+        self.assertEqual(m.chk.slide_resources(slide), ["ra:2", "tabla"])
+
+    def test_inverting_without_the_inverted_design_stops_the_build(self):
+        m.use_design(inverted=None)
+        with self.assertRaisesRegex(ValueError, "fondo invertido"):
+            self.build(fondo="invertido")
+
+    def test_the_inverted_design_only_takes_design_fields(self):
+        with self.assertRaises(ValueError):
+            m.use_design(inverted=dict(background="000000", tinta_rara="FFFFFF"))
+
+
+@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "measured with the macOS Arial files")
+class Centring(unittest.TestCase):
+    """Centring done at build time, on the visible letters: the deck checks find nothing to fix (plan, stage 3)."""
+
+    def setUp(self):
+        Design.setUp(self)
+        self.deck = m.Deck()
+        self.s = self.deck.new_slide()
+
+    def ink_centre(self, tb):
+        ink = m.chk.preview.visible_text_bbox(m.chk.preview.layout(tb._element.find(m.qn("p:txBody")),
+                                                                     tb.width / m.PX, tb.height / m.PX))
+        return tb.left / m.PX + (ink[0] + ink[2]) / 2, tb.top / m.PX + (ink[1] + ink[3]) / 2
+
+    def test_a_number_is_centred_in_its_circle_at_any_size(self):
+        for n, d, size in [(1, 40, 18), (7, 56, 28), (24, 120, 60)]:
+            _disc, nb = m.numbered_disc(self.s.shapes, 300, 300, n, d, size, "0A84FF", "FFFFFF")
+            x, y = self.ink_centre(nb)
+            self.assertLess(abs(x - 300), 1, (n, d))
+            self.assertLess(abs(y - 300), 1, (n, d))
+        self.assertEqual(m.chk.check_number_centering(self.deck.prs), [])
+
+    def test_a_label_is_centred_in_its_chip(self):
+        m.box(self.s.shapes, 100, 500, 180, 40, "round", fill="0A84FF", name="Chip")
+        tb, _ = m.text(self.s.shapes, 100, 500, 180, [m.body("Creatividad", 16, align="c")], h=40, name="Texto del chip")
+        x, y = self.ink_centre(m.center_ink(tb))
+        self.assertLess(abs(x - 190), 1)
+        self.assertLess(abs(y - 520), 1)
+
+    def test_a_marker_sits_on_the_first_line_capitals(self):
+        tb, _ = m.text(self.s.shapes, 160, 200, 400, [m.body("Ahorrar energía en el local y en la producción", 20)],
+                       anchor="t", name="Texto")
+        dot = m.box(self.s.shapes, 120, 200, 24, 24, "ellipse", fill="0A84FF", name="Viñeta")
+        self.assertTrue(m.chk.check_marker_alignment(self.deck.prs))   # placed by eye: off its line
+        m.align_marker(dot, tb)
+        self.assertEqual(m.chk.check_marker_alignment(self.deck.prs), [])
+
 
 if __name__ == "__main__":
     unittest.main()

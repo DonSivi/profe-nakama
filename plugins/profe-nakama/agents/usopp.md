@@ -1,7 +1,8 @@
 ---
 name: usopp
 description: "Writes the questions and builds the questionnaire of one approved learning outcome. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
-model: inherit
+model: opus
+effort: medium
 skills:
   - profe-nakama:usopp
 ---

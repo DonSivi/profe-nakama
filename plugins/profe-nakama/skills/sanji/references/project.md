@@ -7,7 +7,7 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 ## What a project is
 
 - A «Proyecto» is a larger practice that requires research and group work: groups of at least 2 and at most 3 students.
-- Group sizes are what the user says; the 2–3 range is the default and the user may override it (IdT: 5 groups — four of 3 students and one of 4).
+- Group sizes are what the teacher answers when asked («Groups» below); 2–3 students is the usual size (IdT: 5 groups — four of 3 students and one of 4).
 - It is based on one or more themes of the book; the user says which (e.g. themes 1 to 3, or all). Research topics Claude proposes must be in tune with that material.
 - Possible components, depending on the theme: research, written work (Word with X sections), oral presentation, and sometimes something hand-made (a sign/rótulo, a diagram, a model/maqueta).
 - Whenever a project includes an oral presentation, the students must ALWAYS prepare a PowerPoint for it (user, 2026-10-11).
@@ -15,18 +15,21 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 ## Topics and guiding points
 
 - Topic assignment: either one topic for the whole class, or one topic per group (then ask how many groups).
+- **Groups (creator, 2026-11-01):** «Cuando una práctica o proyecto sea en GRUPOS debes preguntarle al docente de cuántos integrantes será cada grupo y CUÁNTOS grupos serán». Ask both, one question at a time, returning each in «## Necesita al docente»; never assume them. One case or topic per group.
+- **Cases (creator, 2026-11-01):** «en proyectos los casos igual deberan ser de diferentes profesiones u oficios pero que implique investigar y analizar». Each group's case comes from a different trade or profession and leaves something to research and analyse: never give so much that nothing is left to research. The practice rule that the case brings everything needed to answer is only for practices.
+- **Never drawing** to show knowledge: [shared documents](../../luffy/references/shared-documents.md) «No drawing» (a cartel's hand-made support is never graded). `project_docx.py` refuses an instruction that asks to draw.
 - Even when each group has a different topic, the points to research/cover and the rubric are IDENTICAL for all groups.
 - When each group has its own topic, generate ONE project Word per group (same document, only the topic changes) (user, 2026-10-11).
 - The project guides students on what to research: give concrete guiding sub-questions they must answer in the written work and/or presentation (user's example for a topic about vehicles: «¿Cuándo fue creado el primer vehículo?», «¿Cuáles son las mayores empresas vendedoras de vehículos?»).
 - The guiding points are common across groups, phrased so they apply to any of the assigned topics.
-- **Topic names (creator, 2026-10-20):** each group's topic is a concrete place or business named plainly, as in Costa Rica: «Pulpería» (not «Una pulpería de barrio»), «Salón de belleza» (not «Una sala de belleza»), «Gimnasio» (not «Un gimnasio pequeño»; the size only when it matters). No individualised households: «Una familia con abuelos y nietos» and «Una casa de estudiantes universitarios» were rejected («no individualicemos, que sean casos concretos»); if the case is a home, it is «Una casa». No cities or regions. Rules and examples: [shared documents](../../luffy/references/shared-documents.md) «Names, places and numbers».
+- **Topic names:** each group's topic is a concrete place or business named plainly: [shared documents](../../luffy/references/shared-documents.md) «Names, places and numbers».
 
 ## Workflow: build it step by step, ONE question at a time
 
 When the user asks for a project, ask one question, stop and wait for the answer before the next:
 1. Which book themes it covers.
 2. Which components it includes: only research + written document (and with how many sections), also a presentation, also a prototype/maqueta/diagram, etc.
-3. A single topic for the whole class, or a topic per group; if per group, how many groups.
+3. A single topic for the whole class, or a topic per group; then how many members per group, and how many groups (one question each).
 4. Propose the topics and the common guiding points, and wait for approval.
 5. Propose the rubric, and wait for approval.
 6. If there is a presentation: how many minutes each group presents, and whether the teacher will ask questions at the end (never assume it; not always done) and HOW MANY (a fixed number, e.g. two, so the rubric row can count correct answers without ambiguity; creator, 2026-10-14). Only if yes, add the instruction and the rubric row about the teacher's questions.
@@ -48,11 +51,9 @@ When the user asks for a project, ask one question, stop and wait for the answer
 
 - **Few rows, to make the teacher's grading simple (creator, 2026-10-14):** ONE row per part, plus only the aspects that cannot be judged inside a part. For an oral presentation keep separate rows for «Exposición oral», «Participación del grupo» and «Respuestas a las preguntas de la persona docente» (when the teacher asks questions), because the «Presentación» row judges the PowerPoint itself. Do not force one or two rows artificially, but 9 rows versus 3–5 is a big difference for the teacher. Rubric aspects name the part only, never «(Parte n)» (creator, 2026-10-14). IdT: Investigación, Presentación en PowerPoint, Exposición oral, Participación del grupo, Respuestas a las preguntas de la persona docente — 5 rows, 15 points.
 
-- Same 3/2/0 levels as practices: «Logrado (3 pts)», «En proceso (2 pts)», «No logrado (0 pts)», with the FUNDAMENTAL wording rule ([quality checks](../../luffy/references/quality-checks.md) gate 3): «Logrado» when everything is done correctly, «No logrado» only when nothing is done or all is wrong, «En proceso» everything in between.
+- Levels, wording, unambiguous criteria and the one-page layout: [quality checks](../../luffy/references/quality-checks.md) gate 3, as in practices.
 - Designed by analysis so every row has a real middle level (see the practice blueprint's rubric-design rule).
-- Rubric criteria are never ambiguous: exact counts, ranges or named elements (see [quality checks](../../luffy/references/quality-checks.md) gate 3; creator, 2026-10-14).
 - One rubric for all groups.
-- **A rubric NEVER exceeds one page and is NEVER split across two pages (creator, 2026-10-14; non-negotiable: either it fits on one page or it is not approved).** Always build it with the shared `rubric_table` (practice_docx.py): fixed column layout across the full text width; «Puntos» only as wide as its own word (the teacher writes a single number from 0 to 3); the aspects column at least as wide as its longest word; the three descriptor columns share the rest; every row keeps with the next. If it still does not fit, shorten the wording of the descriptors or aspects until it does; never let it flow to a second page. Text size: the rubric text is 12 pt like the rest of the document; only when it does not fit on one page does it drop to 11 pt, the floor (never smaller); if it does not fit at 11 pt, shorten or rewrite the descriptions (creator, 2026-10-14). `rubric_table` does this automatically and stops when 11 pt is not enough.
 - Further rubric details: to be defined with the user while building the IdT project.
 
 ## IdT project (approved by the user, 2026-10-11 — reference example)

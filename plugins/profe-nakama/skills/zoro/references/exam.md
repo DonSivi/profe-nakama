@@ -38,7 +38,7 @@ The exam has two blocks. Each block uses at least one of its instruments, two, o
 Every answer is worth 1 point. To cover N points of an outcome with one instrument, it takes N items (e.g. two outcomes of 5 points with multiple choice only = 10 questions).
 
 1. **Selección de respuesta** (multiple choice): a direct question, or one based on a statement or definition; exactly 3 options; the student marks an X inside the parentheses of the correct option.
-2. **Correspondencia** (matching, MEP 11.2): column A (enunciados) and column B (respuestas), both identified; a parenthesis for each statement, aligned vertically between the columns; answers labelled with letters; one answer per statement; one learning per item; gender/number agreement; the whole item on one page; instructions say what each column holds, how to relate them and whether each answer is used once, several times or never. At most 5 points per item: more points means another item.
+2. **Correspondencia** (matching, MEP 11.2): column A and column B, both identified. New format (creator, 2026-10-25): «solo el concepto debe tener el número al lado, pero las descripciones no requieren de una letra». Column A holds the concepts, each with a symbol (% $ @ * #, in a random order on every exam: «* - Confidencialidad»); column B the descriptions, without letters, each with its parenthesis on its left, right-aligned next to column B, where the student writes the symbol. The spec gives only the correct pairs (`filas`: [[concept, description]…]); `exam_docx.py` draws the symbols, shuffles the descriptions and writes the answer sheet (the symbols in description order); it refuses more than 5 concepts. One answer per statement; one learning per item; gender/number agreement; the whole item on one page; instructions say what each column holds, how to relate them and whether each answer is used once, several times or never. At most 5 points per item: more points means another item.
 3. **Identificación** (MEP 11.3): a text, drawing, photo, diagram, chart or scheme with numbered parts; the statement says what the figure shows and how to identify. The figure must be similar to one used in class (the deck or the book), drawn clearly so it has one interpretation; numbers never repeat. At most 5 parts per item. A list of names to choose from is given ONLY when the exam or that learning outcome is set to easy difficulty; at medium or hard the student writes the names without a list (creator, 2026-10-12).
 
 ### Block 2 — needs reading and analysis (must exist, but carries fewer points)
@@ -52,8 +52,7 @@ Items here may be worth 1 point but usually more. What matters is covering each 
 
 ### Grading instruments (creator, 2026-10-13)
 
-- Rubric criteria are never ambiguous: exact counts, ranges or named elements (see [quality checks](../../luffy/references/quality-checks.md) gate 3; creator, 2026-10-14).
-- **Rubric levels (FUNDAMENTAL, creator, 2026-10-20):** a leveled rubric has exactly «Logrado (3 pts)», «En proceso (2 pts)» and «No logrado (0 pts)», never a fourth «Inicial (1 pt)»; wording per gate 3 («correctamente» in «Logrado», «No logrado» only when nothing is right). Agreement: «3 correctas» for «medidas».
+- **Rubric levels and criteria:** [quality checks](../../luffy/references/quality-checks.md) gate 3 (only 3/2/0, its wording, never ambiguous). Agreement: «3 correctas» for «medidas».
 - Each item gets the grading instrument that makes most sense for it: a leveled rubric (Logrado / En proceso / No logrado) when partial progress matters, or a checklist of criteria with fixed points when each criterion is simply met or not. Different instruments in the same exam are fine; never unify them just for uniformity.
 - The checklist format (criteria + points) used for the IdT case is provisionally valid while the creator confirms its MEP structure.
 
@@ -81,8 +80,8 @@ Most of the points go to block 1 (fast to grade); block 2 always exists but stay
   - Footer «Página X | Y», right-aligned, light grey, letter-spaced; Y counts only the exam pages: the distribution page and the answer sheet go in a separate section with no page bar.
 - **Tables (creator, 2026-10-20):** any column holding a number, a short word («Sí», «No») or a single letter is centred; every scoring table (checklist of criteria and points, distribution of points) ends with a «Total» row with the sum.
 - Before the answer sheet, on its own page, the distribution: which instrument (part) covers which learning outcomes and with how many points, and the points per learning outcome.
-- At the end, on a separate page, the answer sheet with the exam solved.
-- Answers must be unambiguous: a short or case answer may be worded differently by different students, but a question must never admit two different correct answers (that would be appealable).
+- At the end, on a separate page, the answer sheet with the exam solved: every answer strictly valid and complete, on the pages it needs, never shortened ([shared documents](../../luffy/references/shared-documents.md) «Correct answers»).
+- Answers must be unambiguous: a short or case answer may be worded differently by different students, but a question must never admit two different correct answers (that would be appealable). The list of valid answers of other documents never applies to the exam (creator, 2026-11-01).
 
 ### Report to the creator (development mode)
 

@@ -8,7 +8,7 @@ Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
   a gap larger than 15% of the page at the bottom of the previous one.
 - No page starts with an empty line.
 - No page of the practice itself may hold less than 20% content. The rubric and answer pages are
-  exempt from that minimum, but each must fit on ONE page.
+  exempt from that minimum; the rubric fits on ONE page, the answers take the pages they need.
 Short-answer questions are independent paragraphs: they may continue on the next page.
 The layout is an estimate built on docx_pages (Arial metrics, wrap, spacing, keep-with-next);
 it is a guard, not a substitute for the user's look in Word.
@@ -395,7 +395,7 @@ def check(path):
         share = f / height
         if sec_name == "práctica" and share < MIN_FILL:
             problems.append(f"página {n}: solo {share:.0%} de contenido")
-    for name in ("rúbrica", "respuestas", "distribución"):
+    for name in ("rúbrica", "distribución"):   # the answers take the pages they need (creator, 2026-10-25)
         pages = sections.count(name)
         if pages > 1:
             problems.append(f"la sección de {name} ocupa {pages} páginas; debe caber en una")

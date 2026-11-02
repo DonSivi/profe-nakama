@@ -281,6 +281,41 @@ def _price_weight(c):
     return sum(c[k] * w for k, w in PRICE_WEIGHT.items())
 
 
+# What the creator's own environment (gentle-ai's instructions, his MCP servers and hooks) adds to every message, which
+# a teacher never pays (creator, 2026-11-02). Measured on 2026-11-02 with a one-word Haiku call: 61,900 tokens of
+# context with his environment, 15,543 on a clean Claude Code, and about 1,100 of profe-nakama's own descriptions.
+ENVIRONMENT_TOKENS = 61_900 - 15_543 - 1_100
+
+
+def fair(run):
+    """The run without the creator's environment: every message rereads ENVIRONMENT_TOKENS fewer cached tokens, and
+    the session cost falls by the price weight of what was left out. Runs without gentle-ai stay as measured; the
+    stored run is never changed."""
+    if not run["session"].get("gentle_ai"):
+        return run
+    import copy
+    out = copy.deepcopy(run)
+
+    def trim(c):
+        cut = min(c.get("cache_read_tokens", 0), ENVIRONMENT_TOKENS * c.get("messages", 0))
+        c["cache_read_tokens"] = c.get("cache_read_tokens", 0) - cut
+        models = c.get("tokens_by_model") or {}
+        for model in sorted(models, key=models.get, reverse=True)[:1]:
+            models[model] = max(0, models[model] - cut)
+
+    before = sum(_price_weight(c) for c in run["components"].values()) or 1
+    for c in out["components"].values():
+        trim(c)
+    segments = out.get("segments") or {}
+    for c in [*segments.get("arranque", {}).values(), *segments.get("cierre", {}).values(),
+              *(c for r in segments.get("ras", []) for c in r["components"].values())]:
+        trim(c)
+    if out["session"].get("cost_usd"):
+        after = sum(_price_weight(c) for c in out["components"].values())
+        out["session"]["cost_usd"] = out["session"]["cost_usd"] * after / before
+    return out
+
+
 def _highlights(path=None):
     """The memorable summary of each version (benchmarks/versions.json), or {} when the file is missing."""
     path = Path(path) if path else Path(__file__).resolve().parent.parent / "benchmarks" / "versions.json"

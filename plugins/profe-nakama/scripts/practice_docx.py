@@ -6,9 +6,13 @@ Layout follows skills/brook/references/practice.md: title «Práctica N – RA<n
 Indicaciones generales, case title and Caso, numbered parts with answer lines,
 then «Rúbricas» on its own page and «Respuestas correctas» on another page.
 Arial 12, justified text, no fields that make Word prompt on open.
+The build refuses a practice that breaks the rules `check_practice` checks (creator, 2026-11-01): an instruction or
+item that asks to draw, a case under 4 lines, a written question with fewer than 2 answer lines and no declared
+space to build («construir»: height in inches of a blank frame, for a diagram, a table or a chart).
 """
 import copy
 import json
+import random
 import re
 import sys
 from pathlib import Path
@@ -82,6 +86,135 @@ def bullet(doc, text):
     p.paragraph_format.first_line_indent = -BULLET_GAP
     add_runs(p, "•\u00a0" + text)
     return p
+
+
+LINES_AIR = 18  # points of air between the last answer line and the next question («hay que dejar aire siempre»)
+MIN_LINES = 2    # every written question has at least 2 answer lines (creator, 2026-11-01)
+MIN_CASE_LINES = 4
+CASE_PAD = 5     # points between the case's box and its text
+
+# Asking to draw (creator, 2026-10-25): never an activity that depends on drawing; labelling a given diagram
+# («Rotule…») stays allowed. Fields with answers or the case's own story are not instructions.
+DRAWING = re.compile(r"(?<![\wáéíóúñ])(dibuj(?:e|en|ar|o|os)|bocetos?|viñetas en blanco)(?![\wáéíóúñ])", re.I)
+NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
+
+
+def drawing_requests(spec, where=""):
+    """[(where, text)] of every instruction or item in a spec (practice, project or exam) that asks to draw."""
+    out = []
+    items = spec.items() if isinstance(spec, dict) else enumerate(spec, 1) if isinstance(spec, list) else []
+    for key, value in items:
+        if isinstance(key, str) and key.lower().startswith(NOT_INSTRUCTIONS):
+            continue
+        here = f"{where} > {key}" if where else str(key)
+        if isinstance(value, str):
+            if DRAWING.search(value) and "rotul" not in value.lower():
+                out.append((here, value))
+        else:
+            out.extend(drawing_requests(value, here))
+    return out
+
+
+def check_drawing(spec):
+    """Stop the build when a spec asks to draw (practices, projects and exams)."""
+    bad = drawing_requests(spec)
+    if bad:
+        sys.exit("Consignas que piden dibujar (nunca una actividad que dependa de dibujar; rotular un diagrama dado "
+                 "sí vale):\n" + "\n".join(f"- {w}: «{t}» → pide dibujar" for w, t in bad))
+
+
+def case_box(p):
+    """The case goes in a box, apart from the instructions and the questions (creator, 2026-11-01)."""
+    p.paragraph_format.left_indent = Pt(CASE_PAD)
+    p.paragraph_format.right_indent = Pt(CASE_PAD)
+    pbdr = OxmlElement("w:pBdr")
+    for side in ("top", "left", "bottom", "right"):
+        edge = OxmlElement("w:" + side)
+        for k, v in (("val", "single"), ("sz", "6"), ("space", "4"), ("color", "auto")):
+            edge.set(qn("w:" + k), v)
+        pbdr.append(edge)
+    p._p.get_or_add_pPr().append(pbdr)
+    return p
+
+
+def case_lines(text):
+    """Lines the case takes in the document, measured with the real Arial 12 metrics at the box's text width."""
+    from docx_pages import paragraph_lines
+    doc = base_document()
+    set_font(doc.styles["Normal"])
+    p = case_box(para(doc, f"**Caso:** {text}"))
+    sec = doc.sections[0]
+    width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700 - CASE_PAD
+    return len(paragraph_lines(p, width))
+
+
+def written(item):
+    """A question answered on lines (no table, no options)."""
+    return not item.get("tabla") and not item.get("opciones") and not item.get("correspondencia")
+
+
+INLINE_LIST = re.compile(r"(^|\s)1[.)]\s.+\s2[.)]\s", re.S)
+
+
+def inline_numbering(answer):
+    """True for an answer numbered inline inside one paragraph («1. … 2. …»), which must be a list instead."""
+    return isinstance(answer, str) and bool(INLINE_LIST.search(answer))
+
+
+def answer_list(doc, parts, indent=0.3):
+    """A multi-part answer (creator, 2026-10-25): one numbered part per line with a hanging indent, left-aligned;
+    a part given as [text, alternative, …] lists its other valid answers under it, one level deeper."""
+    hang = Inches(0.3)
+    last = None
+    for k, part in enumerate(parts, 1):
+        text, subs = (part[0], part[1:]) if isinstance(part, list) else (part, [])
+        for level, line in [(0, f"{k}. {text}")] + [(1, f"– {s}") for s in subs]:
+            last = para(doc, line, align=L, after=2)
+            last.paragraph_format.left_indent = Inches(indent) + hang * (level + 1)
+            last.paragraph_format.first_line_indent = -hang
+    if last is not None:
+        last.paragraph_format.space_after = Pt(8)
+
+
+def answer_block(doc, answer, indent=0.3):
+    """«Respuesta: …» on one paragraph, or «Respuestas:» in bold on its own line above the numbered list."""
+    if isinstance(answer, list):
+        head = para(doc, "**Respuestas:**", align=L, after=2)
+        head.paragraph_format.left_indent = Inches(indent)
+        answer_list(doc, answer, indent)
+        return
+    p = para(doc, f"**Respuesta:** {answer}", after=4)
+    p.paragraph_format.left_indent = Inches(indent)
+
+
+def check_practice(spec):
+    """[(where, problem)] of the practice rules the build enforces (creator, 2026-11-01)."""
+    out = [(w, f"«{t}» pide dibujar") for w, t in drawing_requests(spec)]
+    cases = [("caso", spec.get("caso"))] + [(f"{part['titulo']}, caso", part.get("caso")) for part in spec["partes"]]
+    for where, text in cases:
+        if text:
+            n = case_lines(text)
+            if n < MIN_CASE_LINES:
+                out.append((where, f"el caso ocupa {n} líneas en el documento: necesita al menos {MIN_CASE_LINES}, "
+                                   "con todos los datos para responder"))
+    for part in spec["partes"]:
+        for item in part["items"]:
+            if inline_numbering(item.get("respuesta")):
+                out.append((item["id"], "respuesta con numeración seguida en un solo párrafo: escríbala como lista"))
+            if written(item) and item.get("lineas", 3) < MIN_LINES and not item.get("construir"):
+                out.append((item["id"], f"pregunta escrita con menos de {MIN_LINES} líneas de respuesta: ponga "
+                                        f"{MIN_LINES} o más, o declare un espacio para construir («construir»)"))
+    return out
+
+
+def build_space(doc, height):
+    """A blank frame to build a diagram, a database table or a chart: lines would get in the way."""
+    table = doc.add_table(rows=1, cols=1)
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.rows[0].cells[0].width = Inches(6.9)
+    table.rows[0].height = Inches(height)
+    keep_table(table)
 
 
 def answer_lines(doc, n):
@@ -177,11 +310,35 @@ def _rubric(doc, rows, total, size):
     return table
 
 
+SYMBOLS = "%$@*#"
+
+
+def correspondence(pairs, rng=random):
+    """A matching item from its correct pairs [[concept, description], ...] (creator, 2026-10-25): column A shows each
+    concept with a random symbol («* - Confidencialidad»), column B the descriptions shuffled and without letters,
+    each with its parenthesis right next to it. Returns (rows, answer): the answer is the symbols in description
+    order («$, %, #»). At most 5 concepts, one per symbol."""
+    if len(pairs) > len(SYMBOLS):
+        raise ValueError(f"correspondencia de {len(pairs)} conceptos: máximo {len(SYMBOLS)}, uno por símbolo")
+    symbols = rng.sample(SYMBOLS, len(pairs))
+    order = list(range(len(pairs)))
+    rng.shuffle(order)
+    rows = [[f"{symbols[i]} - {pairs[i][0]}", "(       )", pairs[order[i]][1]] for i in range(len(pairs))]
+    return rows, ", ".join(symbols[j] for j in order)
+
+
+def correspondence_table(doc, pairs, heads=("Columna A", "", "Columna B")):
+    """Draws a matching item and returns its answer; the parentheses sit right-aligned, next to column B."""
+    rows, answer = correspondence(pairs)
+    answer_table(doc, {"encabezados": list(heads), "filas": rows, "anchos": [1.9, 0.7, 4.3], "alinear": "lrl"})
+    return answer
+
+
 def answer_table(doc, spec):
     """Table to complete: given columns filled, the remaining columns left blank for the student
     (rows given as [] are fully blank, e.g. a sorting table with one column per category).
 
-    spec = {"encabezados": [...], "filas": [[...], ...], "anchos": [inches, ...]}
+    spec = {"encabezados": [...], "filas": [[...], ...], "anchos": [inches, ...], optional "alinear": "lrl"}
     """
     heads = spec["encabezados"]
     table = doc.add_table(rows=1, cols=len(heads))
@@ -201,9 +358,11 @@ def answer_table(doc, spec):
         if spec.get("alto_fila"):
             # Room to write by hand in cells the student completes.
             row.height = Inches(spec["alto_fila"])
-        for cell, v, w in zip(row.cells, list(values) + [""] * (len(heads) - len(values)), widths):
+        align = spec.get("alinear", "l" * len(heads))     # per column: l, r or c
+        for col, (cell, v, w) in enumerate(zip(row.cells, list(values) + [""] * (len(heads) - len(values)), widths)):
             cell.width = w
-            p = cell.paragraphs[0]; p.alignment = L
+            p = cell.paragraphs[0]
+            p.alignment = {"l": L, "r": WD_ALIGN_PARAGRAPH.RIGHT, "c": C}[align[col]]
             p.paragraph_format.space_before = Pt(4); p.paragraph_format.space_after = Pt(4)
             add_runs(p, v)
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
@@ -333,6 +492,9 @@ def build(spec, out):
     for key in ("colegio", "docente"):
         if not spec.get(key):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
+    bad = check_practice(spec)
+    if bad:
+        sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
     doc = base_document()
     set_crest(doc.sections[0].header, spec["colegio"], spec.get("escudo"))
     core = doc.core_properties
@@ -361,22 +523,24 @@ def build(spec, out):
     if not part_case:
         para(doc, spec["titulo"], bold=True, size=14, align=C, after=10)
     if spec.get("caso"):
-        para(doc, f"**Caso:** {spec['caso']}", after=8)
+        case_box(para(doc, f"**Caso:** {spec['caso']}", after=8))
 
+    lines_before = False   # the previous item ended with answer lines: the next block leaves air after them
     for part in spec["partes"]:
-        keep(para(doc, part["titulo"], bold=True, size=14, before=8, after=6))
+        keep(para(doc, part["titulo"], bold=True, size=14, before=LINES_AIR if lines_before else 8, after=6))
+        lines_before = False
         if part.get("caso"):
             # A case placed only before the parts that use it, so unrelated parts are not confused by it;
             # the practice title is the case's name and goes right above it.
             keep(para(doc, spec["titulo"], bold=True, size=14, align=C, before=4, after=6))
             # The case is never split and travels with its part heading and first question block.
-            p = keep(para(doc, f"**Caso:** {part['caso']}", after=8))
+            p = keep(case_box(para(doc, f"**Caso:** {part['caso']}", after=8)))
             p.paragraph_format.keep_together = True
         for item in part["items"]:
             entries = item.get("lista", [])
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
             words = item.get("palabras", [])
-            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=8,
+            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=LINES_AIR if lines_before else 8,
                       after=6 if entries else TABLE_AIR))
             if words:
                 word_box(doc, words)
@@ -384,7 +548,9 @@ def build(spec, out):
                 # Numbered list the student sorts into the table below (by number).
                 p = keep(para(doc, f"{n}. {text}", align=L, after=TABLE_AIR if n == len(entries) else 2))
                 p.paragraph_format.left_indent = Inches(0.3)
-            if item.get("opciones"):
+            if item.get("correspondencia"):
+                item["respuesta"] = correspondence_table(doc, item["correspondencia"])
+            elif item.get("opciones"):
                 options_row(doc, item["opciones"])
             elif item.get("tabla"):
                 if entries and all(not r for r in item["tabla"]["filas"]):
@@ -392,8 +558,11 @@ def build(spec, out):
                     cells = len(item["tabla"]["filas"]) * len(item["tabla"]["encabezados"])
                     assert cells >= len(entries), (item["id"], "tabla con menos casillas que elementos", cells, len(entries))
                 answer_table(doc, item["tabla"])
+            elif item.get("construir") and not item.get("lineas"):
+                build_space(doc, item["construir"])
             else:
                 answer_lines(doc, item.get("lineas", 3))
+            lines_before = written(item) and not (item.get("construir") and not item.get("lineas"))
 
     new_page(doc, "Rúbricas", bold=True, size=14, align=C, after=8)
     rubric_table(doc, rows, total)
@@ -411,8 +580,7 @@ def build(spec, out):
             # On the teacher's page a lone item is named by its part, so each answer is easy to find.
             label = item_label(part, item) or f"**{part['titulo'].split(' – ')[0]}.** "
             para(doc, f"{label}{item['pregunta']}", before=8, after=2)
-            p = para(doc, f"**Respuesta:** {item['respuesta']}", after=4)
-            p.paragraph_format.left_indent = Inches(0.3)
+            answer_block(doc, item["respuesta"])
     doc.core_properties.title = f"Práctica {spec['numero']} - {spec['titulo']}"
     center_all(doc)
     doc.save(out)

@@ -31,8 +31,8 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **Parts in fixed order:** Investigación, Documento escrito, Presentación, any extra product; each part opens with a short introduction.
 - **A presentation always means a PowerPoint** prepared by the students.
 - **Rubric:** few rows (one per part plus what no part covers), 3/2/0, never ambiguous, never more than one page.
+- **Groups and cases:** ask how many members per group and how many groups, one question at a time; each group's case from a different trade or profession, leaving something to research and analyse; never drawing to show knowledge (references/project.md).
 - **First group first:** build only the first group's document and wait for approval; then the rest, carrying every correction.
-- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
 
 ## Steps
 

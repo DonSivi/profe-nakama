@@ -9,15 +9,22 @@ agent opens for them with unsplash_key.py) or, for maintainers, the environment 
 never printed, written elsewhere or shown in the conversation.
 
 Usage:
+  python3 free_images.py search <clave> "<consulta>" <carpeta> [--bank unsplash|openverse|commons]
+      the way to search: the first available bank (Unsplash only with the teacher's key, then Openverse, then
+      Wikimedia Commons), at most 2 searches per photo; a failing bank exits 3 and names the next one to offer
   python3 free_images.py openverse-search <clave> "<consulta>" <carpeta> [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
+  every download takes --category hombre|mujer|grupo|sin-personas (who the photo shows), for the deck's balance
   python3 free_images.py openverse-download <clave> <id> <carpeta>
   python3 free_images.py unsplash-search <clave> "<consulta>" <carpeta> [orientacion] [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png
   python3 free_images.py unsplash-download <clave> <id_de_foto> <carpeta>
       calls download_location (required by the Unsplash API guidelines) and downloads the photo
+  python3 free_images.py commons-search <clave> "<consulta>" <carpeta> [n]
+      saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
   python3 free_images.py commons <clave> "File:<nombre en Wikimedia Commons>" <carpeta>
   python3 free_images.py direct <clave> <url> <carpeta> --page <url> --author "<autor>" --license CC0 --title "<título>"
+      never for Unsplash photos: those only through the teacher's key (unsplash-search, unsplash-download)
 Unsplash demo keys allow about 50 requests per hour (each search and each download_location counts).
 """
 import io
@@ -48,7 +55,7 @@ def free_license(lic):
 
 
 def get(url, binary=False, headers=None):
-    for i in range(5):
+    for i in range(2):      # two tries at most, then stop and tell the teacher: never retries in the background
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=60) as r:
                 data = r.read()
@@ -60,10 +67,16 @@ def get(url, binary=False, headers=None):
     raise SystemExit(f"No se pudo descargar: {url}")
 
 
-def save(folder, key, data, record):
-    """Save the image (≤ 2000 px, JPEG) and record it in index.json."""
+CATEGORIES = ("hombre", "mujer", "grupo", "sin-personas")   # the balance of the deck's photos (nami images.md)
+
+
+def save(folder, key, data, record, category=None):
+    """Save the image (≤ 2000 px, JPEG) and record it in index.json with its category."""
     if not free_license(record["licencia"]):
         raise SystemExit(f"Licencia no admitida para {key}: {record['licencia']}")
+    if category not in CATEGORIES:
+        raise SystemExit(f"Falta la categoría de {key} (--category {'|'.join(CATEGORIES)}): equilibra las fotos.")
+    record = dict(record, categoria=category)
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
     im = Image.open(io.BytesIO(data)).convert("RGB")
     im.thumbnail((2000, 2000))
@@ -136,13 +149,13 @@ def openverse_search(key, query, folder, n=12):
     print(f"{key}: {len(cands)} candidatos con licencia libre")
 
 
-def openverse_download(key, photo_id, folder):
+def openverse_download(key, photo_id, folder, category=None):
     cand = _candidate(folder, photo_id)
     if cand is None:
         raise SystemExit(f"Imagen {photo_id} no está en los candidatos guardados")
     save(folder, key, get(cand["regular"], True),
             dict(origen="openverse", titulo=cand["desc"] or "Imagen libre", pagina=cand["pagina"], autor=cand["autor"],
-                 licencia=cand["licencia"], licencia_url=cand["licencia_url"], banco=cand["origen_banco"]))
+                 licencia=cand["licencia"], licencia_url=cand["licencia_url"], banco=cand["origen_banco"]), category)
 
 
 # ------------------------------------------------------------------ Unsplash (the teacher's free key)
@@ -175,18 +188,19 @@ def unsplash_search(key, query, folder, orient="landscape", n=12):
     print(f"{key}: {len(cands)} candidatos; peticiones restantes: {rem}")
 
 
-def unsplash_download(key, photo_id, folder):
+def unsplash_download(key, photo_id, folder, category=None):
     cand = _candidate(folder, photo_id)
     if cand is None:
         raise SystemExit(f"Foto {photo_id} no está en los candidatos guardados")
     _unsplash(cand["download_location"], full=True)      # download registration the Unsplash guidelines require
     save(folder, key, get(cand["regular"], True),
-            dict(origen="unsplash", titulo=cand["desc"] or "Foto de Unsplash", pagina=cand["foto_url"], autor=cand["autor"],
-                 autor_url=cand["autor_url"], licencia="Unsplash License", licencia_url="https://unsplash.com/license"))
+            dict(origen="unsplash", titulo=cand["desc"] or "Foto de Unsplash", pagina=cand["photo_url"], autor=cand["author"],
+                 autor_url=cand["author_url"], licencia="Unsplash License", licencia_url="https://unsplash.com/license"),
+         category)
 
 
 # ------------------------------------------------------------------ Wikimedia Commons (no key)
-def commons(key, title, folder):
+def commons(key, title, folder, category=None):
     q = {"action": "query", "format": "json", "titles": title, "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 2000}
     page = next(iter(get(COMMONS + "?" + urllib.parse.urlencode(q))["query"]["pages"].values()))
     if "imageinfo" not in page:
@@ -195,12 +209,77 @@ def commons(key, title, folder):
     clean = lambda s: re.sub(r"\s+", " ", re.sub("<[^>]+>", "", s)).strip()
     save(folder, key, get(ii.get("thumburl") or ii["url"], True),
             dict(titulo=title, pagina=ii["descriptionurl"], autor=clean(md.get("Artist", {}).get("value", "")) or "Autor no indicado",
-                 license=md.get("LicenseShortName", {}).get("value", ""), license_url=md.get("LicenseUrl", {}).get("value", "")))
+                 licencia=md.get("LicenseShortName", {}).get("value", ""), licencia_url=md.get("LicenseUrl", {}).get("value", ""),
+                 origen="wikimedia"), category)
+
+
+def commons_search(key, query, folder, n=12):
+    """Search Wikimedia Commons by words (photos only, free licences, big enough) into a numbered contact sheet;
+    the chosen one is downloaded with commons(<clave>, <id>, <carpeta>), the id being its file name."""
+    q = {"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{query} filetype:bitmap",
+         "gsrnamespace": 6, "gsrlimit": n, "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 300}
+    pages = sorted(get(COMMONS + "?" + urllib.parse.urlencode(q)).get("query", {}).get("pages", {}).values(),
+                   key=lambda p: p.get("index", 0))
+    cands = []
+    for page in pages:
+        ii = (page.get("imageinfo") or [{}])[0]
+        md = ii.get("extmetadata", {})
+        lic = md.get("LicenseShortName", {}).get("value", "")
+        if not ii or not free_license(lic) or not big_enough(ii.get("width") or 0, ii.get("height") or 0):
+            continue
+        cands.append(dict(id=page["title"], desc=page["title"][5:95], w=ii.get("width") or 0, h=ii.get("height") or 0,
+                          licencia=lic, pagina=ii.get("descriptionurl", ""), small=ii.get("thumburl") or ii["url"]))
+    contact_sheet(folder, key, cands)
+    print(f"{key}: {len(cands)} candidatos con licencia libre")
+
+
+# ------------------------------------------------------------------ one search per photo, bank by bank
+BANKS = ("unsplash", "openverse", "commons")
+BANK_NAMES = {"unsplash": "Unsplash", "openverse": "Openverse", "commons": "Wikimedia Commons"}
+MAX_SEARCHES = 2      # per photo: then the frame stays empty with its description and the teacher is told
+
+
+def banks():
+    """The banks in their order: Unsplash only with the teacher's key, then Openverse, then Wikimedia Commons."""
+    return [b for b in BANKS if b != "unsplash" or unsplash_key()]
+
+
+def search(key, query, folder, bank=None):
+    """Searches one photo in one bank (the first available unless named). A failing bank is never retried nor
+    replaced in silence: it exits 3 naming the next bank to offer the teacher. A third search of a photo is refused."""
+    order = banks()
+    bank = bank or order[0]
+    if bank not in order:
+        raise SystemExit(f"{BANK_NAMES.get(bank, bank)} no está disponible" +
+                         (": Unsplash solo con la clave del docente." if bank == "unsplash" else "."))
+    log_path = Path(folder) / "candidates" / "searches.json"
+    log = json.loads(log_path.read_text(encoding="utf8")) if log_path.exists() else {}
+    done = log.get(key, [])
+    if len(done) >= MAX_SEARCHES:
+        raise SystemExit(f"Tope de {MAX_SEARCHES} búsquedas para «{key}»: la imagen queda vacía con su descripción; "
+                         "avisale al docente.")
+    run = {"unsplash": unsplash_search, "openverse": openverse_search, "commons": commons_search}[bank]
+    try:
+        run(key, query, folder)
+    except (Exception, SystemExit) as err:
+        rest = order[order.index(bank) + 1:]
+        offer = (f"ofrecele buscar en {BANK_NAMES[rest[0]]} (--bank {rest[0]})." if rest else
+                 "fallaron todos los bancos: la imagen queda vacía con su descripción; avisale al docente.")
+        print(f"{BANK_NAMES[bank]} no respondió ({str(err)[:120]}). Avisale al docente y {offer}")
+        return 3
+    done.append(dict(bank=bank, query=query))
+    log[key] = done
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf8")
+    return 0
 
 
 # ------------------------------------------------------------------ a direct link with a free licence
-def direct(key, url, folder, page, author, license, title, license_url=""):
-    save(folder, key, get(url, True), dict(titulo=title, pagina=page, autor=author, licencia=license, licencia_url=license_url))
+def direct(key, url, folder, page, author, license, title, license_url="", category=None):
+    if re.search(r"(^|[/.])unsplash\.com/", url) or re.search(r"(^|[/.])unsplash\.com/", page):
+        raise SystemExit("Unsplash solo con la clave del docente (unsplash-search y unsplash-download), nunca por enlace directo.")
+    save(folder, key, get(url, True), dict(titulo=title, pagina=page, autor=author, licencia=license, licencia_url=license_url),
+         category)
 
 
 def _opt(args, name, default=""):
@@ -211,19 +290,23 @@ def main(argv):
     if not argv:
         print(__doc__.split("\n\n")[2]); return 2
     cmd, args = argv[0], argv[1:]
+    if cmd == "search":
+        return search(args[0], args[1], args[2], _opt(args, "--bank", None))
     if cmd == "openverse-search":
         openverse_search(args[0], args[1], args[2], int(args[3]) if len(args) > 3 else 12)
     elif cmd == "openverse-download":
-        openverse_download(args[0], args[1], args[2])
+        openverse_download(args[0], args[1], args[2], _opt(args, "--category", None))
     elif cmd == "unsplash-search":
         unsplash_search(args[0], args[1], args[2], args[3] if len(args) > 3 else "landscape", int(args[4]) if len(args) > 4 else 12)
     elif cmd == "unsplash-download":
-        unsplash_download(args[0], args[1], args[2])
+        unsplash_download(args[0], args[1], args[2], _opt(args, "--category", None))
+    elif cmd == "commons-search":
+        commons_search(args[0], args[1], args[2], int(args[3]) if len(args) > 3 else 12)
     elif cmd == "commons":
-        commons(args[0], args[1], args[2])
+        commons(args[0], args[1], args[2], _opt(args, "--category", None))
     elif cmd == "direct":
         direct(args[0], args[1], args[2], _opt(args, "--page", args[1]), _opt(args, "--author", "Autor no indicado"),
-                _opt(args, "--license"), _opt(args, "--title", args[0]), _opt(args, "--license-url"))
+                _opt(args, "--license"), _opt(args, "--title", args[0]), _opt(args, "--license-url"), _opt(args, "--category", None))
     else:
         print(__doc__.split("\n\n")[2]); return 2
     return 0

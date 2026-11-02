@@ -1,7 +1,8 @@
 ---
 name: brook
 description: "Proposes three practices for one learning outcome and builds the one the teacher chooses. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
-model: inherit
+model: opus
+effort: medium
 skills:
   - profe-nakama:brook
 ---

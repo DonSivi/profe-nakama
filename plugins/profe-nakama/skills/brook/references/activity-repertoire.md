@@ -2,8 +2,8 @@
 
 Owned by brook. Used by: Practice ([practice blueprint](practice.md)). Not used for the Project, which has its own [block](../../sanji/references/project.md).
 
-Choose by learning outcome and concept, not by repeating a fashionable layout. A practice lasts **about 30 minutes in total** (one practice per learning outcome, usually two parts and up to three; see the [practice blueprint](practice.md)). The formats below are building blocks: one part usually takes 10 to 15 minutes including instructions, work and checking, and a practice combines two or three of them. Materials: zero materials by default (printed sheet, notebook, pencil and board); simple, cheap, common classroom materials (cardboard, markers, sticky notes, paper cards) are allowed when the practice needs them, and they are always listed in plain words when proposing it (creator, 2026-10-12). Every item is scope-checked against the theme's manifest rows ([checks](../../luffy/references/quality-checks.md) gate 2). Give a short worked model, a bounded number of items and the entire source/case. Recognition and association are legitimate starting points; scaffold one short justification or application when fitting. **Proven practice patterns (user-approved, prefer them):**
-1. **New parallel case:** a short NEW everyday case that works like the theme's running example (e.g. the slides used a water tank with a level sensor; the practice uses a pet's water bowl with a sensor, a phone notice and a local alarm). Students answer a few simple questions applying the same ideas to the new case. Never ask them to repeat what the slides already said about the original example.
+Choose by learning outcome and concept, not by repeating a fashionable layout. A practice lasts **about 30 minutes in total** (one practice per learning outcome, usually two parts and up to three; see the [practice blueprint](practice.md)). The formats below are building blocks: one part usually takes 10 to 15 minutes including instructions, work and checking, and a practice combines two or three of them. Materials: zero materials by default (printed sheet, notebook, pencil and board); simple, cheap, common classroom materials (cartulina, marcadores, sticky notes, paper cards) are allowed when the practice needs them, and they are always listed in plain words when proposing it (creator, 2026-10-12). Every item is scope-checked against the theme's manifest rows ([checks](../../luffy/references/quality-checks.md) gate 2). Give a short worked model, a bounded number of items and the entire source/case. Recognition and association are legitimate starting points; scaffold one short justification or application when fitting. **Proven practice patterns (user-approved, prefer them):**
+1. **New parallel case (one option among others, never the preferred one; creator, 2026-11-01):** a short NEW everyday case that works like an example the theme's slides used (e.g. the slides used a water tank with a level sensor; the practice uses a pet's water bowl with a sensor, a phone notice and a local alarm). Students answer a few simple questions applying the same ideas to the new case. Never ask them to repeat what the slides already said about the original example.
 2. **Concept, terminology or association review:** short everyday situations or statements that students classify or match to the theme's concepts (e.g. «¿Wi-Fi, internet o la Web?»), with a one-line reason.
 
 Use this list only as inspiration when proposing the three practice alternatives for a learning outcome; one practice per learning outcome, chosen by the user. Prefer the simplest format that checks what the slides taught.
@@ -20,12 +20,11 @@ Use this list only as inspiration when proposing the three practice alternatives
 | Fact or fiction | Check basic assertions | 10 min | Four claims and one worked justification. |
 | Complete a concept map | Relationships | 14 min | Part-filled nodes and two missing links. |
 | Label a simple diagram | Parts and functions | 12 min | Clear editable drawing, word bank. |
-| Sketch one relationship | Spatial/conceptual relation | 14 min | One model sketch and labelled blank area. |
 | Explain in two sentences | Definition plus application | 12 min | Sentence stems and example. |
 | Short everyday case | Transfer to a familiar context | 14 min | One fully supplied scenario, two guided questions. |
 | Choose an action | Basic decision with rationale | 14 min | Two options, criteria and provided facts. |
 | Compare two cases | Actual meaningful differences | 14 min | Two supplied cases, two criteria, one sample row. |
-| Mini-poster | Summarize one learned concept | 14 min | Three required labels and a small page frame. |
+| Cartel (cartulina y marcadores) | Summarize one learned concept | 14 min | Three required labels. |
 | One-source microresearch | Extract one answer from a supplied excerpt | 14 min | Short cited excerpt, target question and answer line. |
 | Find evidence in a text | Support a claim | 12 min | One short paragraph and highlighted model evidence. |
 | Put labels on a timeline | Actual chronology only | 12 min | Dated events, start anchor and blank axis. |
@@ -42,10 +41,10 @@ Use this list only as inspiration when proposing the three practice alternatives
 | Cooperative error hunt | Find and explain one mistake | 14 min | Short flawed example, team correction form. |
 | Silent arrange then discuss | Ordering/grouping before talk | 14 min | Listed items to number or group in the notebook, then two discussion prompts. |
 | Charade plus explanation | Connect representation to meaning | 14 min | Four safe prompts read from the sheet and required explanation; no extra items. |
-| Group mini-poster | Shared synthesis | 14 min | One frame, three labels, one spokesperson sentence. |
+| Group cartel (cartulina y marcadores) | Shared synthesis | 14 min | Three labels, one spokesperson sentence. |
 | Exit ticket circle | Short group recap | 10 min | One question each; shared closing response. |
 
-Do not demand an elaborate research report, a long presentation, a device, an account or supplies beyond simple classroom materials; a short presentation of a poster or design in front of the class is fine. Never role-plays, dramatizations or debates (charades and mimed concepts are allowed). Diagnostics and other technical depth are never a default and appear only when the theme's own essential points call for them. For each chosen format, verify **objective → instructions → observable evidence → rubric**. Practice rubrics use only complete/partial/absent 3/2/0 bands, with a maximum of three times the actual criterion count, and criteria that are never ambiguous (exact counts, ranges or named elements; see [checks](../../luffy/references/quality-checks.md) gate 3).
+Do not demand an elaborate research report, a long presentation, a device, an account or supplies beyond simple classroom materials; a short presentation of a cartel or design in front of the class is fine. Nothing depends on drawing: [shared documents](../../luffy/references/shared-documents.md) «No drawing». Never role-plays, dramatizations or debates (charades and mimed concepts are allowed). Diagnostics and other technical depth are never a default and appear only when the theme's own essential points call for them. For each chosen format, verify **objective → instructions → observable evidence → rubric**. Practice rubrics use only complete/partial/absent 3/2/0 bands, with a maximum of three times the actual criterion count, and criteria that are never ambiguous (exact counts, ranges or named elements; see [checks](../../luffy/references/quality-checks.md) gate 3).
 
 ## Expanded stock (creator, 2026-10-12)
 
@@ -65,8 +64,8 @@ Individual or written
 
 Pairs or groups
 - Case study with a short presentation of how they approached it.
-- Poster or infographic with cardboard and markers, presented by each group.
-- Gallery with presentation: each group presents its poster or design briefly in front of it; classmates then leave a strength and a question on sticky notes.
+- Cartel (cartulina y marcadores), presented by each group.
+- Gallery with presentation: each group presents its cartel or design briefly in front of it; classmates then leave a strength and a question on sticky notes.
 - Expert jigsaw: each member learns one part and teaches it to the group.
 - Paper design: a prototype of a solution or an alert screen.
 - Paper escape room: chained challenges; each answer unlocks the next.
@@ -75,7 +74,6 @@ Pairs or groups
 
 Whole class, led by the teacher
 - Charades: card on the forehead; the group describes, the guesser asks.
-- Pictionary: draw the concept on the board.
 - Who am I?: progressive clues about a concept.
 - Four corners / opinion line: move to the corner or point of the line matching the answer and justify it.
 - Stations circuit: short challenges posted around the room, groups rotate.
@@ -100,7 +98,6 @@ Individual
 - Diagrama de causa-efecto (espina de pescado), árbol de ideas, diagrama del por qué, correlaciones.
 - Analogías, ecuación de colores (explain a procedure step by step with colours), mnemotecnia.
 - Anagramas and crucigramas: vocabulary.
-- Historieta: a short comic strip that shows a process or a case.
 - Fichas de trabajo, completamiento de frases, del minuto en la cuartilla (one-minute written recap).
 - Scamper: improve a supplied product or process with its seven questions.
 
@@ -114,7 +111,7 @@ Pairs or groups
 - Rompecabezas (jigsaw): each member learns one part and teaches it.
 - Júntate, piensa y comparte (think-pair-share).
 - El tour de bases: challenge stations around the room.
-- Galería de aprendizaje: posters on the walls, classmates review them.
+- Galería de aprendizaje: carteles on the walls, classmates review them.
 - El semáforo: classify statements or situations by how reliable or safe they are.
 - La línea de tiempo, friso (ordered sequence of images), el tendedero (cards hung in order on a string).
 - Método 635, 4x4x4 and lluvia de ideas or escritura de ideas: idea generation with a supplied problem.

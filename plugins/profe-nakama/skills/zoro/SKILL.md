@@ -30,8 +30,8 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **25 to 35 points,** spread as evenly as possible among the learning outcomes; explain where leftover points go.
 - **Two blocks:** block 1 (quick to grade) holds most of the points, and multiple choice carries 10 to 15; block 2 (reading and analysis) always exists but stays smaller.
 - **Instruments by content analysis,** never by taste, never just to fill; no written production.
-- **Unambiguous answers:** no question admits two different correct answers; rubrics and checklists never use vague words.
-- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
+- **Unambiguous answers:** no question admits two different correct answers; rubrics and checklists never use vague words. The answer sheet is strictly valid and complete, with no page limit (luffy [shared documents](../luffy/references/shared-documents.md) «Correct answers»).
+- **Never drawing** to show knowledge (luffy [shared documents](../luffy/references/shared-documents.md) «No drawing»); labelling a given figure is fine. `exam_docx.py` refuses an instruction that asks to draw.
 
 ## Steps
 

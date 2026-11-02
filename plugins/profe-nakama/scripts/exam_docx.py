@@ -22,7 +22,7 @@ from page_footer import empty_footer, page_bar
 from header import base_document, set_crest
 from docx.enum.section import WD_SECTION
 import datetime
-from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, keep,
+from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, answer_list, check_drawing, correspondence_table, inline_numbering, keep,
                            keep_table, new_page, page_break, para, set_font, shade, word_box)
 from practice_docx import rubric_table as shared_rubric
 from language import spanish
@@ -48,6 +48,16 @@ PERFORMANCE_INSTRUCTIONS = ["Lea cuidadosamente las instrucciones de cada parte 
                             "Guarde su trabajo con frecuencia para no perder avances.",
                             "Entregue cada archivo con el nombre y en el lugar que indica cada parte.",
                             "Se debe contestar de acuerdo con el material de clases y tareas del OneDrive."]
+
+
+def exam_answer(doc, label, answer):
+    """One answer of the sheet: inline, or its label alone above a numbered list (creator, 2026-10-25)."""
+    if isinstance(answer, list):
+        if label:
+            para(doc, label, after=2)
+        answer_list(doc, answer, indent=0)
+    else:
+        para(doc, f"{label} {answer}".strip(), after=2)
 
 
 def part_points(part):
@@ -121,6 +131,11 @@ def rubric_table(doc, crit, levels):
 
 
 def build(spec, out):
+    check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
+    inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
+        [part.get("respuesta") for part in spec["partes"] if part["tipo"] == "ejecucion"]
+    if any(inline_numbering(a) for a in inline):
+        sys.exit("Respuesta con numeración seguida en un solo párrafo: escríbala como lista (creator, 2026-10-25).")
     doc = start(spec)
     total = sum(part_points(p) for p in spec["partes"])
     assert total == spec["total"], ("total de puntos", total, spec["total"])
@@ -184,9 +199,11 @@ def build(spec, out):
                     if k < len(it["opciones"]) - 1:
                         keep(p)
         elif t == "correspondencia":
-            # MEP: one parenthesis per statement, aligned vertically between the two identified columns.
-            answer_table(doc, {"encabezados": part.get("columnas", ["Columna A", "", "Columna B"]),
-                               "filas": [[a, "(       )", b] for a, b in part["filas"]], "anchos": [1.9, 0.7, 4.3]})
+            # Concepts with a random symbol, descriptions without letters (creator, 2026-10-25).
+            try:
+                part["respuesta"] = correspondence_table(doc, part["filas"], part.get("columnas", ["Columna A", "", "Columna B"]))
+            except ValueError as exc:
+                sys.exit(str(exc))
         elif t == "identificacion":
             keep(para(doc, after=0)).add_run().add_picture(part["imagen"], width=Inches(part.get("ancho", 6.5)))
             if part.get("lista"):   # only at easy difficulty (exam.md)
@@ -261,17 +278,18 @@ def build(spec, out):
             for it in part["items"]:
                 q += 1
                 para(doc, f"**{q}.** {it['opciones'][it['correcta']]}", after=2)
-        elif t in ("correspondencia", "identificacion"):
-            para(doc, part["respuesta"] if t == "correspondencia" else
-                 "; ".join(f"{i}. {r}" for i, r in enumerate(part["respuestas"], 1)) + ".", after=2)
+        elif t == "correspondencia":
+            para(doc, part["respuesta"], after=2)
+        elif t == "identificacion":
+            answer_list(doc, part["respuestas"], indent=0)
         elif t == "ejercicios":
             for k, it in enumerate(part["items"], 1):
-                para(doc, f"**Ejercicio {k}.** {it['respuesta']}", after=2)
+                exam_answer(doc, f"**Ejercicio {k}.**", it["respuesta"])
         elif t == "caso":
             for it in part["items"]:
-                para(doc, f"**{it['letra']})** {it['respuesta']}", after=2)
+                exam_answer(doc, f"**{it['letra']})**", it["respuesta"])
         elif t == "ejecucion":
-            para(doc, part["respuesta"], after=2)
+            exam_answer(doc, "", part["respuesta"])
     doc.core_properties.title = f"Examen - {spec['unidad']}"
     center_all(doc)
     doc.save(out)

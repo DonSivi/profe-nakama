@@ -24,7 +24,7 @@ The spec stores a fingerprint of every book theme it summarises (`fuente`). When
 
 ## Workflow
 
-The summary is generated only once the whole Antología is approved (every learning outcome). When the Antología is finished, ask the user exactly: «¿Deseas generar el resumen de la Antología?». On yes, build the complete summary (every learning outcome with Antología text) in one go, check it and deliver it (creator, 2026-10-15; the RA-by-RA review was only to settle the style). Output: `resumen/Resumen <Unit title>.docx`.
+The summary is generated only once the whole Antología is approved (every learning outcome). When the Antología is finished, luffy offers it; on yes, build the complete summary (every learning outcome with Antología text) in one go, check it and deliver it (creator, 2026-10-15; the RA-by-RA review was only to settle the style). Output: `resumen/Resumen <Unit title>.docx`.
 
 ## Closing message (creator, 2026-10-15)
 
@@ -33,12 +33,8 @@ The summary is generated only once the whole Antología is approved (every learn
 
 ## Expanding at the teacher's request (creator, 2026-10-15)
 
-- While the Antología is still being built, its content can be expanded or changed freely, with no warning: nothing depends on it yet (creator, 2026-10-15). The warning applies only to the parts that already have dependent materials, e.g. an RA whose practice was already built while a later RA is still being written.
 - Even when the teacher names the RA or theme to expand, fill it only with relevant content from the Antología that adds to the student's learning; never fill just to reach a page count.
 - The summary cannot hold more than the Antología says. If the requested expansion exceeds what the Antología has on that theme (e.g. a theme that takes 2 pages in the Antología and a request for 4 pages of summary), say so plainly and offer the choice:
   1. an analysed alternative (another theme or RA where expanding adds more), or
   2. expanding the Antología on that theme first (with the teacher's approval, following the book rules), and then the summary.
-  Before the teacher decides, explain the implications in plain words: if the presentation, practices, questionnaires, project, exam or summary already exist, expanding the Antología may trigger a review of those materials to keep every instrument consistent with it (name which ones exist), so the teacher decides knowing the extra work it may bring.
-- If the Antología is expanded, check what else depends on it and tell the teacher, in plain words:
-  - **Presentation:** if it already exists, the new content is not in it; ask whether to add it.
-  - **Practices, questionnaires, project, exam:** for each one that exists, judge whether the new content deserves to be covered or what already exists is enough. If it deserves it, say what might need to be reworded or added, and change nothing without the teacher's approval.
+- Expanding the Antología, and what it means for the materials already made: [Antología](anthology.md) «Expanding the Antología after other materials exist».

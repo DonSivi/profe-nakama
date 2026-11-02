@@ -2,11 +2,14 @@
 
 Usage: python3 language.py file.docx|file.pptx ...          rewrite every language mark to Spanish (es-CR)
        python3 language.py --check file.docx|file.pptx ...  only report; exits 1 if any other language remains
+                                                            or a word that is always replaced is still there
 
 Word: the document defaults (python-docx's base template says en-US, so a document without its own language
 mark is proofed as English), styles, runs and the theme font language. PowerPoint: runs, paragraph ends,
 default text styles of slides, layouts, masters, charts and the presentation. Only language attributes are
-touched; nothing else in the file changes.
+touched; nothing else in the file changes, except the classroom vocabulary of Costa Rica (creator, 2026-11-01):
+«póster» is always replaced by «cartel» in the text, and words that may be a regionalism of another country but are
+also ordinary words («monos», also the animal) are only reported («REVISAR»), never replaced.
 """
 import re
 import shutil
@@ -20,12 +23,56 @@ LANG = "es-CR"
 _W_LANG = re.compile(rb'(<w:(?:lang|themeFontLang)\b[^>]*?\bw:(?:val|eastAsia|bidi)=")([^"]*)(")')
 _A_LANG = re.compile(rb'(<a:(?:rPr|endParaRPr|defRPr)\b[^>]*?\b(?:lang|altLang)=")([^"]*)(")')
 _DOC_DEFAULT_RPR = re.compile(rb"(<w:rPrDefault>\s*<w:rPr>)(.*?)(</w:rPr>)", re.S)
+# Text of Word and DrawingML runs: the only place where words are replaced or looked for.
+_TEXT = re.compile(rb"(<(?:w|a):t\b[^>]*>)([^<]*)(</(?:w|a):t>)")
+_WB = r"(?<![\wÁÉÍÓÚÑÜáéíóúñü])"
+_WE = r"(?![\wÁÉÍÓÚÑÜáéíóúñü])"
+# Always replaced (singular, plural): «póster» is an advertising poster in Costa Rica; what students make with
+# cardboard and markers is a «cartel» (creator, 2026-10-25).
+REPLACE = re.compile(_WB + r"(p[óo]ster(?:e?s)?)" + _WE, re.I)
+# Only reported: «monos» for hand-made drawings is a regionalism, but «mono» is also the animal (creator, 2026-11-01).
+REVIEW = re.compile(_WB + r"(monos)" + _WE, re.I)
+
+
+def _cartel(m):
+    word = m.group(1)
+    new = "carteles" if word.lower().endswith("s") else "cartel"
+    if word.isupper():
+        return new.upper()
+    return new.capitalize() if word[0].isupper() else new
+
+
+def _texts(data):
+    return [m.group(2).decode("utf-8", "replace") for m in _TEXT.finditer(data)]
+
+
+def _matches(path, rx):
+    out = {}
+    with zipfile.ZipFile(path) as z:
+        for name in z.namelist():
+            if name.endswith(".xml"):
+                for text in _texts(z.read(name)):
+                    for m in rx.finditer(text):
+                        out[m.group(1).lower()] = out.get(m.group(1).lower(), 0) + 1
+    return out
+
+
+def to_replace(path):
+    """{word: count} of words that are always replaced and are still in the text (e.g. «póster»)."""
+    return _matches(path, REPLACE)
+
+
+def to_review(path):
+    """{word: count} of words to review by hand, never replaced (e.g. «monos»)."""
+    return _matches(path, REVIEW)
 
 
 def _fix(name, data):
     if not name.endswith(".xml"):
         return data
     data = _W_LANG.sub(lambda m: m.group(1) + LANG.encode() + m.group(3), data)
+    data = _TEXT.sub(lambda m: m.group(1) + REPLACE.sub(_cartel, m.group(2).decode("utf-8")).encode("utf-8")
+                     + m.group(3), data)
     # Several attributes per element: run the pattern until nothing changes.
     for _ in range(3):
         new = _A_LANG.sub(lambda m: m.group(1) + LANG.encode() + m.group(3), data)
@@ -81,9 +128,17 @@ if __name__ == "__main__":
     bad = False
     for f in files:
         left = foreign(f) if check else spanish(f)
+        words = to_replace(f) if check else {}
         if left:
             bad = True
             print(f"FALLA {f}: idiomas que no son español: {left}")
-        else:
+        if words:
+            bad = True
+            print(f"FALLA {f}: palabras que se reemplazan («póster» → «cartel»; corra sin --check): {words}")
+        if not left and not words:
             print(f"OK {f}: todo en español")
+        review = to_review(f)
+        if review:
+            print(f"REVISAR {f}: {review}: si nombra dibujos hechos a mano, llámelos por su nombre "
+                  "(«dibujos hechos a mano»); si es el animal, está bien")
     sys.exit(1 if bad else 0)

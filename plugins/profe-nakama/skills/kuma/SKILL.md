@@ -19,14 +19,12 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 - **Only what the review offers is removed.** `scripts/cleanup.py remove` refuses any other path; never delete anything by hand.
 - **Ask before removing anything that is not safe**, one question for the whole list.
 - **When the teacher asks for the cleaning, everything goes to the Trash** (`--trash`), never deleted for good, so it can be recovered. After an approved stage, the temporary files are deleted directly (they are rebuilt whenever needed).
-- **Talk to the teacher, not about the machinery:** in plain words, what it is and how much space it frees; never paths of the plugin, tool names or codes.
 - Never open a terminal for the teacher, and never ask them to delete anything themselves.
 
 ## After an approved stage (called by luffy)
 
 1. Find the topic's hidden folder: `scripts/topic.py find "<material folder>"`.
 2. Run `scripts/cleanup.py clean-safe "<hidden folder>"`.
-3. Say nothing unless it freed more than 50 MB; then one line, e.g. «Kuma liberó 120 MB de archivos temporales.».
 
 ## When the teacher asks
 
@@ -42,4 +40,4 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 
 ## Output
 
-After an approved stage: nothing, or one line when it freed more than 50 MB. When the teacher asked: how many files went to the Trash and how much space was freed, or «Todo estaba limpio.».
+After an approved stage: only «Ordené los archivos de trabajo que ya no hacían falta. Tus documentos no se tocaron.», with no counts or details (creator, 2026-10-28). When the teacher asked: how many files went to the Trash and how much space was freed, or «Todo estaba limpio.».

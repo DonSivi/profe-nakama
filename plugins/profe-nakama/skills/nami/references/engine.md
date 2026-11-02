@@ -22,10 +22,16 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH
 Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentation/`, as three parts:
 
 1. **Design** (`diseno.py`): the chosen system as tokens and the design's own pieces.
-   - `pptx_engine.use_design(fonts_dir=<fonts>, title_font=…, title_bold_font=…, body_font=…, body_bold_font=…, ink=…, soft_ink=…, accent=…, background=<fill>, photo_frame=<fill>, light=…, images=<image folder>, alt={…}, pending={…})`.
+   - `pptx_engine.use_design(fonts_dir=<fonts>, title_font=…, title_bold_font=…, body_font=…, body_bold_font=…, ink=…, soft_ink=…, accent=…, background=<base background>, inverted={"background": …, "ink": …, "soft_ink": …}, photo_frame=<fill>, light=…, palette=[<the system's other colours>], images=<image folder>, alt={…}, pending={…})`.
+   - `content_size`: the content text size of the system (22, or 20 for a larger or sturdier typeface); `body(...)` takes it, so every slide uses the same. A less important note is a shape named «Nota…».
+   - The base background: a colour, a gradient `("l", angle, stops)` / `("r", stops)`, noise `("n", <base>, amount 0–1[, where])`, blur `("d", <base>, [(x, y, radius, colour, opacity)…], blur px)` or the design's own image `("i", <file>)` for textures and shapes. The base of noise and blur is any other background, so they mix (noise over a blur over a gradient); `where` limits the grain with a ramp of strengths 0–1, e.g. `("l", 0, [(0, 0), (100, 1)])` from clean to grainy, or `("r", [(0, 1), (60, 0)], (20000, 30000, 20000, 30000))` a grainy zone. Noise, blur and images are drawn once and shared by every slide.
+   - `inverted`: its background may use another resource than the base; inverting turns a dark main tone light, or a light one dark.
+   - The inverted fields: the design fields an inverted slide changes (at least `background`, plus the text colours); the engine swaps them while that slide is built.
+   - A highlighted word: `R(text, size, …, highlight=<a palette colour>)`; any other colour stops the build.
    - Plus the design's own components (cards, labels, frames, motifs), built with the engine's primitives.
+   - Centring on the visible letters: `numbered_disc(shapes, cx, cy, n, d, size, fill, color)`, `center_ink(text box)` for a label in its chip, `align_marker(marker, text box)` and `first_line_middle(text box)` for markers beside a text.
    - Optionally `color_fix` for photos, and `pending_frame` for the design's own replaceable frame.
-2. **Content** (`contenido.py`): the approved storyboard as a list of slides: `{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto", "builds", and the fields its builder reads}`. Text is transcribed from the approved proposal without changing words.
+2. **Content** (`contenido.py`): the approved storyboard as a list of slides: `{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto", "builds", and the fields its builder reads}`. A content slide also names its learning outcome in "ra" (its number), `"fondo": "invertido"` when it takes the inverted background, and lists its resources in "recursos" (text aside), e.g. `["tarjetas:invertida", "imagen"]`: cards and chips name their design, «candidato» marks content that could have gone in chips; the build stops without them and the checks compare them slide by slide, and report an outcome without an image slide or an inverted background. Text is transcribed from the approved proposal without changing words.
 3. **Builders** (`diapositivas.py`): one function per slide key, `fn(sl, c)`. Each one composes that slide for its idea (rules in [diseño de diapositivas](slide-design.md)), sets the title with `sl.title(...)`, and lists the build steps in reading order with `sl.click(...)` (a click group) or `sl.then(...)` (an explanation that follows automatically). Name the effect when it matters, e.g. `kind="zoom"` for a key figure or `kind="float-up"` for an arriving step; the default is a fade.
 
 ### Conventions the checks rely on
@@ -41,14 +47,12 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 2. **Before showing it:**
    - render every slide with `preview.py` into `<hidden>/previews/` and look at each one (kuma removes the previews after the approval);
    - run `pptx_checks.py --fonts <fonts> --out-of-scope "<terms the unit does not teach>"` and `content_checks.py <deck.pptx>`;
-   - fix and rebuild while the teacher has not touched the file.
-3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result, back up the teacher's file with `backup.py save` and replace it.
+   - fix and rebuild while the teacher has not touched the file;
+   - **the checks are a gate, not advice (creator, 2026-10-26):** the deck reaches the teacher only when `pptx_checks.py` ends with 0. At most 2 rounds of fixing; if it still fails, do not deliver: return «## Necesita al docente» listing what is left, in plain words.
+3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result (the same gate: `pptx_checks.py` ends with 0), back up the teacher's file with `backup.py save` and replace it.
 4. Keep the credits list in step with the images actually used.
 
 ## Images and icons
 
-- **Photos:**
-  - `free_images.py openverse-search|openverse-download|unsplash-search|unsplash-download|commons|direct …` into the job's image folder; free licences only. Look at the contact sheet of each search before choosing.
-  - Look at every candidate before placing it (rules in [diseño de diapositivas](slide-design.md) «Image quality»).
-  - Without a suitable image, the slide gets a labelled replaceable frame.
-- **Icons:** one set for the whole deck, downloaded once into the topic's hidden folder with its licence. Call `pptx_icons.use_icons(<folder>)` before using them.
+- **Photos:** a second stage with its own subagent and rules, [imágenes](images.md). The deck stage leaves a labelled pending frame per planned image and writes the handoff with `presentation_pptx.write_pending`.
+- **Icons:** the design system's set and style, `pptx_icons.use_icon_set(<set>, <style>)` before drawing them; names by word with `pptx_icons.py find <set> <style> <word>…` (English names). Each icon is fetched once into the shared folder `~/.profe-nakama/icons/`; the deck checks report icons of more than one set. Decks made before the fixed sets keep `use_icons(<folder>)`.

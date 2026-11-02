@@ -479,7 +479,7 @@ def main(argv):
             return 3
         return 0
     import benchmark_report
-    runs = load(args.results)["runs"]
+    runs = [benchmark_report.fair(r) for r in load(args.results)["runs"]]   # without the creator's environment
     benchmark_report.write_html(runs, args.html)
     benchmark_report.update_readme(runs, args.readme)
     print(args.html)

@@ -1,7 +1,8 @@
 ---
 name: zoro
 description: "Designs and builds the unit exam with its distribution page and answer sheet. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
-model: inherit
+model: opus
+effort: medium
 skills:
   - profe-nakama:zoro
 ---

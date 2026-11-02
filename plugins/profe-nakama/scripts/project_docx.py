@@ -19,7 +19,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 from header import base_document, set_crest
-from practice_docx import C, HEADER_FILL, L, add_runs, bullet, keep, new_page, page_break, para, rubric_table, set_font, shade, student_block
+from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, student_block
 from language import spanish
 from table_style import center_all
 from stamp import apply
@@ -44,6 +44,7 @@ def start(spec):
 
 
 def build(spec, group, out):
+    check_drawing(spec)   # never an activity that depends on drawing (creator, 2026-10-25)
     doc = start(spec)
     total = 3 * len(spec["rubrica"])
     para(doc, "Proyecto", bold=True, size=16, align=C, after=8)

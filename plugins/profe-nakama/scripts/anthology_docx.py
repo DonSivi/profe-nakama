@@ -6,7 +6,8 @@ breaks, table-of-contents numbers and the page check, whose findings robin fixes
 The spec holds what is particular to each job (skills/robin/references/anthology.md):
   {"unidad": "<literal unit title>", "colegio": "...", "docente": "...", "escudo": "<crest image or null>",
    "portada_titulo": "<cover title, may contain \n>" (default: unidad),
-   "portada_subtitulo": "<subárea>\n<nivel>", "portada_docente": true,
+   "portada_subtitulo": "<subárea or especialidad>", "portada_anio": "<nivel, e.g. Undécimo año>", "portada_docente": true,
+   (an older "portada_subtitulo" of two lines gives its last line as the year)
    "resultados": [{"numero": 1, "texto": "<literal learning outcome>", "temas": [1, 2, 3]}, ...]}
 A delivered Antología belongs to the teacher: later changes are made in place (after `backup.py save`),
 never by rebuilding it; the build refuses to overwrite an existing file without --replace.
@@ -344,16 +345,31 @@ def build(source, output):
     r = cover.add_run(SPEC.get("portada_titulo") or SPEC["unidad"])
     cover.alignment = WD_ALIGN_PARAGRAPH.LEFT
     r.font.bold = True; r.font.size = Pt(31)
-    subtitle = doc.add_paragraph(SPEC["portada_subtitulo"])
+    # Cover (creator, 2026-10-25): title; subárea or especialidad; a blank line; «Docente: …»; and the year alone,
+    # centred at the foot of the cover, above the page number.
+    sub_lines = SPEC["portada_subtitulo"].split("\n")
+    year = SPEC.get("portada_anio") or (sub_lines.pop() if len(sub_lines) > 1 else None)
+    subtitle = doc.add_paragraph("\n".join(sub_lines))
     subtitle.paragraph_format.space_after = Pt(24)
     subtitle.alignment = WD_ALIGN_PARAGRAPH.LEFT
     for r in subtitle.runs:
         r.font.size = Pt(13)
     if SPEC.get("portada_docente", True):
-        # The teacher under the level, same size (as approved on the IdT cover).
         size = subtitle.runs[-1].font.size
         subtitle.add_run().add_break()
+        subtitle.add_run().add_break()
         subtitle.add_run(f"Docente: {SPEC['docente']}").font.size = size
+    if year:
+        foot = doc.add_paragraph()
+        foot.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        foot.add_run(year).font.size = Pt(13)
+        frame = OxmlElement("w:framePr")
+        for k, v in (("w", "9360"), ("hAnchor", "margin"), ("xAlign", "center"), ("vAnchor", "margin"),
+                     ("yAlign", "bottom"), ("wrap", "around")):
+            frame.set(qn("w:" + k), v)
+        ppr = foot._p.get_or_add_pPr()
+        style = ppr.find(qn("w:pStyle"))
+        ppr.insert(1 if style is not None else 0, frame)
     toc = doc.add_paragraph("Contenido", "Title")
     toc.paragraph_format.page_break_before = True
     toc.paragraph_format.space_after = Pt(18)

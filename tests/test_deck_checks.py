@@ -125,6 +125,22 @@ class ImageAndCard(unittest.TestCase):
         box(sl, "Fondo barra", 72, 124, 600, 500)
         self.assertEqual(c.check_image_card(prs), [])
 
+    def photo(self, made_from):
+        import numpy as np
+        detail = Image.fromarray(np.random.default_rng(1).integers(0, 255, (made_from[1], made_from[0], 3), dtype=np.uint8))
+        buf = io.BytesIO()
+        detail.resize((1200, 900), Image.BICUBIC).save(buf, "PNG")
+        buf.seek(0)
+        prs = deck()
+        slide(prs).shapes.add_picture(buf, 100 * PX, 100 * PX, 600 * PX, 450 * PX)
+        return prs
+
+    def test_a_photo_enlarged_from_a_small_one_is_reported(self):
+        self.assertEqual(len(c.check_image_sharpness(self.photo((150, 112)))), 1)
+
+    def test_a_sharp_photo_passes(self):
+        self.assertEqual(c.check_image_sharpness(self.photo((1200, 900))), [])
+
     def test_low_resolution_images_are_reported(self):
         prs = deck()
         picture(slide(prs), 100, 100, 546, 594, px=(440, 479))
@@ -186,6 +202,66 @@ class SlideCounts(unittest.TestCase):
 
 
 @unittest.skipUnless((FONTS / "Arial.ttf").exists(), "the glyph check measures with the macOS Arial files")
+def words(n):
+    return " ".join(f"palabra{i}" for i in range(n))
+
+
+class TextLoad(unittest.TestCase):
+    """Text per slide (slide-design.md): 80 words at most, no table beside half a slide of text, one content size."""
+
+    def test_more_than_80_words_under_the_title_are_reported(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", words(10), 72, 40, 1100, 60, 34)
+        text(sl, "Texto", words(50), 72, 150, 560, 300, 22)
+        text(sl, "Tarjeta", words(31), 700, 150, 500, 300, 22)
+        self.assertEqual([f[2] for f in c.check_text_load(prs)], ["81 palabras sin contar el título: máximo 80"])
+
+    def test_80_words_pass(self):
+        prs = deck()
+        text(slide(prs), "Texto", words(80), 72, 150, 560, 400, 22)
+        self.assertEqual(c.check_text_load(prs), [])
+
+    def table_slide(self, n_words, rows):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Texto", words(n_words), 72, 150, 560, 200, 22)
+        sl.shapes.add_table(rows, 2, 700 * PX, 150 * PX, 500 * PX, rows * 40 * PX)
+        return [f[2] for f in c.check_text_beside_table(prs)]
+
+    def test_a_table_beside_half_a_slide_of_text_is_reported(self):
+        self.assertEqual(self.table_slide(40, 3), ["40 palabras de texto y una tabla: va en dos diapositivas"])
+
+    def test_a_one_row_table_or_less_text_passes(self):
+        self.assertEqual(self.table_slide(40, 2), [])
+        self.assertEqual(self.table_slide(39, 3), [])
+
+    def content(self, *sizes, name="Texto"):
+        prs = deck()
+        for z in sizes:
+            text(slide(prs), name, words(20), 72, 150, 560, 300, z)
+        return [f[2] for f in c.check_content_size(prs)]
+
+    def test_content_in_one_size_from_20_passes(self):
+        self.assertEqual(self.content(22, 22, 22), [])
+        self.assertEqual(self.content(20, 20), [])
+
+    def test_content_in_another_size_than_the_rest_is_reported(self):
+        self.assertEqual(self.content(22, 20, 22), ["texto de contenido a 20 pt; el resto va a 22 pt"])
+
+    def test_content_under_20_points_is_reported(self):
+        self.assertEqual(self.content(18, 18), ["texto de contenido a 18 pt: mínimo 20"] * 2)
+
+    def test_notes_titles_and_short_labels_play_by_their_own_rules(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Texto", words(20), 72, 150, 560, 300, 22)
+        text(sl, "Nota al pie", words(20), 72, 500, 900, 80, 18)
+        text(sl, "Título", words(16), 72, 40, 1100, 80, 34)
+        text(sl, "Etiqueta", words(3), 700, 150, 200, 40, 16)
+        self.assertEqual(c.check_content_size(prs), [])
+
+
 class SectionNumber(unittest.TestCase):
     def setUp(self):
         c.use_fonts(FONTS)
@@ -200,6 +276,362 @@ class SectionNumber(unittest.TestCase):
         tf.paragraphs[0].alignment = PP_ALIGN.CENTER
         tf.margin_top, tf.margin_bottom, tf.margin_left, tf.margin_right = top_inset * PX, 0, 0, 0
         return prs
+
+    def small_badge(self, shift_px):
+        prs = deck()
+        sl = slide(prs)
+        box(sl, "Círculo", 72, 51, 32, 32)
+        tb = text(sl, "Número", "3", 72, 51 + shift_px, 32, 32, 16)
+        tb.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tb.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+        tb.text_frame.margin_top = tb.text_frame.margin_bottom = tb.text_frame.margin_left = tb.text_frame.margin_right = 0
+        return prs
+
+    def test_a_small_badge_number_off_centre_is_reported(self):
+        found = c.check_number_centering(self.small_badge(6))
+        self.assertEqual(len(found), 1)
+        self.assertIn("«3» no centrado", found[0][2])
+
+    def test_a_small_number_with_no_frame_is_not_checked(self):
+        prs = deck()
+        text(slide(prs), "Dato", "7", 72, 51, 60, 40, 16)
+        self.assertEqual(c.check_number_centering(prs), [])
+
+    def bullet_and_text(self, marker_top):
+        prs = deck()
+        sl = slide(prs)
+        box(sl, "Viñeta", 72, marker_top, 12, 12)
+        tb = text(sl, "Texto", "Genera ideas nuevas y útiles para el negocio", 100, 50, 500, 120, 24)
+        tb.text_frame.vertical_anchor = MSO_ANCHOR.TOP
+        tb.text_frame.margin_top = tb.text_frame.margin_bottom = 0
+        return prs
+
+    def test_a_bullet_below_its_first_line_is_reported_and_its_offset_fixes_it(self):
+        prs = self.bullet_and_text(80)
+        found = c.check_marker_alignment(prs)
+        self.assertEqual(len(found), 1)
+        mk = [s for s in prs.slides[0].shapes if s.name == "Viñeta"][0]
+        mk.top = int(mk.top + found[0][3] * PX)
+        self.assertEqual(c.check_marker_alignment(prs), [])
+
+    def arrow_and_text(self, y):
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Paso", "Definir el problema que vale la pena resolver", 100, 100, 400, 60, 20)
+        c_ = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, int(80 * PX), int(y * PX), int(600 * PX), int(y * PX))
+        c_.name = "~Enlace"
+        return prs
+
+    def test_an_arrow_across_a_text_is_reported(self):
+        found = c.check_arrows_over_text(self.arrow_and_text(120))
+        self.assertEqual(len(found), 1)
+        self.assertIn("flecha encima del texto", found[0][2])
+
+    def test_an_arrow_clear_of_the_text_passes(self):
+        self.assertEqual(c.check_arrows_over_text(self.arrow_and_text(200)), [])
+
+    def subtitle_over_boxes(self, box_top):
+        prs = deck()
+        sl = slide(prs)
+        tb = text(sl, "Subtítulo", "Economía lineal", 72, 300, 300, 30, 18)
+        tb.text_frame.margin_top = tb.text_frame.margin_bottom = 0
+        box(sl, "Extraer", 72, box_top, 200, 50)
+        return prs
+
+    def test_a_subtitle_glued_to_its_boxes_is_reported(self):
+        self.assertEqual(len(c.check_subtitle_air(self.subtitle_over_boxes(330))), 1)
+
+    def test_a_subtitle_with_air_passes(self):
+        self.assertEqual(c.check_subtitle_air(self.subtitle_over_boxes(350)), [])
+
+    def table(self, rows, cols=2, width=250):
+        """A native table of `rows` × `cols`, every cell holding `text` (a function of row and column)."""
+        prs = deck()
+        sl = slide(prs)
+        frame = sl.shapes.add_table(len(rows), cols, 72 * PX, 150 * PX, cols * width * PX, len(rows) * 50 * PX)
+        for r, texts in enumerate(rows):
+            for col, t in enumerate(texts):
+                frame.table.cell(r, col).text = t
+        return [f[2] for f in c.check_table_text(prs)]
+
+    def test_a_short_table_passes(self):
+        self.assertEqual(self.table([["Criterio", "Peso"], ["Costo", "30%"], ["Demanda", "40%"]]), [])
+
+    def test_a_cell_of_more_than_two_lines_is_reported(self):
+        long = "Inscribirse ante la municipalidad y el ministerio antes de abrir el local al público en general"
+        self.assertEqual(self.table([["Trámite", "Qué hacer"], ["Patente", long]]),
+                         ["una celda ocupa 5 líneas (máximo 2): va en otro componente"])
+
+    def test_a_table_of_more_than_sixty_words_is_reported(self):
+        rows = [["Uno dos tres", "cuatro cinco seis"] for _ in range(11)]
+        self.assertEqual(self.table(rows, width=400), ["la tabla tiene 66 palabras (máximo 60): va en otro componente"])
+
+    def italic(self, sentence, italic=True):
+        prs = deck()
+        tb = text(slide(prs), "Destacado", sentence, 72, 300, 500, 120)
+        for run in tb.text_frame.paragraphs[0].runs:
+            run.font.italic = italic
+        return c.check_long_italic(prs)
+
+    LONG = "Ser emprendedor es una actitud: buscar oportunidades, asumir riesgos con cuidado y aprender de cada intento."
+
+    def test_an_italic_paragraph_of_two_or_more_lines_is_reported(self):
+        self.assertEqual([f[2] for f in self.italic(self.LONG)],
+                         ["párrafo en cursiva de 4 líneas: la cursiva ocupa una línea como máximo"])
+
+    def test_an_italic_line_passes(self):
+        self.assertEqual(self.italic("Una actitud, no un título."), [])
+
+    def test_the_same_paragraph_without_italics_passes(self):
+        self.assertEqual(self.italic(self.LONG, italic=False), [])
+
+    def flow(self, order):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        a = box(sl, "Caja 1", 72, 100, 100, 50)
+        b = box(sl, "Caja 2", 300, 100, 100, 50)
+        ar = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, int(172 * PX), int(125 * PX), int(300 * PX), int(125 * PX))
+        ar.name = "~Enlace"
+        named = {"a": a, "ar": ar, "b": b}
+        pptx_engine.add_builds(sl, [dict(trig="click", kind=None, shapes=[named[k] for k in order])])
+        return prs
+
+    def test_animation_in_flow_order_passes(self):
+        self.assertEqual(c.check_flow_order(self.flow(["a", "ar", "b"])), [])
+
+    def test_an_arrow_before_its_source_box_is_reported(self):
+        found = c.check_flow_order(self.flow(["ar", "a", "b"]))
+        self.assertEqual([f[2] for f in found], ["la flecha entra antes que «Caja 1», de donde sale"])
+
+    def test_an_arrow_without_its_own_animation_is_reported(self):
+        found = c.check_flow_order(self.flow(["a", "b"]))
+        self.assertEqual([f[2] for f in found], ["flecha sin animación propia entre elementos animados"])
+
+    def grouped(self, separate):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        g = sl.shapes.add_group_shape()
+        g.name = "Pasos"
+        first = g.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, 72 * PX, 100 * PX, 200 * PX, 80 * PX)
+        first.text_frame.text = "Extraer"
+        if separate:    # two boxes and the arrow between them, all in one group
+            g.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 272 * PX, 140 * PX, 400 * PX, 140 * PX)
+            g.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, 400 * PX, 100 * PX, 200 * PX, 80 * PX).text_frame.text = "Producir"
+        else:           # one card: its title and its text inside its box
+            text_in = g.shapes.add_textbox(90 * PX, 140 * PX, 160 * PX, 30 * PX)
+            text_in.text_frame.text = "Se sacan los recursos"
+        pptx_engine.add_builds(sl, [dict(trig="click", kind=None, shapes=[g])])
+        return prs
+
+    def test_elements_animated_as_one_block_are_reported(self):
+        found = c.check_block_motion(self.grouped(True))
+        self.assertEqual([f[2] for f in found], ["3 elementos entran juntos, con una sola animación"])
+
+    def test_a_card_animated_as_one_passes(self):
+        self.assertEqual(c.check_block_motion(self.grouped(False)), [])
+
+    def intro(self, table_auto):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        prs = deck()
+        sl = slide(prs)
+        title = text(sl, "Título", "Trámites", 72, 40, 600, 50, 36)
+        intro = text(sl, "Introducción", "Antes de abrir hay que hacer estos trámites:", 72, 100, 900, 40)
+        row1 = box(sl, "Fila 1", 72, 200, 900, 40)
+        row2 = box(sl, "Fila 2", 72, 240, 900, 40)
+        steps = [dict(trig="auto", kind=None, shapes=[title, intro] + ([row1] if table_auto else []))]
+        steps += [dict(trig="click", kind=None, shapes=[sh]) for sh in ([row2] if table_auto else [row1, row2])]
+        pptx_engine.add_builds(sl, steps)
+        return prs
+
+    def test_an_intro_left_alone_waiting_for_a_click_is_reported(self):
+        found = c.check_intro_alone(self.intro(False))
+        self.assertEqual([f[2] for f in found], ["la introducción termina en «:» y lo que anuncia espera un clic"])
+
+    def test_an_intro_followed_by_its_content_passes(self):
+        self.assertEqual(c.check_intro_alone(self.intro(True)), [])
+
+    def listed(self, sentence):
+        prs = deck()
+        text(slide(prs), "Introducción", sentence, 72, 100, 1100, 80)
+        return c.check_listed_items(prs)
+
+    def test_a_paragraph_listing_more_than_three_items_is_reported(self):
+        found = self.listed("Rasgos: creatividad, iniciativa, liderazgo, perseverancia, tolerancia al riesgo y visión.")
+        self.assertEqual([f[2] for f in found], ["un párrafo enumera 6 elementos: más de tres van en otra forma "
+                                                 "(chips, tarjetas u otro recurso)"])
+
+    def test_three_items_in_a_paragraph_pass(self):
+        self.assertEqual(self.listed("Busca clientes, socios y proveedores."), [])
+
+    def test_clauses_joined_by_commas_are_not_a_list(self):
+        self.assertEqual(self.listed("Sin clientes no hay ventas; además, indica qué necesita, evalúa la calidad y, "
+                                     "con su opinión, atrae o aleja a otros compradores."), [])
+
+    def highlighted(self, color, card="2E6B5E"):
+        """A card painted in the palette and a sentence whose key word is highlighted with `color`."""
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine as e
+        from pptx.dml.color import RGBColor
+        from pptx.oxml.ns import qn
+        prs = deck()
+        sl = slide(prs)
+        painted = box(sl, "Tarjeta", 72, 300, 400, 100)
+        painted.fill.solid()
+        painted.fill.fore_color.rgb = RGBColor.from_string(card)
+        tb = sl.shapes.add_textbox(72 * PX, 100 * PX, 900 * PX, 60 * PX)
+        tb.name = "Introducción"
+        e.write_text(tb, [e.P([e.R("Lo ", 20, "Arial"), e.R("clave", 20, "Arial", color="111111") + (color,)])])
+        return prs, tb._element.find(".//" + qn("a:highlight"))
+
+    def test_a_highlight_from_the_palette_passes(self):
+        prs, hl = self.highlighted("2E6B5E")
+        self.assertIsNotNone(hl)
+        self.assertEqual(c.check_highlight(prs), [])
+
+    def test_office_yellow_highlight_is_reported(self):
+        prs, _ = self.highlighted("FFFF00")
+        self.assertEqual([f[2] for f in c.check_highlight(prs)], ["resaltado con un color que no es de la paleta (FFFF00)"])
+
+    def test_a_highlight_colour_the_deck_never_paints_with_is_reported(self):
+        prs, _ = self.highlighted("E4C9A8")
+        self.assertEqual([f[2] for f in c.check_highlight(prs)], ["resaltado con un color que no es de la paleta (E4C9A8)"])
+
+    def test_the_engine_refuses_a_highlight_outside_the_palette(self):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine as e
+        e.use_design(accent="2E6B5E")
+        try:
+            self.assertEqual(e.R("clave", 20, highlight="2e6b5e")[5], "2E6B5E")
+            for bad in ("FFFF00", "E4C9A8"):
+                with self.assertRaisesRegex(ValueError, "solo colores de la paleta"):
+                    e.R("clave", 20, highlight=bad)
+        finally:
+            e.use_design(accent="444444")
+
+    def rotation(self, *slides):
+        """A deck whose slides declared these resources (None: a slide without the record)."""
+        prs = deck()
+        for res in slides:
+            sl = slide(prs)
+            if res is not None:
+                sl._element.find("p:cSld", c.NS).set("name", "recursos: " + "; ".join(res))
+        return [f[:3] for f in c.check_resource_rotation(prs)]
+
+    def test_the_same_resource_on_consecutive_slides_is_reported(self):
+        self.assertEqual(self.rotation(["tabla"], ["tabla", "imagen"]), [(2, "", "repite tabla de la diapositiva anterior")])
+
+    def test_different_resources_on_consecutive_slides_pass(self):
+        self.assertEqual(self.rotation(["tabla"], ["imagen"], ["tabla"], []), [])
+
+    def test_a_slide_without_the_record_breaks_the_comparison(self):
+        self.assertEqual(self.rotation(["tabla"], None, ["tabla"]), [])
+
+    def test_cards_repeating_the_design_they_used_last_are_reported(self):
+        self.assertEqual(self.rotation(["tarjetas:invertida"], ["imagen"], ["tarjetas:invertida"]),
+                         [(3, "", "tarjetas con el mismo diseño que la última vez (invertida)")])
+
+    def test_cards_rotating_their_designs_pass(self):
+        self.assertEqual(self.rotation(["tarjetas:invertida"], ["imagen"], ["tarjetas:contorno"]), [])
+
+    def test_chips_back_before_two_candidates_in_another_form_are_reported(self):
+        found = self.rotation(["chips:pastilla"], ["imagen"], ["candidato", "tarjetas:contorno"], ["tabla"], ["chips:contorno"])
+        self.assertEqual(found, [(5, "", "chips otra vez antes de dos candidatos mostrados de otra forma")])
+
+    def test_chips_back_after_two_candidates_in_another_form_pass(self):
+        self.assertEqual(self.rotation(["chips:pastilla"], ["imagen"], ["candidato", "tarjetas:contorno"], ["tabla"],
+                                       ["candidato", "diagrama"], ["imagen"], ["chips:contorno"]), [])
+
+    def test_chips_repeating_their_last_design_are_reported(self):
+        found = self.rotation(["chips:pastilla"], ["imagen"], ["candidato", "tabla"], ["imagen"], ["candidato", "diagrama"],
+                              ["imagen"], ["chips:pastilla"])
+        self.assertEqual(found, [(7, "", "chips con el mismo diseño que la última vez (pastilla)")])
+
+    def test_the_outcome_and_the_inverted_background_are_not_resources_that_rotate(self):
+        self.assertEqual(self.rotation(["ra:1", "fondo:invertido", "tabla"], ["ra:1", "fondo:invertido", "imagen"]), [])
+
+    def variety(self, *slides):
+        """A deck whose slides declared these resources, and what the outcome check reports."""
+        prs = deck()
+        for res in slides:
+            sl = slide(prs)
+            if res is not None:
+                sl._element.find("p:cSld", c.NS).set("name", "recursos: " + "; ".join(res))
+        return [f[1:3] for f in c.check_outcome_variety(prs)]
+
+    def test_each_outcome_with_an_image_and_an_inverted_background_passes(self):
+        self.assertEqual(self.variety(None, ["ra:1", "tabla"], ["ra:1", "imagen", "fondo:invertido"],
+                                      ["ra:2", "fondo:invertido", "diagrama"], ["ra:2", "imagen"], None), [])
+
+    def test_an_outcome_without_an_image_slide_is_reported(self):
+        self.assertEqual(self.variety(["ra:1", "imagen", "fondo:invertido"], ["ra:2", "tabla", "fondo:invertido"]),
+                         [("RA2", "ninguna diapositiva con imagen")])
+
+    def test_an_outcome_without_an_inverted_background_is_reported(self):
+        self.assertEqual(self.variety(["ra:3", "imagen"], ["ra:3", "tabla"]),
+                         [("RA3", "ninguna diapositiva con el fondo invertido")])
+
+    def test_slides_without_the_record_are_not_judged(self):
+        self.assertEqual(self.variety(None, ["tabla"], None), [])
+
+    def balance(self, *cats):
+        """A deck with one photo per slide, of these categories, and its image index."""
+        prs, index = deck(), {}
+        for i, cat in enumerate(cats):
+            pic = picture(slide(prs), 72, 100, 400, 300)
+            pic.name = f"Imagen: foto{i}"
+            index[f"foto{i}"] = {"categoria": cat}
+        return [f[2] for f in c.check_photo_balance(prs, index)]
+
+    def test_two_photos_in_a_row_of_the_same_category_pass(self):
+        self.assertEqual(self.balance("mujer", "mujer", "hombre", "grupo", "grupo", "sin-personas"), [])
+
+    def test_a_third_photo_in_a_row_of_the_same_category_is_reported(self):
+        self.assertEqual(self.balance("hombre", "mujer", "mujer", "mujer"),
+                         ["3 fotos seguidas de la misma categoría (mujer): máximo 2"])
+
+    def chips(self, rows, start=72, fill=(200, 60, 60), sl=None, prs=None):
+        """Chip rows under a title at x=72 on a 1280-wide slide: the content spans 72 to 1208."""
+        from pptx.dml.color import RGBColor
+        prs = prs or deck()
+        sl = sl or slide(prs)
+        text(sl, "Título", "Rasgos", 72, 40, 600, 50, 36)
+        span = rows[0][0] * rows[0][1] + (rows[0][0] - 1) * rows[0][2]
+        for r, (n, width, gap) in enumerate(rows):
+            x = start + (span - (n * width + (n - 1) * gap)) / 2     # later rows centred under the first
+            for k in range(n):
+                ch = box(sl, f"Chip {r}{k}", x + k * (width + gap), 300 + r * 60, width, 40, MSO_SHAPE.ROUNDED_RECTANGLE)
+                ch.text_frame.text = f"Rasgo {r}{k}"
+                ch.fill.solid()
+                ch.fill.fore_color.rgb = RGBColor(*fill)
+        return prs
+
+    def test_a_chip_row_across_the_full_width_passes(self):
+        self.assertEqual(c.check_chip_rows(self.chips([(4, 269, 20)])), [])      # 4 x 269 + 3 x 20 = 1136
+
+    def test_a_chip_row_hugging_the_left_is_reported(self):
+        found = c.check_chip_rows(self.chips([(4, 150, 20)]))
+        self.assertEqual([f[2] for f in found], ["la fila de chips no ocupa el ancho del contenedor"])
+
+    def test_an_orphan_chip_is_reported(self):
+        found = c.check_chip_rows(self.chips([(4, 269, 20), (1, 269, 20)]))
+        self.assertEqual([f[2] for f in found], ["un chip huérfano en la última fila"])
+
+    def test_the_same_chip_style_on_consecutive_slides_is_reported(self):
+        prs = self.chips([(4, 269, 20)])
+        self.chips([(4, 269, 20)], prs=prs)
+        found = c.check_chip_rows(prs)
+        self.assertEqual([(f[0], f[2]) for f in found], [(2, "el mismo estilo de chip que la diapositiva anterior")])
+        prs = self.chips([(4, 269, 20)])
+        self.chips([(4, 269, 20)], prs=prs, fill=(40, 90, 160))
+        self.assertEqual(c.check_chip_rows(prs), [])
 
     def test_a_number_not_centred_in_its_frame_is_reported(self):
         self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))

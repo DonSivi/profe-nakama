@@ -7,8 +7,8 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
 ## Institutional header, footer and page
 
 - Every student document (book and practices) uses the SAME institutional header: build it with `scripts/header.py` (`apply_header(doc, colegio, docente)`), which writes it in code (`assets/logos/` holds only the two pictures) together with its page geometry; never a header with the unit title or any other text.
-- The exact header layout (MEP logo on the left margin and school crest on the right margin, no text box since 2026-10-16; margins) is fixed in the [practice blueprint](../../brook/references/practice.md) «Page header and page setup». The CTP de Pavas crest appears only when `school` is CTP de Pavas; for any other school the space stays empty.
-- `school` and `teacher` come from the job preflight ([workflow](workflow.md) «Preflight»); never invent them.
+- The exact header layout (MEP logo on the left margin and school crest on the right margin, no text box since 2026-10-16; margins) is fixed in the [practice blueprint](../../brook/references/practice.md) «Page header and page setup». The crest comes from the teacher's profile ([preferences](preferences.md)).
+- `school` and `teacher` come from the teacher's profile ([preferences](preferences.md)); never invent them.
 - The footer carries only the page number (right-aligned PAGE field), nothing else.
 - Legible letter-page margins.
 
@@ -27,12 +27,32 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
 
 - Retain literal source theme and subtheme titles, order and nesting.
 - Titles and subtitles NEVER end with a period (drop the source's final period; keep internal punctuation), in the book, its table of contents, practices and slides.
+- Titles are never slogans, in any document: no «X no es Y», «X no es lo mismo que Y», «N cosas, M cosas» (creator, 2026-10-20).
 
 ## Language
 
 - Use formal neutral Spanish suited to Costa Rican technical secondary learners unless overridden: neither childish nor gratuitously technical; no tuteo, voseo or slang (student-facing instructions use usted, e.g. «Escriba»).
 - Spanish conjunctions: «y» becomes «e» before words starting with the sound /i/ («i-», «hi-»: «unidad e intervalo», «padres e hijos»), except before a diphthong «hie-/hia-» («agua y hielo»); «o» becomes «u» before words starting with «o-»/«ho-» («perros u osos», «siete u ocho»).
 - Scan every generated text for « y i», « y hi», « o o», « o ho» before delivery.
+- **Neutral Costa Rican Spanish (creator, 2026-11-01):** no regionalisms of other countries («monos», «pibe», «chévere», «vale»…), and things are called by their name: «evitemos llamar "dibujos hechos a mano" por "monos". siempre llamar las cosas por su nombre». Classroom vocabulary of Costa Rica, never a literal translation of these rules' English:
+  - «cartel» (cartulina y marcadores), never «póster» (for us an advertising poster);
+  - «dibujos hechos a mano», never «monos»;
+  - «lista» of words to choose from, never «banco de palabras».
+  `scripts/language.py` replaces «póster» with «cartel» by itself and reports «monos» («REVISAR»), which is also the animal: read each one.
+- **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/language.py` (`spanish(path)`) right after saving, and `python3 scripts/language.py --check <files>` must pass before delivery.
+
+## Correct answers (creator, 2026-11-01)
+
+Every answer page or answer sheet (practice, exam, questionnaire, project): «Nada de modelo de referencia, debe ser respuestas ESTRICTAMENTE VALIDAS. Las respuestas dale libertad, no lo dejes a una sola página».
+- Each answer is the correct one, complete and exact, for the teacher to compare with; never «a reference model» nor «another correct answer is also valid».
+- No page limit: answers are never shortened or summarised to fit a page.
+- When a question or case admits several correct answers, the answer sheet gives the list of the valid answers for it: «si esto es así necesito que en la hoja de respuestas para esa pregunta me des una lista de respuestas válidas». Never one example with «otras también valen».
+- **Answers in lists (creator, 2026-10-25; checked):** «dale buenas prácticas de formato a las hojas de respuestas». A multi-part answer is «Respuestas:» in bold on its own line, then a numbered list, one part per line, with a hanging indent and left-aligned; other valid answers of a part go inside it or in a sub-list; air between items. The build refuses an answer numbered inline in one paragraph («1. … 2. …»). Practices and exams take `respuesta` as a list; a questionnaire answer is one idea, so it never needs one.
+- **The exam is the exception (creator, 2026-11-01):** it admits no ambiguity, so every question has one valid answer, never a list. In short answers and cases the student may say the same in other words, but the essence is unique; in «selección única» and «asocie», with even more reason ([exam](../../zoro/references/exam.md)).
+
+## No drawing (creator, 2026-10-25)
+
+«nunca que una actividad dependa de dibujar algo para demostrar conocimiento» (practices, projects and exams): no comic strips to draw, no sketches, no blank panels, no Pictionary. The only exception is the hand-made support of a cartel (letters, decoration or a supporting drawing), which is never what is graded. Labelling a given diagram («Rotule…») stays allowed, and so does building a technical model in a space for it (a database model, a diagram, a table). `practice_docx.py`, `project_docx.py` and `exam_docx.py` refuse a spec whose instructions say «dibuje», «dibujen», «dibujar», «dibujo», «boceto» or «viñetas en blanco» (a text with «rotule» is allowed).
 
 ## Student documents contain only teaching content
 
@@ -53,6 +73,7 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
 ## Diverse contexts in examples and cases (user, 2026-10-12)
 
 - Do not set every example, case or practice in a school with students. Be creative: vary the settings so students see the knowledge applied in many facets of life and work, preferring everyday situations they can understand without long explanations. A less familiar but realistic setting is fine when it reinforces the concept and opens their view of future jobs. Any list of settings given as illustration is not a closed list.
+- **Beyond the specialty (creator, 2026-10-25):** «me encanta que uses muchos ejemplos … relacionados con informática y redes que es la especialidad, pero no quiero que sea lo único». The specialty stays, alternating with other activities, professions, industries and everyday situations (commerce, health, farming, tourism, home…), because whoever works in the specialty may end up in any industry. Never the same context in consecutive documents of the unit: each document records in the job tracker the contexts it used, and the next one reads them before choosing.
 - When a case names an authority or role (a ministry, the principal, a coordinator, a counsellor, a teacher, a bank's security area…), analyse who really holds that responsibility and name that one. Never add an institution only because of the setting: e.g. in the IdT smishing case the platform account belongs to the MEP, not to an invented «Coordinación Académica» (technical schools do have coordinators, with other duties), but that does not mean every school case mentions the MEP.
 
 ## Presenting content (creator, 2026-10-14)
@@ -61,10 +82,6 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
   - **Practices (and other short documents):** a clear indication that explains the task counts as the introduction (e.g. «Asocie cada concepto de la columna A con su descripción de la columna B. Escriba la letra en la columna «Letra». Cada letra se usa una sola vez»); never add text just to fill.
   - **Projects (more demanding, more weight):** EVERY part opens with a short introductory paragraph BEFORE its instructions, which gives context and orients the student: the topic it deals with, what it asks for and why, and the product or instrument to hand in, reinforcing what will be graded. See [project](../../sanji/references/project.md).
 - Bullets are allowed, but never the only resource: combine them with short paragraphs, labelled paragraphs («**La exposición.** …»), tables or the approved components, whichever reads best for that content.
-
-## Language
-
-- **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/language.py` (`spanish(path)`) right after saving, and `python3 scripts/language.py --check <files>` must pass before delivery.
 
 ## Names, places and numbers in every document (creator, 2026-10-20)
 
@@ -82,8 +99,7 @@ These rules come from the creator's review of a complete unit; each broken one w
 - **No Markdown marks in a finished document:** no visible asterisks («*modulador*»), backticks («`ipconfig`»), «#» headings or «[texto](enlace)»; emphasis is real bold or italic, commands go in the code component or in plain text.
 - **Figures are numbered 1, 2, 3… without gaps or repeats**; renumber them after removing or moving one.
 - **No glossary, in any document («Prohibido el glosario», creator, 2026-10-20):** never a «Glosario» section, page or table of contents entry; terms are explained where they are taught.
-- **Tables:** a column whose cells hold a single datum (a number, a letter, a short code, «Sí»/«No») is centred, header included; a table of points (instrument, criterion or part with its points) ends with a «Total» row holding the sum.
-- **Titles are never slogans:** no «X no es Y», «X no es lo mismo que Y», «N cosas, M cosas».
+- **Tables:** a column whose cells hold a single datum (a number, a letter, a short code, «Sí»/«No») is centred, header included, and one-word answers («Sí», «No», «Verdadero», «Falso») are centred in any column (creator, 2026-10-13); a table of points (instrument, criterion or part with its points) ends with a «Total» row holding the sum.
 
 ## Never assume (creator, 2026-10-20)
 
