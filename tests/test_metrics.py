@@ -78,6 +78,16 @@ class Collect(unittest.TestCase):
     def measure(self, s):
         return metrics.measure(*metrics.read_session(s.save(self.tmp)))
 
+    def test_a_wasted_stretch_is_left_out(self):
+        # Creator, 2026-11-02: what the failed RA1 build spent because of a development error does not count.
+        s = Session()
+        s.say("profe-nakama:robin", out=10)            # 10:00:01, counts
+        s.say("profe-nakama:robin", out=500)           # 10:00:02, wasted
+        s.say("profe-nakama:robin", out=7)             # 10:00:03, counts
+        timeline, everything = metrics.read_sessions([s.save(self.tmp)],
+                                                     exclude=[("2026-10-17T10:00:02Z", "2026-10-17T10:00:02Z")])
+        self.assertEqual(metrics.measure(timeline, everything)["components"]["robin"]["output_tokens"], 17)
+
     def test_tokens_are_counted_once_per_message_and_by_component(self):
         s = Session()
         s.human("Quiero la Antología")

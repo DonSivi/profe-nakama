@@ -121,8 +121,15 @@ def _agent_type(transcript):
     return next((data[k] for k in ("agentType", "subagentType", "subagent_type", "agentName", "name") if data.get(k)), None)
 
 
-def read_sessions(paths):
-    """The records of every session of one topic, in time order: a real project spans several sessions."""
+def _within(r, windows):
+    return any(start <= _time(r) <= end for start, end in windows)
+
+
+def read_sessions(paths, exclude=()):
+    """The records of every session of one topic, in time order: a real project spans several sessions.
+    `exclude`: (start, end) ISO times whose records are left out, in the session and its subagents alike: what a
+    development error made the plugin spend never reaches the measurement (creator, 2026-11-02)."""
+    windows = [tuple(datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp() for x in w) for w in exclude]
     records = []
     for path in map(Path, paths):
         for f in [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl")):
@@ -134,6 +141,7 @@ def read_sessions(paths):
                     if agent:
                         r["_agent"] = agent
                     records.append(r)
+    records = [r for r in records if not (windows and r.get("timestamp") and _within(r, windows))]
     return sorted((r for r in records if r.get("timestamp")), key=lambda r: r["timestamp"]), records
 
 
@@ -434,12 +442,12 @@ def _write(data, path):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def record(session, version, scenario, path=RESULTS, alfa=False, alfa_reason=None):
+def record(session, version, scenario, path=RESULTS, alfa=False, alfa_reason=None, exclude=()):
     """Measure a topic's sessions (one file, or the list of every session of the topic) and keep them as one run of that
     version, scenario (the topic) and mode (clean or gentle-ai).
     Measuring the same version again replaces its run; its quality verdicts are kept. An «Alfa» run is kept only as a
     reference: the reports never compare it with other versions nor publish it."""
-    timeline, everything = read_sessions(session if isinstance(session, (list, tuple)) else [session])
+    timeline, everything = read_sessions(session if isinstance(session, (list, tuple)) else [session], exclude)
     measured = measure(timeline, everything)
     mode = "gentle-ai" if measured["session"]["gentle_ai"] else "clean"
     run = {"version": version, "scenario": scenario, "mode": mode,
@@ -485,6 +493,8 @@ def main(argv):
     c.add_argument("--scenario", default="manual", help="scenario name (default: manual)")
     c.add_argument("--alfa", action="store_true", help="keep it as an «Alfa» run: a reference, never compared")
     c.add_argument("--alfa-reason", help="why the run is a reference only, in Spanish")
+    c.add_argument("--exclude", nargs=2, action="append", default=[], metavar=("START", "END"),
+                   help="leave out what was spent between these two ISO times (a development error); repeatable")
     c.add_argument("--results", default=str(RESULTS))
     v = sub.add_parser("verdict", help="keep the creator's quality verdict on a finished component")
     v.add_argument("--version", required=True)
@@ -503,9 +513,10 @@ def main(argv):
     args = parser.parse_args(argv)
     if args.command == "collect":
         if args.version:
-            out = record(args.session, args.version, args.scenario, args.results, args.alfa, args.alfa_reason)
+            out = record(args.session, args.version, args.scenario, args.results, args.alfa, args.alfa_reason,
+                         args.exclude)
         else:
-            out = measure(*read_sessions(args.session))
+            out = measure(*read_sessions(args.session, args.exclude))
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
     if args.command == "verdict":
