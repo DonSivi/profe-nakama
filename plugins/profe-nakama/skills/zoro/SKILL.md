@@ -31,7 +31,6 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **Two blocks:** block 1 (quick to grade) holds most of the points, and multiple choice carries 10 to 15; block 2 (reading and analysis) always exists but stays smaller.
 - **Instruments by content analysis,** never by taste, never just to fill; no written production.
 - **Unambiguous answers:** no question admits two different correct answers; rubrics and checklists never use vague words.
-- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
 
 ## Steps
 

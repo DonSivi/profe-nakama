@@ -32,7 +32,6 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **A presentation always means a PowerPoint** prepared by the students.
 - **Rubric:** few rows (one per part plus what no part covers), 3/2/0, never ambiguous, never more than one page.
 - **First group first:** build only the first group's document and wait for approval; then the rest, carrying every correction.
-- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
 
 ## Steps
 

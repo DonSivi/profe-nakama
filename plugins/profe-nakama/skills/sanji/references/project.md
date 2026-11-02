@@ -19,7 +19,7 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 - When each group has its own topic, generate ONE project Word per group (same document, only the topic changes) (user, 2026-10-11).
 - The project guides students on what to research: give concrete guiding sub-questions they must answer in the written work and/or presentation (user's example for a topic about vehicles: «¿Cuándo fue creado el primer vehículo?», «¿Cuáles son las mayores empresas vendedoras de vehículos?»).
 - The guiding points are common across groups, phrased so they apply to any of the assigned topics.
-- **Topic names (creator, 2026-10-20):** each group's topic is a concrete place or business named plainly, as in Costa Rica: «Pulpería» (not «Una pulpería de barrio»), «Salón de belleza» (not «Una sala de belleza»), «Gimnasio» (not «Un gimnasio pequeño»; the size only when it matters). No individualised households: «Una familia con abuelos y nietos» and «Una casa de estudiantes universitarios» were rejected («no individualicemos, que sean casos concretos»); if the case is a home, it is «Una casa». No cities or regions. Rules and examples: [shared documents](../../luffy/references/shared-documents.md) «Names, places and numbers».
+- **Topic names:** each group's topic is a concrete place or business named plainly: [shared documents](../../luffy/references/shared-documents.md) «Names, places and numbers».
 
 ## Workflow: build it step by step, ONE question at a time
 
@@ -48,11 +48,9 @@ When the user asks for a project, ask one question, stop and wait for the answer
 
 - **Few rows, to make the teacher's grading simple (creator, 2026-10-14):** ONE row per part, plus only the aspects that cannot be judged inside a part. For an oral presentation keep separate rows for «Exposición oral», «Participación del grupo» and «Respuestas a las preguntas de la persona docente» (when the teacher asks questions), because the «Presentación» row judges the PowerPoint itself. Do not force one or two rows artificially, but 9 rows versus 3–5 is a big difference for the teacher. Rubric aspects name the part only, never «(Parte n)» (creator, 2026-10-14). IdT: Investigación, Presentación en PowerPoint, Exposición oral, Participación del grupo, Respuestas a las preguntas de la persona docente — 5 rows, 15 points.
 
-- Same 3/2/0 levels as practices: «Logrado (3 pts)», «En proceso (2 pts)», «No logrado (0 pts)», with the FUNDAMENTAL wording rule ([quality checks](../../luffy/references/quality-checks.md) gate 3): «Logrado» when everything is done correctly, «No logrado» only when nothing is done or all is wrong, «En proceso» everything in between.
+- Levels, wording, unambiguous criteria and the one-page layout: [quality checks](../../luffy/references/quality-checks.md) gate 3, as in practices.
 - Designed by analysis so every row has a real middle level (see the practice blueprint's rubric-design rule).
-- Rubric criteria are never ambiguous: exact counts, ranges or named elements (see [quality checks](../../luffy/references/quality-checks.md) gate 3; creator, 2026-10-14).
 - One rubric for all groups.
-- **A rubric NEVER exceeds one page and is NEVER split across two pages (creator, 2026-10-14; non-negotiable: either it fits on one page or it is not approved).** Always build it with the shared `rubric_table` (practice_docx.py): fixed column layout across the full text width; «Puntos» only as wide as its own word (the teacher writes a single number from 0 to 3); the aspects column at least as wide as its longest word; the three descriptor columns share the rest; every row keeps with the next. If it still does not fit, shorten the wording of the descriptors or aspects until it does; never let it flow to a second page. Text size: the rubric text is 12 pt like the rest of the document; only when it does not fit on one page does it drop to 11 pt, the floor (never smaller); if it does not fit at 11 pt, shorten or rewrite the descriptions (creator, 2026-10-14). `rubric_table` does this automatically and stops when 11 pt is not enough.
 - Further rubric details: to be defined with the user while building the IdT project.
 
 ## IdT project (approved by the user, 2026-10-11 — reference example)

@@ -28,12 +28,12 @@ Block: Known failures — mistakes that already reached the creator. Read before
 
 ## Complete unit review (creator, 2026-10-20; every one was sent back as repeated work)
 - Antología: two plain tables split across pages (24/25, 28/29) and a gap of about 30% at the foot of a page. A table always moves whole, by adding real text before it; a gap is filled with real content.
-- Practices, project and exam: AI-pattern case names («El semáforo de los mensajes», «El enrutador de don Mario», «La casa de los Mora», «Una pulpería de barrio», «Una sala de belleza», «Un gimnasio pequeño», «Una familia con abuelos y nietos», «La computadora de la agencia de viajes») and city names («de Alajuela», «en Cartago»). See [shared documents](shared-documents.md) «Names, places and numbers».
+- Practices, project and exam: AI-pattern case names and city names: [shared documents](shared-documents.md) «Names, places and numbers».
 - Rubrics with «No logrado» for «1 o ninguno» and an exam rubric with a fourth level «Inicial (1 pt)». See [quality checks](quality-checks.md) gate 3.
 - Project: a blank page before the rubric in several groups (empty paragraphs before the page break on a full page).
 - Exam: short columns not centred, a points table without «Total», «25%» with a space, a case worth 6 points.
-- Questionnaires and summary: visible Markdown asterisks and backticks; Antología: a missing «Figura 4».
-- Deck: 24 rejections (cover with «Especialidad» and «Nivel», section number off centre, old or pixelated photos, cities in examples, the same dark bar closing every slide, rows of different heights, a sentence bigger than the title, a stray dot, image and card of different heights, a «Muchas gracias» slide full of other text, flat repetitive slides, wrong animation grouping, and a deck size copied from another deck). See `skills/nami/SKILL.md` «Known failures (deck)».
+- Questionnaires and summary: visible Markdown marks; Antología: a missing figure number: [shared documents](shared-documents.md) «Names, places and numbers».
+- Deck: 24 rejections: `skills/nami/SKILL.md` «Known failures (deck)».
 - Assuming instead of asking: «las reglas no se rompen nunca y vos nunca asumas nada, siempre debes preguntarme si tienes duda».
 
 ## Book components (2026-10-13)

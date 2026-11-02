@@ -73,11 +73,7 @@ The same header goes on the student book: `scripts/header.py` copies it from thi
 
 ## Separate final page: «Rúbricas»
 
-Page break. Table «Aspectos para evaluar | Logrado (3 pts) | En proceso (2 pts) | No logrado (0 pts) | Puntos», one row per numbered item or part, with observable descriptors that follow the FUNDAMENTAL rubric rule ([quality checks](../../luffy/references/quality-checks.md) gate 3; creator, 2026-10-20): «Logrado» only when everything is right and it says «correctamente» («Escribe las 6 anotaciones de forma correcta»), «No logrado» only when nothing is done or all is wrong («No hace ninguna anotación o todas son erróneas»), «En proceso» everything in between («Escribe de 1 a 5 anotaciones de forma correcta»). Item numbers never repeat.
-
-- **A rubric NEVER exceeds one page and is NEVER split across two pages (creator, 2026-10-14; non-negotiable: either it fits on one page or it is not approved).** Always build it with the shared `rubric_table` (practice_docx.py): fixed column layout across the full text width; «Puntos» only as wide as its own word (the teacher writes a single number from 0 to 3); the aspects column at least as wide as its longest word; the three descriptor columns share the rest; every row keeps with the next. If it still does not fit, shorten the wording of the descriptors or aspects until it does; never let it flow to a second page. Text size: the rubric text is 12 pt like the rest of the document; only when it does not fit on one page does it drop to 11 pt, the floor (never smaller); if it does not fit at 11 pt, shorten or rewrite the descriptions (creator, 2026-10-14). `rubric_table` does this automatically and stops when 11 pt is not enough.
-
-- Rubric criteria are never ambiguous: exact counts, ranges or named elements (see [quality checks](../../luffy/references/quality-checks.md) gate 3; creator, 2026-10-14).
+Page break. Table «Aspectos para evaluar | Logrado (3 pts) | En proceso (2 pts) | No logrado (0 pts) | Puntos», one row per numbered item or part, with observable descriptors. Levels, wording, unambiguous criteria, item numbers and the one-page layout: [quality checks](../../luffy/references/quality-checks.md) gate 3.
 
 Rubric last row: «Total: <N> puntos» only, never a blank like «___ / N»; the teacher writes the student's points by hand in the empty «Puntos» column (user rule, 2026-10-11).
 

@@ -48,7 +48,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 ### Learning-outcome approval gate
 
 - Produce the book and practices learning outcome by learning outcome, with user approval at each step (see SKILL.md). The user reviews the text of a whole outcome (all its themes) at once, not theme by theme.
-- Never generate everything at once: write the book text of ONE learning outcome (all its themes) and stop for the user's approval; once approved, propose THREE practice alternatives for that learning outcome in plain words (what it is about, how it works, materials — none is best —, individual or group) and stop; the user picks one or asks for three more; build only the chosen practice, get it approved, then move to the next learning outcome (user, 2026-10-11: one practice per theme was too many).
+- Order within an outcome: [robin](../../robin/SKILL.md) «Learning-outcome gate», then [brook](../../brook/SKILL.md) «Propose before building» (one practice per learning outcome, not per theme; user, 2026-10-11), then the next outcome.
 
 ## 3. Write teaching content first
 
@@ -69,7 +69,6 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 - After delivery, every change is made IN PLACE on the user's file, touching only what was asked; never rebuild it (the reference book generator refuses to overwrite a delivered file). This keeps the user's own edits and the table of contents Word computed.
 - Before each in-place edit, run `scripts/backup.py save <file>`: it keeps ONE copy of the previous version in `~/.profe-nakama/backups/`, replacing the last one, so disk use never grows; «volvé a como estaba» → `backup.py restore <file>`.
 - History in GitHub: only as the start wizard says («History», step 3b).
-- NEVER offer Office automation for this (or anything else) unless the user explicitly asks: it is unwelcome.
 - The book's version-1 table of contents and when the user updates it: see [book](../../robin/references/anthology.md) «Table of contents».
 
 ## 5. Produce and hand off honestly
@@ -85,7 +84,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 - **Version stamp (spec S6, creator 2026-10-16):** every generated DOCX/PPTX records the plugin version and the kind of document (`scripts/stamp.py`; the generators do it after saving). A document produced any other way is stamped with `python3 scripts/stamp.py <file> <documento>` (antologia, resumen, cuestionario, practica, proyecto, examen, planeamiento, presentacion). An in-place edit for a teacher request keeps the existing stamp; the stamp moves to the current version only when the whole document was brought to the current rules (e.g. after a chopper update the teacher approved). `python3 scripts/stamp.py --read <files>` shows it; a document without a stamp reads as «versión desconocida».
 - **Readable file names for teachers (creator, 2026-10-13):** never underscores or developer-style names. Use spaces, accents and a short dash: «Práctica 1 RA1 - El comedor escolar.docx», «Internet de todo y seguridad de los datos.docx», «Cuestionario RA1.docx», «Proyecto Grupo 1 - Hogares inteligentes.docx».
 - Check installed generators, validators and write permissions; prefer maintained OOXML libraries, without remote execution or permission changes.
-- QA happens at library level and, for decks, with the plugin's preview renderer; Office is never opened or automated (item 3 of «Preflight» below). Never Pages, Keynote, LibreOffice/soffice, Quick Look or any other application. If a check cannot run, report visual QA as unverified.
+- QA: as «Preflight» item 3 below. Never Pages, Keynote, LibreOffice/soffice, Quick Look or any other application. If a check cannot run, report visual QA as unverified.
 - Do not upload documents or use remote services without explicit destination, operation and credential authorization.
 - Validate and inspect actual generated files as detailed in [quality checks](quality-checks.md).
 - Optional verified videos require confirmed title, channel, URL and relevance; unverified suggestions must be labeled, or omitted. Optional PDF previews are not required deliverables.

@@ -45,9 +45,9 @@ Each direction shows at least these slides, in this order, all designed in that 
 
 **One template inverted (creator, 2026-11-01):** one of the content templates (any but the cover, the section title and the closing slide) is shown inverted; it needs no new template. Inverting turns a dark main tone light, or a light one dark; it is not a literal copy in opposite tones, and its background may use another resource than the base (a solid base with a noisy, gradient or blurred inverted one). The cover, section title and closing slide keep one fixed design, repeated unchanged through the deck; that design may use the inverted colours or a distinct design the system defines.
 
-**The base background (creator, 2026-11-01):** each direction defines one base background shared by every slide: solid, a gradient, noise, blur, shapes when the design calls for them, or any other resource that makes it more professional and distinctive, mixed when it is worth it (noise or blur on only one zone, a gradient that turns into noise, solid fading into noise). Solid is accepted, but it should not be the only option; nor should noise, gradients or blur be overused. Having that range of alternatives adds creativity and narrative to the proposals (creator, 2026-11-01). The only background that breaks from the base is the inverted one.
+**The base background (creator, 2026-11-01):** each direction defines one base background shared by every slide, chosen from the full range in [diseño de diapositivas](slide-design.md) «One base background, creative».
 
-**One content size (creator, 2026-11-01):** each direction fixes the size and weight of its content text, the same on every slide: 22 pt ideally, 20 pt only when the typeface is larger or sturdier, never under 20 pt.
+**One content size (creator, 2026-11-01):** each direction fixes the size and weight of its content text: [diseño de diapositivas](slide-design.md) «One size for the content».
 
 Once the user picks a direction, its design system governs the whole presentation. The ten slides are examples of that system, NOT a closed set: design each deck slide for the idea it must convey, creating as many different compositions as the content needs, always within the same palette, typography, materials and motifs (see [contenido y aprobación](content-and-approval.md)).
 

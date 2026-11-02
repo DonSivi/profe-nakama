@@ -36,7 +36,6 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 - **Evidences:** type in bold (Conocimiento, Desempeño, Producto) + name + topic; never the exam, never the word «prueba».
 - **The questionnaire is a wildcard:** add it only where it covers an indicator the practices and the project leave uncovered.
 - **At most 5 lines** per strategy or evidence paragraph; the generator measures it.
-- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
 
 ## Steps
 

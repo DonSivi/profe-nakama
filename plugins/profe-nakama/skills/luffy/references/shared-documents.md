@@ -27,12 +27,14 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
 
 - Retain literal source theme and subtheme titles, order and nesting.
 - Titles and subtitles NEVER end with a period (drop the source's final period; keep internal punctuation), in the book, its table of contents, practices and slides.
+- Titles are never slogans, in any document: no «X no es Y», «X no es lo mismo que Y», «N cosas, M cosas» (creator, 2026-10-20).
 
 ## Language
 
 - Use formal neutral Spanish suited to Costa Rican technical secondary learners unless overridden: neither childish nor gratuitously technical; no tuteo, voseo or slang (student-facing instructions use usted, e.g. «Escriba»).
 - Spanish conjunctions: «y» becomes «e» before words starting with the sound /i/ («i-», «hi-»: «unidad e intervalo», «padres e hijos»), except before a diphthong «hie-/hia-» («agua y hielo»); «o» becomes «u» before words starting with «o-»/«ho-» («perros u osos», «siete u ocho»).
 - Scan every generated text for « y i», « y hi», « o o», « o ho» before delivery.
+- **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/language.py` (`spanish(path)`) right after saving, and `python3 scripts/language.py --check <files>` must pass before delivery.
 
 ## Student documents contain only teaching content
 
@@ -62,10 +64,6 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
   - **Projects (more demanding, more weight):** EVERY part opens with a short introductory paragraph BEFORE its instructions, which gives context and orients the student: the topic it deals with, what it asks for and why, and the product or instrument to hand in, reinforcing what will be graded. See [project](../../sanji/references/project.md).
 - Bullets are allowed, but never the only resource: combine them with short paragraphs, labelled paragraphs («**La exposición.** …»), tables or the approved components, whichever reads best for that content.
 
-## Language
-
-- **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/language.py` (`spanish(path)`) right after saving, and `python3 scripts/language.py --check <files>` must pass before delivery.
-
 ## Names, places and numbers in every document (creator, 2026-10-20)
 
 These rules come from the creator's review of a complete unit; each broken one was work the teacher had to send back. They apply to EVERY document (Antología, summary, questionnaires, practices, project, exam, deck, plan). `scripts/content_checks.py` checks them on the finished file, and chopper runs it through `scripts/diagnosis.py`.
@@ -82,8 +80,7 @@ These rules come from the creator's review of a complete unit; each broken one w
 - **No Markdown marks in a finished document:** no visible asterisks («*modulador*»), backticks («`ipconfig`»), «#» headings or «[texto](enlace)»; emphasis is real bold or italic, commands go in the code component or in plain text.
 - **Figures are numbered 1, 2, 3… without gaps or repeats**; renumber them after removing or moving one.
 - **No glossary, in any document («Prohibido el glosario», creator, 2026-10-20):** never a «Glosario» section, page or table of contents entry; terms are explained where they are taught.
-- **Tables:** a column whose cells hold a single datum (a number, a letter, a short code, «Sí»/«No») is centred, header included; a table of points (instrument, criterion or part with its points) ends with a «Total» row holding the sum.
-- **Titles are never slogans:** no «X no es Y», «X no es lo mismo que Y», «N cosas, M cosas».
+- **Tables:** a column whose cells hold a single datum (a number, a letter, a short code, «Sí»/«No») is centred, header included, and one-word answers («Sí», «No», «Verdadero», «Falso») are centred in any column (creator, 2026-10-13); a table of points (instrument, criterion or part with its points) ends with a «Total» row holding the sum.
 
 ## Never assume (creator, 2026-10-20)
 

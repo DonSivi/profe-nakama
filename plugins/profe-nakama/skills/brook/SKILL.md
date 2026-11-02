@@ -37,7 +37,6 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **Headings exactly as the blueprint** (references/practice.md); there is no sample file.
 - **Scope fidelity:** every item uses only concepts traceable to a manifest row of the same theme, as the Antología teaches it.
 - **Before showing any practice,** run `scripts/check_pages.py <file.docx>`: no table split across pages, no gap over 15% left by a block that jumped pages, no page under 20% content.
-- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
 
 ## Steps
 

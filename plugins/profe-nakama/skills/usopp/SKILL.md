@@ -28,7 +28,6 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 - **Exactly ten per theme,** at the end of each major theme, never per subtheme; recall, application and analysis.
 - **Answerable from the Antología:** every question and its «Respuesta:» come only from that theme's text in the Antología.
 - **Scope fidelity:** every question uses only concepts traceable to a manifest row of the same theme.
-- **Talk to the user, not about the machinery:** never mention checks, percentages or tools; report in plain words.
 
 ## Steps
 

@@ -21,4 +21,4 @@ Use a verified pinned public source or an approved local bundle and ordinary per
 
 ## Office applications (creator, 2026-10-16)
 
-**Never open, automate or screen-capture Word or PowerPoint, never take over the user's screen, and never offer it or ask for permission to do it.** Check generated files at library level (python-pptx/XML: text, fonts, sizes, positions, overlaps, animation XML) and with the plugin's preview renderer, and leave the final visual look to the user. When a visual problem survives more than two rounds of fixes, you may ask the teacher whether they want to export a PDF from PowerPoint themselves and share it; only if they want (see [animation and review](animation-and-review.md) «Visual QA is mandatory»).
+Never open or automate Word or PowerPoint: luffy [workflow](../../luffy/references/workflow.md#preflight-before-generating-files) item 3; the teacher's PDF: [animation and review](animation-and-review.md) «Visual QA is mandatory».

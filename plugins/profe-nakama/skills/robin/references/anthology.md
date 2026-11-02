@@ -79,10 +79,6 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 - «Fuentes» never shows raw URLs: each source ends with a clickable link labelled «Ir a la fuente» («Ir a la fuente 1», «2»… when it has several).
 - Many pages of the same resource (e.g. every NIST glossary term) collapse into ONE global link to that resource.
 
-## After the Antología is approved
-
-- When every learning outcome of the Antología is approved, ask the user: «¿Deseas generar el resumen de la Antología?». On yes, build the complete summary following [summary](summary.md) (creator, 2026-10-15).
-
 ## Expanding the Antología after other materials exist (creator, 2026-10-15)
 
 - While the Antología is still being built, its content can be expanded or changed freely, with no warning: nothing depends on it yet (creator, 2026-10-15). The warning applies only to the parts that already have dependent materials, e.g. an RA whose practice was already built while a later RA is still being written.

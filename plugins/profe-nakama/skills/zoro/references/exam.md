@@ -52,8 +52,7 @@ Items here may be worth 1 point but usually more. What matters is covering each 
 
 ### Grading instruments (creator, 2026-10-13)
 
-- Rubric criteria are never ambiguous: exact counts, ranges or named elements (see [quality checks](../../luffy/references/quality-checks.md) gate 3; creator, 2026-10-14).
-- **Rubric levels (FUNDAMENTAL, creator, 2026-10-20):** a leveled rubric has exactly «Logrado (3 pts)», «En proceso (2 pts)» and «No logrado (0 pts)», never a fourth «Inicial (1 pt)»; wording per gate 3 («correctamente» in «Logrado», «No logrado» only when nothing is right). Agreement: «3 correctas» for «medidas».
+- **Rubric levels and criteria:** [quality checks](../../luffy/references/quality-checks.md) gate 3 (only 3/2/0, its wording, never ambiguous). Agreement: «3 correctas» for «medidas».
 - Each item gets the grading instrument that makes most sense for it: a leveled rubric (Logrado / En proceso / No logrado) when partial progress matters, or a checklist of criteria with fixed points when each criterion is simply met or not. Different instruments in the same exam are fine; never unify them just for uniformity.
 - The checklist format (criteria + points) used for the IdT case is provisionally valid while the creator confirms its MEP structure.
 

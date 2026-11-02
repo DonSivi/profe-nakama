@@ -19,7 +19,6 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 - **Only what the review offers is removed.** `scripts/cleanup.py remove` refuses any other path; never delete anything by hand.
 - **Ask before removing anything that is not safe**, one question for the whole list.
 - **When the teacher asks for the cleaning, everything goes to the Trash** (`--trash`), never deleted for good, so it can be recovered. After an approved stage, the temporary files are deleted directly (they are rebuilt whenever needed).
-- **Talk to the teacher, not about the machinery:** in plain words, what it is and how much space it frees; never paths of the plugin, tool names or codes.
 - Never open a terminal for the teacher, and never ask them to delete anything themselves.
 
 ## After an approved stage (called by luffy)
