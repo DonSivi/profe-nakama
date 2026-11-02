@@ -299,12 +299,73 @@ class Icons(unittest.TestCase):
 
 
 class IconsWithoutFolder(unittest.TestCase):
-    def test_missing_icon_folder_is_explained(self):
+    def test_missing_icon_set_is_explained(self):
         import pptx_icons
-        pptx_icons.FOLDER = None
+        pptx_icons.FOLDER = pptx_icons.CHOSEN = None
         with self.assertRaises(SystemExit) as ctx:
             pptx_icons.svg_bytes("punto", "000000")
-        self.assertIn("use_icons", str(ctx.exception))
+        self.assertIn("use_icon_set", str(ctx.exception))
+
+
+LISTING = {"files": [{"name": f"/outlined/{n}.svg"} for n in ("lightbulb", "lightbulb-fill", "water_drop")]
+           + [{"name": "/rounded/lightbulb.svg"}]}
+MATERIAL = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M200-200h560v-560H200z"/></svg>'
+
+
+@unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert not installed")
+class IconSets(unittest.TestCase):
+    """The five fixed sets: names fetched once, each icon fetched once into the shared folder, one set per deck."""
+
+    def setUp(self):
+        import pptx_icons
+        self.ic, self.fetched = pptx_icons, []
+        self.originals = pptx_icons._fetch, pptx_icons.CACHE
+        pptx_icons.CACHE = Path(tempfile.mkdtemp())
+
+        def fetch(url):
+            self.fetched.append(url)
+            return json.dumps(LISTING).encode() if "data.jsdelivr.com" in url else MATERIAL.encode()
+        pptx_icons._fetch = fetch
+
+    def tearDown(self):
+        self.ic._fetch, self.ic.CACHE = self.originals
+        self.ic.CHOSEN = None
+
+    def test_names_are_searched_by_word_within_the_chosen_style(self):
+        self.ic.use_icon_set("material", "contorno")
+        self.assertEqual(self.ic.find("material", "contorno", "bulb"), ["lightbulb"])
+        self.ic.find("material", "contorno", "water")
+        self.assertEqual(sum("data.jsdelivr.com" in u for u in self.fetched), 1)
+
+    def test_an_icon_is_fetched_once_coloured_and_tagged_with_its_set(self):
+        self.ic.use_icon_set("material", "contorno")
+        svg = self.ic.svg_bytes("lightbulb", "5B1A2E")
+        self.ic.svg_bytes("lightbulb", "5B1A2E")
+        self.assertEqual(self.fetched, ["https://cdn.jsdelivr.net/npm/@material-symbols/svg-400@0.48.2/outlined/lightbulb.svg"])
+        self.assertIn(b'fill="#5B1A2E"', svg)
+        self.assertIn(b'data-set="material"', svg)
+
+    def test_an_unknown_set_or_style_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "Juego de íconos desconocido"):
+            self.ic.use_icon_set("otro", "linea")
+        with self.assertRaisesRegex(SystemExit, "Estilo desconocido para lucide"):
+            self.ic.use_icon_set("lucide", "relleno")
+
+    def test_a_deck_mixing_icon_sets_is_reported(self):
+        import pptx_checks
+        from pptx import Presentation
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        self.ic.use_icon_set("material", "contorno")
+        self.ic.add_icon(slide.shapes, "lightbulb", 100, 100, 48, "0A84FF")
+        self.assertEqual(pptx_checks.check_icon_set(prs), [])
+        folder = Path(tempfile.mkdtemp()) / "lucide"
+        folder.mkdir()
+        (folder / "punto.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+                                          'stroke="currentColor"><circle cx="12" cy="12" r="6"/></svg>')
+        self.ic.use_icons(folder)
+        self.ic.add_icon(slide.shapes, "punto", 300, 100, 48, "0A84FF")
+        self.assertEqual([f[2] for f in pptx_checks.check_icon_set(prs)], ["ícono de otro juego (lucide): la presentación usa material"])
 
 
 if __name__ == "__main__":

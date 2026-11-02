@@ -67,6 +67,8 @@ Derive a design system from this job's subject and audience, never from a previo
 
 - Fonts must be legible first: test display fonts with "IoT", "IdT", "0 O o", "I l 1"; reject any face where letters can be confused (the user rejected Unbounded because its "o" in "IoT" was unreadable). Creative but legible.
 
+- **Icons, one fixed set (creator, 2026-11-01):** each direction picks ONE of the five sets and one of its styles (`pptx_icons.py sets`: Lucide, Phosphor, Tabler, Material Symbols, Iconoir), the one that best fits its style, and says why; the chosen direction's set and style go in the design system and serve the whole deck. Never another set, never icons fetched by hand.
+
 ### When the teacher rejects all three (creator, 2026-10-16)
 
 - If the teacher explicitly rejects the three directions, propose THREE NEW ones, published the same way with the same ten template slides. They must differ from each other and from the rejected ones, and still come from the subject's material world and stay on its core (never a beach design for a space topic).

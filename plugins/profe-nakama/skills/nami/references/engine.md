@@ -51,4 +51,4 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 ## Images and icons
 
 - **Photos:** a second stage with its own subagent and rules, [imágenes](images.md). The deck stage leaves a labelled pending frame per planned image and writes the handoff with `presentation_pptx.write_pending`.
-- **Icons:** one set for the whole deck, downloaded once into the topic's hidden folder with its licence. Call `pptx_icons.use_icons(<folder>)` before using them.
+- **Icons:** the design system's set and style, `pptx_icons.use_icon_set(<set>, <style>)` before drawing them; names by word with `pptx_icons.py find <set> <style> <word>…` (English names). Each icon is fetched once into the shared folder `~/.profe-nakama/icons/`; the deck checks report icons of more than one set. Decks made before the fixed sets keep `use_icons(<folder>)`.

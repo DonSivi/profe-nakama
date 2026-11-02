@@ -964,6 +964,27 @@ def check_photo_balance(prs, index, max_run=2):
     return out
 
 
+def check_icon_set(prs):
+    """One icon set per deck (nami images.md, creator 2026-11-01): every icon carries its set (data-set in its SVG);
+    a deck mixing sets is reported on the first slide of each set after the first."""
+    rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+    out, first = [], None
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in iter_shapes(slide.shapes):
+            svg = sh._element.find(".//{http://schemas.microsoft.com/office/drawing/2016/SVG/main}svgBlip")
+            if sh.shape_type != 13 or svg is None:
+                continue
+            m = re.search(rb'data-set="([^"]+)"', slide.part.related_part(svg.get(rel)).blob)
+            if not m:
+                continue
+            name = m.group(1).decode()
+            if first is None:
+                first = name
+            elif name != first:
+                out.append((idx, sh.name, f"ícono de otro juego ({name}): la presentación usa {first}", ""))
+    return out
+
+
 def _chips(slide):
     """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
     vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
@@ -1057,6 +1078,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("más de tres elementos enumerados en un párrafo", check_listed_items(prs)),
               ("resaltado fuera de la paleta", check_highlight(prs)),
               ("recursos repetidos", check_resource_rotation(prs)),
+              ("íconos de más de un juego", check_icon_set(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
