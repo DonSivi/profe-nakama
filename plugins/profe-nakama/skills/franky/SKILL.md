@@ -34,7 +34,7 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 - **Every RA and all its essential knowledge,** copied literally from the programme, even what the job left out.
 - **Strategies:** verb in third person + content + didactic technique; D/ first (usually the exposition with the unit's PowerPoint), then one E/ per real student activity. Verbs at or below the RA's taxonomic level; together they cover all the achievement indicators.
 - **Evidences:** type in bold (Conocimiento, Desempeño, Producto) + name + topic; never the exam, never the word «prueba».
-- **The questionnaire is a wildcard:** add it only where it covers an indicator the practices and the project leave uncovered.
+- **The questionnaire is a wildcard:** add it only where it covers an indicator the practices and the project leave uncovered and that is answered with knowledge; an uncovered indicator that asks to do something gets a proposed complementary «Práctica» instead ([teaching plan](references/teaching-plan.md)).
 - **At most 5 lines** per strategy or evidence paragraph; the generator measures it.
 
 ## Steps
@@ -42,7 +42,7 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 1. Check the input gate per RA and gather what was really made.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/plan/`; the administrative values must match `assets/plan-catalogs.json`.
 3. Build with `scripts/teaching_plan_docx.py <spec.json> "<material folder>/planeamiento/Plan de práctica pedagógica.docx"`, then run `python3 scripts/language.py --check <file>`.
-4. Deliver it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire and why; for each blank RA, why it is blank and how to cover it.
+4. Deliver it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire or a complementary practice, and why; for each blank RA, why it is blank and how to cover it.
 5. Offer to review anything the teacher writes by hand in the blank cells, then hand back to luffy.
 
 ## Output
