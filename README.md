@@ -127,6 +127,67 @@ Para ver qué cambió en cada versión, mirá el [registro de versiones](plugins
 | `chopper` | El doctor: revisa un trabajo contra todas las reglas y propone los ajustes |
 | `kuma` | La limpieza: borra los archivos temporales al terminar cada etapa; cuando se lo pedís, revisa todo lo que ocupa espacio, manda lo que sobra a la Papelera y te dice cuánto liberó |
 
+## Plazos, límites y controles
+
+Profe Nakama trabaja con reglas fijas. Acá están todas las que tienen un número, un plazo o un archivo de por medio, para que sepas qué esperar.
+
+### Qué se guarda y cuánto tiempo
+
+| Qué | Dónde | Cuánto dura |
+| --- | --- | --- |
+| **Tus documentos** | La carpeta del tema (`antología/`, `practicas/`…) | Siempre: son tuyos y nada los borra |
+| **Copia de la Antología y de la presentación** mientras se aprueban de a un resultado de aprendizaje | `~/.profe-nakama/topics/<tema>/approved/` | Una sola copia de cada una, que reemplaza a la anterior. Kuma la borra cuando el tema termina. Si el tema no tiene cambios hace **más de 30 días**, cuando le pedís a Kuma que limpie te pregunta si las borra; nunca las borra sin preguntar |
+| **Respaldo antes de cambiar un documento entregado** | `~/.profe-nakama/backups/` | Una sola copia por documento: la versión anterior al último cambio. Si decís *«volvé a como estaba»*, se recupera |
+| **Borradores** (cada documento antes de llegar a tu carpeta) | `~/.profe-nakama/topics/<tema>/drafts/` | Hasta que apruebes la etapa: después Kuma los borra |
+| **Vistas previas de las diapositivas y búsquedas de fotos** | `~/.profe-nakama/topics/<tema>/previews/` y `candidates/` | Hasta que apruebes la etapa: después Kuma los borra |
+| **Registro del tema**: qué está aprobado, qué decidiste y qué sigue | `~/.profe-nakama/topics/<tema>/tracker.md` | Lo que dura el tema. Luffy lo actualiza después de cada etapa aprobada |
+| **Tus datos** (nombre, colegio, escudo) y **la clave de Unsplash** | `~/.profe-nakama/preferences/` | Siempre, hasta que los cambies |
+| **Tus preferencias de un tema** | `~/.profe-nakama/topics/<tema>/preferences.md` | Lo que dura el tema |
+| **La marca del tema** | Un archivo oculto `.profe-nakama` en la carpeta del tema | Siempre: así Profe Nakama reconoce la carpeta aunque la muevas o le cambies el nombre |
+
+### Límites para no gastar de más
+
+- **Correcciones automáticas:** si un documento no pasa los controles, se corrige solo **2 veces como máximo**. Si sigue fallando, Luffy te lo dice con la lista de lo que falta, sin seguir dando vueltas.
+- **Una herramienta que falla:** **2 intentos** como máximo; después se detiene y te avisa.
+- **Arreglos que pedís:** se corrige solo lo que señalaste, nunca lo que ya aprobaste. Si otra parte parece necesitar el mismo arreglo, te pregunta antes.
+- **Un documento a la vez:** se arma uno, te lo muestra y espera tu visto bueno antes del siguiente.
+- **Conversaciones largas:** cuando Claude compacta la conversación (la resume para seguir), Luffy recupera el registro del tema completo, así no se pierde lo aprobado ni lo que decidiste.
+
+### Cómo se miden los documentos
+
+**Presentación**
+- Entre **10 y 20 diapositivas de contenido** por resultado de aprendizaje (lo ideal, de 10 a 14). Pasarse se justifica en la propuesta, y una diapositiva se divide en dos solo cuando hace falta de verdad.
+- **80 palabras** como máximo por diapositiva, sin contar el título.
+- Texto de contenido de **20 a 22 puntos**, siempre del mismo tamaño en toda la presentación.
+- Como máximo **4 estilos de letra** por diapositiva. La negrita dentro de un texto no cuenta como estilo aparte.
+- Un texto destacado mide como máximo el **80 % del título** (con un título de 34 puntos, hasta 27).
+- Tablas cortas: cada celda ocupa **1 o 2 líneas** y la tabla entera tiene unas **60 palabras** como máximo.
+- Fotos repartidas entre hombres, mujeres, grupos y escenas sin personas: como máximo **2 seguidas** del mismo tipo.
+- Cada resultado de aprendizaje tiene al menos **una diapositiva con imagen** y **una con el fondo invertido**.
+- Todo entra animado, de a un elemento: cada elemento con texto para explicar va en su propio clic.
+
+**Propuesta de diseño**
+- **3 direcciones** de verdad distintas: si dos usan colores casi iguales, no se muestran.
+- Si rechazás una ronda, las nuevas direcciones no repiten los colores principales de las rechazadas.
+- Portada solo con la unidad y tu nombre.
+
+**Prácticas, proyecto y examen**
+- Hasta **3 partes**, con una sola consigna por parte salvo que haga falta más.
+- El caso ocupa **al menos 4 líneas**, y cada pregunta escrita tiene **al menos 2 líneas** para responder.
+- Asocie como máximo **5 pares**.
+- Ninguna pregunta, tabla ni ejercicio queda partido entre dos páginas.
+- Ningún hueco mayor al **15 %** de una página, y ninguna página de la práctica con menos del **20 %** de contenido.
+- La rúbrica cabe en **una página**; las respuestas correctas ocupan las páginas que necesiten.
+- **En grupos:** cada vez se pregunta la distribución, que puede ser desigual. Hay un caso por grupo con su bloque de respuestas, y los grupos tienen que sumar la cantidad de estudiantes de la sección.
+- **Variedad:** si **3 de cada 4** casos son de tu especialidad, los siguientes se buscan en otras profesiones u oficios.
+
+### Controles automáticos
+
+- **Antes de empezar cada paso:** se comprueba que el documento a cambiar no esté abierto en Word o PowerPoint, que estén los archivos necesarios, los componentes, las fuentes de la presentación y, si hay fotos, que el banco de fotos responda. Si algo falla, Luffy te dice qué hacer y espera.
+- **Antes de entregarte un documento:** pasa por todos los controles de su tipo. Solo llega a tu carpeta si sale **«APROBADO»**; si no, se queda en borradores y se corrige. Ningún control se puede saltar.
+- **Archivos de más:** se revisa que no aparezcan copias, respaldos ni carpetas que ninguna regla pide, en tu carpeta ni en la carpeta oculta. Si aparece algo, te lo dice y te pregunta antes de borrar.
+- **El plugin no se modifica desde un trabajo:** es igual para todos los docentes, y nada de lo que se haga en tu trabajo lo puede cambiar.
+
 ## Desinstalar
 
 En Claude Code: `/plugin` → pestaña **Installed** → **profe-nakama** → **Uninstall**.

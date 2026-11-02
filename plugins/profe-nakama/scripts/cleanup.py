@@ -22,6 +22,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +34,7 @@ import trash  # noqa: E402
 
 SAFE_DIRS = {"previews", "candidates", "drafts", "__pycache__"}   # drafts: the delivery gate already copied them
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
+ABANDONED_DAYS = 30   # a topic without changes for this long counts as abandoned (creator, 2026-11-02)
 LEGACY = ["trabajos", "respaldos"]   # folders of versions before 1.0.0
 
 
@@ -89,6 +91,12 @@ def safe_items(topic_dir):
     return out
 
 
+def last_change(hidden, folder):
+    """When the topic last changed: the newest file in its hidden folder or its material folder."""
+    times = [f.stat().st_mtime for base in (Path(hidden), Path(folder)) for f in base.rglob("*") if f.is_file()]
+    return max(times, default=0)
+
+
 def ask_items(data_dir=None):
     out, home = [], topic.home()
     for slot in sorted(p for p in (home / "backups").glob("*") if p.is_dir()):
@@ -100,6 +108,10 @@ def ask_items(data_dir=None):
     for hidden, record in topic.records():
         if not Path(record.get("folder", "")).exists():
             out.append(dict(item(hidden, "tema cuya carpeta de material no se encuentra", False), topic=record.get("topic")))
+        elif (hidden / "approved").is_dir() and last_change(hidden, record["folder"]) < time.time() - ABANDONED_DAYS * 86400:
+            # The copies of the Antología and the presentation of a topic left half done (creator, 2026-11-02).
+            out.append(dict(item(hidden / "approved", f"copias de un tema sin cambios hace más de {ABANDONED_DAYS} días",
+                                 False), topic=record.get("topic")))
     for name in LEGACY:
         if (home / name).exists():
             out.append(item(home / name, "carpeta de una versión anterior del plugin", False))
