@@ -893,7 +893,7 @@ def check_resource_rotation(prs):
         if res is None:
             prev = None
             continue
-        kinds = {r.split(":")[0] for r in res} - {"candidato"}
+        kinds = {r.split(":")[0] for r in res} - {"candidato", "ra", "fondo"}
         if prev is not None:
             for kind in sorted(kinds & prev):
                 out.append((idx, "", f"repite {kind} de la diapositiva anterior", ""))
@@ -908,6 +908,24 @@ def check_resource_rotation(prs):
             if "chips" in kinds and since_chips is not None and since_chips < 2:
                 out.append((idx, "", "chips otra vez antes de dos candidatos mostrados de otra forma", ""))
             since_chips = 0 if "chips" in kinds else (None if since_chips is None else since_chips + 1)
+    return out
+
+
+def check_outcome_variety(prs):
+    """Each learning outcome (slide-design.md, «Each outcome, varied»): at least one content slide with an image and
+    one with the inverted background. Judged on the slides that recorded their outcome («ra:N»)."""
+    seen = {}
+    for slide in prs.slides:
+        res = slide_resources(slide) or []
+        ra = next((r.split(":", 1)[1] for r in res if r.startswith("ra:")), None)
+        if ra is not None:
+            seen.setdefault(ra, set()).update(r.split(":")[0] if r.startswith("imagen") else r for r in res)
+    out = []
+    for ra, res in seen.items():
+        if "imagen" not in res:
+            out.append((ra, f"RA{ra}", "ninguna diapositiva con imagen", ""))
+        if "fondo:invertido" not in res:
+            out.append((ra, f"RA{ra}", "ninguna diapositiva con el fondo invertido", ""))
     return out
 
 
@@ -1078,6 +1096,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("más de tres elementos enumerados en un párrafo", check_listed_items(prs)),
               ("resaltado fuera de la paleta", check_highlight(prs)),
               ("recursos repetidos", check_resource_rotation(prs)),
+              ("RA sin imagen o sin fondo invertido", check_outcome_variety(prs)),
               ("íconos de más de un juego", check_icon_set(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),

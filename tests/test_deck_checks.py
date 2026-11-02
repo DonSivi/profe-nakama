@@ -494,6 +494,33 @@ class SectionNumber(unittest.TestCase):
                               ["imagen"], ["chips:pastilla"])
         self.assertEqual(found, [(7, "", "chips con el mismo diseño que la última vez (pastilla)")])
 
+    def test_the_outcome_and_the_inverted_background_are_not_resources_that_rotate(self):
+        self.assertEqual(self.rotation(["ra:1", "fondo:invertido", "tabla"], ["ra:1", "fondo:invertido", "imagen"]), [])
+
+    def variety(self, *slides):
+        """A deck whose slides declared these resources, and what the outcome check reports."""
+        prs = deck()
+        for res in slides:
+            sl = slide(prs)
+            if res is not None:
+                sl._element.find("p:cSld", c.NS).set("name", "recursos: " + "; ".join(res))
+        return [f[1:3] for f in c.check_outcome_variety(prs)]
+
+    def test_each_outcome_with_an_image_and_an_inverted_background_passes(self):
+        self.assertEqual(self.variety(None, ["ra:1", "tabla"], ["ra:1", "imagen", "fondo:invertido"],
+                                      ["ra:2", "fondo:invertido", "diagrama"], ["ra:2", "imagen"], None), [])
+
+    def test_an_outcome_without_an_image_slide_is_reported(self):
+        self.assertEqual(self.variety(["ra:1", "imagen", "fondo:invertido"], ["ra:2", "tabla", "fondo:invertido"]),
+                         [("RA2", "ninguna diapositiva con imagen")])
+
+    def test_an_outcome_without_an_inverted_background_is_reported(self):
+        self.assertEqual(self.variety(["ra:3", "imagen"], ["ra:3", "tabla"]),
+                         [("RA3", "ninguna diapositiva con el fondo invertido")])
+
+    def test_slides_without_the_record_are_not_judged(self):
+        self.assertEqual(self.variety(None, ["tabla"], None), [])
+
     def balance(self, *cats):
         """A deck with one photo per slide, of these categories, and its image index."""
         prs, index = deck(), {}
