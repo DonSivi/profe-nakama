@@ -16,7 +16,7 @@ The deck's photos come last, in their own stage, with a new subagent that reads 
 
 ## Choosing
 
-- **Region (creator, 2026-11-01):** places and scenes of America (Latin America, the United States, Canada) and Europe. Chosen by place, never by people's features.
+- **Region (creator, 2026-11-01):** places and scenes of America (Latin America, the United States, Canada) and Europe; never scenes, places or contexts that show Asia, Africa or the Middle East. Chosen by place, never by people's features.
 - **Balance (creator, 2026-10-26):** across the deck, the images are shared evenly among men, women, groups and scenes or objects without people, never loading one category nor repeating it on consecutive slides; every image fits its slide.
 - **No visible tattoos (creator, 2026-10-26):** avoid photos of people with visible tattoos.
 - **The image shows what the slide says:** look at each candidate against the slide's text; a blueprint is not a network diagram, and a laptop does not illustrate a slide about something else. People agree with the text (a grandmother who «does not use a phone» never holds one) and look natural: clean setting, calm everyday activity, no awkward poses or busy textures.
