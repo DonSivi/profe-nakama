@@ -1,6 +1,6 @@
 # Curriculum-to-teaching workflow (general job flow)
 
-This file holds ONLY the general flow of a job. The rules and parameters of each document type live in their own block:
+Only the general flow of a job; each document type's rules live in its own block:
 
 | Document type | Block file |
 | --- | --- |
@@ -14,9 +14,8 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 ## 1. Fix the source boundary
 
-- Accept only a curriculum PDF or equivalent user-provided text as required input.
-- Identify each unit's literal title, results of learning, major themes, nested subthemes and essential knowledge.
-- Respect a user-specified page range without exploring unrelated pages. When page numbering is consequential but ambiguous, ask whether the range means physical PDF pages or printed page labels; stop for the answer.
+- Required input: only a curriculum PDF or equivalent user-provided text. Identify each unit's literal title, results of learning, major themes, nested subthemes and essential knowledge.
+- Respect a user-specified page range without exploring other pages; when page numbering is consequential but ambiguous, ask whether the range means physical PDF pages or printed page labels; stop for the answer.
 - Reconstruct split rows, merged table cells and continuations across pages.
 - Record the exact outcome and source page/section for every major theme and nested point in the [manifest](../../../assets/curriculum-manifest.md).
 - If a unit title, hierarchy or outcome association remains materially ambiguous, ask one focused question and wait.
@@ -52,16 +51,13 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 ## 3. Write teaching content first
 
-- Write the student book before companions. Its rules are in [book](../../robin/references/anthology.md); language, style and format rules shared by every student document are in [shared-documents](shared-documents.md).
+- Write the student book ([book](../../robin/references/anthology.md)) before companions.
 
 ## 4. Generate standalone companions
 
 - **Practices:** see the [practice blueprint](../../brook/references/practice.md) (proposal of three alternatives, construction, rubric, answers).
 - **Projects:** see [project](../../sanji/references/project.md). **Exams:** see [exam](../../zoro/references/exam.md). **Dynamics:** never made, even if an old note mentions them (user, 2026-10-11).
-
-### Presentations
-
-- The deck rules live in the nami skill (`skills/nami/`), which luffy launches as the nami subagent for the presentation.
+- **Presentations:** only for a requested deck, launch the nami subagent; it reads its own [setup](../../nami/references/preparation.md).
 
 ## 4b. Changing delivered documents
 
@@ -73,34 +69,28 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 
 ## 5. Produce and hand off honestly
 
-### Skills and dependencies
-
-- Only for a requested deck, launch the nami subagent; it reads its own [setup](../../nami/references/preparation.md).
-- Install only from verified pinned sources/approved local bundles within authorized permissions; if blocked, report the exact missing dependency and affected scope.
-
 ### Formats, tools and QA
 
 - Deliverables are always .docx and .pptx.
 - **Version stamp (spec S6, creator 2026-10-16):** every generated DOCX/PPTX records the plugin version and the kind of document (`scripts/stamp.py`; the generators do it after saving). A document produced any other way is stamped with `python3 scripts/stamp.py <file> <documento>` (antologia, resumen, cuestionario, practica, proyecto, examen, planeamiento, presentacion). An in-place edit for a teacher request keeps the existing stamp; the stamp moves to the current version only when the whole document was brought to the current rules (e.g. after a chopper update the teacher approved). `python3 scripts/stamp.py --read <files>` shows it; a document without a stamp reads as «versión desconocida».
 - **Readable file names for teachers (creator, 2026-10-13):** never underscores or developer-style names. Use spaces, accents and a short dash: «Práctica 1 RA1 - El comedor escolar.docx», «Internet de todo y seguridad de los datos.docx», «Cuestionario RA1.docx», «Proyecto Grupo 1 - Hogares inteligentes.docx».
-- Check installed generators, validators and write permissions; prefer maintained OOXML libraries, without remote execution or permission changes.
-- QA: as «Preflight» item 3 below. Never Pages, Keynote, LibreOffice/soffice, Quick Look or any other application. If a check cannot run, report visual QA as unverified.
-- Do not upload documents or use remote services without explicit destination, operation and credential authorization.
-- Validate and inspect actual generated files as detailed in [quality checks](quality-checks.md).
-- Optional verified videos require confirmed title, channel, URL and relevance; unverified suggestions must be labeled, or omitted. Optional PDF previews are not required deliverables.
+- Check installed generators, validators and write permissions; prefer maintained OOXML libraries. Install only from verified pinned sources or approved local bundles, without remote execution or permission changes; if blocked, report the exact missing dependency and affected scope.
+- Inspect the actual generated files per [quality checks](quality-checks.md) and «Preflight» item 3 below; never Pages, Keynote, LibreOffice/soffice, Quick Look or any other application. A check that cannot run is reported as unverified.
+- No uploads or remote services without explicit destination, operation and credential authorization.
+- Optional videos need a confirmed title, channel, URL and relevance; label unverified suggestions or omit them. PDF previews are not deliverables.
 
-### Ownership and honest hand-off
+### Honest hand-off
 
-- Delivered .docx and .pptx files belong to the user, who may edit them directly in Word or PowerPoint; never regenerate over them, detect and preserve their edits before any later change, and trust any image they add without asking for source or license (see nami's SKILL.md).
+- Delivered files belong to the user: changes follow «4b» (images they add are trusted: nami's SKILL.md).
 - Deliver completed safe files even when optional video or rendering checks remain unverified, stating the precise partial-QA status.
 
 ## Preflight before generating files
 
 Before the first generated file of a job, settle these once and record the answers in the job tracker:
 1. **Image source** (only when a presentation is part of the job; creator, 2026-10-16): by default the photos come from free banks through Openverse (Wikimedia Commons, Flickr and others; free licences only; no account needed). Offer, once, the teacher's own free Unsplash account for higher-quality photos, and accept a no without insisting.
-   - **The key never goes in the chat, and the teacher never uses a terminal** (creator, 2026-10-10). If the teacher wants Unsplash: help them create the key (below); then run `python3 "<plugin>/scripts/unsplash_key.py" prepare` yourself. It creates `~/.profe-nakama/preferences/configuracion.txt` with an empty `UNSPLASH_KEY=` line and opens it in the computer's own text editor (TextEdit on macOS, Notepad on Windows). Tell the teacher, in plain words: «Se abrió un archivo de texto. Pegue su clave después del signo =, guarde con Comando+S (Control+G o Control+S en Windows) y ciérrelo. Avíseme cuando esté listo.» Then run `unsplash_key.py check`, which says whether a key is saved and accepted without showing it. Never read, print or copy that file with any tool. If a teacher pastes the key in the chat anyway, do not repeat or use it; explain in plain words why the text file is safer and open it for them.
-   - Without a key, or with the key removed, the free banks are used.
-   - Guide the user screen by screen with the exact visible labels instead of handing over a URL: If the user already has an Unsplash account, they do not register again: once logged in, the top menu shows «Your apps» → «New Application». Without an account: Unsplash home → footer → «Developers/API» → «Register as a developer». «Account settings › Applications» only lists connected apps and is the wrong place. Then «New Application» → accept the terms checkboxes → name and description → create → copy the «Access Key» from the «Keys» section. If a label differs, ask for a screenshot and adapt. The same screen-by-screen rule applies to any setup the user must do (permissions, accounts, settings).
+   - **The key never goes in the chat, and the teacher never uses a terminal** (creator, 2026-10-10). Guide the teacher screen by screen with the exact visible labels, never a URL: with an account, once logged in, top menu «Your apps» → «New Application»; without one, Unsplash home → footer «Developers/API» → «Register as a developer» («Account settings › Applications» only lists connected apps: wrong place). Then «New Application» → accept the terms checkboxes → name and description → create → copy the «Access Key» from «Keys». If a label differs, ask for a screenshot and adapt. The same screen-by-screen rule applies to any setup the user must do (permissions, accounts, settings).
+   - Then run `python3 "<plugin>/scripts/unsplash_key.py" prepare` yourself: it creates `~/.profe-nakama/preferences/configuracion.txt` with an empty `UNSPLASH_KEY=` line and opens it in the computer's text editor (TextEdit on macOS, Notepad on Windows). Tell the teacher: «Se abrió un archivo de texto. Pegue su clave después del signo =, guarde con Comando+S (Control+G o Control+S en Windows) y ciérrelo. Avíseme cuando esté listo.» Then run `unsplash_key.py check` (whether a key is saved and accepted, without showing it). Never read, print or copy that file with any tool. A key pasted in the chat anyway is never repeated or used; explain in plain words why the text file is safer and open it for them.
+   - Without a key, or with it removed, the free banks are used.
 2. **Teacher and school names:** from the teacher's profile (start wizard, step 3), passed to every spec (`teacher`, `school`); never invent them.
 3. **Office applications (creator, 2026-10-16):** never open, automate or screen-capture Word or PowerPoint, never take over the user's screen, and never offer it or ask for permission to do it. Check generated files at library level (python-docx/python-pptx/XML: text, fonts, sizes, positions, overlaps, animation XML) and, for decks, with the plugin's preview renderer; leave the final visual look to the user. When a visual problem is still not solved after more than two rounds of fixes, you may ask the teacher whether they want to export a PDF from Word or PowerPoint themselves and share it, so the problem can be seen exactly as Office draws it; only if they want, otherwise continue without it.
 

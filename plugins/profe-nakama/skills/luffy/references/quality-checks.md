@@ -29,20 +29,14 @@ Checks are labelled with the document type they apply to (Book, Practice, Projec
 
 ## Small acceptance scenarios
 
+Only cases the gates above do not already settle.
+
 | Document | Input/constraint | Expected behavior |
 | --- | --- | --- |
-| General | PDF limited to physical pages 4–7, merged outcome cell continued on page 6 | Read only 4–7; associate continued theme with the carried outcome; no adjacent-page topic. |
-| General | Plain text with unit, outcome, three themes and nested knowledge | One unit, built theme by theme with approvals: three ten-question sets with answers, three practices chosen from proposed alternatives, one populated PPTX. |
-| General | Two units in one source | Two separate jobs, each with its own literal Word/PPT title and per-unit counts. |
-| General | Source lacks a material unit title/outcome link | Ask one focused question and stop; do not invent linkage. |
-| Book | User asks only for a Word textbook | Produce only requested Word deliverable, retaining entire specified curriculum scope and ten questions per theme unless further overridden. |
-| Practice | Rubric response shows partial evidence | Use the criterion's explicit 2-point band; zero evidence gets 0, complete gets 3, never 1. |
-| General | Renderer unavailable after DOCX/PPTX readback | Report package/content checks performed and visual QA unverified; do not substitute another application; deliver existing editable files. |
-| Practice | Intro IdT unit; draft practice requires DNS resolution / Web routing | Reject as off-scope; rebuild around the theme's own essential points (e.g. pillars, M2M/M2P/P2P). |
-| Practice | Draft activity needs cut-out cards, scissors or a device | Redo on the printed sheet (draw lines, write letters) with zero extra materials. |
-| Practice / Presentation | Novice conceptual topic with no numbers | Use explanation/definition and a short recognition or association activity; do not invent charts or require the data skill. |
-| Presentation | Real category comparison with cited measurements | Use the appropriate editable table/chart and check units and sources. |
-| Presentation | User requests no animations | Keep the same content as a readable static deck; do not force transition/click builds. |
-| Presentation | User permits picture placeholders | Use labelled editable frames only where meaningful and keep all teaching content present without images. |
-| Practice | Short case worksheet or one supplied-source investigation | Provide all data/source and an example; budget instructions, work and check within about 30 minutes, not unscheduled research. |
+| Book | User asks only for a Word textbook | Only that Word deliverable, still with the entire specified curriculum scope and ten questions per theme unless further overridden. |
+| Practice | Draft activity needs cut-out cards, scissors or a device | Redo it on the printed sheet (draw lines, write letters). |
+| Practice | Short case worksheet or one supplied-source investigation | Provide all data/source and an example; no unscheduled research. |
+| Practice / Presentation | Novice conceptual topic with no numbers | Explanation/definition and a short recognition or association activity; no invented charts, no data skill. |
+| Presentation | Real category comparison with cited measurements | The appropriate editable table/chart; check units and sources. |
+| Presentation | User requests no animations | The same content as a readable static deck. |
 | Presentation | `python-pptx` missing or installation not authorized/available | Report the exact missing library and affected deck scope; never fabricate a URL or block unrelated Word work. |
