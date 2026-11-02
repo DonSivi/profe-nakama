@@ -58,6 +58,29 @@ def build(extra=()):
     return result, out
 
 
+class ShortHeadOfALeadIn(unittest.TestCase):
+    """Beta 2026-11-02: «Las fases. La d.school organiza…» stayed alone at the foot of a page while the rest of its
+    paragraph moved to the next one with the table. A short head of a split lead-in travels with it."""
+
+    def test_a_short_head_stays_with_the_sentence_that_introduces_the_table(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import finish_anthology
+        doc = Document()
+        doc.add_paragraph("Las fases. La escuela organiza el pensamiento de diseño en cinco fases. El ejemplo siguiente "
+                          "muestra cómo un servicio de transporte de estudiantes en buseta las aplica para mejorar su "
+                          "propuesta de valor frente a las familias que la contratan cada mes del curso lectivo:")
+        doc.add_table(rows=1, cols=1)
+        heads = finish_anthology.lead_ins(doc)
+        head, tail = doc.paragraphs[0], doc.paragraphs[1]
+        self.assertTrue(tail.text.startswith("El ejemplo siguiente"), [q.text for q in doc.paragraphs])
+        self.assertEqual(heads, [head.text])   # short_heads then decides, with the page model, whether it travels
+        path = Path(tempfile.mkdtemp()) / "a.docx"
+        doc.save(str(path))
+        self.assertEqual(finish_anthology.short_heads(path, heads), [head.text])
+        moved = Document(str(path)).paragraphs[0].paragraph_format
+        self.assertTrue(moved.keep_with_next and moved.keep_together)
+
+
 class Finishing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

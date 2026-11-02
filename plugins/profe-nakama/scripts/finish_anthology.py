@@ -118,6 +118,7 @@ def lead_ins(doc):
     """Only a paragraph ending in «:» introduces an object. Word moves a whole keep-with-next paragraph, so a long
     one keeps only its last sentence attached: that sentence becomes its own short paragraph."""
     width = (doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin) / 12700
+    heads = []
     for el in list(doc.element.body.iterchildren()):
         if not is_object(el):
             continue
@@ -135,9 +136,12 @@ def lead_ins(doc):
                 qp.style = pp.style; qp.alignment = pp.alignment; qp.add_run(tail)
                 qp.paragraph_format.space_after = pp.paragraph_format.space_after
                 pp.paragraph_format.keep_with_next = False
+                if len(paragraph_lines(pp, width)) <= 2:   # may be left alone at the foot of a page: see short_heads
+                    heads.append(pp.text)
                 qp.paragraph_format.keep_with_next = qp.paragraph_format.keep_together = True
                 continue
         pp.paragraph_format.keep_with_next = pp.paragraph_format.keep_together = True   # kept with the block, never split
+    return heads
 
 
 def float_paragraphs(path, deny):
@@ -187,6 +191,30 @@ def float_paragraphs(path, deny):
         if not done:
             break
     return moved
+
+
+def short_heads(path, heads):
+    """The short head of a split lead-in travels with the rest of its paragraph and the block (Beta 2026-11-02: «Las
+    fases. …» was left alone at the foot of a page), decided one by one with the page model: only when that leaves no
+    new layout problem, since a head that moves can open a gap above it."""
+    travelled = []
+    for text in heads:
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, before = rp.check(path, "antologia")
+        doc = Document(path)
+        p = next((q for q in doc.paragraphs if q.text == text), None)
+        if p is None:
+            continue
+        p.paragraph_format.keep_with_next = p.paragraph_format.keep_together = True
+        doc.save(path)
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, after = rp.check(path, "antologia")
+        if len(after) > len(before):
+            p.paragraph_format.keep_with_next = p.paragraph_format.keep_together = False
+            doc.save(path)
+        else:
+            travelled.append(text)
+    return travelled
 
 
 def outcome_breaks(path):
@@ -245,10 +273,11 @@ def toc_numbers(path):
 def finish(path, move=False, deny=()):
     path = str(path)
     doc = Document(path)
-    headings(doc); drop_glossary(doc); sources(doc); lead_ins(doc); apply_air(doc)
+    headings(doc); drop_glossary(doc); sources(doc); heads = lead_ins(doc); apply_air(doc)
     doc.save(path)
     moved = float_paragraphs(path, deny) if move else []
     decisions = outcome_breaks(path)
+    short_heads(path, heads)
     toc_numbers(path)
     with contextlib.redirect_stdout(io.StringIO()):
         _, problems = rp.check(path, "antologia")
