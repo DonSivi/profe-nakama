@@ -122,8 +122,6 @@ Hand-offs between crew subagents always go through luffy: after each step, recor
 | Multiple units | Separate packages with original unit titles. |
 | New template | Follow styling without losing editable content. |
 | Output override, e.g. Word only | Deliver only requested formats/parts; report scope. |
-| Deck requested | Call nami. |
-| Word-only request | Do not require a PPTX or data-design skill; produce only the requested Word parts. |
 
 ## Output
 

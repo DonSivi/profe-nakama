@@ -46,7 +46,7 @@ There is no Word template (creator, 2026-10-17): `scripts/header.py` writes the 
 - **Page:** Letter size.
   - Margins: top 1.32 in, so the body starts below the logos; bottom 0.69 in; left and right 0.79 in.
   - Header distance 0.49 in.
-- **Names:** `school` and `teacher` come from the job settings. They are asked once, when a job starts (see workflow preflight), and are never invented; `school` decides whether the CTP de Pavas crest appears, and both still appear in the documents that print them in their body (e.g. the exam header table, the plan).
+- **Names:** `school` and `teacher` come from the teacher's profile and are never invented; both still appear in the documents that print them in their body (e.g. the exam header table, the plan).
 
 The same header goes on the student book: `scripts/header.py` copies it from this template into any document, so the book and the practices never drift apart.
 

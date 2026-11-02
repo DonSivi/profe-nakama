@@ -40,7 +40,7 @@ Checks are labelled with the document type they apply to (Book, Practice, Projec
 | Practice | Intro IdT unit; draft practice requires DNS resolution / Web routing | Reject as off-scope; rebuild around the theme's own essential points (e.g. pillars, M2M/M2P/P2P). |
 | Practice | Draft activity needs cut-out cards, scissors or a device | Redo on the printed sheet (draw lines, write letters) with zero extra materials. |
 | Practice / Presentation | Novice conceptual topic with no numbers | Use explanation/definition and a short recognition or association activity; do not invent charts or require the data skill. |
-| Presentation | Real category comparison with cited measurements | Load the installed data skill, use the appropriate editable table/chart and check units and sources. |
+| Presentation | Real category comparison with cited measurements | Use the appropriate editable table/chart and check units and sources. |
 | Presentation | User requests no animations | Keep the same content as a readable static deck; do not force transition/click builds. |
 | Presentation | User permits picture placeholders | Use labelled editable frames only where meaningful and keep all teaching content present without images. |
 | Practice | Short case worksheet or one supplied-source investigation | Provide all data/source and an example; budget instructions, work and check within about 30 minutes, not unscheduled research. |
