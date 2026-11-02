@@ -251,7 +251,7 @@ def finish(path, move=False, deny=()):
     decisions = outcome_breaks(path)
     toc_numbers(path)
     with contextlib.redirect_stdout(io.StringIO()):
-        _, problems = rp.check(path)
+        _, problems = rp.check(path, "antologia")
     return {"movidos": moved, "resultados": decisions, "problemas": problems}
 
 

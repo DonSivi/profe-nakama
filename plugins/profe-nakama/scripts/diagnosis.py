@@ -90,7 +90,7 @@ def document_findings(path, category, unit, opts):
         import check_pages
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                _, problems = check_pages.check(path)
+                _, problems = check_pages.check(path, {"antología": "antologia"}.get(category, category))
             for p in problems:
                 out.append({"tipo": "paginas", "detalle": p})
         except Exception as exc:   # a document the checker cannot read is itself a finding

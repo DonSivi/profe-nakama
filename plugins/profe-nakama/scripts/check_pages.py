@@ -28,6 +28,7 @@ LEADIN_GAP = 0.165   # shown as 16%; 17% or more must be reworked
 LINE_TOL = 2.4   # calibrated on Word PDFs: the last line may end 2.2 pt past the margin
 RISK_PT = 8   # safety margin: no block that cannot split ends this close to the page end (creator, 2026-10-20)
 MIN_FILL = 0.20
+BOOKS = {"antologia", "resumen"}   # no minimum fill: see check()
 BLANK_RISK = 0.85   # a page this full cannot take the empty paragraphs before a page break
 
 
@@ -166,7 +167,7 @@ STARTS = []  # (page, y, first XML element) where each free paragraph or block s
 JUMPS = []   # first XML element of each block that jumped leaving a gap (filled by check)
 
 
-def check(path):
+def check(path, document=None):
     global LAST_DOC
     JUMPS.clear(); POS.clear(); STARTS.clear()
     doc = LAST_DOC = Document(str(path))
@@ -402,7 +403,8 @@ def check(path):
     fills.append(y); sections.append(section)
     for n, (f, sec_name) in enumerate(zip(fills, sections), 1):
         share = f / height
-        if sec_name == "práctica" and share < MIN_FILL:
+        # A book (Antología, summary) is built one outcome at a time: its contents page is short until the end.
+        if sec_name == "práctica" and document not in BOOKS and share < MIN_FILL:
             problems.append(f"página {n}: solo {share:.0%} de contenido")
     for name in ("rúbrica", "distribución"):   # the answers take the pages they need (creator, 2026-10-25)
         pages = sections.count(name)

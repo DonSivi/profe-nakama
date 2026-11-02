@@ -132,7 +132,7 @@ def pages_per_outcome(path, numbers):
     """{RA number: pages it takes}, from the page check's block positions."""
     from check_pages import POS, check
     with contextlib.redirect_stdout(io.StringIO()):
-        fills, problems = check(path)
+        fills, problems = check(path, "resumen")
     starts = []
     for page, _y, label in POS:
         if "RESULTADO DE APRENDIZA" in (label or "").upper():   # the banner's (truncated) block label

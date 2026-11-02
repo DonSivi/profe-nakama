@@ -91,6 +91,7 @@ def shade(cell, color):
 
 def keep_with_next(p):
     p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_together = True   # a paragraph kept with the next one never splits either
 
 
 def add_field(p, instruction):

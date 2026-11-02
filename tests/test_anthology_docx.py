@@ -76,6 +76,20 @@ class Builder(unittest.TestCase):
     def test_builds(self):
         self.assertEqual(self.result.returncode, 0, self.result.stderr)
 
+    def test_the_outcome_statement_never_splits_across_pages(self):
+        # Beta 2026-11-02: the delivery gate rejected every Antología because the statement kept with the next
+        # paragraph without keeping its own lines together.
+        from docx import Document
+        para = next(p for p in Document(str(self.out)).paragraphs if p.text == "Describir las redes.")
+        self.assertTrue(para.paragraph_format.keep_with_next)
+        self.assertTrue(para.paragraph_format.keep_together)
+
+    def test_the_page_check_passes_an_antologia_built_one_outcome_at_a_time(self):
+        # The table of contents holds only the outcomes written so far: a short page there is not a gap.
+        import check_pages
+        _, problems = check_pages.check(self.out, "antologia")
+        self.assertEqual([p for p in problems if "partido" in p or "de contenido" in p], [])
+
     def test_cover_has_unit_subtitle_and_teacher(self):
         self.assertEqual(self.text[0], UNIT)
         self.assertIn("Subárea de prueba", self.text[1])

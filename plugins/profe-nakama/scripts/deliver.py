@@ -43,7 +43,7 @@ def problems(draft, kind, fonts=None, terms=(), images=None):
     if kind in PAGED:
         import check_pages
         with contextlib.redirect_stdout(io.StringIO()):
-            _, pages = check_pages.check(draft)
+            _, pages = check_pages.check(draft, kind)
         groups.append(("Páginas", pages))
     if kind == "presentacion":
         import pptx_checks
