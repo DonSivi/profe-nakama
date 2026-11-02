@@ -4,6 +4,12 @@ Block: Design proposal — read at the start of a deck, before any slide is buil
 
 The design proposal is mandatory before any PPTX is built. It decides the deck's look, and its slides become the templates for the whole presentation.
 
+**Read the rules first (creator, 2026-11-02):** «no se le permitirá a NAMI hacer nada sin esas reglas al pie de la regla». Before designing anything, read [diseño de diapositivas](slide-design.md) in full, then this file; every rule there applies to the proposal sheets too (cover, cards, people in photos, backgrounds, contrast, type scale).
+
+**Professional for any audience (creator, 2026-11-02):** «Quiero presentaciones que pueda apreciar, disfrutar y entender un estudiante de secundaria, como un docente profesional o hasta el presidente de la república». The design is professional, never toned down to a «school style», and never aimed at an age the teacher did not name.
+
+**Current, crafted palettes (creator, 2026-11-02):** palettes look current and made with craft; never muted, dated or dull tones by default («anticuado, simplón, de viejo, aburrido, anti moderno»).
+
 **Judgement, not recipes (creator, 2026-11-01):** «necesito que haya criterio y distinción en cada diseño, no solo una replica de recetas». The design rules state what must hold and what is forbidden, never what to put (never «portada = foto a la derecha»). Each direction explains in one line why it took each decision (palette, fonts, shapes, composition).
 
 ## Phase 1: three directions, four sheets each (creator, 2026-11-01)
@@ -29,7 +35,21 @@ Publish THREE genuinely different design directions in Claude Design (Artifact t
 
 **Stay on the core of the topic.** Different directions are not an excuse to drift away from the subject. Before designing, name the topic's core in a few words (for an Internet of Things / Internet of Everything unit: smart devices, gadgets, sensors, connectivity, the internet, apps and dashboards) and make every direction express that core. A peripheral or adjacent world (heavy machinery, hazard and occupational-safety signage, electrical risk, gardening) may only be a secondary flavor, never the main identity. Check each direction: would a student instantly read it as "this is about X"? If it reads as safety, industry or nature instead, redesign it.
 
-The three must differ in palette, typography, shapes and layout logic, not only in color.
+The three must differ in palette, typography, shapes and layout logic, not only in color (checked: `proposal_checks.py` fails two directions whose colours are nearly the same).
+
+**Images, never shared (creator, 2026-11-02):** the directions never use the same image; an image is optional in each one, and one or two directions may have none. An image shows what the concept means in the topic, never the literal word («mercado» as a concept is not a fruit market): before searching, write what the concept means in this topic and search by that meaning.
+
+## Before showing the proposals: the checklist (creator, 2026-11-02)
+
+Record each direction in `<hidden>/presentacion/directions.json` (palette with roles as HEX, every text on its cover; the rejected directions of earlier rounds under `rechazadas`) and run `python3 scripts/proposal_checks.py <hidden>/presentacion/directions.json`. Show the proposals only when it prints «APROBADO». Then go through this list one by one, writing «sí» or what you fixed for each item, and never show the proposals with an item open:
+1. The cover holds only the unit of study and the teacher's name.
+2. Cards and containers stand out from the background; text contrast works on a projector.
+3. People in photos follow [diseño de diapositivas](slide-design.md) (diverse, no visible tattoos, the region rule) and every image shows what the concept means.
+4. No image repeats between directions.
+5. Each direction has its base background and its inverted template idea; one content size; a type scale of few fixed levels.
+6. The three differ in palette, typography, shapes and composition, and none reuses a rejected direction's colours.
+7. Palettes current and crafted; the design professional for any audience.
+8. Fonts legible («IoT», «0 O o», «I l 1»), one icon set per direction, identical content in the three.
 
 ## Rejected first proposal: never repeat it
 
@@ -89,6 +109,6 @@ Derive a design system from this job's subject and audience, never from a previo
 
 ### When the teacher rejects all three (creator, 2026-10-16)
 
-- If the teacher explicitly rejects the three directions, propose THREE NEW ones, published the same way with the same four phase-1 sheets. They must differ from each other and from the rejected ones, and still be inspired by the subject and stay on its core (never a beach design for a space topic).
+- If the teacher explicitly rejects the three directions, propose THREE NEW ones, published the same way with the same four phase-1 sheets. They must differ from each other and from the rejected ones (add the rejected ones to `rechazadas` in `directions.json`: `proposal_checks.py` fails a new direction that reuses their background or accent colour), and still be inspired by the subject and stay on its core (never a beach design for a space topic).
 - Before designing them, ask in plain words, once, what the teacher did not like (e.g. too dark, too playful, the fonts), so the new round does not repeat it.
 - The teacher may instead choose one direction and improve it with elements of another: build that hybrid as one coherent design system (one palette, one type pairing, one set of motifs) and show it again before building the deck.
