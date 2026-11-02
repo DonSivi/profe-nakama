@@ -92,6 +92,11 @@ Run it whenever a project starts, in plain words, one question at a time.
 
 When a job already exists (step 1 found it), skip the wizard: read the job's tracker and preferences in its hidden folder, say in one plain sentence where it stands, and continue with the next step.
 
+**Versions, every time a job is resumed (creator, 2026-11-02):** first run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/versions.py" <material folder>` (no model cost).
+- «reglas» lists documents made with another rules level (or without a stamp): tell the teacher in one line, e.g. «Tus documentos se hicieron con reglas anteriores (1.0); hoy van por 1.2. ¿Querés que Chopper los revise?», and launch chopper only on a yes.
+- «controles» lists documents with a later correction meant for this AI or for all: run `scripts/diagnosis.py <material folder> --json` silently; tell the teacher only what it finds, and ask before fixing anything.
+- Both empty: say nothing about versions.
+
 ## Engram (only when the session has it)
 
 Engram is an optional memory some computers have (its tools are named `mem_save`, `mem_search`…). It complements the hidden marker: it remembers that a folder is a profe-nakama job even when the marker and the stamps are gone (the folder was copied, or the marker deleted). Without Engram tools, skip this section; never mention Engram to the teacher.

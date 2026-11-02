@@ -1,7 +1,8 @@
 """Stamp the plugin version in a generated DOCX or PPTX, and read it back (spec S6).
 
 Every generated document records which profe-nakama version made it and which kind of document it is, as two
-custom document properties (docProps/custom.xml): «profe-nakama-version» and «profe-nakama-documento». A
+custom document properties (docProps/custom.xml): «profe-nakama-version» and «profe-nakama-documento», plus the AI
+that made it, «profe-nakama-ia» (claude, codex or gemini; platform.txt at the plugin root). A
 document saved inside a material folder also records its topic id, «profe-nakama-tema», read from the folder's
 hidden marker (topic.py), so chopper can relink a folder whose marker was lost. The teacher never sees them in
 the page; chopper reads them to tell which documents were made with older rules.
@@ -27,11 +28,22 @@ CUSTOM_TYPE = "application/vnd.openxmlformats-officedocument.custom-properties+x
 CUSTOM_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties"
 FMTID = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"
 DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-KEYS = {"version": "profe-nakama-version", "documento": "profe-nakama-documento", "tema": "profe-nakama-tema"}
+KEYS = {"version": "profe-nakama-version", "documento": "profe-nakama-documento", "tema": "profe-nakama-tema",
+        "ia": "profe-nakama-ia"}
+# The AI this copy of the plugin is made for (creator, 2026-11-02: each document records the AI that made it).
+PLATFORM_FILE = Path(__file__).resolve().parent.parent / "platform.txt"
 
 
 def plugin_version():
     return json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))["version"]
+
+
+def platform():
+    """«claude», «codex» or «gemini»: the AI this copy of the plugin runs on."""
+    try:
+        return PLATFORM_FILE.read_text(encoding="utf-8").strip() or "claude"
+    except OSError:
+        return "claude"
 
 
 def _props(xml):
@@ -74,6 +86,7 @@ def apply(path, document_kind):
     props = _props(data[CUSTOM].decode("utf-8")) if CUSTOM in data else {}
     props[KEYS["version"]] = plugin_version()
     props[KEYS["documento"]] = document_kind
+    props[KEYS["ia"]] = platform()
     if topic_id(path):
         props[KEYS["tema"]] = topic_id(path)
     new_custom = _custom_xml(props).encode("utf-8")
@@ -105,7 +118,8 @@ def main(argv):
     if argv[:1] == ["--read"] and len(argv) > 1:
         for f in argv[1:]:
             s = read(f)
-            print(f"{f}: " + (f"versión {s['version']}, documento {s['documento']}" if s["version"] else "versión desconocida"))
+            print(f"{f}: " + (f"versión {s['version']}, documento {s['documento']}, IA {s['ia'] or 'sin marca'}"
+                              if s["version"] else "versión desconocida"))
         return 0
     if len(argv) == 2:
         apply(argv[0], argv[1])

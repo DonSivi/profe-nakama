@@ -40,15 +40,15 @@ class Stamp(unittest.TestCase):
     def test_docx_records_plugin_version_and_document_type(self):
         path = new_docx()
         stamp.apply(path, "practica")
-        self.assertEqual(stamp.read(path), {"version": VERSION, "documento": "practica", "tema": None})
+        self.assertEqual(stamp.read(path), {"version": VERSION, "documento": "practica", "tema": None, "ia": "claude"})
 
     def test_pptx_records_plugin_version_and_document_type(self):
         path = new_pptx()
         stamp.apply(path, "presentacion")
-        self.assertEqual(stamp.read(path), {"version": VERSION, "documento": "presentacion", "tema": None})
+        self.assertEqual(stamp.read(path), {"version": VERSION, "documento": "presentacion", "tema": None, "ia": "claude"})
 
     def test_unstamped_file_reads_as_unknown(self):
-        self.assertEqual(stamp.read(new_docx()), {"version": None, "documento": None, "tema": None})
+        self.assertEqual(stamp.read(new_docx()), {"version": None, "documento": None, "tema": None, "ia": None})
 
     def test_restamping_updates_without_duplicating(self):
         path = new_docx()
@@ -87,7 +87,7 @@ class GeneratorsStamp(unittest.TestCase):
         from test_exam_docx import BASE, SELECCION, build
         result, out = build(dict(BASE, total=1, partes=[SELECCION]))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(stamp.read(out), {"version": VERSION, "documento": "examen", "tema": None})
+        self.assertEqual(stamp.read(out), {"version": VERSION, "documento": "examen", "tema": None, "ia": "claude"})
 
 
 if __name__ == "__main__":

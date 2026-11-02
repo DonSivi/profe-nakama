@@ -19,6 +19,8 @@ Un solo repositorio, con dos ramas de distinto contenido (creador, 2026-10-24):
 
 Nunca se fusiona `going-merry` en `main`: el panel, la medición y las pruebas no deben llegar a los docentes.
 
+**Camino a varias IA (creador, 2026-11-02; después de la 1.0):** un repositorio de trabajo y un repositorio de distribución por IA (`profe-nakama-claude`, `profe-nakama-codex`, `profe-nakama-gemini`), que nadie edita a mano: un script los arma y los sube al publicar. En la primera publicación al repositorio remoto se crea el de Claude, pensando ya en ese camino.
+
 1. Cada cambio se trabaja en una rama `cambio/<tema-corto>` creada desde `going-merry`, y vuelve a `going-merry`.
 2. Antes de publicar, todo esto debe pasar (en `going-merry`):
    - `PYTHONPATH=<componentes> python3 -m unittest discover -s tests`, donde `<componentes>` es una carpeta con python-docx, python-pptx, lxml, Pillow y numpy (`python3 plugins/profe-nakama/scripts/setup_environment.py <carpeta>` la arma);
@@ -58,6 +60,8 @@ La versión vive solo en `plugin.json` (nunca también en `marketplace.json`). C
 | **MAYOR** (**2**.0.0) | Un cambio que obliga a rehacer documentos o rompe lo anterior | Renombrar una skill; cambiar la estructura de carpetas de los trabajos o el formato de las especificaciones | Avisa que hay que rehacer |
 
 - Ante la duda entre dos niveles, se elige el mayor.
+- **Un solo número para todo el proyecto, aunque haya varias IA (creador, 2026-11-02):** MAYOR y MENOR cambian solo con el núcleo (reglas y generadores), que vale para todas las IA, y se publican en todas. Un cambio propio de una sola IA (modelos, automatismos, la forma de instalar), por grande que sea, es siempre CORRECCIÓN y se publica solo en esa. Cada versión dice para quién es, en el título de su entrada del registro de cambios y en su etiqueta: «## 1.0.2 (claude)», «(codex)», «(gemini)», o «(profe-nakama)» cuando es para todas.
+- **Cada documento lleva la IA que lo hizo** (`scripts/stamp.py`, según `platform.txt` de la copia del plugin). Al retomar un trabajo, `scripts/versions.py` compara: otro nivel de reglas → se ofrece la revisión de chopper; una CORRECCIÓN posterior para esa IA o para todas → controles automáticos en silencio; lo demás no cambia nada.
 - Cada entrada del registro de cambios se escribe en español, agrupada por tipo de documento («Todos los documentos», «Antología», «Prácticas»…), con lo que cambia para el docente y no con detalles técnicos.
 - Varios cambios pendientes de publicar se juntan en una sola versión, con el nivel más alto entre ellos.
 

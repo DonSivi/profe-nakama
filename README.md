@@ -186,6 +186,7 @@ Profe Nakama trabaja con reglas fijas. Acá están todas las que tienen un núme
 - **Antes de empezar cada paso:** se comprueba que el documento a cambiar no esté abierto en Word o PowerPoint, que estén los archivos necesarios, los componentes, las fuentes de la presentación y, si hay fotos, que el banco de fotos responda. Si algo falla, Luffy te dice qué hacer y espera.
 - **Antes de entregarte un documento:** pasa por todos los controles de su tipo. Solo llega a tu carpeta si sale **«APROBADO»**; si no, se queda en borradores y se corrige. Ningún control se puede saltar.
 - **Archivos de más:** se revisa que no aparezcan copias, respaldos ni carpetas que ninguna regla pide, en tu carpeta ni en la carpeta oculta. Si aparece algo, te lo dice y te pregunta antes de borrar.
+- **Al retomar un tema:** se comparan las versiones de tus documentos con la actual. Si las reglas cambiaron, Luffy te pregunta si querés que Chopper los revise. Si solo hubo arreglos que corresponden a tu IA, corren los controles automáticos en silencio, y Luffy te habla solo si encuentran algo. Cada documento guarda la versión y la IA con que se hizo (Claude, Codex o Gemini).
 - **El plugin no se modifica desde un trabajo:** es igual para todos los docentes, y nada de lo que se haga en tu trabajo lo puede cambiar.
 
 ## Desinstalar

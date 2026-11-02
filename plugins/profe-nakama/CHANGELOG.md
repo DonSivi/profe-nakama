@@ -2,7 +2,7 @@
 
 Cada versión lista las reglas que cambiaron, agrupadas por tipo de documento. Chopper lo usa para explicarle al docente qué cambió desde la versión con que se hizo cada documento, y qué conviene actualizar.
 
-Las reglas para elegir el número de versión están en `CLAUDE.md`, en la raíz del repositorio.
+Las reglas para elegir el número de versión están en `CLAUDE.md`, en la raíz del repositorio. Cada versión dice para quién es: «(profe-nakama)» para todas las IA, o «(claude)», «(codex)», «(gemini)» cuando es de una sola.
 
 ## Pendiente de publicar
 
@@ -18,7 +18,7 @@ Reglas nuevas tras la revisión completa de una unidad por el creador (2026-10-2
 - **Presentación:** portada solo con la unidad y la persona docente; «Muchas gracias» solo con el nombre de la persona docente; número de sección centrado; imágenes modernas, nítidas (solo fotos con resolución suficiente para proyectar) y acordes al texto; filas de tabla de igual altura; ningún texto mayor que el título; sin puntos sueltos; imagen y tarjeta vecinas de la misma altura; cada presentación única, con 3 o 4 tipos de tarjetas y diapositivas que cambian el ritmo; los elementos con un texto que la persona docente lee y explica entran uno por clic, y solo se animan solos, uno tras otro, los que se nombran de un vistazo; la cantidad de diapositivas sale de cada resultado de aprendizaje, nunca de otra presentación.
 - **Diagnóstico (chopper):** revisa todo lo anterior, con pasos de lectura para nombres, lugares, imágenes, variedad y animación.
 
-## 1.0.0
+## 1.0.0 (profe-nakama)
 
 Primera versión publicada.
 
