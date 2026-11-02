@@ -80,6 +80,15 @@ class Sweep(unittest.TestCase):
         for path in self.keep:
             self.assertTrue(path.exists(), path)
 
+    def test_delivered_drafts_are_cleaned_too(self):
+        # Beta 2026-11-02: with a drafts/ folder present, clean-safe crashed with KeyError: 'drafts'.
+        draft = touch(self.hidden / "drafts" / f"Antología {TITLE}.docx", 200)
+        names = {i["path"]: i["kind"] for i in cleanup.review(topic_dir=self.hidden)}
+        self.assertEqual(names[str(self.hidden / "drafts")], "borradores ya entregados")
+        result = cleanup.clean_safe(self.hidden)
+        self.assertEqual(result["files"], 5)
+        self.assertFalse(draft.exists())
+
     def test_backup_of_a_file_that_is_gone_is_offered_and_a_live_one_is_not(self):
         live = self.keep[0]
         gone = touch(self.material / "practicas" / "RA1" / "Práctica 1 RA1 - Vieja.docx")
