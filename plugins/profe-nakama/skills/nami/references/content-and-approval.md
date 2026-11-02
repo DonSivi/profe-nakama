@@ -31,12 +31,14 @@ The deck is built incrementally, ONE LEARNING OUTCOME AT A TIME, like the book. 
 - Each section starts from the core concepts and definitions (e.g. "¿Qué es Internet?", "¿Qué es el Internet de las cosas?") and then expands to the rest of the theme's knowledge. Definitions get their own clear slides.
 - No breadcrumbs. Never print "Tema N: … › subtema" or similar location labels on content slides; a presentation is not a website. Section title slides are the only orientation needed.
 
-## 2b. One narrative, one running example
+## 2b. One narrative from the Antología
 
 The user rejected a theme whose slides each used a different, unexplained example (school garden + "la docente", a shop, a warehouse with hour arithmetic): "loose things I cannot link into one narrative".
 
 - Build each theme as a story: every slide must follow from the previous one and lead to the next; say explicitly how it connects ("Ahora que sabemos qué es internet, veamos qué pasa cuando conectamos objetos").
-- Choose ONE familiar running example per theme (ideally for the whole deck), introduce it on its own slide («Ejemplo: …», never with a city or region: «Ejemplo: una casa de dos plantas», not «… en Cartago»; see [shared documents](../../luffy/references/shared-documents.md) «Names, places and numbers») with its people (generic roles, no names) and problem, and reuse it to illustrate every concept. Never drop in a new scenario or character without introducing it.
+- **The thread comes from the Antología (creator, 2026-11-01):** «yo necesito que la presentación tenga un hilo narrativo y coherente, pero basado en el contenido de la antología, no en un caso ficticio». The narrative is built from the Antología's concepts and themes: how one concept leads to the next, why it matters and what it solves; never from an invented case.
+- Cases are allowed as one-off support (one case may serve two themes), never as the guiding line of the deck. Analyse each theme to decide how to teach it; no fixed strategy for every theme.
+- A case or example is always explained, never dropped in loose: when it has its own slide it is titled «Ejemplo: …», never with a city or region («Ejemplo: una casa de dos plantas», not «… en Cartago»; see [shared documents](../../luffy/references/shared-documents.md) «Names, places and numbers»), with its people (generic roles, no names) and problem.
 - Give foundational concepts the space they need: the base ideas of the unit (e.g. IoT and IdT) get several slides (definition, what it needs, how it works, everyday examples, why it is not enough) before moving on.
 - Prefer examples students live (their phone, their home, the school) over abstract business cases or arithmetic.
 - Use real images generously where they help students picture the idea (objects, places, people using technology). The content proposal must state, per slide, the image planned (what it shows and why, and its category: a man, a woman, a group, or a scene or object without people). Each outcome has at least one image slide and at least one slide with the inverted background, which the proposal marks too ([diseño de diapositivas](slide-design.md)). The photos themselves come in the images stage ([imágenes](images.md)), after the deck is ready.
@@ -47,13 +49,12 @@ The user approved this way of building a theme ("mejoró muchísimo"); reuse it:
 
 1. **Section slide:** ONLY the theme's consecutive number, the literal theme title and, when it adds something, one short subtitle (about 3–8 words, e.g. «Objetos, datos, personas y procesos, uno por uno»). Never paragraphs, explanations or bridge sentences on a section slide.
 2. **Start from what students already know** (their phone, their home, the school) and give the base definitions first, each with a familiar analogy (e.g. internet as a country's road network).
-3. **Introduce the running example once**, titled simply «Ejemplo: …» (e.g. «Ejemplo: el tanque de agua»). No meta phrases like "un ejemplo que nos acompañará", and no invented character names; use generic roles (la familia, la mamá, la abuela). State the people and the real problem.
-4. **Teach each core concept as a sequence**, every step applied to the running example: definition → what it needs (its parts) → how it works step by step → everyday examples beyond the running case → why it is not enough → the next concept that solves that gap. Foundational concepts get several slides.
-5. **Show the variety of options, not a single technology** (e.g. data can travel by Wi-Fi, mobile data 4G/5G, Bluetooth or networks designed for sensors), so students do not equate a concept with one product.
-6. **Close the theme with consequences:** value (what is gained vs what it costs), reach and limits (what still works locally if internet fails), and inclusion (who could be left out and how the design avoids it), all in the same example.
-7. **Each slide in the proposal lists:** plain title (often a question), the exact text (one or two short paragraphs, or 3–5 items), the image (free-licensed photo from Unsplash, Pexels or Wikimedia Commons with credit, or a replaceable frame), the visual idea, and the click order.
-8. **Never re-teach what a previous theme already explained.** Before proposing a theme, compare its slides with the approved ones; if an idea was already taught, bridge to it with one short sentence on the first content slide of the new theme (never on the section slide) instead of a repeated slide.
-9. **Proposal message format per theme:** a short "El hilo" paragraph describing the narrative, then the numbered slides, then one approval question.
+3. **Teach each core concept as a sequence**, with varied, explained examples: definition → what it needs (its parts) → how it works step by step → everyday examples → why it is not enough → the next concept that solves that gap. Foundational concepts get several slides.
+4. **Show the variety of options, not a single technology** (e.g. data can travel by Wi-Fi, mobile data 4G/5G, Bluetooth or networks designed for sensors), so students do not equate a concept with one product.
+5. **Close the theme with consequences:** value (what is gained vs what it costs), reach and limits (what still works locally if internet fails), and inclusion (who could be left out and how the design avoids it).
+6. **Each slide in the proposal lists:** plain title (often a question), the exact text (one or two short paragraphs, or 3–5 items), the image (free-licensed photo from Unsplash, Pexels or Wikimedia Commons with credit, or a replaceable frame), the visual idea, and the click order.
+7. **Never re-teach what a previous theme already explained.** Before proposing a theme, compare its slides with the approved ones; if an idea was already taught, bridge to it with one short sentence on the first content slide of the new theme (never on the section slide) instead of a repeated slide.
+8. **Proposal message format per theme:** a short "El hilo" paragraph describing the narrative, then the numbered slides, then one approval question.
 
 ## 3. Human, pedagogical text
 

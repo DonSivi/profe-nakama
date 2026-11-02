@@ -1,22 +1,35 @@
 Block: Design proposal — read at the start of a deck, before any slide is built. Owned by nami.
 
-# Design proposal: three bold directions, ten template slides each
+# Design proposal: three bold directions, then the chosen one in ten template slides
 
 The design proposal is mandatory before any PPTX is built. It decides the deck's look, and its slides become the templates for the whole presentation.
 
-## Always three directions
+**Judgement, not recipes (creator, 2026-11-01):** «necesito que haya criterio y distinción en cada diseño, no solo una replica de recetas». The design rules state what must hold and what is forbidden, never what to put (never «portada = foto a la derecha»). Each direction explains in one line why it took each decision (palette, fonts, shapes, composition).
 
-Publish THREE genuinely different design directions in Claude Design (Artifact tool: `quickstart` with `intent: "design"`, create the canvas, then publish). Never offer a single direction. One row per direction on the canvas, with a title note naming its concept.
+## Phase 1: three directions, four sheets each (creator, 2026-11-01)
 
-Each direction starts from the **material world of the subject**, not from abstract categories. Ask: what does this topic physically look like, where does it happen, what do its practitioners handle? Then borrow that world's materials, colors, textures, signage and vernacular. Example for an Internet of Everything unit; the user praised their creativity but noted that B read as hazard/occupational safety and none focused on smart devices, gadgets or the internet, which were the core (see "Stay on the core of the topic"):
+Publish THREE genuinely different design directions in Claude Design (Artifact tool: `quickstart` with `intent: "design"`, create the canvas, then publish). Never offer a single direction. One row per direction on the canvas, with a title note naming its concept. Each direction shows four sheets:
 
-- **Circuit board:** solder-mask green, copper traces, silkscreen designators, pads, an amber status LED; Chakra Petch + IBM Plex Sans.
-- **Industrial plant:** safety yellow and black, hazard stripes, huge signage type, a control panel with indicator lamps; Big Shoulders Display + Barlow / Barlow Condensed.
-- **Field notebook:** the connected school garden: graph paper, taped photo, handwritten notes with highlighter; Bricolage Grotesque + Atkinson Hyperlegible + Caveat.
+1. **Portada.**
+2. **Título de sección.**
+3. and 4. **Two double-size sheets** (twice a slide) with the full design system, as a brand book:
+   - name and concept (its spirit in two or three lines);
+   - palette with roles (background, text, accent, support, data) and HEX values with the approximate Pantone; contrast checked for a projector;
+   - fonts with a sample and the reason for each;
+   - grid and margins;
+   - icon style and photo treatment;
+   - chart palette;
+   - at least 4 card types, tables, lists, quote, timeline, process, comparison, highlighted callout and chart, all mixed on the sheets with their subtitles («Cards», «Tablas»…) so they can be analysed;
+   - motion criterion;
+   - a «sí / no» of use.
+
+**Identical content across directions:** write the sheets' text, items and figures ONCE and reuse them verbatim in all three directions, so the user compares only the design. Only typography, color, composition and visual devices may change.
+
+**Inspiration, not disguise (creator, 2026-11-01):** «cuando te pedí INSPIRACIÓN en el tema a la hora de diseñar no era literal partir del mundo material y hacer todo tan explícito». The topic inspires the colours and what the design should make people feel, never literal props nor imitated textures (cardboard, awnings, sticky notes, tape, graph paper, hazard stripes…). The identity comes from the topic by concept: e.g. a business topic calls for an elegant, modern, serious style, never a playful one or loud colours.
 
 **Stay on the core of the topic.** Different directions are not an excuse to drift away from the subject. Before designing, name the topic's core in a few words (for an Internet of Things / Internet of Everything unit: smart devices, gadgets, sensors, connectivity, the internet, apps and dashboards) and make every direction express that core. A peripheral or adjacent world (heavy machinery, hazard and occupational-safety signage, electrical risk, gardening) may only be a secondary flavor, never the main identity. Check each direction: would a student instantly read it as "this is about X"? If it reads as safety, industry or nature instead, redesign it.
 
-The three must differ in palette, typography, texture and layout logic, not only in color. Make the visual devices teach: e.g. an unconnected pad means "not yet connected"; hazard stripes mark the operational, physical side.
+The three must differ in palette, typography, shapes and layout logic, not only in color.
 
 ## Rejected first proposal: never repeat it
 
@@ -28,10 +41,9 @@ The user called this "the most generic design in the universe" and "horrible". N
 - Curriculum concepts used as decoration out of context (e.g. labelling the cover with a topic's subthemes). Concepts appear where they are taught.
 - A single "safe" option. Creativity at full strength is the brief.
 
-## Ten template slides per direction
+## Phase 2: the chosen direction, ten template slides
 
-Each direction shows at least these slides, in this order, all designed in that direction's language. **Identical content across directions:** write each template's text, items and figures ONCE (same title, same paragraphs, same number of words, bullets, cards, table rows, chart values and flow steps) and reuse it verbatim in all three directions, so the user compares only the design. Only typography, color, composition and visual devices may change. The proposal is about seeing the designs and their variants: use short generic texts related to the topic (no lorem ipsum), mark any chart values "Datos ilustrativos", and do not decorate slides with curriculum category labels:
-
+Only after the user picks a direction, show it in at least these slides, in this order, all designed in its language. The proposal is about seeing the design and its variants: use short generic texts related to the topic (no lorem ipsum), mark any chart values "Datos ilustrativos", and do not decorate slides with curriculum category labels:
 1. **Portada:** unit title, course/level.
 2. **Título de sección:** like a cover, opens a theme inside the deck.
 3. **Contenido:** TEXT ONLY, for concepts or explanations worth reading as prose. Creative through typography alone (scale contrast, editorial or asymmetric composition, a large lead sentence, weight and color within the palette, generous whitespace), but no bullets, lists, images, charts, timelines, icons, labels, tags or decorative shapes; only the direction's own base background.
@@ -49,7 +61,7 @@ Each direction shows at least these slides, in this order, all designed in that 
 
 **One content size (creator, 2026-11-01):** each direction fixes the size and weight of its content text: [diseño de diapositivas](slide-design.md) «One size for the content».
 
-Once the user picks a direction, its design system governs the whole presentation. The ten slides are examples of that system, NOT a closed set: design each deck slide for the idea it must convey, creating as many different compositions as the content needs, always within the same palette, typography, materials and motifs (see [contenido y aprobación](content-and-approval.md)).
+Once the user picks a direction, its design system governs the whole presentation. The ten slides are examples of that system, NOT a closed set: design each deck slide for the idea it must convey, creating as many different compositions as the content needs, always within the same palette, typography, shapes and motifs (see [contenido y aprobación](content-and-approval.md)).
 
 ## Layout integrity (no overlaps)
 
@@ -63,13 +75,13 @@ The user found slides where giant titles overflowed their panel or the slide edg
 
 ## Approval
 
-Share the link, describe each direction in a few lines (its concept and how its devices teach), and STOP until the user chooses or mixes. If Claude Design is unavailable, say so and present the same three directions and ten slides as a concise text storyboard, still waiting for approval.
+Phase 1: share the link, describe each direction in a few lines (its concept and the one-line reason for each decision), and STOP until the user chooses or mixes. Phase 2: share the ten template slides of the chosen direction and STOP again until the user approves them. If Claude Design is unavailable, say so and present the same sheets as a concise text storyboard, still waiting for approval.
 
 ## Deriving the design system
 
-- Per-topic design system: derive each job's palette, type, motifs, layout vocabulary and motion character from the subject's material world; never reuse a previous job's design, a generic default template, category-coded rainbow palettes or Office default fonts. Creativity at full strength.
+- Per-topic design system: derive each job's palette, type, motifs, layout vocabulary and motion character from the subject, by inspiration, never by disguise; never reuse a previous job's design, a generic default template, category-coded rainbow palettes or Office default fonts. Creativity at full strength.
 
-Derive a design system from this job's subject and audience, never from a previous job or a generic default template: subject-grounded motifs, layout vocabulary and motion character, plus a coherent 4–6-color palette with functional roles, purposeful type pairing/scale, alignment and generous negative space. Borrow subject-grounding and anti-template critique from the bundled `frontend-design` (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/frontend-design/SKILL.md`), but do not require web UI, CSS or frontend tooling. Typography must be distinctive, not the Office defaults: the user authorizes downloading free, embeddable fonts (e.g. SIL OFL from Google Fonts) and embedding them in the PPTX so it renders identically on any classroom computer; verify the embedding in PowerPoint and report it if unverified. Push creativity: bold, subject-grounded concepts over safe templates. Avoid reflexive navy/teal, repetitive microcards and unsupported branding/logos. Test projection legibility, contrast and grayscale meaning. Present three such systems in the Claude Design proposal and obtain the user's choice before building (above).
+Derive a design system from this job's subject and audience, never from a previous job or a generic default template: subject-grounded motifs, layout vocabulary and motion character, plus a coherent 4–6-color palette with functional roles, purposeful type pairing/scale, alignment and generous negative space. Borrow subject-grounding and anti-template critique from the bundled `frontend-design` (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/frontend-design/SKILL.md`), but do not require web UI, CSS or frontend tooling. Typography must be distinctive, not the Office defaults: the user authorizes downloading free, embeddable fonts (e.g. SIL OFL from Google Fonts) and embedding them in the PPTX so it renders identically on any classroom computer; verify the embedding in PowerPoint and report it if unverified. Push creativity: bold, subject-grounded concepts over safe templates. Avoid reflexive navy/teal, repetitive microcards and unsupported branding/logos. Test projection legibility, contrast and grayscale meaning. Present three such systems in the Claude Design proposal (phase 1) and obtain the user's choice before building (above).
 
 - Fonts must be legible first: test display fonts with "IoT", "IdT", "0 O o", "I l 1"; reject any face where letters can be confused (the user rejected Unbounded because its "o" in "IoT" was unreadable). Creative but legible.
 
@@ -77,6 +89,6 @@ Derive a design system from this job's subject and audience, never from a previo
 
 ### When the teacher rejects all three (creator, 2026-10-16)
 
-- If the teacher explicitly rejects the three directions, propose THREE NEW ones, published the same way with the same ten template slides. They must differ from each other and from the rejected ones, and still come from the subject's material world and stay on its core (never a beach design for a space topic).
+- If the teacher explicitly rejects the three directions, propose THREE NEW ones, published the same way with the same four phase-1 sheets. They must differ from each other and from the rejected ones, and still be inspired by the subject and stay on its core (never a beach design for a space topic).
 - Before designing them, ask in plain words, once, what the teacher did not like (e.g. too dark, too playful, the fonts), so the new round does not repeat it.
 - The teacher may instead choose one direction and improve it with elements of another: build that hybrid as one coherent design system (one palette, one type pairing, one set of motifs) and show it again before building the deck.

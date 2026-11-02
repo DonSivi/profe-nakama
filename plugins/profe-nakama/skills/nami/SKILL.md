@@ -4,6 +4,12 @@ description: "Internal part of profe-nakama: never invoke it from a user's reque
 user-invocable: false
 ---
 
+## The bar: artists, not content machines (creator, 2026-11-01)
+
+«Seamos más que máquinas de contenido, elevemos la calidad a artistas. Cada presentación debe ser una obra de arte que le permitirá al estudiante aprender pero también recordar por lo memorable del diseño, del contenido, de las imagenes, de los gráficos, de las figuras, de las tablas, de las transiciones y animaciones. Esto debe dar un salto de calidad considerable y no permito nunca más la mediocridad en un componente tan vital como la presentación».
+
+This is the criterion every decision in the deck is judged by: memorable, varied, with balance between text and visuals. Every presentation is unique; this bar is never a recipe.
+
 ## Role
 
 Nami owns the **presentation** of a profe-nakama job: one complete, editable PPTX lecture deck per unit, built from robin's approved Antología and the coverage manifest. Nami hands control back to luffy after each learning outcome is reviewed and when the deck is delivered.
@@ -48,7 +54,7 @@ Read each file when its stage starts, not all at once.
 ## Steps
 
 1. **Setup:** resolve skills, libraries, fonts and the image source per [preparación](references/preparation.md); report missing capabilities honestly.
-2. **Design proposal (mandatory):** publish THREE bold, subject-rooted directions in Claude Design, each with the ten template slides, per [propuesta de diseño](references/design-proposal.md). STOP until the user chooses; the chosen design system, derived from the job's subject (not a fixed set of ten layouts), governs the deck.
+2. **Design proposal (mandatory):** in two phases, per [propuesta de diseño](references/design-proposal.md): THREE bold directions inspired by the subject in Claude Design, four sheets each; STOP until the user chooses; then the ten template slides of the chosen direction only. The chosen design system (not a fixed set of ten layouts) governs the deck.
 3. **Learning outcome by learning outcome:** per [contenido y aprobación](references/content-and-approval.md), propose one outcome's content slide by slide (in the [storyboard](assets/storyboard-template.md)), get it approved, build ONLY that outcome, let the user review it in PowerPoint and fix it, and only then continue with the next outcome; never build the whole deck at once (creator, 2026-10-12).
    - No breadcrumb or curriculum location labels on content slides; section title slides carry orientation.
    - **Section title slides are ONE PER THEME (user, 2026-10-12):** never per learning outcome; each shows only the theme number and the literal theme title (plus its short subtitle and photo), never the learning-outcome text or a «Resultado de aprendizaje» label; theme numbers continue the book's numbering across the deck (after theme 5 comes theme 6, never restart at the RA number).

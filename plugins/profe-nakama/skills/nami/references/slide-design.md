@@ -2,6 +2,8 @@ Block: Slide design — read while building slides. Owned by nami.
 
 # Slide design
 
+**Judgement, not recipes (creator, 2026-11-01):** these rules state what must hold and what is forbidden, never what to put on a slide; each decision is the designer's, made for that slide.
+
 ## Choosing the representation
 
 Select the representation that actually explains the point. A timeline requires temporal progression; a flow requires ordered stages; a diagram shows actual relationships, not a misleading chain; a table aligns comparable dimensions; a chart requires real cited numeric data (or an explicitly labelled hypothetical worked example); cards hold genuinely independent items. Use readable definition/explanatory prose on its own slide when conceptual density warrants it. Allow a complex concept several slides; avoid both walls of copied textbook prose and empty slogan slides. Vary composition for a reason, not novelty alone.
@@ -62,6 +64,7 @@ Each point below was sent back by the creator; `scripts/pptx_checks.py` checks t
 - **Up to three items, in the text (creator, 2026-10-26 and 2026-11-01; checked):** three items or fewer may stay in the sentence. More than three never stay in a sentence: they take another form the designer chooses for the slide (chips, cards or another resource of the design system) that shares the slide with the rest, without filling a whole slide.
 - **Emphasis in the text (creator, 2026-11-01):** any word, phrase or part of a text that is truly key may go in bold or with a highlighter (colour behind the words); the three items of a sentence go in bold only if they are that vital. Bold and highlighter are a complement, used only when it is really warranted, never competing with the slide's other forms of emphasis and never overloading the deck: it is a matter of judgement, and overuse is corrected. The highlighter uses only colours from the design system's palette; Office's default highlight colours (yellow, cyan, magenta and the rest) are forbidden (checked).
 - **Italics, short (creator, 2026-11-01; checked):** italic text is at most one line, or sets a title or subtitle apart; never a paragraph of two or more lines in italics, because it does not read well on a slide.
+- **Subtitles that read as subtitles (creator, 2026-11-01):** «que los subtítulos realmente lo parezcan … no necesariamente deben ser grandes o llamativos, simplemente que no se pierdan». A subtitle stands out from what it heads (weight, colour, size, a container or another resource) without having to be big or loud, and never gets lost among figures or texts of the same weight. «hay que saber aplicar una solución a cada caso particular»: the solution fits what surrounds it (e.g. beside a table with a filled header, a chip would compete with that header).
 - **Text per slide (creator, 2026-10-26 and 2026-11-01):**
   - At most 80 words on a slide, its title aside (checked).
   - Two large text blocks are told apart by component, with air between them: one in a card and the other loose or in another figure; never by the font style alone.
