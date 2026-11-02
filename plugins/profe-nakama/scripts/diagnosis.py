@@ -16,6 +16,8 @@ Checks, per document:
   slides per theme and per learning outcome) always run; text fit, sizes, overlaps, centring and the section number's
   glyph need --fonts, the job's fonts folder. The learning outcome of each theme is read from the job's Antología.
 Per category: «carpeta» when the folder name is not the lower-case name the rules use.
+Out of place: folders that are not deliverable folders, files no rule names inside them, and anything at the top of the
+topic's hidden folder that no rule names (catalog.extras; creator, 2026-10-25).
 Rules that need reading (content, scope, rubrics, wording) are reviewed by chopper itself, not here.
 Exit 1 when there are findings, 0 when everything is clean.
 """
@@ -176,8 +178,14 @@ def diagnose(job, opts):
                 docs.append({"archivo": str(path.relative_to(job)), "version": seal["version"], "documento": seal["documento"],
                              "hallazgos": document_findings(path, cat, unit, opts)})
         report["categorias"].append({"categoria": cat, "hallazgos": cat_findings, "documentos": docs})
-    if extra:
-        report["fuera_de_lugar"] = [{"tipo": "carpeta", "detalle": f"«{e}» no es una carpeta de entregables del trabajo"} for e in extra]
+    out_of_place = [{"tipo": "carpeta", "detalle": f"«{e}» no es una carpeta de entregables del trabajo"} for e in extra]
+    import catalog
+    import topic
+    marker = topic.read_marker(job)
+    hidden = topic.hidden_for(marker.get("id")) if marker else None
+    out_of_place += [{"tipo": "archivo", "detalle": d} for d in catalog.extras(job, hidden)]
+    if out_of_place:
+        report["fuera_de_lugar"] = out_of_place
     return report
 
 

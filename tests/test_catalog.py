@@ -33,5 +33,35 @@ class Catalog(unittest.TestCase):
         self.assertEqual(catalog.main([str(M), str(M / "approved/Antología.docx")]), 1)
 
 
+class Extras(unittest.TestCase):
+    """Creator, 2026-10-25 (notes L61-64): files and folders no rule names are reported."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.material, self.hidden = self.tmp / "material", self.tmp / "hidden"
+        (self.material / "practicas" / "RA1").mkdir(parents=True)
+        (self.material / "practicas" / "RA1" / "Práctica 1 RA1 - La soda.docx").write_bytes(b"x")
+        (self.material / "programa.pdf").write_bytes(b"x")          # the teacher's own file, beside the folders
+        (self.hidden / "practices").mkdir(parents=True)
+        (self.hidden / "book.md").write_text("x", encoding="utf-8")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_clean_job_has_no_extras(self):
+        self.assertEqual(catalog.extras(self.material, self.hidden), [])
+
+    def test_copies_and_improvised_folders_are_reported(self):
+        (self.material / "practicas" / "RA1" / "Práctica 1 RA1 - La soda (copia).docx").write_bytes(b"x")
+        (self.hidden / "respaldo").mkdir()
+        (self.hidden / "book.md.old").write_text("x", encoding="utf-8")
+        self.assertEqual(catalog.extras(self.material, self.hidden), [
+            "«practicas/RA1/Práctica 1 RA1 - La soda (copia).docx» no es un documento de profe-nakama",
+            "«book.md.old» en la carpeta oculta del tema: ninguna regla lo pide",
+            "«respaldo» en la carpeta oculta del tema: ninguna regla lo pide"])
+
+
 if __name__ == "__main__":
     unittest.main()

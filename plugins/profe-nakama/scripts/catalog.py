@@ -5,6 +5,7 @@ teacher a document is ready, it checks every new file against this catalog; a fi
 A different name, format or document that the teacher asks for goes to the teacher's preferences instead.
 
 Usage: python3 catalog.py <material folder> <new file> [<new file> …]
+       python3 catalog.py --extras <material folder> [<topic's hidden folder>]   files and folders no rule names
 Prints one plain line per file outside the catalog and ends with 1; prints nothing and ends with 0 otherwise.
 """
 import re
@@ -41,7 +42,43 @@ def outside(folder, files):
     return out
 
 
+# What the rules place in a topic's hidden folder (luffy workflow «Folder layout»; creator, 2026-10-25: «nunca crear
+# archivos ni carpetas que ninguna regla pide»). Anything else at its top level is reported.
+HIDDEN_FILES = {"book.md", "anthology.json", "summary.json", "manifest.md", "preferences.md", "topic.json", "tracker.md"}
+HIDDEN_DIRS = {"practices", "project", "exam", "plan", "presentacion", "presentation", "fonts", "images", "icons",
+               "previews", "diagnoses", "drafts", "approved", "candidates"}
+DELIVERABLE_DIRS = {"antología", "resumen", "cuestionarios", "practicas", "presentaciones", "proyecto", "examen",
+                    "planeamiento"}
+SYSTEM = {".DS_Store", "Thumbs.db", "desktop.ini"}
+# A copy the computer or a session made of a document: «… copia.docx», «… (copia).docx», «… (1).docx», «… copy.docx».
+COPY = re.compile(r"(?: \(\d+\)| \(?cop(?:ia|y)\)?(?: \d+)?)\.(?:docx|pptx)$", re.I)
+
+
+def extras(material, hidden=None):
+    """Files and folders no rule names: inside the deliverable folders of the material folder, and at the top of the
+    topic's hidden folder. The teacher's own files beside the deliverable folders are left alone."""
+    material = Path(material).resolve()
+    out = []
+    for folder in sorted(p for p in material.iterdir() if p.is_dir() and nfc(p.name) in DELIVERABLE_DIRS):
+        for f in sorted(folder.rglob("*")):
+            if f.is_file() and f.name not in SYSTEM and not f.name.startswith("~$") \
+                    and (COPY.search(f.name) or not any(p.fullmatch(nfc(f.relative_to(material).as_posix())) for p in CATALOG)):
+                out.append(f"«{f.relative_to(material).as_posix()}» no es un documento de profe-nakama")
+    if hidden and Path(hidden).is_dir():
+        for e in sorted(Path(hidden).iterdir()):
+            if e.name in SYSTEM:
+                continue
+            if (e.is_dir() and e.name not in HIDDEN_DIRS) or (e.is_file() and e.name not in HIDDEN_FILES):
+                out.append(f"«{e.name}» en la carpeta oculta del tema: ninguna regla lo pide")
+    return out
+
+
 def main(argv):
+    if argv[:1] == ["--extras"] and len(argv) in (2, 3):
+        found = extras(*argv[1:])
+        for line in found:
+            print(line)
+        return 1 if found else 0
     if len(argv) < 2:
         print(__doc__.strip().splitlines()[-2])
         return 2
