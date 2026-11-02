@@ -42,6 +42,15 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/proyecto/<file name>" --kind proyecto`; on «APROBADO» show it and stop for approval.
 5. Build the remaining groups into `<hidden>/drafts/`, deliver each one the same way, and hand back to luffy.
 
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Each topic is a concrete, solid business case: a short name and what the business does, without ambiguity.
+2. The case does not give away what the student must discover or imagine; it depends on what the project evaluates (if the students must imagine the clients, the case does not name them; if reading comprehension leads to them, it may).
+3. No narrowing of the context («del barrio», «los jóvenes», «para estudiantes»).
+4. No case repeated from the practices, the presentation or the Antología (read them before proposing).
+5. Each case leaves something real to research and analyse, from a different trade or profession.
+
 ## Output
 
 `proyecto/Proyecto Grupo <n> - <Tema>.docx`, one per group.

@@ -60,6 +60,13 @@ Follow the «Written or performance exam» block of [exam](references/exam.md):
 5. Prepare what the student receives (starting file, database, problem statement) and the expected result or file for the teacher.
 6. Build, check and show it exactly as in the written exam (steps 3 to 5).
 
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Every item has one valid answer: no ambiguity in selection or matching.
+2. Coverage and points per learning outcome match what was agreed with the teacher.
+3. Cases and exercises are whole and solvable with what the unit taught.
+
 ## Output
 
 - `examen/Examen <Unit title>.docx`; a shorter unit title is fine when the teacher prefers it.

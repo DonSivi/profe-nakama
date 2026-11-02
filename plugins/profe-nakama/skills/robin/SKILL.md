@@ -53,6 +53,14 @@ Build it in one go following [resumen](references/summary.md) with `scripts/summ
 
 Once the whole Antología is delivered, edit a copy in `drafts/` and deliver it back with `deliver.py … --replace`, which backs up the teacher's file first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --move <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); list every moved paragraph for the teacher. When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md) and report to luffy which materials may need review.
 
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Literal titles, order and parentage of the curriculum; every essential knowledge taught.
+2. Examples and cases beyond the specialty, explainable at first sight, everything called by its name (es-CR vocabulary).
+3. Each component chosen for how the content is best understood, never as decoration.
+4. No invented authority, figure or source; sources really checked.
+
 ## Output
 
 - `antología/Antología <Unit title>.docx`

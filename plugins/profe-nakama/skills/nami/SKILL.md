@@ -77,6 +77,15 @@ Read each file when its stage starts, not all at once.
 - Building the whole deck at once repeats the same design and animation errors across dozens of slides (step 3).
 - **Complete unit review (creator, 2026-10-20; 24 rejections):** each is now a rule in [diseño de diapositivas](references/slide-design.md), [contenido y aprobación](references/content-and-approval.md) or [animación y revisión](references/animation-and-review.md); `scripts/pptx_checks.py` checks the measurable ones.
 
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Each slide's load was estimated in the storyboard; a slide was split in two only when strictly necessary, after trying a better synthesis and a better component; extra slides are justified.
+2. Each image shows what the concept means in the topic, never the literal word.
+3. Every relation a slide claims really exists in its content; no label covers a missing one.
+4. Nothing the teacher praised or approved was touched; a question was answered, not turned into a redesign.
+5. Click or chain follows the one criterion: every element with text to explain on its own click.
+
 ## Output
 
 `presentaciones/<Unit title>.pptx`, plus a teacher-only image credits and replacement list in the topic's hidden folder. Report the PPTX path, source coverage, image-frame replacement notes, and verified versus unverified motion and visual checks.

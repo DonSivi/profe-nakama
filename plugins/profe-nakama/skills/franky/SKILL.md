@@ -45,6 +45,13 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 4. Deliver it through the [delivery gate](../luffy/references/workflow.md) (`python3 scripts/deliver.py <draft> "<material folder>/planeamiento/Plan de práctica pedagógica.docx" --kind planeamiento`), and on «APROBADO» give it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire or a complementary practice, and why; for each blank RA, why it is blank and how to cover it.
 5. Offer to review anything the teacher writes by hand in the blank cells, then hand back to luffy.
 
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. The plan names only the materials really made, with their real titles.
+2. Each blank RA says why it is blank and how to cover it.
+3. Administrative values match the catalogue; nothing invented.
+
 ## Output
 
 `planeamiento/Plan de práctica pedagógica.docx`

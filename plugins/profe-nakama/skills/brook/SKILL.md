@@ -48,6 +48,15 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 4. Check it against the blueprint element by element, then show it and stop for approval.
 5. On approval, hand back to luffy.
 
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Every item uses only what the theme's Antología text teaches; nothing a student cannot answer from it.
+2. Cases and examples come from varied professions and trades, and none assumes the student knows that trade; few fall in the specialty.
+3. One thing to do per part by default; no second item that repeats or stretches the first, no part added to fill.
+4. No drawing, no dramatization or role play; a simple movement tied to a concept (four corners) always has its written record.
+5. Every answer is strictly valid and complete; when several are valid, the answer sheet lists them.
+
 ## Output
 
 `practicas/RA<n>/Práctica <k> RA<n> - <Título>.docx`. Practices are numbered per learning outcome; each outcome starts again at «Práctica 1». Specs go to `~/.profe-nakama/topics/<Tema>/practices/`, never to the material folder.

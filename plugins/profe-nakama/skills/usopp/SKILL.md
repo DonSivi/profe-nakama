@@ -39,6 +39,14 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 
 When robin changes a theme of the Antología after its questionnaire exists, review that theme's ten questions: keep the ones still answerable, propose rewording the rest, and change nothing without the teacher's approval.
 
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Each question asks one thing (atomic): never two or three questions in one.
+2. The ten are the theme's core: answered, they show the student knows the theme.
+3. No case-style questions, no names or amounts the theme does not give.
+4. Every answer is complete and taken from the theme's text.
+
 ## Output
 
 `cuestionarios/Cuestionario RA<n>.docx`, one per learning outcome.
