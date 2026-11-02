@@ -22,7 +22,7 @@ from page_footer import empty_footer, page_bar
 from header import base_document, set_crest
 from docx.enum.section import WD_SECTION
 import datetime
-from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, keep,
+from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, check_drawing, keep,
                            keep_table, new_page, page_break, para, set_font, shade, word_box)
 from practice_docx import rubric_table as shared_rubric
 from language import spanish
@@ -121,6 +121,7 @@ def rubric_table(doc, crit, levels):
 
 
 def build(spec, out):
+    check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
     doc = start(spec)
     total = sum(part_points(p) for p in spec["partes"])
     assert total == spec["total"], ("total de puntos", total, spec["total"])

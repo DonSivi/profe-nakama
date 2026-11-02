@@ -394,3 +394,27 @@ class PageModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnswerPages(unittest.TestCase):
+    """The answers take the pages they need; only the rubric must fit on one page (creator, 2026-10-25)."""
+
+    def build(self, label):
+        doc = Document()
+        doc.add_paragraph("Práctica")
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        doc.add_paragraph(label).runs[0].bold = True
+        for i in range(90):
+            doc.add_paragraph(f"{i + 1}. Respuesta completa y exacta de la pregunta, sin acortarla para que entre.")
+        path = Path(tempfile.mkdtemp()) / "p.docx"
+        doc.save(path)
+        try:
+            return check_pages.check(path)[1]
+        finally:
+            shutil.rmtree(path.parent)
+
+    def test_answers_over_several_pages_pass(self):
+        self.assertFalse([p for p in self.build("Respuestas") if "respuestas" in p])
+
+    def test_a_rubric_over_several_pages_is_still_reported(self):
+        self.assertIn("la sección de rúbrica ocupa", " ".join(self.build("Rúbrica")))

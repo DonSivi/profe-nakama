@@ -6,6 +6,9 @@ Layout follows skills/brook/references/practice.md: title «Práctica N – RA<n
 Indicaciones generales, case title and Caso, numbered parts with answer lines,
 then «Rúbricas» on its own page and «Respuestas correctas» on another page.
 Arial 12, justified text, no fields that make Word prompt on open.
+The build refuses a practice that breaks the rules `check_practice` checks (creator, 2026-11-01): an instruction or
+item that asks to draw, a case under 4 lines, a written question with fewer than 2 answer lines and no declared
+space to build («construir»: height in inches of a blank frame, for a diagram, a table or a chart).
 """
 import copy
 import json
@@ -82,6 +85,99 @@ def bullet(doc, text):
     p.paragraph_format.first_line_indent = -BULLET_GAP
     add_runs(p, "•\u00a0" + text)
     return p
+
+
+LINES_AIR = 18  # points of air between the last answer line and the next question («hay que dejar aire siempre»)
+MIN_LINES = 2    # every written question has at least 2 answer lines (creator, 2026-11-01)
+MIN_CASE_LINES = 4
+CASE_PAD = 5     # points between the case's box and its text
+
+# Asking to draw (creator, 2026-10-25): never an activity that depends on drawing; labelling a given diagram
+# («Rotule…») stays allowed. Fields with answers or the case's own story are not instructions.
+DRAWING = re.compile(r"(?<![\wáéíóúñ])(dibuj(?:e|en|ar|o|os)|bocetos?|viñetas en blanco)(?![\wáéíóúñ])", re.I)
+NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
+
+
+def drawing_requests(spec, where=""):
+    """[(where, text)] of every instruction or item in a spec (practice, project or exam) that asks to draw."""
+    out = []
+    items = spec.items() if isinstance(spec, dict) else enumerate(spec, 1) if isinstance(spec, list) else []
+    for key, value in items:
+        if isinstance(key, str) and key.lower().startswith(NOT_INSTRUCTIONS):
+            continue
+        here = f"{where} > {key}" if where else str(key)
+        if isinstance(value, str):
+            if DRAWING.search(value) and "rotul" not in value.lower():
+                out.append((here, value))
+        else:
+            out.extend(drawing_requests(value, here))
+    return out
+
+
+def check_drawing(spec):
+    """Stop the build when a spec asks to draw (practices, projects and exams)."""
+    bad = drawing_requests(spec)
+    if bad:
+        sys.exit("Consignas que piden dibujar (nunca una actividad que dependa de dibujar; rotular un diagrama dado "
+                 "sí vale):\n" + "\n".join(f"- {w}: «{t}» → pide dibujar" for w, t in bad))
+
+
+def case_box(p):
+    """The case goes in a box, apart from the instructions and the questions (creator, 2026-11-01)."""
+    p.paragraph_format.left_indent = Pt(CASE_PAD)
+    p.paragraph_format.right_indent = Pt(CASE_PAD)
+    pbdr = OxmlElement("w:pBdr")
+    for side in ("top", "left", "bottom", "right"):
+        edge = OxmlElement("w:" + side)
+        for k, v in (("val", "single"), ("sz", "6"), ("space", "4"), ("color", "auto")):
+            edge.set(qn("w:" + k), v)
+        pbdr.append(edge)
+    p._p.get_or_add_pPr().append(pbdr)
+    return p
+
+
+def case_lines(text):
+    """Lines the case takes in the document, measured with the real Arial 12 metrics at the box's text width."""
+    from docx_pages import paragraph_lines
+    doc = base_document()
+    set_font(doc.styles["Normal"])
+    p = case_box(para(doc, f"**Caso:** {text}"))
+    sec = doc.sections[0]
+    width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700 - CASE_PAD
+    return len(paragraph_lines(p, width))
+
+
+def written(item):
+    """A question answered on lines (no table, no options)."""
+    return not item.get("tabla") and not item.get("opciones")
+
+
+def check_practice(spec):
+    """[(where, problem)] of the practice rules the build enforces (creator, 2026-11-01)."""
+    out = [(w, f"«{t}» pide dibujar") for w, t in drawing_requests(spec)]
+    cases = [("caso", spec.get("caso"))] + [(f"{part['titulo']}, caso", part.get("caso")) for part in spec["partes"]]
+    for where, text in cases:
+        if text:
+            n = case_lines(text)
+            if n < MIN_CASE_LINES:
+                out.append((where, f"el caso ocupa {n} líneas en el documento: necesita al menos {MIN_CASE_LINES}, "
+                                   "con todos los datos para responder"))
+    for part in spec["partes"]:
+        for item in part["items"]:
+            if written(item) and item.get("lineas", 3) < MIN_LINES and not item.get("construir"):
+                out.append((item["id"], f"pregunta escrita con menos de {MIN_LINES} líneas de respuesta: ponga "
+                                        f"{MIN_LINES} o más, o declare un espacio para construir («construir»)"))
+    return out
+
+
+def build_space(doc, height):
+    """A blank frame to build a diagram, a database table or a chart: lines would get in the way."""
+    table = doc.add_table(rows=1, cols=1)
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.rows[0].cells[0].width = Inches(6.9)
+    table.rows[0].height = Inches(height)
+    keep_table(table)
 
 
 def answer_lines(doc, n):
@@ -333,6 +429,9 @@ def build(spec, out):
     for key in ("colegio", "docente"):
         if not spec.get(key):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
+    bad = check_practice(spec)
+    if bad:
+        sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
     doc = base_document()
     set_crest(doc.sections[0].header, spec["colegio"], spec.get("escudo"))
     core = doc.core_properties
@@ -361,22 +460,24 @@ def build(spec, out):
     if not part_case:
         para(doc, spec["titulo"], bold=True, size=14, align=C, after=10)
     if spec.get("caso"):
-        para(doc, f"**Caso:** {spec['caso']}", after=8)
+        case_box(para(doc, f"**Caso:** {spec['caso']}", after=8))
 
+    lines_before = False   # the previous item ended with answer lines: the next block leaves air after them
     for part in spec["partes"]:
-        keep(para(doc, part["titulo"], bold=True, size=14, before=8, after=6))
+        keep(para(doc, part["titulo"], bold=True, size=14, before=LINES_AIR if lines_before else 8, after=6))
+        lines_before = False
         if part.get("caso"):
             # A case placed only before the parts that use it, so unrelated parts are not confused by it;
             # the practice title is the case's name and goes right above it.
             keep(para(doc, spec["titulo"], bold=True, size=14, align=C, before=4, after=6))
             # The case is never split and travels with its part heading and first question block.
-            p = keep(para(doc, f"**Caso:** {part['caso']}", after=8))
+            p = keep(case_box(para(doc, f"**Caso:** {part['caso']}", after=8)))
             p.paragraph_format.keep_together = True
         for item in part["items"]:
             entries = item.get("lista", [])
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
             words = item.get("palabras", [])
-            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=8,
+            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=LINES_AIR if lines_before else 8,
                       after=6 if entries else TABLE_AIR))
             if words:
                 word_box(doc, words)
@@ -392,8 +493,11 @@ def build(spec, out):
                     cells = len(item["tabla"]["filas"]) * len(item["tabla"]["encabezados"])
                     assert cells >= len(entries), (item["id"], "tabla con menos casillas que elementos", cells, len(entries))
                 answer_table(doc, item["tabla"])
+            elif item.get("construir") and not item.get("lineas"):
+                build_space(doc, item["construir"])
             else:
                 answer_lines(doc, item.get("lineas", 3))
+            lines_before = written(item) and not (item.get("construir") and not item.get("lineas"))
 
     new_page(doc, "Rúbricas", bold=True, size=14, align=C, after=8)
     rubric_table(doc, rows, total)
