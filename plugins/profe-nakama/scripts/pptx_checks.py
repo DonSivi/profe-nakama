@@ -929,6 +929,59 @@ def check_outcome_variety(prs):
     return out
 
 
+def _slide_words(slide, tables=True):
+    """Words on the slide without its title; with tables=False, the words outside the tables."""
+    boxes = _table_boxes(slide)
+    n = 0
+    for sh in iter_shapes(slide.shapes):
+        if getattr(sh, "has_table", False):
+            n += sum(len(cell.text.split()) for row in sh.table.rows for cell in row.cells) if tables else 0
+        elif sh.has_text_frame and not sh.name.startswith("Título"):
+            if tables or not any(_inside(b, bbox(sh)) for b in boxes):
+                n += len(sh.text_frame.text.split())
+    return n
+
+
+def check_text_load(prs, max_words=80):
+    """Text per slide (slide-design.md): at most 80 words on a slide, its title aside."""
+    return [(idx, "", f"{n} palabras sin contar el título: máximo {max_words}", "")
+            for idx, slide in enumerate(prs.slides, 1) if (n := _slide_words(slide)) > max_words]
+
+
+def check_text_beside_table(prs, half=40):
+    """Text per slide: when the text already takes half the slide (half the 80-word cap), no table goes beside it,
+    unless a table of one row; the content goes in two slides."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        native = [sh for sh in iter_shapes(slide.shapes) if getattr(sh, "has_table", False) and len(sh.table.rows) > 2]
+        if (native or _cells(slide)) and (n := _slide_words(slide, tables=False)) >= half:
+            out.append((idx, "", f"{n} palabras de texto y una tabla: va en dos diapositivas", ""))
+    return out
+
+
+def check_content_size(prs, min_pt=20, min_words=15):
+    """One size for the content (slide-design.md): every content paragraph (15 words or more, outside titles and
+    shapes named «Nota…») takes the same size through the deck, never under 20 pt."""
+    paras = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in iter_shapes(slide.shapes):
+            if not sh.has_text_frame or sh.name.startswith(("Título", "Nota")):
+                continue
+            for p in sh.text_frame.paragraphs:
+                runs = [r for r in paragraph_runs(p) if r[0].strip()]
+                if runs and len(" ".join(r[0] for r in runs).split()) >= min_words:
+                    paras.append((idx, sh.name, max(r[1] for r in runs), runs[0][0][:30]))
+    sizes = [z for _i, _n, z, _t in paras if z >= min_pt]
+    usual = max(set(sizes), key=lambda z: (sizes.count(z), z)) if sizes else None
+    out = []
+    for idx, name, z, t in paras:
+        if z < min_pt:
+            out.append((idx, name, f"texto de contenido a {z:g} pt: mínimo {min_pt}", t))
+        elif z != usual:
+            out.append((idx, name, f"texto de contenido a {z:g} pt; el resto va a {usual:g} pt", t))
+    return out
+
+
 def _table_boxes(slide):
     """The boxes (left, top, right, bottom) of the slide's tables: native ones and shape-built ones (_cells)."""
     boxes = [bbox(sh) for sh in iter_shapes(slide.shapes) if getattr(sh, "has_table", False)]
@@ -1097,6 +1150,9 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("resaltado fuera de la paleta", check_highlight(prs)),
               ("recursos repetidos", check_resource_rotation(prs)),
               ("RA sin imagen o sin fondo invertido", check_outcome_variety(prs)),
+              ("diapositiva con más de 80 palabras", check_text_load(prs)),
+              ("tabla junto a media diapositiva de texto", check_text_beside_table(prs)),
+              ("texto de contenido de otro tamaño o menor a 20 pt", check_content_size(prs)),
               ("íconos de más de un juego", check_icon_set(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),

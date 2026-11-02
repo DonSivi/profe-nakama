@@ -202,6 +202,66 @@ class SlideCounts(unittest.TestCase):
 
 
 @unittest.skipUnless((FONTS / "Arial.ttf").exists(), "the glyph check measures with the macOS Arial files")
+def words(n):
+    return " ".join(f"palabra{i}" for i in range(n))
+
+
+class TextLoad(unittest.TestCase):
+    """Text per slide (slide-design.md): 80 words at most, no table beside half a slide of text, one content size."""
+
+    def test_more_than_80_words_under_the_title_are_reported(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", words(10), 72, 40, 1100, 60, 34)
+        text(sl, "Texto", words(50), 72, 150, 560, 300, 22)
+        text(sl, "Tarjeta", words(31), 700, 150, 500, 300, 22)
+        self.assertEqual([f[2] for f in c.check_text_load(prs)], ["81 palabras sin contar el título: máximo 80"])
+
+    def test_80_words_pass(self):
+        prs = deck()
+        text(slide(prs), "Texto", words(80), 72, 150, 560, 400, 22)
+        self.assertEqual(c.check_text_load(prs), [])
+
+    def table_slide(self, n_words, rows):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Texto", words(n_words), 72, 150, 560, 200, 22)
+        sl.shapes.add_table(rows, 2, 700 * PX, 150 * PX, 500 * PX, rows * 40 * PX)
+        return [f[2] for f in c.check_text_beside_table(prs)]
+
+    def test_a_table_beside_half_a_slide_of_text_is_reported(self):
+        self.assertEqual(self.table_slide(40, 3), ["40 palabras de texto y una tabla: va en dos diapositivas"])
+
+    def test_a_one_row_table_or_less_text_passes(self):
+        self.assertEqual(self.table_slide(40, 2), [])
+        self.assertEqual(self.table_slide(39, 3), [])
+
+    def content(self, *sizes, name="Texto"):
+        prs = deck()
+        for z in sizes:
+            text(slide(prs), name, words(20), 72, 150, 560, 300, z)
+        return [f[2] for f in c.check_content_size(prs)]
+
+    def test_content_in_one_size_from_20_passes(self):
+        self.assertEqual(self.content(22, 22, 22), [])
+        self.assertEqual(self.content(20, 20), [])
+
+    def test_content_in_another_size_than_the_rest_is_reported(self):
+        self.assertEqual(self.content(22, 20, 22), ["texto de contenido a 20 pt; el resto va a 22 pt"])
+
+    def test_content_under_20_points_is_reported(self):
+        self.assertEqual(self.content(18, 18), ["texto de contenido a 18 pt: mínimo 20"] * 2)
+
+    def test_notes_titles_and_short_labels_play_by_their_own_rules(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Texto", words(20), 72, 150, 560, 300, 22)
+        text(sl, "Nota al pie", words(20), 72, 500, 900, 80, 18)
+        text(sl, "Título", words(16), 72, 40, 1100, 80, 34)
+        text(sl, "Etiqueta", words(3), 700, 150, 200, 40, 16)
+        self.assertEqual(c.check_content_size(prs), [])
+
+
 class SectionNumber(unittest.TestCase):
     def setUp(self):
         c.use_fonts(FONTS)

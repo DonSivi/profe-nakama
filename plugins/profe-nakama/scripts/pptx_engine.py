@@ -45,6 +45,7 @@ class Design:
         self.title_font, self.title_bold_font = "Arial", "Arial"       # font roles (typefaces as the deck names them)
         self.body_font, self.body_bold_font = "Arial", "Arial"
         self.ink, self.soft_ink = "111111", "333333"            # main and body text colours
+        self.content_size = 22                                 # content text, the same on every slide (20 to 22 pt)
         self.accent = "444444"                                      # glow, arrows, frame dashes
         self.shadow_color = "141618"                                      # shadow colour
         self.background = "FFFFFF"                                       # base background of every slide (fill or background spec)
@@ -456,8 +457,9 @@ def align_marker(marker, tb):
     return marker
 
 
-def body(text_, size=22, color=None, bold=False, align="l", pitch=None, after=0):
-    return P(R(text_, size, D.body_font, bold, color), align=align, pitch=pitch, after=after)
+def body(text_, size=None, color=None, bold=False, align="l", pitch=None, after=0):
+    """A content paragraph, at the design's content size unless a role of another importance asks otherwise."""
+    return P(R(text_, size or D.content_size, D.body_font, bold, color), align=align, pitch=pitch, after=after)
 
 
 def group(shapes, name):

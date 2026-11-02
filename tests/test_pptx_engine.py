@@ -28,6 +28,13 @@ class Design(unittest.TestCase):
     def test_runs_take_the_design_defaults(self):
         self.assertEqual(m.R("Hola", 20), ("Hola", 20, "Arial", False, "2A2F3A"))
 
+    def test_content_paragraphs_take_the_design_content_size(self):
+        m.use_design(content_size=20)
+        try:
+            self.assertEqual(m.body("Texto")["runs"][0][1], 20)
+        finally:
+            m.use_design(content_size=22)
+
     def test_background_uses_the_design(self):
         deck = m.Deck()
         xml = deck.prs.slide_master._element.xml
