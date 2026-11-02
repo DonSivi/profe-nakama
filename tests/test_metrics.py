@@ -733,3 +733,40 @@ class Results(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FairToTheEnvironment(unittest.TestCase):
+    """The creator's own environment (gentle-ai, his MCP servers) adds about 45k tokens to every message; a teacher
+    never pays them, so the measurement leaves them out (creator, 2026-11-02)."""
+
+    def run_of(self, gentle_ai, messages=10, cache_read=1_000_000):
+        comp = {"messages": messages, "input_tokens": 0, "output_tokens": 10_000, "cache_read_tokens": cache_read,
+                "cache_write_tokens": 50_000, "tokens_by_model": {"claude-opus-5-5": cache_read + 60_000}}
+        return {"version": "beta", "scenario": "x", "mode": "gentle-ai",
+                "session": {"cost_usd": 10.0, "gentle_ai": gentle_ai},
+                "components": {"nami": json.loads(json.dumps(comp))},
+                "segments": {"arranque": {}, "ras": [{"n": 1, "components": {"nami": json.loads(json.dumps(comp))}}],
+                             "cierre": {}}}
+
+    def test_each_message_drops_the_environment_from_what_it_reread(self):
+        fair = benchmark_report.fair(self.run_of(True))
+        nami = fair["components"]["nami"]
+        self.assertEqual(nami["cache_read_tokens"], 1_000_000 - 10 * benchmark_report.ENVIRONMENT_TOKENS)
+        self.assertEqual(fair["segments"]["ras"][0]["components"]["nami"]["cache_read_tokens"], nami["cache_read_tokens"])
+        self.assertEqual(nami["tokens_by_model"]["claude-opus-5-5"], 1_060_000 - 10 * benchmark_report.ENVIRONMENT_TOKENS)
+
+    def test_the_cost_falls_by_the_price_weight_of_what_was_left_out(self):
+        run = self.run_of(True)
+        old = benchmark_report._price_weight(run["components"]["nami"])
+        fair = benchmark_report.fair(run)
+        new = benchmark_report._price_weight(fair["components"]["nami"])
+        self.assertAlmostEqual(fair["session"]["cost_usd"], 10.0 * new / old)
+        self.assertEqual(run["session"]["cost_usd"], 10.0)                       # the stored run is untouched
+
+    def test_a_run_without_gentle_ai_stays_as_measured(self):
+        run = self.run_of(False)
+        self.assertEqual(benchmark_report.fair(run), run)
+
+    def test_never_below_zero(self):
+        fair = benchmark_report.fair(self.run_of(True, messages=100, cache_read=1000))
+        self.assertEqual(fair["components"]["nami"]["cache_read_tokens"], 0)
