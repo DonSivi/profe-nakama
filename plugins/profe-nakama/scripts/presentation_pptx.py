@@ -159,6 +159,17 @@ def write_credits(deck, index_path, output, approximate=None, reasons=None, pend
 
 
 
+# ------------------------------------------------------------------ images still to find (images stage handoff)
+def write_pending(deck, path, pending=None):
+    """The images stage handoff: one entry per pending frame (slide, key, what to look for, frame size), the only
+    thing the images subagent needs besides the deck's path. pending: key -> the suggested image."""
+    pending = pending or {}
+    rows = [dict(diapositiva=n, clave=k, buscar=pending.get(k, k), ancho=deck.frames.get(k, (0, 0))[0],
+                 alto=deck.frames.get(k, (0, 0))[1]) for n, k, kind in sorted(deck.images) if kind == "pendiente"]
+    Path(path).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf8")
+    return rows
+
+
 # ------------------------------------------------------------------ build
 def build(slides, builders, output, families=(), fonts_dir=None, title_font=None, body_font=None,
               index_path=None, credits=None, approximate=None, reasons=None, pending=None, partial=False, replace=False):

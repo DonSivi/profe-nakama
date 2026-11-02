@@ -420,7 +420,13 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame)."""
     if not (D.images / f"{key}.jpg").exists():
         draw = D.pending_frame or pending_frame
-        return draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
+        before = len(sl.deck.images)
+        g = draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
+        g.name = f"{PENDING}{key}"          # the images stage finds the slides still waiting by this name
+        if len(sl.deck.images) == before:
+            sl.deck.images.append((sl.n, key, "pendiente"))
+        sl.deck.frames[key] = (w, h)
+        return g
     g = group(parent, name or f"Foto: {key}")
     gs = g.shapes
     if bezel:
@@ -444,10 +450,13 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     return g
 
 
+PENDING = "Marco de imagen pendiente: "
+
+
 def pending_frame(sl, parent, key, x, y, w, h, desc):
     """Neutral labelled replaceable frame «Imagen sugerida: …» (no suitable free image). A design may draw its own
     by setting D.pending_frame with this same signature."""
-    g = group(parent, f"Marco de imagen pendiente: {key}")
+    g = group(parent, f"{PENDING}{key}")
     gs = g.shapes
     box(gs, x, y, w, h, "round", r=20, fill=D.photo_frame, shadow="card", name="Marco de foto")
     box(gs, x + 16, y + 16, w - 32, h - 32, "round", r=14, fill=None, line=(D.accent, 3, "dash"), name="Borde de marco reemplazable")
@@ -479,6 +488,7 @@ class Deck:
             cSld.remove(bg)
         cSld.insert(0, self._bg())
         self.images = []      # (n diapositiva, clave, 'foto'|'pendiente')
+        self.frames = {}      # clave pendiente -> (ancho, alto) del marco en px de diseño
         self.records = []
 
     @staticmethod

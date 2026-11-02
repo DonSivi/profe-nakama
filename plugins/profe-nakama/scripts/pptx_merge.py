@@ -13,7 +13,8 @@
 
 Use from a job's deck script:
     add(<teacher's pptx>, <output pptx>, slides, builders, draft=<draft pptx>, redo=False)
-rehacer=True replaces every slide of the sequence with its fresh build (the opening slides stay untouched).
+redo=True replaces every slide of the sequence with its fresh build (the opening slides stay untouched); redo=<set of
+keys> replaces only those, e.g. pending_keys(...) in the images stage, once the photos are in the image folder.
 The deck keeps its version stamp: adding slides is an in-place change (luffy workflow «Version stamp»).
 """
 import posixpath
@@ -25,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from pptx_engine import Deck, Sl  # noqa: E402
+from pptx_engine import PENDING, Deck, Sl  # noqa: E402
 
 SLIDE_CT = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
 SLIDE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"
@@ -131,9 +132,9 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
     user_path, out_path = Path(user_path).resolve(), Path(out_path).resolve()
     assert user_path != out_path, "La salida no puede ser la presentación del usuario"
     prefix, existing, removed, closing = plan(user_path, slides)
-    if rebuild:   # every slide of the sequence is replaced by its fresh build (the opening slides stay untouched)
-        removed = removed + list(existing.values())
-        existing = {}
+    if rebuild:   # True: every slide of the sequence is rebuilt; a set of keys: only those (the rest stay untouched)
+        redo = set(existing) if rebuild is True else set(rebuild) & set(existing)
+        removed = removed + [existing.pop(k) for k in sorted(redo)]
     zu = zipfile.ZipFile(user_path)
     zn = zipfile.ZipFile(new_path)
     names = zu.namelist()
@@ -215,8 +216,10 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
     pres = pres[:lst.start()] + "<p:sldIdLst>" + "".join(order) + "</p:sldIdLst>" + pres[lst.end():]
     prels = prels.replace("</Relationships>", "".join(new_rels) + "</Relationships>")
     ct = ct.replace("</Types>", "".join(new_ct) + "</Types>")
-    if any(p.endswith(".svg") for p in new_parts) and 'Extension="svg"' not in ct:
-        ct = ct.replace("</Types>", '<Default Extension="svg" ContentType="image/svg+xml"/></Types>')
+    media_types = {"svg": "image/svg+xml", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
+    for ext in sorted({p.rsplit(".", 1)[1] for p in new_parts if p.startswith("ppt/media/")}):
+        if f'Extension="{ext}"' not in ct and ext in media_types:   # the first image of its kind in the deck
+            ct = ct.replace("</Types>", f'<Default Extension="{ext}" ContentType="{media_types[ext]}"/></Types>')
     for ext in {p.rsplit(".", 1)[1] for p in new_parts if p.startswith("ppt/media/")}:
         assert f'Extension="{ext}"' in ct, f"Falta el tipo de contenido para .{ext}"
     changed = {"ppt/presentation.xml": pres.encode("utf8"), "ppt/_rels/presentation.xml.rels": prels.encode("utf8"),
@@ -232,6 +235,14 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
     tmp.replace(out_path)
     return dict(prefix=len(prefix), kept=len(existing), removed=[s["part"] for s in removed], dropped=sorted(drop), added=added,
                 total=len(order))
+
+
+def pending_keys(user_path, slides):
+    """Keys of the sequence's slides that still show a pending image frame in the teacher's deck: the only slides
+    the images stage rebuilds (one the teacher already changed has no pending frame left)."""
+    _, existing, _, _ = plan(user_path, slides)
+    with zipfile.ZipFile(user_path) as zu:
+        return {k for k, s in existing.items() if f'name="{PENDING}' in zu.read(s["part"]).decode("utf8")}
 
 
 def add(user_path, out_path, slides, builders, draft=None, redo=False):
