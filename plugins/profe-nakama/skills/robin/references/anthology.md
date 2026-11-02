@@ -7,6 +7,7 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 ## Structure
 
 - Order: cover › «Contenido» (table of contents) › themes › «Fuentes».
+- **Cover (creator, 2026-10-25):** the title; the subárea or especialidad (`portada_subtitulo`); a blank line; «Docente: …»; and the year (`portada_anio`, e.g. «Undécimo año») alone, centred at the foot of the cover, above the page number. Header and sizes unchanged.
 - **No glossary, ever («Prohibido el glosario», creator, 2026-10-20):** the book has no «Glosario» section; every term is explained where it is taught. `scripts/finish_anthology.py` removes one if it appears and `scripts/content_checks.py` fails it.
 - Use the unit title literally as the Word and PPT main title.
 - Use real Word heading and list styles, cover, table of contents and page numbers.
