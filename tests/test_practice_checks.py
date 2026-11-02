@@ -122,6 +122,15 @@ class Build(unittest.TestCase):
         borders = case._p.pPr.find(p.qn("w:pBdr"))
         self.assertEqual({e.tag.split("}")[1] for e in borders}, {"top", "left", "bottom", "right"})
 
+    def test_the_last_question_keeps_its_answer_lines_before_the_rubrics(self):
+        r, out = self.run_build(SPEC)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        paragraphs = Document(str(out)).paragraphs
+        last = next(i for i, x in enumerate(paragraphs) if x.text.startswith("1.2."))
+        rubrics = next(i for i, x in enumerate(paragraphs) if x.text.startswith("Rúbrica"))
+        lines = [x for x in paragraphs[last + 1:rubrics] if x._p.find(".//" + p.qn("w:pBdr")) is not None]
+        self.assertEqual(len(lines), 2)
+
     def test_a_space_to_build_is_a_blank_frame_without_lines(self):
         r, out = self.run_build(spec_with(lineas=0, construir=2.0))
         self.assertEqual(r.returncode, 0, r.stderr)

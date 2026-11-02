@@ -243,6 +243,20 @@ class PageModel(unittest.TestCase):
         _, problems = self.check(kept)
         self.assertFalse(any("no mantiene sus filas juntas" in p for p in problems), problems)
 
+    def test_a_statement_that_keeps_with_the_next_but_can_split_inside_fails(self):
+        # creator, 2026-11-02 (notes L647-651): Word split exercise 2 of an exam across two pages.
+        doc = Document()
+        doc.add_paragraph(TEXT * 3).paragraph_format.keep_with_next = True
+        doc.add_paragraph("respuesta")
+        _, problems = self.check(doc)
+        self.assertTrue(any("puede quedar partido" in p for p in problems), problems)
+        kept = Document()
+        p = kept.add_paragraph(TEXT * 3)
+        p.paragraph_format.keep_with_next = p.paragraph_format.keep_together = True
+        kept.add_paragraph("respuesta")
+        _, problems = self.check(kept)
+        self.assertFalse(any("puede quedar partido" in p for p in problems), problems)
+
     # ---- calibrated on Word against the Alfa Antología, 2026-10-20 (every element of 44 pages on Word's page)
     def rows_table(self, doc, heights, header=False, cant_split=False):
         """A one-column table of exact 12 pt lines: one row per entry, with that many lines."""

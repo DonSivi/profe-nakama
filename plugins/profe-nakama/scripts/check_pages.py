@@ -3,6 +3,7 @@
 Usage: PYTHONPATH=<python-docx deps> python3 check_pages.py file.docx
 Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
 - A table is never split across pages: every table keeps its rows together (no component is ever cut).
+- A question or exercise statement is never split: a paragraph kept with the next one keeps its lines together.
 - No blank page: a page break after a full page, with empty paragraphs before it, leaves an empty page.
 - A block (question + its list/table, kept together) that jumps to the next page must not leave
   a gap larger than 15% of the page at the bottom of the previous one.
@@ -378,6 +379,14 @@ def check(path):
                         for w in run.text.split():
                             if f.getlength(w) / _pd.SCALE > usable:
                                 problems.append(f"palabra cortada en una celda: «{w}»")
+    # No question or exercise is ever cut (creator, 2026-11-02): a statement kept with what follows must also keep its
+    # own lines together, or Word splits it inside when it does not fit.
+    for par in doc.paragraphs:
+        pf = par.paragraph_format
+        if pf.keep_with_next and not pf.keep_together and par.text.strip() \
+                and len(paragraph_lines(par, width)) > 1:
+            problems.append(f"el enunciado «{par.text.strip()[:40]}» puede quedar partido entre dos páginas "
+                            "(debe pasar entero a la página siguiente)")
     # No component is ever cut (creator's golden rule, 2026-10-20): a table whose rows do not keep together may be split
     # by Word between pages whatever the estimate says (the Antología's plain tables on pages 24/25 and 28/29).
     for tbl in doc.tables:

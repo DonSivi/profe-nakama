@@ -411,8 +411,10 @@ def word_box(doc, words):
 
 
 def keep(p):
-    """Keep this paragraph on the same page as the next one (question → list → table)."""
+    """Keep this paragraph on the same page as the next one (question → list → table), and never split it
+    (creator, 2026-11-02: an exam exercise was cut across two pages)."""
     p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_together = True
     return p
 
 
@@ -432,13 +434,15 @@ def page_break(doc):
 
 def new_page(doc, text, **kw):
     """A heading that starts a new page, with no empty paragraph before it: empty paragraphs before a page
-    break on a nearly full page spill over and leave a blank page (creator, 2026-10-20)."""
+    break on a nearly full page spill over and leave a blank page (creator, 2026-10-20). Answer lines are blank
+    paragraphs with a border: they stay (creator, 2026-10-25)."""
     body = doc.element.body
     while True:
         tail = [e for e in body if e.tag != qn("w:sectPr")]
         el = tail[-1] if tail else None
         if el is None or el.tag != qn("w:p") or "".join(el.itertext()).strip() \
-                or el.findall(".//" + qn("w:drawing")) or el.findall(".//" + qn("w:br")):
+                or el.findall(".//" + qn("w:drawing")) or el.findall(".//" + qn("w:br")) \
+                or el.findall(".//" + qn("w:pBdr")):
             break
         body.remove(el)
     p = para(doc, text, **kw)
