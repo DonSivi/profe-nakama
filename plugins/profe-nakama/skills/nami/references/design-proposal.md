@@ -47,6 +47,8 @@ Each direction shows at least these slides, in this order, all designed in that 
 
 **The base background (creator, 2026-11-01):** each direction defines one base background shared by every slide: solid, a gradient, noise, blur, shapes when the design calls for them, or any other resource that makes it more professional and distinctive, mixed when it is worth it (noise or blur on only one zone, a gradient that turns into noise, solid fading into noise). Solid is accepted, but it should not be the only option; nor should noise, gradients or blur be overused. Having that range of alternatives adds creativity and narrative to the proposals (creator, 2026-11-01). The only background that breaks from the base is the inverted one.
 
+**One content size (creator, 2026-11-01):** each direction fixes the size and weight of its content text, the same on every slide: 22 pt ideally, 20 pt only when the typeface is larger or sturdier, never under 20 pt.
+
 Once the user picks a direction, its design system governs the whole presentation. The ten slides are examples of that system, NOT a closed set: design each deck slide for the idea it must convey, creating as many different compositions as the content needs, always within the same palette, typography, materials and motifs (see [contenido y aprobación](content-and-approval.md)).
 
 ## Layout integrity (no overlaps)
