@@ -81,6 +81,13 @@ O contale a Claude lo que necesitás **nombrando a profe-nakama**, por ejemplo *
 
 Creá una carpeta para cada tema y abrí Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy te pregunta primero si esa es la carpeta correcta. Podés moverla o cambiarle el nombre cuando quieras: Profe Nakama la sigue reconociendo. Tus datos de trabajo y tus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
 
+## Modelo recomendado
+
+Para que Profe Nakama funcione bien y gaste menos, conviene trabajar con **Sonnet** y esfuerzo **medio**. Cada integrante de la tripulación ya trae su propio modelo; esto es solo para la conversación con Luffy.
+
+- **En la app de escritorio:** en el selector de modelo, a la derecha, debajo del cuadro donde escribís, elegí Sonnet y, en la sección «Effort», el esfuerzo medio.
+- **En la terminal:** escribí `/model sonnet` y después `/effort medium` en el chat.
+
 ## Recibir las actualizaciones
 
 Cuando sale una versión nueva, la recibís de una de estas formas.

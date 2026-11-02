@@ -77,6 +77,7 @@ Run it whenever a project starts, in plain words, one question at a time.
 2. **Setup (first use on this computer):** check the Python dependencies with
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/setup_environment.py" --check "${CLAUDE_PLUGIN_DATA}/python-packages"`.
    If something is missing, tell the teacher in plain words that profe-nakama needs to install some free components once, ask before installing, then run the same script without `--check`. If Python itself is missing, explain how to install it, screen by screen.
+   On this first use, also recommend once, in plain words, working with Sonnet and medium effort («Para que profe-nakama funcione bien y gaste menos, te recomiendo usar Sonnet con esfuerzo medio»), guiding screen by screen: in the desktop app, the model picker at the right end of the row under the prompt box and its «Effort» section; in the terminal app, typing `/model sonnet` and `/effort medium` in the chat. Never change it for them; if they prefer another, carry on (creator, 2026-11-02).
    On this first use, also tell the teacher, once, how to receive new versions without doing anything: in `/plugin`, **Marketplaces** › **profe-nakama** › **Enable auto-update**.
 3. **Teacher profile:** read `~/.profe-nakama/preferences/profile.json`. If it does not exist, ask, one at a time:
    - the teacher's full name as it should appear on documents;
