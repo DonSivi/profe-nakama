@@ -6,9 +6,12 @@ fails luffy tells the teacher in one line what to do and launches nothing.
 
 Usage:
   python3 preflight.py [--closed <document> …] [--exists <path> …] [--packages <python components folder>]
+                       [--fonts <job fonts folder>] [--photos]
 --closed: the documents the subagent will rewrite must not be open in Word or PowerPoint (their «~$» lock file).
 --exists: the files and folders the subagent needs.
 --packages: the Python components the generators import.
+--fonts: the job's fonts folder holds the font files the deck and its checks use (creator, 2026-11-02).
+--photos: the photo bank answers (a one-result search), before an image stage.
 Prints one plain line per problem, in Spanish, and ends with 1; prints nothing and ends with 0 when all is ready.
 """
 import argparse
@@ -30,7 +33,22 @@ def is_open(document):
     return False
 
 
-def problems(closed=(), exists=(), packages=None):
+FONT_FILES = (".ttf", ".otf", ".ttc")
+
+
+def bank_answers():
+    """Whether the free photo bank answers a one-result search (Openverse, no account needed)."""
+    import urllib.request
+    import free_images
+    try:
+        req = urllib.request.Request(free_images.OPENVERSE + "?q=escuela&page_size=1", headers=free_images.UA)
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def problems(closed=(), exists=(), packages=None, fonts=None, photos=False):
     out = []
     for doc in closed:
         if is_open(doc):
@@ -43,6 +61,10 @@ def problems(closed=(), exists=(), packages=None):
         missing = [name for module, name in PACKAGES.items() if importlib.util.find_spec(module) is None]
         if missing:
             out.append("Faltan componentes para armar los documentos (" + ", ".join(missing) + ").")
+    if fonts is not None and not any(f.suffix.lower() in FONT_FILES for f in Path(fonts).glob("*")):
+        out.append("Faltan las fuentes de la presentación: hay que descargarlas de nuevo antes de seguir.")
+    if photos and not bank_answers():
+        out.append("El banco de fotos no responde: revisá la conexión a internet y avisame para seguir.")
     return out
 
 
@@ -51,8 +73,10 @@ def main(argv):
     p.add_argument("--closed", nargs="*", default=[])
     p.add_argument("--exists", nargs="*", default=[])
     p.add_argument("--packages")
+    p.add_argument("--fonts")
+    p.add_argument("--photos", action="store_true")
     args = p.parse_args(argv)
-    found = problems(args.closed, args.exists, args.packages)
+    found = problems(args.closed, args.exists, args.packages, args.fonts, args.photos)
     for line in found:
         print(line)
     return 1 if found else 0
