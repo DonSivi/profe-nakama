@@ -185,6 +185,7 @@ MEASURES = [
 ]
 # The crew: who does each component. «otros» is the work before any skill is loaded.
 CREW = {"luffy": "Luffy", "robin": "Robin", "clover": "Clover", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji",
+        "imagenes": "Nami",
         "zoro": "Zoro", "nami": "Nami", "franky": "Franky", "chopper": "Chopper", "kuma": "Kuma",
         "otros": "Arranque (sin skill)"}
 ROLES = dict(COMPONENTS, otros="Inicio de la sesión")

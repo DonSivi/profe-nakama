@@ -372,6 +372,15 @@ class Collect(unittest.TestCase):
         self.assertEqual(m["luffy"]["output_tokens"], 5)
         self.assertEqual(metrics.COMPONENTS["clover"], "Resumen")
 
+    def test_the_decks_photo_stage_is_measured_apart(self):
+        s = Session()
+        s.run("profe-nakama:nami", "python3 scripts/presentation_pptx.py spec.json drafts/Unidad.pptx")
+        s.use("profe-nakama:nami", "Read", {"file_path": "/plugin/skills/nami/references/images.md"})
+        s.run("profe-nakama:nami", 'python3 scripts/free_images.py search portada "una feria" images/')
+        m = self.measure(s)["components"]
+        self.assertEqual((m["nami"]["tool_calls"], m["imagenes"]["tool_calls"]), (1, 2))
+        self.assertEqual(metrics.COMPONENTS["imagenes"], "Imágenes de la presentación")
+
     def test_chopper_and_kuma_keep_their_work_on_any_document(self):
         s = Session()
         s.run("profe-nakama:chopper", "python3 scripts/check_pages.py resumen/Resumen.docx")   # chopper reviewing it

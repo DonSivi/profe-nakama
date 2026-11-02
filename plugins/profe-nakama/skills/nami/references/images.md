@@ -21,6 +21,7 @@ The deck's photos come last, in their own stage, with a new subagent that reads 
 - **No visible tattoos (creator, 2026-10-26):** avoid photos of people with visible tattoos.
 - **The image shows what the slide says:** look at each candidate against the slide's text; a blueprint is not a network diagram, and a laptop does not illustrate a slide about something else. People agree with the text (a grandmother who «does not use a phone» never holds one) and look natural: clean setting, calm everyday activity, no awkward poses or busy textures.
 - **Modern and beautiful (creator, 2026-10-20):** bright, tidy, current homes, schools and workplaces; never an old living room, worn furniture, dated equipment, deterioration, poverty or neglect, unless the topic deals with them. Well lit, sharp and well composed; no dark, blurry or amateur snapshots.
+- **The meaning, never the literal word (creator, 2026-10-26):** before searching, write what the concept means in this topic and search by that meaning («mercado» as a concept is not a fruit market).
 - **Instantly clear:** a student gets the point at a glance; an image that needs explaining (an unrecognizable close-up, a cluttered bench) is replaced.
 - **Colour temperature matches the palette:** a warm or vintage photo in a cool system is corrected (white balance, saturation) or replaced.
 - **Never pixelated (checked):** a full-slide photo needs a source of 1920 px or more; the deck checks report a photo with fewer than 1.5 pixels per design pixel, or one enlarged from a smaller one.

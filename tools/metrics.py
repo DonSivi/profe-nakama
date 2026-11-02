@@ -40,7 +40,8 @@ from pathlib import Path
 
 COMPONENTS = {
     "luffy": "Orquestación", "robin": "Antología", "clover": "Resumen", "usopp": "Cuestionarios", "brook": "Prácticas",
-    "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "franky": "Planeamiento",
+    "sanji": "Proyecto", "zoro": "Examen", "nami": "Presentación", "imagenes": "Imágenes de la presentación",
+    "franky": "Planeamiento",
     "chopper": "Diagnóstico", "kuma": "Limpieza",
 }
 OTHER = "otros"          # work outside any profe-nakama skill (startup, the harness, other skills)
@@ -173,7 +174,10 @@ def _blank():
 
 # A document belongs to the skill that makes it: work on it is that skill's, whoever was loaded last (in a long session
 # Claude Code loads each skill once and names it only then). Chopper and kuma touch every document and keep their work.
-OWNERS = [("clover", SUMMARY)] + [(name, re.compile(rx)) for name, rx in [
+# The deck's photo stage, measured apart from the rest of the deck (creator, 2026-10-26: «medir el costo de esta etapa
+# por separado en el panel»): its rules and its photo tool.
+IMAGES = re.compile(r"references/images\.md|scripts/free_images\.py")
+OWNERS = [("clover", SUMMARY), ("imagenes", IMAGES)] + [(name, re.compile(rx)) for name, rx in [
     ("robin", r"scripts/(?:anthology_docx|finish_anthology)\.py|/book\.md\b|(?:^|[\s\"'/])ra\d+\.md\b|antolog[ií]a/"),
     ("usopp", r"scripts/questionnaire_docx\.py|cuestionarios/|/questionnaires?/"),
     ("brook", r"scripts/practice_docx\.py|pr[aá]cticas/|/practices/"),
@@ -187,7 +191,7 @@ KEEP_THEIR_WORK = {"chopper", "kuma"}
 # tool writes, which may list every outcome).
 RA_MARK = re.compile(r"\bRA ?(\d{1,2})\b|[Rr]esultado de aprendizaje (\d{1,2})\b|(?:^|[\s\"'/_])ra(\d{1,2})(?:\.md\b|\b)")
 # After the last outcome: the summary, the presentation, the project, the exam and the plan.
-CLOSING = {"clover", "nami", "sanji", "zoro", "franky"}
+CLOSING = {"clover", "nami", "imagenes", "sanji", "zoro", "franky"}
 SEGMENT_FIGURES = ("messages", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "tool_calls",
                    "tool_errors", "check_rejections", "failed_checks", "retries", "duplicates", "regenerated_documents", "rebuilds", "tool_seconds",
                    "active_seconds", "iterations")

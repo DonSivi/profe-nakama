@@ -75,7 +75,7 @@ Pairs or groups
 Whole class, led by the teacher
 - Charades: card on the forehead; the group describes, the guesser asks.
 - Who am I?: progressive clues about a concept.
-- Four corners / opinion line: move to the corner or point of the line matching the answer and justify it.
+- Four corners / opinion line: move to the corner or point of the line matching the answer and justify it, always with its written record (creator, 2026-10-25). A simple movement tied to a concept is the limit: nothing more dramatic or dynamic.
 - Stations circuit: short challenges posted around the room, groups rotate.
 - Response cards: the teacher reads a situation and everyone raises A, B, C or D.
 - Team rally: rounds of questions answered on a small board or sheet; graded on participation, not score.
