@@ -114,6 +114,8 @@ Engram is an optional memory some computers have (its tools are named `mem_save`
 
 Hand-offs between crew subagents always go through luffy: after each step, record it in the job tracker and decide the next one.
 
+**The tracker is the job's memory (creator, 2026-11-02):** after every approved stage, write in `<topic's hidden folder>/tracker.md` the state of the job: what is approved (document and learning outcome), what the teacher decided (including preferences and rejections still in force), what is pending and what comes next. When Claude compacts the conversation, the plugin gives this tracker back in full, so nothing depends on the automatic summary; with Engram, it is an extra backup.
+
 ## Decision gates
 
 | Input or request | Action |

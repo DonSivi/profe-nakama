@@ -349,11 +349,22 @@ class TypeAndGeometry(unittest.TestCase):
         prs = deck()
         sl = slide(prs)
         text(sl, "Título", "La cultura emprendedora", 72, 40, 900, 50, 34)
-        for k, size in enumerate((18, 19, 20, 21, 22)):
+        for k, size in enumerate((18, 20, 22, 26)):
             text(sl, f"Texto {k}", "Una frase de contenido", 72, 120 + k * 60, 900, 50, size)
         found = c.check_type_scale(prs)
         self.assertEqual(len(found), 1)
-        self.assertTrue(found[0][2].startswith("6 estilos de letra en la diapositiva (máximo 5)"))
+        self.assertTrue(found[0][2].startswith("5 estilos de letra en la diapositiva (máximo 4)"))
+
+    def test_bold_inside_the_text_is_not_another_style(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "La cultura emprendedora", 72, 40, 900, 50, 34)
+        text(sl, "Idea", "Una idea destacada", 72, 110, 900, 50, 26)
+        body = text(sl, "Texto", "Una frase de contenido", 72, 180, 900, 50, 22)
+        run = body.text_frame.paragraphs[0].add_run()
+        run.text, run.font.bold, run.font.size, run.font.name = " con una parte en negrita", True, Pt(22), "Arial"
+        text(sl, "Rótulo", "Un rótulo corto aquí", 72, 260, 900, 50, 18)
+        self.assertEqual(c.check_type_scale(prs), [])
 
     def test_a_highlight_almost_as_big_as_the_title_is_reported(self):
         prs = deck()

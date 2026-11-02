@@ -537,10 +537,14 @@ def check_emphasis(prs):
     return out
 
 
-def check_type_scale(prs, max_styles=5, highlight_share=0.8):
-    """A fixed type scale (creator, 2026-11-02, «tipografía caótica»): few fixed levels (title, highlight, text, label and
-    card text), so a slide holds at most five text styles (face, size, weight; figures aside), and a highlighted text is
-    clearly smaller than the title: at most 80% of its size."""
+WEIGHT = re.compile(r"\s+(?:Thin|ExtraLight|Light|Book|Regular|Medium|SemiBold|Semibold|Bold|ExtraBold|Black)\b.*$")
+
+
+def check_type_scale(prs, max_styles=4, highlight_share=0.8):
+    """A fixed type scale (creator, 2026-11-02, «tipografía caótica»): few fixed levels, so a slide holds at most four
+    text styles, counted as font family and size (title, highlight, text, and a label or card text). Bold or a
+    highlighter inside a text is not another style, and figures aside. A highlighted text is clearly smaller than the
+    title: at most 80% of its size."""
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         title = _title(slide)
@@ -552,7 +556,7 @@ def check_type_scale(prs, max_styles=5, highlight_share=0.8):
                 for t, size, face, bold in paragraph_runs(p):
                     if len(t.strip()) <= 3 or re.fullmatch(r"[\d\s.,%+×x#-]+", t.strip()):
                         continue    # figures, letters and badges are graphic elements, not a level of text
-                    styles.add((face, round(size), bold))
+                    styles.add((WEIGHT.sub("", face), round(size)))
                     if top and sh.shape_id != title.shape_id and not flagged and not _is_section(slide) \
                             and not _is_thanks(slide) and not (idx == 1 and len(prs.slides) > 1) \
                             and size > D_CONTENT_MAX and size > highlight_share * top + 0.01:
@@ -561,7 +565,7 @@ def check_type_scale(prs, max_styles=5, highlight_share=0.8):
                         flagged = True
         if len(styles) > max_styles:
             out.append((idx, "", f"{len(styles)} estilos de letra en la diapositiva (máximo {max_styles}): " +
-                        ", ".join(f"{f} {z}" for f, z, _ in sorted(styles)), ""))
+                        ", ".join(f"{f} {z}" for f, z in sorted(styles)), ""))
     return out
 
 
