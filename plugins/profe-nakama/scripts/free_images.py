@@ -14,6 +14,7 @@ Usage:
       Wikimedia Commons), at most 2 searches per photo; a failing bank exits 3 and names the next one to offer
   python3 free_images.py openverse-search <clave> "<consulta>" <carpeta> [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
+  every download takes --category hombre|mujer|grupo|sin-personas (who the photo shows), for the deck's balance
   python3 free_images.py openverse-download <clave> <id> <carpeta>
   python3 free_images.py unsplash-search <clave> "<consulta>" <carpeta> [orientacion] [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png
@@ -66,10 +67,16 @@ def get(url, binary=False, headers=None):
     raise SystemExit(f"No se pudo descargar: {url}")
 
 
-def save(folder, key, data, record):
-    """Save the image (≤ 2000 px, JPEG) and record it in index.json."""
+CATEGORIES = ("hombre", "mujer", "grupo", "sin-personas")   # the balance of the deck's photos (nami images.md)
+
+
+def save(folder, key, data, record, category=None):
+    """Save the image (≤ 2000 px, JPEG) and record it in index.json with its category."""
     if not free_license(record["licencia"]):
         raise SystemExit(f"Licencia no admitida para {key}: {record['licencia']}")
+    if category not in CATEGORIES:
+        raise SystemExit(f"Falta la categoría de {key} (--category {'|'.join(CATEGORIES)}): equilibra las fotos.")
+    record = dict(record, categoria=category)
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
     im = Image.open(io.BytesIO(data)).convert("RGB")
     im.thumbnail((2000, 2000))
@@ -142,13 +149,13 @@ def openverse_search(key, query, folder, n=12):
     print(f"{key}: {len(cands)} candidatos con licencia libre")
 
 
-def openverse_download(key, photo_id, folder):
+def openverse_download(key, photo_id, folder, category=None):
     cand = _candidate(folder, photo_id)
     if cand is None:
         raise SystemExit(f"Imagen {photo_id} no está en los candidatos guardados")
     save(folder, key, get(cand["regular"], True),
             dict(origen="openverse", titulo=cand["desc"] or "Imagen libre", pagina=cand["pagina"], autor=cand["autor"],
-                 licencia=cand["licencia"], licencia_url=cand["licencia_url"], banco=cand["origen_banco"]))
+                 licencia=cand["licencia"], licencia_url=cand["licencia_url"], banco=cand["origen_banco"]), category)
 
 
 # ------------------------------------------------------------------ Unsplash (the teacher's free key)
@@ -181,18 +188,19 @@ def unsplash_search(key, query, folder, orient="landscape", n=12):
     print(f"{key}: {len(cands)} candidatos; peticiones restantes: {rem}")
 
 
-def unsplash_download(key, photo_id, folder):
+def unsplash_download(key, photo_id, folder, category=None):
     cand = _candidate(folder, photo_id)
     if cand is None:
         raise SystemExit(f"Foto {photo_id} no está en los candidatos guardados")
     _unsplash(cand["download_location"], full=True)      # download registration the Unsplash guidelines require
     save(folder, key, get(cand["regular"], True),
             dict(origen="unsplash", titulo=cand["desc"] or "Foto de Unsplash", pagina=cand["photo_url"], autor=cand["author"],
-                 autor_url=cand["author_url"], licencia="Unsplash License", licencia_url="https://unsplash.com/license"))
+                 autor_url=cand["author_url"], licencia="Unsplash License", licencia_url="https://unsplash.com/license"),
+         category)
 
 
 # ------------------------------------------------------------------ Wikimedia Commons (no key)
-def commons(key, title, folder):
+def commons(key, title, folder, category=None):
     q = {"action": "query", "format": "json", "titles": title, "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 2000}
     page = next(iter(get(COMMONS + "?" + urllib.parse.urlencode(q))["query"]["pages"].values()))
     if "imageinfo" not in page:
@@ -202,7 +210,7 @@ def commons(key, title, folder):
     save(folder, key, get(ii.get("thumburl") or ii["url"], True),
             dict(titulo=title, pagina=ii["descriptionurl"], autor=clean(md.get("Artist", {}).get("value", "")) or "Autor no indicado",
                  licencia=md.get("LicenseShortName", {}).get("value", ""), licencia_url=md.get("LicenseUrl", {}).get("value", ""),
-                 origen="wikimedia"))
+                 origen="wikimedia"), category)
 
 
 def commons_search(key, query, folder, n=12):
@@ -267,10 +275,11 @@ def search(key, query, folder, bank=None):
 
 
 # ------------------------------------------------------------------ a direct link with a free licence
-def direct(key, url, folder, page, author, license, title, license_url=""):
+def direct(key, url, folder, page, author, license, title, license_url="", category=None):
     if re.search(r"(^|[/.])unsplash\.com/", url) or re.search(r"(^|[/.])unsplash\.com/", page):
         raise SystemExit("Unsplash solo con la clave del docente (unsplash-search y unsplash-download), nunca por enlace directo.")
-    save(folder, key, get(url, True), dict(titulo=title, pagina=page, autor=author, licencia=license, licencia_url=license_url))
+    save(folder, key, get(url, True), dict(titulo=title, pagina=page, autor=author, licencia=license, licencia_url=license_url),
+         category)
 
 
 def _opt(args, name, default=""):
@@ -286,18 +295,18 @@ def main(argv):
     if cmd == "openverse-search":
         openverse_search(args[0], args[1], args[2], int(args[3]) if len(args) > 3 else 12)
     elif cmd == "openverse-download":
-        openverse_download(args[0], args[1], args[2])
+        openverse_download(args[0], args[1], args[2], _opt(args, "--category", None))
     elif cmd == "unsplash-search":
         unsplash_search(args[0], args[1], args[2], args[3] if len(args) > 3 else "landscape", int(args[4]) if len(args) > 4 else 12)
     elif cmd == "unsplash-download":
-        unsplash_download(args[0], args[1], args[2])
+        unsplash_download(args[0], args[1], args[2], _opt(args, "--category", None))
     elif cmd == "commons-search":
         commons_search(args[0], args[1], args[2], int(args[3]) if len(args) > 3 else 12)
     elif cmd == "commons":
-        commons(args[0], args[1], args[2])
+        commons(args[0], args[1], args[2], _opt(args, "--category", None))
     elif cmd == "direct":
         direct(args[0], args[1], args[2], _opt(args, "--page", args[1]), _opt(args, "--author", "Autor no indicado"),
-                _opt(args, "--license"), _opt(args, "--title", args[0]), _opt(args, "--license-url"))
+                _opt(args, "--license"), _opt(args, "--title", args[0]), _opt(args, "--license-url"), _opt(args, "--category", None))
     else:
         print(__doc__.split("\n\n")[2]); return 2
     return 0

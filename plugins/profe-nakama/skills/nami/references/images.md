@@ -9,7 +9,7 @@ The deck's photos come last, in their own stage, with a new subagent that reads 
 
 ## Searching
 
-- **One search per image, with the tool:** `free_images.py search <key> "<what to look for>" <image folder>`. It uses the first available bank (Unsplash only with the teacher's key, then Openverse, then Wikimedia Commons) and saves a numbered contact sheet. Look at the sheet once and choose by number; download with the bank's command (`unsplash-download`, `openverse-download`, or `commons` with the chosen file name). Never open candidates one by one, never search outside `free_images.py`.
+- **One search per image, with the tool:** `free_images.py search <key> "<what to look for>" <image folder>`. It uses the first available bank (Unsplash only with the teacher's key, then Openverse, then Wikimedia Commons) and saves a numbered contact sheet. Look at the sheet once and choose by number; download with the bank's command (`unsplash-download`, `openverse-download`, or `commons` with the chosen file name) and its category: `--category hombre|mujer|grupo|sin-personas` (who the photo shows). Never open candidates one by one, never search outside `free_images.py`.
 - **At most 2 searches per image** (the tool refuses a third). With nothing suitable after that, the frame stays pending with its description.
 - **A failing bank stops the work:** the search exits 3 and names the next bank. Return «## Necesita al docente» saying which bank failed and offering the next one; never retry it nor switch banks in silence. When every bank fails, the frames stay pending and the teacher is told.
 - **Unsplash only with the teacher's key** (creator, 2026-10-26), never by direct link: the tool refuses unsplash.com links.

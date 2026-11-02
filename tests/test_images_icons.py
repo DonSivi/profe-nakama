@@ -43,7 +43,8 @@ class Direct(unittest.TestCase):
     def test_direct_download_saves_resized_image_and_credit(self):
         src, folder = local_jpg(), Path(tempfile.mkdtemp())
         r = self.run_cli("direct", "semaforo", src.as_uri(), str(folder), "--page", "https://example.org/p",
-                         "--author", "Ana Pérez", "--license", "CC0", "--title", "Semáforo")
+                         "--author", "Ana Pérez", "--license", "CC0", "--title", "Semáforo",
+                         "--category", "sin-personas")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(max(Image.open(folder / "semaforo.jpg").size), 2000)
         entry = json.loads((folder / "index.json").read_text())["semaforo"]
@@ -98,10 +99,17 @@ class Openverse(unittest.TestCase):
 
     def test_download_records_author_and_licence(self):
         il.openverse_search("sensor", "sensor", self.folder)
-        il.openverse_download("sensor", "abc123", self.folder)
+        il.openverse_download("sensor", "abc123", self.folder, "sin-personas")
         entry = json.loads((self.folder / "index.json").read_text())["sensor"]
-        self.assertEqual((entry["autor"], entry["licencia"], entry["origen"]), ("Ana Pérez", "CC BY-SA 4.0", "openverse"))
+        self.assertEqual((entry["autor"], entry["licencia"], entry["origen"], entry["categoria"]),
+                         ("Ana Pérez", "CC BY-SA 4.0", "openverse", "sin-personas"))
         self.assertTrue((self.folder / "sensor.jpg").exists())
+
+    def test_a_download_without_its_category_is_refused_and_nothing_saved(self):
+        il.openverse_search("sensor", "sensor", self.folder)
+        with self.assertRaisesRegex(SystemExit, "Falta la categoría de sensor"):
+            il.openverse_download("sensor", "abc123", self.folder)
+        self.assertFalse((self.folder / "sensor.jpg").exists())
 
 
 class FakeUnsplash:
@@ -135,7 +143,7 @@ class Unsplash(unittest.TestCase):
 
     def test_search_then_download_records_the_author_and_registers_the_download(self):
         il.unsplash_search("taller", "taller mecánico", self.folder)
-        il.unsplash_download("taller", "u1", self.folder)
+        il.unsplash_download("taller", "u1", self.folder, "hombre")
         entry = json.loads((self.folder / "index.json").read_text())["taller"]
         self.assertEqual((entry["autor"], entry["pagina"], entry["licencia"]),
                          ("Luis Mora", "https://unsplash.com/photos/u1", "Unsplash License"))
@@ -169,7 +177,7 @@ class Commons(unittest.TestCase):
         self.assertTrue((self.folder / "candidates" / "plaza.png").exists())
 
     def test_download_by_name_records_author_and_licence(self):
-        il.commons("plaza", "File:A.jpg", self.folder)
+        il.commons("plaza", "File:A.jpg", self.folder, "grupo")
         entry = json.loads((self.folder / "index.json").read_text())["plaza"]
         self.assertEqual((entry["autor"], entry["licencia"]), ("Eva Ruiz", "CC BY-SA 4.0"))
 
