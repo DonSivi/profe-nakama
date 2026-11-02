@@ -135,9 +135,9 @@ def lead_ins(doc):
                 qp.style = pp.style; qp.alignment = pp.alignment; qp.add_run(tail)
                 qp.paragraph_format.space_after = pp.paragraph_format.space_after
                 pp.paragraph_format.keep_with_next = False
-                qp.paragraph_format.keep_with_next = True
+                qp.paragraph_format.keep_with_next = qp.paragraph_format.keep_together = True
                 continue
-        pp.paragraph_format.keep_with_next = True
+        pp.paragraph_format.keep_with_next = pp.paragraph_format.keep_together = True   # kept with the block, never split
 
 
 def float_paragraphs(path, deny):
@@ -202,7 +202,7 @@ def outcome_breaks(path):
         p.paragraph_format.keep_with_next = True
         nxt = p._p.getnext()
         if nxt is not None and nxt.tag == qn("w:p"):
-            Paragraph(nxt, doc).paragraph_format.keep_with_next = True
+            nf = Paragraph(nxt, doc).paragraph_format; nf.keep_with_next = nf.keep_together = True
         doc.save(path)
         with contextlib.redirect_stdout(io.StringIO()):
             rp.check(path)
