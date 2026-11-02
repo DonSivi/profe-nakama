@@ -25,6 +25,7 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 ## Hard rules
 
 - **The student book is the «Antología» (creator, 2026-10-15):** with users, in reports and in every name they see, call it «Antología», never «el word» or «el libro». It is saved as `antología/Antología <Unit title>.docx` (folder names in lower case; the file name starts with «Antología»). Internal names (book.md) may keep «book».
+- **The teacher's own Antología (creator, 2026-10-29):** when luffy says the teacher already has one, read the shared file into the topic's `book.md` and record its manifest rows against the curriculum. Never rewrite it, never deliver or copy it to the material folder: it is already approved.
 - **Learning-outcome gate:** write the Antología text of ONE learning outcome (all its themes) and stop for the user's approval.
 - **Scope fidelity:** every example and case uses only concepts traceable to a manifest row of the same theme; never import content from other units or deeper layers.
 - **No questions in the Antología:** the ten end-of-theme questions belong to usopp.

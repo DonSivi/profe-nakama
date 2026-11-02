@@ -81,6 +81,14 @@ O contale a Claude lo que necesitás **nombrando a profe-nakama**, por ejemplo *
 
 Creá una carpeta para cada tema y abrí Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy te pregunta primero si esa es la carpeta correcta. Podés moverla o cambiarle el nombre cuando quieras: Profe Nakama la sigue reconociendo. Tus datos de trabajo y tus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
 
+Después te pregunta qué querés hacer, con preguntas de opciones:
+
+1. **La Antología**, que es la base de todo: crearla o usar una que ya tengas. Sin Antología no se puede seguir, porque todos los demás documentos salen de ella.
+2. **El Plan de práctica pedagógica:** si lo querés, también se hacen las prácticas, los cuestionarios y la presentación, porque el plan se arma con ellos.
+3. **Los demás documentos:** el examen y el proyecto siempre se ofrecen; las prácticas, los cuestionarios y la presentación, solo si no elegiste el plan.
+
+Podés cambiar de idea en cualquier momento: si después pedís el plan, Luffy te dice qué falta hacer antes; si pedís el proyecto cuando el plan ya está hecho, te pregunta si querés sumarlo al plan; y si terminás todo menos el plan, te ofrece hacerlo. Nunca arranca un documento sin preguntarte.
+
 ## Modelo recomendado
 
 Para que Profe Nakama funcione bien y gaste menos, conviene trabajar con **Sonnet** y esfuerzo **medio**. Cada integrante de la tripulación ya trae su propio modelo; esto es solo para la conversación con Luffy.

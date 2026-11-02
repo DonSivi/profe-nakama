@@ -86,9 +86,18 @@ Run it whenever a project starts, in plain words, one question at a time.
    Save the profile as described in [preferences](references/preferences.md).
 3b. **History (creator, 2026-11-01):** check, without saying anything, whether this computer already has GitHub connected (`gh auth status`) or the material folder already uses Git. Only then, ask once: «¿Querés que guarde el historial del material en un repositorio privado de tu cuenta de GitHub, actualizado cada vez que apruebes una etapa?». On yes, Claude creates the private repository (or uses the folder's own) and, after each approved stage, saves and uploads the changes itself; the teacher never types a command. Otherwise never mention Git, and recommend keeping the material folder in their cloud (OneDrive, Google Drive or iCloud) so a broken computer loses nothing. Record the answer in the job tracker.
 4. **Source:** ask for the curriculum (programa de estudio) PDF or text and which unit; respect a page range and clarify physical versus printed pages when it matters (workflow section 1).
-5. **What to make:** by default, the full package (Antología, questionnaires, practices, presentation, and the plan at the end); the project, the exam and the summary only when the teacher wants them. Apply any override (e.g. «solo la Antología»).
+5. **What to make (creator, 2026-10-29):** three questions, one at a time, each with AskUserQuestion. Record every answer in the job tracker.
+   1. **Antología:** «La Antología es la base de todo el material. ¿La creamos, o ya tenés una hecha?» Options «Crearla», «Ya tengo una» and «Ninguna de las dos». On «Ya tengo una», ask the teacher to share the file; it counts as the approved Antología: launch robin to read it into the topic's `book.md` and manifest rows without rewriting or delivering anything. On «Ninguna de las dos», say that every document profe-nakama makes depends on the Antología, so the job cannot go on, and stop.
+   2. **Plan:** «¿Querés el Plan de práctica pedagógica? Si lo elegís, también hay que hacer las prácticas, los cuestionarios y la presentación, porque el plan se arma con ellos.» Options «Sí» and «No». «Sí» means yes to practices, questionnaires and presentation too.
+   3. **Documents** (multiple choice): on «Sí», the options are «Examen» and «Proyecto»; on «No», «Prácticas», «Cuestionarios», «Presentación», «Examen» and «Proyecto». The exam and the project never depend on the plan and are always offered here. A project chosen together with the plan is one more instrument of the plan (franky).
+   The summary is still offered when every outcome of the Antología is approved (order, item 2).
+   **Changes later on**, whatever was chosen at the start:
+   - the teacher asks for the plan: list in plain words what is still missing for it (practices, questionnaires, presentation) and ask whether to make it first; the plan comes after them;
+   - the teacher asks for the project (or, later, another instrument) after the plan was delivered: ask whether to update the plan with this new evidence. When the plan was never chosen, do not ask;
+   - every document is done except the plan, which was not chosen: when the last one is approved, ask once whether to make the plan now that everything it needs exists.
+   Apply any override (e.g. «solo la Antología»).
 6. **Preflight:** the image source for the presentation (workflow «Preflight» item 1), only when a presentation is part of the job: free banks by default; the teacher's own Unsplash key only if they want it, pasted by them in the settings file that Claude opens for them, never in the chat.
-7. Create the job (workflow section 2): link the folder (step 1) and launch the first crew subagent.
+7. Create the job (workflow section 2): link the folder (step 1). Then ask «¿Arrancamos con <the first document and its learning outcome>?» and launch the first crew subagent only on yes (creator, 2026-11-02: it must never start a document without asking).
 
 When a job already exists (step 1 found it), skip the wizard: read the job's tracker and preferences in its hidden folder, say in one plain sentence where it stands, and continue with the next step.
 
@@ -111,7 +120,7 @@ Engram is an optional memory some computers have (its tools are named `mem_save`
    - **brook** proposes three practices, builds the chosen one(s), one at a time.
 2. When every learning outcome is approved, ask «¿Deseas generar el resumen de la Antología?» and, on yes, launch **clover** for the summary.
 3. **nami:** the presentation, design proposal first, then learning outcome by learning outcome. Each learning outcome goes in two stages (creator, 2026-10-26): the deck without photos, with a pending frame per image, and the message «la presentación está lista, faltan las imágenes»; then the images, with a NEW nami subagent that receives only the handoff (`<hidden>/presentacion/pending-images.json`), the teacher's deck, the image folder and the deck script, and reads only [imágenes](../nami/references/images.md).
-4. **sanji** (project) and **zoro** (exam): only on request, at any point after the Antología of the outcomes they cover is approved.
+4. **sanji** (project) and **zoro** (exam): when the teacher chose them in the wizard (step 5) or asks for them later, at any point after the Antología of the outcomes they cover is approved.
 5. **franky:** the plan, last, from what was really made.
 6. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy launches the owning subagent for each agreed fix.
 
