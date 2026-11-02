@@ -31,6 +31,7 @@ import preview  # noqa: E402  (fonts are resolved per job by the preview rendere
 EMU_PX = 9525            # 1 px del lienzo de diseño 1280x720
 MIN_BODY_PT = 18
 MIN_TITLE_PT = 30
+D_CONTENT_MAX = 22       # content text is 20 to 22 pt (slide-design.md); anything larger is a highlight
 SAFETY = 1.04
 
 
@@ -536,6 +537,59 @@ def check_emphasis(prs):
     return out
 
 
+def check_type_scale(prs, max_styles=5, highlight_share=0.8):
+    """A fixed type scale (creator, 2026-11-02, «tipografía caótica»): few fixed levels (title, highlight, text, label and
+    card text), so a slide holds at most five text styles (face, size, weight; figures aside), and a highlighted text is
+    clearly smaller than the title: at most 80% of its size."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        title = _title(slide)
+        styles = set()
+        top = _max_size(title) if title is not None else 0
+        flagged = False
+        for sh in _texts(slide):
+            for p in sh.text_frame.paragraphs:
+                for t, size, face, bold in paragraph_runs(p):
+                    if len(t.strip()) <= 3 or re.fullmatch(r"[\d\s.,%+×x#-]+", t.strip()):
+                        continue    # figures, letters and badges are graphic elements, not a level of text
+                    styles.add((face, round(size), bold))
+                    if top and sh.shape_id != title.shape_id and not flagged and not _is_section(slide) \
+                            and not _is_thanks(slide) and not (idx == 1 and len(prs.slides) > 1) \
+                            and size > D_CONTENT_MAX and size > highlight_share * top + 0.01:
+                        out.append((idx, sh.name, f"texto destacado de {size:.0f} pt junto a un título de {top:.0f} pt: "
+                                                  f"debe ser claramente más chico (hasta {highlight_share * top:.0f} pt)", t[:40]))
+                        flagged = True
+        if len(styles) > max_styles:
+            out.append((idx, "", f"{len(styles)} estilos de letra en la diapositiva (máximo {max_styles}): " +
+                        ", ".join(f"{f} {z}" for f, z, _ in sorted(styles)), ""))
+    return out
+
+
+def check_card_numbers(prs, tol_px=2):
+    """The numbers of sibling cards sit at the same height (slide-design.md, identical siblings; creator, 2026-11-02):
+    cards of the same size side by side, each with a number, keep the number at the same place inside the card."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        leaves = list(iter_shapes(slide.shapes))
+        nums = [sh for sh in leaves if _has_text(sh) and re.fullmatch(r"\d{1,2}", sh.text_frame.text.strip())
+                and _max_size(sh) < 40]
+        placed = {}
+        for n in nums:
+            cards = [s for s in leaves if s is not n and s.shape_type == 1 and not _has_text(s)
+                     and _contains(bbox(s), bbox(n)) and s.width > 2 * n.width]
+            if not cards:
+                continue
+            card = min(cards, key=lambda s: s.width * s.height)
+            key = next((k for k in placed if abs(k[0] - card.width) <= 2 * EMU_PX and abs(k[1] - card.height) <= 2 * EMU_PX
+                        and abs(k[2] - card.top) <= 2 * EMU_PX), (card.width, card.height, card.top))
+            placed.setdefault(key, []).append((n, (n.top - card.top) / EMU_PX))
+        for row in placed.values():
+            if len(row) > 1 and max(o for _, o in row) - min(o for _, o in row) > tol_px:
+                low = max(row, key=lambda r: r[1])[0]
+                out.append((idx, low.name, "los números de las tarjetas hermanas no están a la misma altura", ""))
+    return out
+
+
 def check_repeated_closing(prs, share=1 / 4):
     """Q9: the same closing element (a full-width bar at the foot) is not repeated slide after slide."""
     W, H = prs.slide_width, prs.slide_height
@@ -793,6 +847,243 @@ def check_intro_alone(prs):
         last = next((sh for sh in slide.shapes if ids and str(sh.shape_id) == ids[-1]), None)
         if last is not None and _has_text(last) and last.text_frame.text.strip().endswith(":"):
             out.append((idx, last.name, "la introducción termina en «:» y lo que anuncia espera un clic", ""))
+    return out
+
+
+def _groups(slide):
+    """The build of a slide as groups in playing order: (trigger, [(spid, start ms, duration ms)]), trigger «auto»
+    for the opening that starts with the slide and «click» for each click group."""
+    seq = slide._element.find(".//p:cTn[@nodeType='mainSeq']", NS)
+    if seq is None or seq.find("p:childTnLst", NS) is None:
+        return []
+    out = []
+    for par in seq.find("p:childTnLst", NS).findall("p:par", NS):
+        trig = "auto" if par.find("p:cTn/p:stCondLst/p:cond[@evt='onBegin']", NS) is not None else "click"
+        effects = []
+        inner = par.find("p:cTn/p:childTnLst", NS)
+        for child in (inner.findall("p:par", NS) if inner is not None else []):
+            cond = child.find("p:cTn/p:stCondLst/p:cond", NS)
+            start = int(cond.get("delay", "0")) if cond is not None and cond.get("delay", "0").isdigit() else 0
+            durs = [int(c.get("dur")) for c in child.iter("{%s}cTn" % NS["p"]) if (c.get("dur") or "").isdigit()]
+            for t in child.iter("{%s}spTgt" % NS["p"]):
+                if not effects or effects[-1][0] != t.get("spid"):
+                    effects.append((t.get("spid"), start, max(durs, default=0)))
+        out.append((trig, effects))
+    return out
+
+
+def _visible(sh):
+    """A shape the audience sees: text, a picture, a filled or outlined shape, a line, a table or chart, a group."""
+    if sh.shape_type in (6, 13) or hasattr(sh, "begin_x") or getattr(sh, "has_table", False) \
+            or getattr(sh, "has_chart", False) or _has_text(sh):
+        return True
+    el = sh._element
+    sp = el.find(".//p:spPr", {"p": "http://schemas.openxmlformats.org/presentationml/2006/main"})
+    if sp is None:
+        return False
+    a = "{%s}" % NS["a"]
+    fill = sp.find(a + "solidFill") is not None or sp.find(a + "gradFill") is not None or sp.find(a + "blipFill") is not None
+    ln = sp.find(a + "ln")
+    line = ln is not None and ln.find(a + "noFill") is None and (ln.find(a + "solidFill") is not None)
+    return fill or line
+
+
+def check_unanimated(prs):
+    """Every element is animated (animation-and-review.md; creator, 2026-11-02: «ninguna forma visible puede quedar sin
+    animación (ni suelta ni dentro de un grupo animado)»): every visible shape on the slide, or the group holding it,
+    has an entrance."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        animated = {spid for _, effects in _groups(slide) for spid, _, _ in effects}
+        for sh in slide.shapes:
+            if _visible(sh) and str(sh.shape_id) not in animated:
+                out.append((idx, sh.name, "forma visible sin animación", ""))
+    return out
+
+
+def _step_of(slide):
+    """spid → index of its group (0 = the automatic opening when there is one)."""
+    return {spid: k for k, (_, effects) in enumerate(_groups(slide)) for spid, _, _ in effects}
+
+
+def _nearest_box(boxes, x, y, reach=40 * EMU_PX, skip=None, towards=None):
+    """The box an arrow's end touches: the nearest edge within reach (arrows stop short of their boxes); with towards
+    (the arrow's direction), the box straight ahead wins over one beside the tip."""
+    def score(s):
+        px, py = min(max(x, s.left), s.left + s.width), min(max(y, s.top), s.top + s.height)
+        d = ((px - x) ** 2 + (py - y) ** 2) ** 0.5
+        if towards is None or d == 0:
+            return d
+        n = (towards[0] ** 2 + towards[1] ** 2) ** 0.5 or 1
+        cos = ((px - x) * towards[0] + (py - y) * towards[1]) / (d * n)
+        return d / cos if cos > 0.3 else None
+    cands = [(score(s), s) for s in boxes if s is not skip]
+    cands = [c for c in cands if c[0] is not None and c[0] <= 2 * reach]
+    return min(cands, key=lambda c: c[0])[1] if cands else None
+
+
+def check_connector_step(prs):
+    """A connector enters in the same step as the element it leads to (creator, 2026-11-02: «cada conector entra en el
+    mismo paso que el elemento al que lleva»). An arrow back to an element already on screen (the one that closes a
+    cycle) enters with the element it leaves."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        step = _step_of(slide)
+        if not step:
+            continue
+        boxes = [s for s in slide.shapes if not hasattr(s, "begin_x") and str(s.shape_id) in step]
+        for ln in slide.shapes:
+            me = step.get(str(ln.shape_id))
+            if not hasattr(ln, "begin_x") or me is None:
+                continue
+            src = _nearest_box(boxes, ln.begin_x, ln.begin_y)
+            dst = _nearest_box(boxes, ln.end_x, ln.end_y, skip=src,
+                               towards=(ln.end_x - ln.begin_x, ln.end_y - ln.begin_y))
+            if dst is None:
+                continue
+            d, s_ = step[str(dst.shape_id)], step.get(str(src.shape_id)) if src is not None else None
+            if me != d and not (s_ is not None and d < s_ and me == s_):
+                out.append((idx, ln.name, f"el conector entra en otro paso que «{dst.name}», a donde lleva", ""))
+    return out
+
+
+def _segment_hits(box, x1, y1, x2, y2, inset=4 * EMU_PX):
+    """Whether the segment crosses the inside of the box (shrunk by inset)."""
+    l, t, r, b = box.left + inset, box.top + inset, box.left + box.width - inset, box.top + box.height - inset
+    if r <= l or b <= t:
+        return False
+    for k in range(1, 20):
+        x, y = x1 + (x2 - x1) * k / 20, y1 + (y2 - y1) * k / 20
+        if l <= x <= r and t <= y <= b:
+            return True
+    return False
+
+
+def check_cycle_arrows(prs, length_tol=0.15, gap_tol_px=8):
+    """The arrows of a cycle are geometric (creator, 2026-11-02): from edge to edge, all of the same length and the same
+    gap to their boxes, and never across another box. A cycle is three or more arrows that link boxes so that each box
+    is left by one arrow and reached by another."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        boxes = [s for s in slide.shapes if not hasattr(s, "begin_x") and s.shape_type != 13 and s.width * s.height > 0]
+        links = []
+        for ln in slide.shapes:
+            if not hasattr(ln, "begin_x"):
+                continue
+            src = _nearest_box(boxes, ln.begin_x, ln.begin_y)
+            dst = _nearest_box(boxes, ln.end_x, ln.end_y, skip=src, towards=(ln.end_x - ln.begin_x, ln.end_y - ln.begin_y))
+            if src is not None and dst is not None:
+                links.append((ln, src, dst))
+        srcs, dsts = [l[1] for l in links], [l[2] for l in links]
+        cyc = [l for l in links if l[1] in dsts and l[2] in srcs]
+        if len(cyc) < 3:
+            continue
+        lengths = [((l[0].end_x - l[0].begin_x) ** 2 + (l[0].end_y - l[0].begin_y) ** 2) ** 0.5 for l in cyc]
+        if max(lengths) and (max(lengths) - min(lengths)) / max(lengths) > length_tol:
+            out.append((idx, cyc[lengths.index(min(lengths))][0].name, "las flechas del ciclo tienen distinto largo", ""))
+
+        def gap(box, x, y):
+            dx = max(box.left - x, 0, x - (box.left + box.width))
+            dy = max(box.top - y, 0, y - (box.top + box.height))
+            return (dx * dx + dy * dy) ** 0.5 / EMU_PX
+        gaps = [g for ln, s_, d_ in cyc for g in (gap(s_, ln.begin_x, ln.begin_y), gap(d_, ln.end_x, ln.end_y))]
+        if max(gaps) - min(gaps) > gap_tol_px:
+            out.append((idx, cyc[0][0].name, "las flechas del ciclo no dejan la misma separación con sus recuadros", ""))
+        for ln, s_, d_ in cyc:
+            for other in boxes:
+                if other not in (s_, d_) and _has_text(other) and _segment_hits(other, ln.begin_x, ln.begin_y, ln.end_x, ln.end_y):
+                    out.append((idx, ln.name, f"la flecha del ciclo cruza «{other.name}»", ""))
+    return out
+
+
+def check_chain_pause(prs, gap_ms=50):
+    """An automatic chain is never «all at once» (creator, 2026-11-02): inside a group, each element starts after the
+    previous one has finished entering, plus a visible pause."""
+    out = []
+    names = {}
+    for idx, slide in enumerate(prs.slides, 1):
+        names = {str(s.shape_id): s.name for s in iter_shapes(slide.shapes)}
+        for _, effects in _groups(slide):
+            for (a, sa, da), (b, sb, _) in zip(effects, effects[1:]):
+                if sb - sa < da + gap_ms:
+                    out.append((idx, names.get(b, b), f"entra {sb - sa} ms después del anterior, sin pausa visible "
+                                                      f"(mínimo {da + gap_ms} ms)", ""))
+    return out
+
+
+def _siblings(shapes, min_words=4):
+    """Sets of sibling text boxes: shapes of the same size (±2 px) holding a text of more than a few words."""
+    groups = []
+    for sh in shapes:
+        if not _has_text(sh) or len(sh.text_frame.text.split()) < min_words or sh.name.startswith("Título"):
+            continue
+        g = next((g for g in groups if abs(g[0].width - sh.width) <= 2 * EMU_PX and abs(g[0].height - sh.height) <= 2 * EMU_PX), None)
+        if g is None:
+            groups.append([sh])
+        else:
+            g.append(sh)
+    return [g for g in groups if len(g) > 1]
+
+
+def _top_of(slide):
+    """id of every shape → id of the top-level shape that holds it (itself, or its group)."""
+    out = {}
+    for top in slide.shapes:
+        for sh in ([top] + (list(iter_shapes(top.shapes)) if top.shape_type == 6 else [])):
+            out[str(sh.shape_id)] = str(top.shape_id)
+    return out
+
+
+def check_siblings_per_click(prs):
+    """Click or chain, one criterion (animation-and-review.md; creator, 2026-11-02): every element with a text the
+    teacher reads or explains enters on its own click, so two sibling boxes with text never share a click."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        groups = _groups(slide)
+        if not groups:
+            continue
+        top, step = _top_of(slide), _step_of(slide)
+        for sibs in _siblings(list(iter_shapes(slide.shapes))):
+            seen = {}
+            for sh in sibs:
+                k = step.get(top.get(str(sh.shape_id)))
+                if k is None or groups[k][0] == "auto":
+                    continue
+                if k in seen and top[str(sh.shape_id)] != top[str(seen[k].shape_id)]:
+                    out.append((idx, sh.name, f"entra en el mismo clic que «{seen[k].name}»: cada uno con texto va en su clic", ""))
+                seen.setdefault(k, sh)
+    return out
+
+
+def check_note_in_series(prs):
+    """Side notes go right after the text they complement or at the end, never in the middle of a series (creator,
+    2026-11-02). A series is three or more top-level shapes of the same size, each on its own step; a note is a click
+    step between two of them whose shapes are all of another width and carry text."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        groups = _groups(slide)
+        if not groups:
+            continue
+        step = _step_of(slide)
+        tops = [sh for sh in slide.shapes if str(sh.shape_id) in step and not hasattr(sh, "begin_x")]
+        sizes = []
+        for sh in tops:
+            if not any(abs(w - sh.width) <= 2 * EMU_PX and abs(h - sh.height) <= 2 * EMU_PX for w, h in sizes):
+                sizes.append((sh.width, sh.height))
+        by_id = {str(sh.shape_id): sh for sh in slide.shapes}
+        for w, h in sizes:
+            series = [sh for sh in tops if abs(sh.width - w) <= 2 * EMU_PX and abs(sh.height - h) <= 2 * EMU_PX]
+            ks = sorted({step[str(sh.shape_id)] for sh in series})
+            if len(series) < 3 or len(ks) < 3:
+                continue
+            for k in range(ks[0] + 1, ks[-1]):
+                if k in ks or groups[k][0] != "click":
+                    continue
+                shapes = [by_id[e[0]] for e in groups[k][1] if e[0] in by_id and not hasattr(by_id[e[0]], "begin_x")]
+                if shapes and all(abs(sh.width - w) > 2 * EMU_PX and abs(sh.height - h) > 2 * EMU_PX for sh in shapes) \
+                        and any(_has_text(x) for sh in shapes for x in ([sh] + (list(iter_shapes(sh.shapes)) if sh.shape_type == 6 else []))):
+                    out.append((idx, shapes[0].name, "una nota interrumpe la serie: va después del texto que "
+                                                     "complementa o al final", ""))
     return out
 
 
@@ -1145,6 +1436,12 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("animación fuera del orden del flujo", check_flow_order(prs)),
               ("elementos animados en bloque", check_block_motion(prs)),
               ("introducción sola esperando un clic", check_intro_alone(prs)),
+              ("forma visible sin animación", check_unanimated(prs)),
+              ("conector en otro paso que su elemento", check_connector_step(prs)),
+              ("cadena automática sin pausa", check_chain_pause(prs)),
+              ("hermanos con texto en un mismo clic", check_siblings_per_click(prs)),
+              ("nota en medio de una serie", check_note_in_series(prs)),
+              ("flechas del ciclo desparejas o cruzadas", check_cycle_arrows(prs)),
               ("chips desalineados, huérfanos o repetidos", check_chip_rows(prs)),
               ("más de tres elementos enumerados en un párrafo", check_listed_items(prs)),
               ("resaltado fuera de la paleta", check_highlight(prs)),
@@ -1155,6 +1452,8 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("texto de contenido de otro tamaño o menor a 20 pt", check_content_size(prs)),
               ("íconos de más de un juego", check_icon_set(prs)),
               ("texto mayor que el título", check_emphasis(prs)),
+              ("escala tipográfica", check_type_scale(prs)),
+              ("números de tarjetas a distinta altura", check_card_numbers(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
     if fonts:
