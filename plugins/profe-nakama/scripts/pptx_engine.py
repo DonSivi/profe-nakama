@@ -122,58 +122,65 @@ def _rgb(hex_):
     return tuple(int(hex_[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def _fill_array(spec, w, h):
-    """A solid or gradient fill spec drawn as an (h, w, 3) float array."""
+def _ramp(spec, w, h):
+    """Position 0-1 of every pixel along a linear ("l", angle, stops) or radial ("r", stops[, rect]) spec, and its stops."""
     import math
     import numpy as np
-    if isinstance(spec, str):
-        spec = ("s", spec)
-    if spec[0] == "s":
-        return np.ones((h, w, 3)) * np.array(_rgb(spec[1]), float)
     y, x = np.mgrid[0:h, 0:w]
     if spec[0] == "l":
         a = math.radians(spec[1])
-        t = x / w * math.cos(a) + y / h * math.sin(a)
-        stops = spec[2]
-    elif spec[0] == "r":
-        l, t_, _r, _b = spec[2] if len(spec) > 2 else (50000, 50000, 50000, 50000)
-        t = np.hypot(x / w - l / 100000, y / h - t_ / 100000)
-        stops = spec[1]
+        t, stops = x / w * math.cos(a) + y / h * math.sin(a), spec[2]
     else:
-        raise ValueError(f"fondo: {spec[0]} no sirve de base (sólido o degradado)")
-    t = (t - t.min()) / max(t.max() - t.min(), 1e-9)
-    pos = [p / 100 for p, _h, _a in stops]
-    return np.stack([np.interp(t, pos, [_rgb(hx)[ch] for _p, hx, _a in stops]) for ch in range(3)], axis=-1)
+        l, t_, _r, _b = spec[2] if len(spec) > 2 else (50000, 50000, 50000, 50000)
+        t, stops = np.hypot(x / w - l / 100000, y / h - t_ / 100000), spec[1]
+    return (t - t.min()) / max(t.max() - t.min(), 1e-9), [st[0] / 100 for st in stops], stops
 
 
-def render_background(spec):
-    """JPEG bytes of a background spec that is drawn as an image (BG_IMAGE): ("n", base, amount) grain of strength
-    amount (0-1) over a solid or gradient base; ("d", base, [(x, y, r, hex, alpha)...], blur) soft colour blobs
-    (design px) blurred over the base; ("i", path) the design's own image (texture, shapes), stretched to the slide."""
-    key = repr(spec)
-    if key in _bg_cache:
-        return _bg_cache[key]
+def _layer_array(spec, w, h):
+    """Any background spec drawn as an (h, w, 3) float array; noise and blur take any other spec as their base, so
+    they mix (blur under noise, noise over a gradient)."""
     import numpy as np
     from PIL import ImageDraw, ImageFilter
-    w, h = BG_PX
-    k = w / 1280
-    if spec[0] == "n":
-        arr = _fill_array(spec[1], w, h)
+    if isinstance(spec, str):
+        spec = ("s", spec)
+    kind = spec[0]
+    if kind == "s":
+        return np.ones((h, w, 3)) * np.array(_rgb(spec[1]), float)
+    if kind in ("l", "r"):
+        t, pos, stops = _ramp(spec, w, h)
+        return np.stack([np.interp(t, pos, [_rgb(st[1])[ch] for st in stops]) for ch in range(3)], axis=-1)
+    if kind == "n":
+        arr = _layer_array(spec[1], w, h)
         grain = np.random.default_rng(7).normal(0, spec[2] * 255, (h, w, 1))
-        img = Image.fromarray(np.clip(arr + grain, 0, 255).astype("uint8"))
-    elif spec[0] == "d":
-        img = Image.fromarray(_fill_array(spec[1], w, h).astype("uint8"))
+        if len(spec) > 3:                      # where the grain shows: a linear or radial ramp of strengths 0-1
+            t, pos, stops = _ramp(spec[3], w, h)
+            grain = grain * np.interp(t, pos, [st[1] for st in stops])[..., None]
+        return np.clip(arr + grain, 0, 255)
+    if kind == "d":
+        k = w / 1280
+        img = Image.fromarray(_layer_array(spec[1], w, h).astype("uint8"))
         for x, y, r, hex_, alpha in spec[2]:      # only the mask is blurred, so no dark halo creeps in
             mask = Image.new("L", (w, h), 0)
             ImageDraw.Draw(mask).ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=int(alpha * 255))
             img = Image.composite(Image.new("RGB", (w, h), _rgb(hex_)), img, mask.filter(ImageFilter.GaussianBlur(spec[3] * k)))
-    elif spec[0] == "i":
-        img = Image.open(spec[1]).convert("RGB").resize((w, h), Image.LANCZOS)
-    else:
-        raise ValueError(spec)
-    buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=92)
-    _bg_cache[key] = buf.getvalue()
+        return np.asarray(img, float)
+    if kind == "i":
+        return np.asarray(Image.open(spec[1]).convert("RGB").resize((w, h), Image.LANCZOS), float)
+    raise ValueError(f"fondo desconocido: {spec}")
+
+
+def render_background(spec):
+    """JPEG bytes of a background spec that is drawn as an image (BG_IMAGE). ("n", base, amount[, where]) grain of
+    strength amount (0-1) over any base, optionally only where a ramp says, e.g. ("l", 0, [(0, 0), (100, 1)]) from
+    clean to grainy, or ("r", [(0, 1), (60, 0)], (20000, 30000, 20000, 30000)) a grainy zone; ("d", base,
+    [(x, y, r, hex, alpha)...], blur) soft colour blobs (design px) blurred over any base; ("i", path) the design's
+    own image (texture, shapes), stretched to the slide. Bases nest: noise over blur over a gradient."""
+    key = repr(spec)
+    if key not in _bg_cache:
+        import numpy as np
+        buf = io.BytesIO()
+        Image.fromarray(np.clip(_layer_array(spec, *BG_PX), 0, 255).astype("uint8")).save(buf, "JPEG", quality=92)
+        _bg_cache[key] = buf.getvalue()
     return _bg_cache[key]
 
 

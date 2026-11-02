@@ -153,6 +153,25 @@ class Backgrounds(unittest.TestCase):
         self.assertGreater(near[2] - near[0], 60)                      # blue where the blob sits
         self.assertGreater(min(far), 240)                              # the base far from it
 
+    def grain(self, img, box):
+        from PIL import ImageStat
+        return ImageStat.Stat(img.crop(box)).stddev[0]
+
+    def test_noise_can_cover_only_part_of_the_slide(self):
+        out = self.deck(("n", "F4F1EA", 0.08, ("l", 0, [(0, 0), (40, 0), (100, 1)])))     # clean left, grainy right
+        img = m.chk.preview.render_slide(self.first_slide(out), scale=0.5, ss=1).convert("L")
+        self.assertLess(self.grain(img, (10, 100, 150, 250)), 1.5)
+        self.assertGreater(self.grain(img, (490, 100, 630, 250)), 3)
+
+    def test_noise_mixes_over_a_blur(self):
+        blur = ("d", "FFFFFF", [(320, 360, 260, "0A84FF", 1.0)], 120)
+        clean = m.chk.preview.render_slide(self.first_slide(self.deck(blur)), scale=0.5, ss=1).convert("L")
+        out = self.deck(("n", blur, 0.06))
+        near = m.chk.preview.bg_color_at(self.first_slide(out), 320, 360)
+        self.assertGreater(near[2] - near[0], 60)
+        img = m.chk.preview.render_slide(self.first_slide(out), scale=0.5, ss=1).convert("L")
+        self.assertGreater(self.grain(img, (500, 20, 630, 120)), self.grain(clean, (500, 20, 630, 120)) + 1.5)
+
     def test_the_design_can_bring_its_own_background_image(self):
         from PIL import Image
         Image.new("RGB", (1920, 1080), (200, 30, 60)).save(self.dir / "fondo.png")
