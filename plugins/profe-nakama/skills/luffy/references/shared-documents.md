@@ -34,7 +34,23 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
 - Use formal neutral Spanish suited to Costa Rican technical secondary learners unless overridden: neither childish nor gratuitously technical; no tuteo, voseo or slang (student-facing instructions use usted, e.g. «Escriba»).
 - Spanish conjunctions: «y» becomes «e» before words starting with the sound /i/ («i-», «hi-»: «unidad e intervalo», «padres e hijos»), except before a diphthong «hie-/hia-» («agua y hielo»); «o» becomes «u» before words starting with «o-»/«ho-» («perros u osos», «siete u ocho»).
 - Scan every generated text for « y i», « y hi», « o o», « o ho» before delivery.
+- **Neutral Costa Rican Spanish (creator, 2026-11-01):** no regionalisms of other countries («monos», «pibe», «chévere», «vale»…), and things are called by their name: «evitemos llamar "dibujos hechos a mano" por "monos". siempre llamar las cosas por su nombre». Classroom vocabulary of Costa Rica, never a literal translation of these rules' English:
+  - «cartel» (cartulina y marcadores), never «póster» (for us an advertising poster);
+  - «dibujos hechos a mano», never «monos»;
+  - «lista» of words to choose from, never «banco de palabras».
+  `scripts/language.py` replaces «póster» with «cartel» by itself and reports «monos» («REVISAR»), which is also the animal: read each one.
 - **Spanish in every element, always (creator, 2026-10-15):** every generated document (Word and PowerPoint) is marked as Spanish (es-CR) everywhere: document defaults, styles, runs, theme fonts, slide layouts, masters, charts. Never another language, or Word and PowerPoint proof the text as English and underline it in red. Every generator calls `scripts/language.py` (`spanish(path)`) right after saving, and `python3 scripts/language.py --check <files>` must pass before delivery.
+
+## Correct answers (creator, 2026-11-01)
+
+Every answer page or answer sheet (practice, exam, questionnaire, project): «Nada de modelo de referencia, debe ser respuestas ESTRICTAMENTE VALIDAS. Las respuestas dale libertad, no lo dejes a una sola página».
+- Each answer is the correct one, complete and exact, for the teacher to compare with; never «a reference model» nor «another correct answer is also valid».
+- No page limit: answers are never shortened or summarised to fit a page.
+- When a question or case admits several correct answers, the answer sheet gives the list of the valid answers for it: «si esto es así necesito que en la hoja de respuestas para esa pregunta me des una lista de respuestas válidas». Never one example with «otras también valen».
+
+## No drawing (creator, 2026-10-25)
+
+«nunca que una actividad dependa de dibujar algo para demostrar conocimiento» (practices, projects and exams): no comic strips to draw, no sketches, no blank panels, no Pictionary. The only exception is the hand-made support of a cartel (letters, decoration or a supporting drawing), which is never what is graded. Labelling a given diagram («Rotule…») stays allowed, and so does building a technical model in a space for it (a database model, a diagram, a table). `practice_docx.py`, `project_docx.py` and `exam_docx.py` refuse a spec whose instructions say «dibuje», «dibujen», «dibujar», «dibujo», «boceto» or «viñetas en blanco» (a text with «rotule» is allowed).
 
 ## Student documents contain only teaching content
 

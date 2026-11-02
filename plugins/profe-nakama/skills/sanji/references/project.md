@@ -7,7 +7,7 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 ## What a project is
 
 - A «Proyecto» is a larger practice that requires research and group work: groups of at least 2 and at most 3 students.
-- Group sizes are what the user says; the 2–3 range is the default and the user may override it (IdT: 5 groups — four of 3 students and one of 4).
+- Group sizes are what the teacher answers when asked («Groups» below); 2–3 students is the usual size (IdT: 5 groups — four of 3 students and one of 4).
 - It is based on one or more themes of the book; the user says which (e.g. themes 1 to 3, or all). Research topics Claude proposes must be in tune with that material.
 - Possible components, depending on the theme: research, written work (Word with X sections), oral presentation, and sometimes something hand-made (a sign/rótulo, a diagram, a model/maqueta).
 - Whenever a project includes an oral presentation, the students must ALWAYS prepare a PowerPoint for it (user, 2026-10-11).
@@ -15,6 +15,9 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 ## Topics and guiding points
 
 - Topic assignment: either one topic for the whole class, or one topic per group (then ask how many groups).
+- **Groups (creator, 2026-11-01):** «Cuando una práctica o proyecto sea en GRUPOS debes preguntarle al docente de cuántos integrantes será cada grupo y CUÁNTOS grupos serán». Ask both, one question at a time, returning each in «## Necesita al docente»; never assume them. One case or topic per group.
+- **Cases (creator, 2026-11-01):** «en proyectos los casos igual deberan ser de diferentes profesiones u oficios pero que implique investigar y analizar». Each group's case comes from a different trade or profession and leaves something to research and analyse: never give so much that nothing is left to research. The practice rule that the case brings everything needed to answer is only for practices.
+- **Never drawing** to show knowledge: [shared documents](../../luffy/references/shared-documents.md) «No drawing» (a cartel's hand-made support is never graded). `project_docx.py` refuses an instruction that asks to draw.
 - Even when each group has a different topic, the points to research/cover and the rubric are IDENTICAL for all groups.
 - When each group has its own topic, generate ONE project Word per group (same document, only the topic changes) (user, 2026-10-11).
 - The project guides students on what to research: give concrete guiding sub-questions they must answer in the written work and/or presentation (user's example for a topic about vehicles: «¿Cuándo fue creado el primer vehículo?», «¿Cuáles son las mayores empresas vendedoras de vehículos?»).
@@ -26,7 +29,7 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 When the user asks for a project, ask one question, stop and wait for the answer before the next:
 1. Which book themes it covers.
 2. Which components it includes: only research + written document (and with how many sections), also a presentation, also a prototype/maqueta/diagram, etc.
-3. A single topic for the whole class, or a topic per group; if per group, how many groups.
+3. A single topic for the whole class, or a topic per group; then how many members per group, and how many groups (one question each).
 4. Propose the topics and the common guiding points, and wait for approval.
 5. Propose the rubric, and wait for approval.
 6. If there is a presentation: how many minutes each group presents, and whether the teacher will ask questions at the end (never assume it; not always done) and HOW MANY (a fixed number, e.g. two, so the rubric row can count correct answers without ambiguity; creator, 2026-10-14). Only if yes, add the instruction and the rubric row about the teacher's questions.

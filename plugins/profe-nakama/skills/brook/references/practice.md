@@ -10,6 +10,9 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 - Prefer the user-approved patterns in [activity repertoire](activity-repertoire.md): a new case parallel to the theme's running example, or a concept/terminology/association review.
 - Student-facing wording in practices is formal usted (e.g. «Escriba», never «Escribí»).
 - After the user approves a theme's book text, present three alternatives in plain, non-technical Spanish, each with: what it is about, how students would do it, materials (none is best; otherwise minimal, cheap and common) and whether it is individual or in groups. Wait for the choice (or a request for three more).
+- **In step with the outcome and its indicators (creator, 2026-11-01):** «desde la formulación de las prácticas deberíamos ir en sintonía con los RA y con los indicadores, intentando que el comodin de cuestionario sea el mínimo». Each proposal says which indicators of the outcome it covers; the three together leave no indicator that asks to do something (create, interpret, analyse a case) uncovered, so franky needs the questionnaire wildcard as little as possible.
+- **A rejection reason is for that round only (creator, 2026-11-01):** «solamente fue un motivo de rechazo en esta ocasión». Use it to make the next three proposals, and never save it as a preference unless the teacher asks for it to apply always ([preferences](../../luffy/references/preferences.md)).
+- **Groups (creator, 2026-11-01):** «Cuando una práctica o proyecto sea en GRUPOS debes preguntarle al docente de cuántos integrantes será cada grupo y CUÁNTOS grupos serán». Before building a practice in groups, ask the teacher both numbers, one question at a time, returning each in «## Necesita al docente»; never assume them. One case per group (as many cases as groups), and the answer sheet has one block per assigned case.
 - Then build only that practice following this blueprint: a short header, clear instructions, the items to answer with space to answer, the 3/2/0 rubric on its own final page, and the correct answers on an extra page after the rubric.
 - A practice is simple and directly reinforces what the slides and book taught: short clear instructions and what the student must answer. Keep it simple enough that a student who followed the slides understands it at first reading; if the teacher would not understand it immediately, it is wrong.
 - Use concrete, everyday questions tied directly to what the theme taught; no abstract case files, invented technical forms or jargon.
@@ -62,7 +65,7 @@ The same header goes on the student book: `scripts/header.py` copies it from thi
 2. «Indicaciones generales» (plain text, not a heading in bold) with short bullets adapted to the practice: delivery date and late-delivery note, individual or group work, how and where to answer, read each part's indications, support material, and anything this practice needs (e.g. read the case before parts 2 and 3). The spec may give its own list under `directions`.
 - **Page numbering (creator, 2026-10-13):** the same «Página X | Y» footer as the exams (right-aligned, light grey). It counts the practice pages and the rubric page; «Respuestas correctas» goes in its own section with an empty footer, because it is for the teacher.
 3. No «Instrucciones» heading (each part already carries its own instructions), no «Resultado de aprendizaje» and no «Objetivo» (creator, 2026-10-13).
-5. «Caso:» only if the practice needs a short everyday situation (the running example of the slides helps). Print every datum needed.
+5. «Caso:» only if the practice needs one. The case (creator, 2026-11-01; only for practices: the project's cases are in [project](../../sanji/references/project.md)): «El caso puede venir de cualquier oficio, profesión o negocio, y conviene variarlos para que sean originales. Pero el caso trae todo lo necesario para responder: explica en palabras sencillas qué hace ese negocio y da los datos de la situación. La pregunta pide aplicar lo que enseñó el tema, nunca saber del oficio. La prueba: un estudiante que nunca vio ese oficio puede responder solo con el caso y la Antología. Al menos 4 líneas, en un recuadro.» `practice_docx.py` draws the box and refuses a case under 4 lines in the document (measured with the real Arial metrics).
    - Place the case right before the FIRST part that uses it (part-level `caso` in the spec), never at the top when some part does not use it (e.g. an Asocie of definitions); a top-level `caso` is only for practices where every part uses it (user, 2026-10-12).
    - The case is about «un colegio», «una escuela», «una familia»…, never «el colegio» / «del colegio»: wording must not imply it is the student's own school, which may not have that place or thing. Pick a setting that real schools have (e.g. «el comedor escolar de un colegio» instead of «la soda del colegio»); ask when unsure (user, 2026-10-12).
    - When the case is part-level, the practice title IS the case's name: it goes centered right above the case, not after the learning outcome; the question that uses the case says so («Lea el caso y…») (user, 2026-10-12).
@@ -79,7 +82,7 @@ Rubric last row: «Total: <N> puntos» only, never a blank like «___ / N»; the
 
 ## Additional page after the rubric: «Respuestas correctas»
 
-Page break. The expected answer for every item, numbered like the exercises, derived only from the theme's book text, written as a reference model for the teacher: a different correct answer is also valid.
+Page break. The correct answer for every item, numbered like the exercises, derived only from the theme's book text: strictly valid, complete, never shortened, with no page limit; when an item admits several correct answers, the list of valid answers ([shared documents](../../luffy/references/shared-documents.md) «Correct answers»). In a practice in groups, one block per assigned case.
 
 ## Varying the answer format
 
@@ -87,7 +90,7 @@ Vary the answer format between practices; never copy the previous practice's mec
 - «Asocie» (column A vs column B) for definitions and concepts;
 - a numbered list of statements plus a sorting table with one blank column per category (`lista` + `tabla` with empty rows), where the student writes each number under its category (user's choice for Practice 3, 2026-10-11);
 - a table with a blank column to complete (Practice 2);
-- short written answers on lines.
+- short written answers on lines: at least 2 lines per written question, more when the answer needs them, and air after the last line before the next question; no lines in a space to build a database model, an entity-relationship diagram, a network or flow diagram, database tables, binary conversion tables or a chart, where lines get in the way (`construir` in the spec: the height of a blank frame) (creator, 2026-11-01): «por defecto el mínimo debería ser 2 guiones», «hay que dejar aire siempre». `practice_docx.py` refuses a written question with fewer than 2 lines and no declared space to build.
 
 ## Variety (creator, 2026-10-12)
 
@@ -95,7 +98,7 @@ Vary the answer format between practices; never copy the previous practice's mec
 
 - No recipe. The three proposals for an outcome must differ in structure and modality, not only in topic: one part, two, three or four parts, chosen by analysis of the content. A single-part practice is valid when that one task involves several things (e.g. a case answered in pairs followed by a short presentation of how they approached it).
 - Modalities vary: individual, pairs, small groups, or the whole class led by the teacher (e.g. charades with cards on the forehead). Everything is a «práctica» with its own rubric, including teacher-led games; never call it «dinámica».
-- Products vary: written answers, a poster or diagram made with simple materials (cardboard and markers), a design, a short oral presentation, a game.
+- Products vary: written answers, a cartel (cartulina y marcadores), a design, a short oral presentation, a game. Nothing depends on drawing ([shared documents](../../luffy/references/shared-documents.md) «No drawing»); `practice_docx.py` refuses an instruction that asks to draw.
 - Never role-plays, dramatizations or debates: students are not experts and struggle to play a part or argue a position they do not master (creator, 2026-10-12).
 - Simple classroom materials are allowed when the practice needs them; always list them in plain words. Zero materials stays the default.
 - Draw instruments from the whole [activity repertoire](activity-repertoire.md), not from the same five formats (associate, sort, order, true/false, short answer).
@@ -123,7 +126,7 @@ Vary the answer format between practices; never copy the previous practice's mec
 - A table is NEVER split across pages (the generator keeps each question with its list and table and every table whole). `check_pages.py` fails any table whose rows do not keep together.
 - **Never a blank page (creator, 2026-10-20):** no empty paragraphs before a page break; when the page before the rubric is nearly full, they spill over and leave a whole empty page. `check_pages.py` fails it.
 - A table (with its question) may NOT jump to the next page if that leaves more than 15% of the previous page empty. Gaps at the end of a page because something did not fit are forbidden.
-- No page of the practice itself may hold less than 20% content. The rubric page and the answer page are exempt from that minimum, but each must fit on ONE page (user, 2026-10-12).
+- No page of the practice itself may hold less than 20% content. The rubric page and the answer pages are exempt from that minimum; the rubric must fit on ONE page (user, 2026-10-12), the answers take the pages they need (creator, 2026-11-01).
 - Short-answer questions are independent: they may continue on the next page (2 on one page, 4 on the next is fine). The ban on cutting applies to tables.
 - Fix by real content decisions, never by padding: shorten wording so rows take one line, widen a column, remove avoidable space, add or remove items (and recompute rubric and points), or change the format (e.g. replace the table with another way to ask). Never deliver a layout that breaks these rules.
 - Mandatory check before showing any practice or project: `scripts/check_pages.py <file.docx>` (estimated layout; exit 1 on a failure). Aim for a margin (about 90% or less on a full page), because it is an estimate; tell the user it is an estimate.
