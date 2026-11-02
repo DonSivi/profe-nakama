@@ -26,7 +26,6 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 
 1. Find the topic's hidden folder: `scripts/topic.py find "<material folder>"`.
 2. Run `scripts/cleanup.py clean-safe "<hidden folder>"`.
-3. Say nothing unless it freed more than 50 MB; then one line, e.g. «Kuma liberó 120 MB de archivos temporales.».
 
 ## When the teacher asks
 

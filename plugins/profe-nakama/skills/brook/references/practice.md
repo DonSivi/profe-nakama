@@ -36,13 +36,13 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 
 There is no Word template (creator, 2026-10-17): `scripts/header.py` writes the page, the document defaults and the header in code, with the two pictures in `assets/logos/`, exactly as the user arranged them in Word on 2026-10-10. Never redraw, move or resize the header by hand, and never add images or text to it. If the creator adjusts it again, change the measurements in `scripts/header.py` and here.
 
-- **Document defaults:** body text Arial 12 (Normal), Spanish (Latin America, es-419), Word 2013+ layout (compatibility mode 15); paragraphs inherit 1.08 line spacing and 8 pt after from the defaults, Normal sets 0 after; tables use «Table Grid» (single spacing, 0.5 pt borders).
+- **Document defaults:** body text Arial 12 (Normal), Spanish (Costa Rica, es-CR), Word 2013+ layout (compatibility mode 15); paragraphs inherit 1.08 line spacing and 8 pt after from the defaults, Normal sets 0 after; tables use «Table Grid» (single spacing, 0.5 pt borders).
 
 - **Logos (left):** «Ministerio de Educación Pública | Gobierno de Costa Rica».
   - A transparent PNG with no white box and no full-page watermark, behind the text, with no wrapping.
   - Size 4.98 × 0.81 in, aligned to the LEFT MARGIN and 0.34 in from the page's top.
 - **No text box (creator, 2026-10-16):** the header holds only the two images; the school/teacher text box was removed from every document. `scripts/header_logos.py` applies this to any template or finished document.
-- **School crest (far right):** the crest of CTP de Pavas (Colegio Técnico Profesional de Pavas). 0.75 × 0.70 in, aligned to the RIGHT MARGIN and 0.12 in above the header paragraph. It appears ONLY when `school` is CTP de Pavas, and then always. For any other school the space stays empty: the generator removes the crest, and the agent never substitutes another logo or searches for one.
+- **School crest (far right):** the crest of CTP de Pavas (Colegio Técnico Profesional de Pavas). 0.75 × 0.70 in, aligned to the RIGHT MARGIN and 0.12 in above the header paragraph. For any other school, the crest from the teacher's profile ([preferences](../../luffy/references/preferences.md)); without one, the space stays empty, and the agent never searches for a logo.
 - **Page:** Letter size.
   - Margins: top 1.32 in, so the body starts below the logos; bottom 0.69 in; left and right 0.79 in.
   - Header distance 0.49 in.

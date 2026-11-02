@@ -68,7 +68,7 @@ This file holds ONLY the general flow of a job. The rules and parameters of each
 - Generate each document from scratch exactly once (version 1).
 - After delivery, every change is made IN PLACE on the user's file, touching only what was asked; never rebuild it (the reference book generator refuses to overwrite a delivered file). This keeps the user's own edits and the table of contents Word computed.
 - Before each in-place edit, run `scripts/backup.py save <file>`: it keeps ONE copy of the previous version in `~/.profe-nakama/backups/`, replacing the last one, so disk use never grows; «volvé a como estaba» → `backup.py restore <file>`.
-- Full history with Git is optional and chosen once in the initial setup; the agent runs it invisibly and the user never types Git commands.
+- History in GitHub: only as the start wizard says («History», step 3b).
 - NEVER offer Office automation for this (or anything else) unless the user explicitly asks: it is unwelcome.
 - The book's version-1 table of contents and when the user updates it: see [book](../../robin/references/anthology.md) «Table of contents».
 
