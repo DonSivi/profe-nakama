@@ -95,6 +95,48 @@ class AnswerLines(unittest.TestCase):
         self.assertEqual(problems(spec_with(lineas=0, tabla=table)), [])
 
 
+def group_spec(sizes=(3, 3, 4), cases=3, section=10, said="Trabajen en 3 grupos."):
+    s = copy.deepcopy(SPEC)
+    s["grupos"] = {"integrantes": list(sizes), "seccion": section}
+    s["instrucciones"] = [said]
+    part = s["partes"][0]
+    part.pop("caso")
+    part["casos_grupo"] = [{"grupo": g, "titulo": f"Negocio {g}", "caso": LONG_CASE,
+                            "respuestas": {"1.1.": "Plato, cantidad y precio.", "1.2.": "Para sumar y comparar."}}
+                           for g in range(1, cases + 1)]
+    return s
+
+
+class Groups(unittest.TestCase):
+    """Creator, 2026-11-01 (notes L84-91, L101): one case per group, the groups cover the section, one answer block per
+    case, and the directions say the same numbers."""
+
+    def test_a_coherent_group_practice_passes(self):
+        self.assertEqual(problems(group_spec()), [])
+
+    def test_an_unequal_distribution_is_allowed(self):
+        self.assertEqual(problems(group_spec(sizes=(3, 3, 3, 3, 4), cases=5, section=16, said="Trabajen en 5 grupos.")), [])
+
+    def test_fewer_cases_than_groups_is_refused(self):
+        self.assertIn("hay 2 casos para 3 grupos", " ".join(problems(group_spec(cases=2))))
+
+    def test_groups_that_do_not_cover_the_section_are_refused(self):
+        self.assertIn("los grupos suman 10 estudiantes y la sección tiene 12", " ".join(problems(group_spec(section=12))))
+
+    def test_a_case_without_its_answers_is_refused(self):
+        s = group_spec()
+        del s["partes"][0]["casos_grupo"][1]["respuestas"]["1.2."]
+        self.assertIn("el caso del grupo 2 no tiene la respuesta de 1.2.", " ".join(problems(s)))
+
+    def test_directions_with_another_number_of_groups_are_refused(self):
+        self.assertIn("las indicaciones dicen 4 grupos y son 3", " ".join(problems(group_spec(said="Trabajen en 4 grupos."))))
+
+    def test_group_cases_without_the_distribution_are_refused(self):
+        s = group_spec()
+        del s["grupos"]
+        self.assertIn("falta la distribución de los grupos", " ".join(problems(s)))
+
+
 class Build(unittest.TestCase):
     def run_build(self, spec):
         tmp = Path(tempfile.mkdtemp())
@@ -131,6 +173,15 @@ class Build(unittest.TestCase):
         lines = [x for x in paragraphs[last + 1:rubrics] if x._p.find(".//" + p.qn("w:pBdr")) is not None]
         self.assertEqual(len(lines), 2)
 
+    def test_each_group_case_and_its_answer_block_are_in_the_document(self):
+        r, out = self.run_build(group_spec())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = [x.text for x in Document(str(out)).paragraphs]
+        answers = texts.index("Respuestas correctas")
+        self.assertEqual(sum(t.startswith("Caso del grupo") for t in texts[:answers]), 3)
+        self.assertEqual([t for t in texts[answers:] if t.startswith("Grupo ")],
+                         ["Grupo 1: Negocio 1", "Grupo 2: Negocio 2", "Grupo 3: Negocio 3"])
+
     def test_a_space_to_build_is_a_blank_frame_without_lines(self):
         r, out = self.run_build(spec_with(lineas=0, construir=2.0))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -150,6 +201,25 @@ class OtherDocuments(unittest.TestCase):
             exam_docx.check_drawing({"partes": [{"instruccion": "Dibuje el diagrama de red."}]})
         self.assertIn("pide dibujar", str(e.exception))
         project_docx.check_drawing({"partes": [{"intro": "Investiguen el tema."}]})   # passes
+
+
+class ProjectGroups(unittest.TestCase):
+    def spec(self, sizes=(3, 3, 3, 3, 4), section=16, numbers=(1,), said="Trabajen en 5 grupos."):
+        return {"distribucion": {"integrantes": list(sizes), "seccion": section}, "instrucciones": [said],
+                "grupos": [{"numero": n, "tema": f"Tema {n}"} for n in numbers]}
+
+    def test_the_first_group_of_a_coherent_distribution_passes(self):
+        import project_docx
+        self.assertEqual(project_docx.group_problems(self.spec()), [])
+
+    def test_a_missing_distribution_and_mismatches_are_reported(self):
+        import project_docx
+        self.assertEqual(project_docx.group_problems({"grupos": []}),
+                         ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"])
+        self.assertEqual(project_docx.group_problems(self.spec(section=18, numbers=(1, 6), said="Son 4 grupos.")),
+                         ["los grupos suman 16 estudiantes y la sección tiene 18",
+                          "el grupo 6 no está en la distribución de 5 grupos",
+                          "las indicaciones dicen 4 grupos y son 5"])
 
 
 if __name__ == "__main__":
