@@ -292,6 +292,8 @@ def build(spec, out):
             exam_answer(doc, "", part["respuesta"])
     doc.core_properties.title = f"Examen - {spec['unidad']}"
     center_all(doc)
+    import topic
+    topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "examen")   # plugin version and document kind (spec S6)

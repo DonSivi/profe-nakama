@@ -282,6 +282,21 @@ class UnsplashKey(unittest.TestCase):
             if old_env is not None:
                 os.environ["UNSPLASH_ACCESS_KEY"] = old_env
 
+    def test_only_the_official_file_counts_never_the_environment(self):
+        # creator, 2026-11-02: «solo el archivo oficial que profe-nakama define, sino, es como si no existiera».
+        import os
+        old_home, old_env = os.environ.get("HOME"), os.environ.get("UNSPLASH_ACCESS_KEY")
+        os.environ["HOME"], os.environ["UNSPLASH_ACCESS_KEY"] = str(self.home), "clave-del-entorno"
+        try:
+            self.assertIsNone(il.unsplash_key())
+        finally:
+            os.environ["HOME"] = old_home
+            if old_env is None:
+                os.environ.pop("UNSPLASH_ACCESS_KEY", None)
+            else:
+                os.environ["UNSPLASH_ACCESS_KEY"] = old_env
+
+
 
 @unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert not installed")
 class Icons(unittest.TestCase):

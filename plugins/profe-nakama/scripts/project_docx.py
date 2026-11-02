@@ -87,9 +87,45 @@ def build(spec, group, out):
     doc.core_properties.title = f"Proyecto - Grupo {group['numero']} - {group['tema']}"
     doc.core_properties.subject = spec["unidad"]
     center_all(doc)
+    import topic
+    topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "proyecto")   # plugin version and document kind (spec S6)
+
+
+# Phrases that narrow a case more than it needs (creator, 2026-11-01: «sin acotar el contexto de más ("del barrio",
+# "los jóvenes")»).
+NARROWING = re.compile(r"\b(?:del barrio|de barrio|l[oa]s jóvenes|para (?:los )?estudiantes|para jóvenes)\b", re.I)
+
+
+def group_problems(spec):
+    """The teacher's distribution for this project («distribucion»: members of each group, which may differ, and the
+    section size when known; creator, 2026-11-01): one topic per group, no group beyond the distribution, the groups
+    cover the section, and the directions say the same numbers."""
+    dist = spec.get("distribucion")
+    if not dist or not dist.get("integrantes"):
+        return ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"]
+    sizes, out = dist["integrantes"], []
+    if dist.get("seccion") and sum(sizes) != dist["seccion"]:
+        out.append(f"los grupos suman {sum(sizes)} estudiantes y la sección tiene {dist['seccion']}")
+    for g in spec["grupos"]:
+        if not 1 <= g["numero"] <= len(sizes):
+            out.append(f"el grupo {g['numero']} no está en la distribución de {len(sizes)} grupos")
+    for g in spec["grupos"]:
+        text = " ".join(str(g.get(k, "")) for k in ("tema", "descripcion", "campo"))
+        hits = [m.group(0) for m in NARROWING.finditer(text)]
+        if hits:
+            out.append(f"el caso del grupo {g['numero']} acota el contexto de más ({', '.join(f'«{h}»' for h in hits)}): "
+                       "sin barrio, edad ni público")
+    topics = [g["tema"] for g in spec["grupos"]]
+    if len(set(topics)) != len(topics):
+        out.append("dos grupos tienen el mismo tema: un tema por grupo")
+    said = " ".join(str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", []))
+    for n in re.findall(r"(\d+)\s+grupos", said):
+        if int(n) != len(sizes):
+            out.append(f"las indicaciones dicen {n} grupos y son {len(sizes)}")
+    return out
 
 
 if __name__ == "__main__":
@@ -98,6 +134,9 @@ if __name__ == "__main__":
     for key in ("colegio", "docente"):
         if not spec.get(key):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
+    bad = group_problems(spec)
+    if bad:
+        sys.exit("El proyecto no cumple las reglas de los grupos:\n" + "\n".join(f"- {b}" for b in bad))
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(exist_ok=True)
     for group in spec["grupos"]:

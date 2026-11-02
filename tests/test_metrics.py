@@ -164,6 +164,13 @@ class Collect(unittest.TestCase):
         self.assertEqual((m["check_rejections"], m["tool_errors"]), (1, 1))
         self.assertEqual(m["duplicates"], 0)                 # checking again after a fix is not repeated work
 
+    def test_a_delivery_gate_refusal_is_a_check_rejection(self):
+        s = Session()
+        s.run("brook", "python3 scripts/deliver.py drafts/a.docx practicas/a.docx --kind practica", error=True)
+        s.run("brook", "python3 scripts/practice_docx.py a.json drafts/a.docx")
+        s.run("brook", "python3 scripts/deliver.py drafts/a.docx practicas/a.docx --kind practica")
+        self.assertEqual(self.measure(s)["components"]["brook"]["check_rejections"], 1)
+
     def test_a_script_that_crashes_is_not_a_check_rejection(self):
         s = Session()
         s.run("nami", "python3 scripts/presentation_pptx.py spec.json out.pptx", error=True)
@@ -364,6 +371,15 @@ class Collect(unittest.TestCase):
         self.assertEqual((m["clover"]["tool_calls"], m["clover"]["iterations"]), (2, 0))
         self.assertEqual(m["luffy"]["output_tokens"], 5)
         self.assertEqual(metrics.COMPONENTS["clover"], "Resumen")
+
+    def test_the_decks_photo_stage_is_measured_apart(self):
+        s = Session()
+        s.run("profe-nakama:nami", "python3 scripts/presentation_pptx.py spec.json drafts/Unidad.pptx")
+        s.use("profe-nakama:nami", "Read", {"file_path": "/plugin/skills/nami/references/images.md"})
+        s.run("profe-nakama:nami", 'python3 scripts/free_images.py search portada "una feria" images/')
+        m = self.measure(s)["components"]
+        self.assertEqual((m["nami"]["tool_calls"], m["imagenes"]["tool_calls"]), (1, 2))
+        self.assertEqual(metrics.COMPONENTS["imagenes"], "Imágenes de la presentación")
 
     def test_chopper_and_kuma_keep_their_work_on_any_document(self):
         s = Session()

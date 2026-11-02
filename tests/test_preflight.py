@@ -55,5 +55,25 @@ class Preflight(unittest.TestCase):
         self.assertIn("Faltan componentes para armar los documentos", out)
 
 
+class FontsAndPhotos(unittest.TestCase):
+    """Creator, 2026-11-02 (notes L597): the preflight also checks the fonts and that the photo bank answers."""
+
+    def test_a_fonts_folder_without_font_files_is_named(self):
+        import tempfile
+        empty = tempfile.mkdtemp()
+        self.assertEqual(preflight.problems(fonts=empty),
+                         ["Faltan las fuentes de la presentación: hay que descargarlas de nuevo antes de seguir."])
+        Path(empty, "Jost-Regular.ttf").write_bytes(b"x")
+        self.assertEqual(preflight.problems(fonts=empty), [])
+
+    def test_a_photo_bank_that_does_not_answer_is_named(self):
+        from unittest import mock
+        with mock.patch.object(preflight, "bank_answers", return_value=False):
+            self.assertEqual(preflight.problems(photos=True),
+                             ["El banco de fotos no responde: revisá la conexión a internet y avisame para seguir."])
+        with mock.patch.object(preflight, "bank_answers", return_value=True):
+            self.assertEqual(preflight.problems(photos=True), [])
+
+
 if __name__ == "__main__":
     unittest.main()

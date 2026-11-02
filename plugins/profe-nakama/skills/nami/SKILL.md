@@ -42,6 +42,8 @@ Read each file when its stage starts, not all at once.
 - Never open or automate Word or PowerPoint: luffy [workflow](../luffy/references/workflow.md#preflight-before-generating-files) item 3; the teacher's PDF: [animación y revisión](references/animation-and-review.md) «Visual QA is mandatory». Deliver .pptx; never use Pages, Keynote, LibreOffice/soffice, Quick Look or any other application.
 - The delivered file belongs to the user, who may change images, text or layout directly in PowerPoint (see «Changes after delivery»). Images the user adds are trusted: never ask for their source or license nor list them as pending credits.
 - Do not claim implemented animation, validation or playback without inspecting the final PPTX. Never upload materials or execute unapproved installers.
+- **What the teacher praises stays fixed (creator, 2026-11-02):** a slide the teacher praised or approved is never redesigned. A question or a doubt about a slide is NOT a redesign request: answer it, or adjust the minimum (for example a label that explains the relation) keeping the design. If more needs to change, propose it and ask first.
+- **«No entiendo la relación» (creator, 2026-11-02):** check whether the relation really exists in the content. If it does not, fix the content (the right element under each question, the concept moved to its own slide), never cover it with a label that claims a relation that is not there.
 
 ## Decision gates
 
@@ -70,10 +72,19 @@ Read each file when its stage starts, not all at once.
 ## Known failures (deck)
 
 - Cards or cells with the same fill as the background; text that does not fit (a word broken inside a pill); parallel cards of different sizes or internal layout; badge numbers and icons off-centre; mixed or pixelated icons.
-- Title + intro left alone waiting for a click; one click per chip in a long series; an explanatory banner behind a click; a statistic without saying «of what».
+- Title + intro left alone waiting for a click; several elements with text to explain sharing one click; an explanatory banner behind a click; a statistic without saying «of what».
 - Unexplained acronyms; photos that do not show the subject of the title; examples that cannot be explained at first sight; invented authorities; every example set in a school.
 - Building the whole deck at once repeats the same design and animation errors across dozens of slides (step 3).
 - **Complete unit review (creator, 2026-10-20; 24 rejections):** each is now a rule in [diseño de diapositivas](references/slide-design.md), [contenido y aprobación](references/content-and-approval.md) or [animación y revisión](references/animation-and-review.md); `scripts/pptx_checks.py` checks the measurable ones.
+
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Each slide's load was estimated in the storyboard; a slide was split in two only when strictly necessary, after trying a better synthesis and a better component; extra slides are justified.
+2. Each image shows what the concept means in the topic, never the literal word.
+3. Every relation a slide claims really exists in its content; no label covers a missing one.
+4. Nothing the teacher praised or approved was touched; a question was answered, not turned into a redesign.
+5. Click or chain follows the one criterion: every element with text to explain on its own click.
 
 ## Output
 

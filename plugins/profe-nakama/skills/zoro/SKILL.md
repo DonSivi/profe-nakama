@@ -39,8 +39,8 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 
 1. Ask the questions of «Before building», one at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/exam/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`).
-3. Build with `scripts/exam_docx.py <spec.json> "<material folder>/examen/Examen <Unit title>.docx"`.
-4. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>` and `python3 scripts/content_checks.py <file>`; set the spec's `paginas` to the real exam page count.
+3. Build with `scripts/exam_docx.py <spec.json> "<hidden>/drafts/Examen <Unit title>.docx"`.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/examen/Examen <Unit title>.docx" --kind examen`; on «NO APROBADO» fix and build again. Set the spec's `paginas` to the real exam page count.
 5. Show the exam with the coverage per instrument and the points per learning outcome, stop for approval, then hand back to luffy.
 
 ### Performance exam
@@ -59,6 +59,13 @@ Follow the «Written or performance exam» block of [exam](references/exam.md):
    Written parts may be mixed in when the teacher wants them.
 5. Prepare what the student receives (starting file, database, problem statement) and the expected result or file for the teacher.
 6. Build, check and show it exactly as in the written exam (steps 3 to 5).
+
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Every item has one valid answer: no ambiguity in selection or matching.
+2. Coverage and points per learning outcome match what was agreed with the teacher.
+3. Cases and exercises are whole and solvable with what the unit taught.
 
 ## Output
 

@@ -33,11 +33,19 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 
 1. For each theme of the approved learning outcome, write its ten questions with answers under «### Preguntas del tema N» in `book.md`, following [questions](references/questions.md).
 2. Build the questionnaire:
-   `python3 scripts/questionnaire_docx.py <book.md> "<material folder>/cuestionarios/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --school "<school>" [--crest <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferences/profile.json`)
-3. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>` and `python3 scripts/content_checks.py <file>`.
-4. Deliver it and hand back to luffy.
+   `python3 scripts/questionnaire_docx.py <book.md> "<hidden>/drafts/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --school "<school>" [--crest <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferences/profile.json`)
+3. Deliver through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/Cuestionario RA<n>.docx" "<material folder>/cuestionarios/Cuestionario RA<n>.docx" --kind cuestionario`; on «NO APROBADO» fix and build again.
+4. On «APROBADO», hand back to luffy.
 
 When robin changes a theme of the Antología after its questionnaire exists, review that theme's ten questions: keep the ones still answerable, propose rewording the rest, and change nothing without the teacher's approval.
+
+## Checklist before returning (creator, 2026-11-02)
+
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+1. Each question asks one thing (atomic): never two or three questions in one.
+2. The ten are the theme's core: answered, they show the student knows the theme.
+3. No case-style questions, no names or amounts the theme does not give.
+4. Every answer is complete and taken from the theme's text.
 
 ## Output
 

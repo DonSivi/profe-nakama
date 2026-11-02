@@ -475,6 +475,8 @@ def build(source, output):
     pages = estimate(draft, set(toc_numbers))
     for text, run in toc_numbers.items():
         run.text = str(pages[text])
+    import topic
+    topic.refuse_material_output(output)   # the delivery gate: deliver.py copies it
     output.parent.mkdir(parents=True, exist_ok=True)
     center_all(doc)
     doc.save(output)

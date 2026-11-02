@@ -30,6 +30,7 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
    - A highlighted word: `R(text, size, …, highlight=<a palette colour>)`; any other colour stops the build.
    - Plus the design's own components (cards, labels, frames, motifs), built with the engine's primitives.
    - Centring on the visible letters: `numbered_disc(shapes, cx, cy, n, d, size, fill, color)`, `center_ink(text box)` for a label in its chip, `align_marker(marker, text box)` and `first_line_middle(text box)` for markers beside a text.
+   - The arrows of a cycle: `cycle_arrows(shapes, boxes)` (boxes in cycle order; same length and gap, behind the boxes).
    - Optionally `color_fix` for photos, and `pending_frame` for the design's own replaceable frame.
 2. **Content** (`contenido.py`): the approved storyboard as a list of slides: `{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto", "builds", and the fields its builder reads}`. A content slide also names its learning outcome in "ra" (its number), `"fondo": "invertido"` when it takes the inverted background, and lists its resources in "recursos" (text aside), e.g. `["tarjetas:invertida", "imagen"]`: cards and chips name their design, «candidato» marks content that could have gone in chips; the build stops without them and the checks compare them slide by slide, and report an outcome without an image slide or an inverted background. Text is transcribed from the approved proposal without changing words.
 3. **Builders** (`diapositivas.py`): one function per slide key, `fn(sl, c)`. Each one composes that slide for its idea (rules in [diseño de diapositivas](slide-design.md)), sets the title with `sl.title(...)`, and lists the build steps in reading order with `sl.click(...)` (a click group) or `sl.then(...)` (an explanation that follows automatically). Name the effect when it matters, e.g. `kind="zoom"` for a key figure or `kind="float-up"` for an arriving step; the default is a fade.
@@ -43,13 +44,12 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 
 ## Learning outcome by learning outcome
 
-1. **First outcome:** `build(slides, builders, "<material folder>/presentaciones/<Unit title>.pptx", families=[(typeface, regular file, bold file)…], fonts_dir=…, title_font=…, body_font=…, index_path=<images>/index.json, credits=<hidden>/presentacion/image-credits.md)`.
+1. **First outcome:** `build(slides, builders, "<hidden>/drafts/<Unit title>.pptx", families=[(typeface, regular file, bold file)…], fonts_dir=…, title_font=…, body_font=…, index_path=<images>/index.json, credits=<hidden>/presentacion/image-credits.md)`.
 2. **Before showing it:**
    - render every slide with `preview.py` into `<hidden>/previews/` and look at each one (kuma removes the previews after the approval);
-   - run `pptx_checks.py --fonts <fonts> --out-of-scope "<terms the unit does not teach>"` and `content_checks.py <deck.pptx>`;
-   - fix and rebuild while the teacher has not touched the file;
-   - **the checks are a gate, not advice (creator, 2026-10-26):** the deck reaches the teacher only when `pptx_checks.py` ends with 0. At most 2 rounds of fixing; if it still fails, do not deliver: return «## Necesita al docente» listing what is left, in plain words.
-3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result (the same gate: `pptx_checks.py` ends with 0), back up the teacher's file with `backup.py save` and replace it.
+   - deliver through the [delivery gate](../../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/<Unit title>.pptx" "<material folder>/presentaciones/<Unit title>.pptx" --kind presentacion --fonts <fonts> --out-of-scope "<terms the unit does not teach>" --images <images>/index.json`. It runs every deck check (`pptx_checks.py`), the content and the language checks, and copies the deck only on «APROBADO»; the generators cannot write into the material folder;
+   - on «NO APROBADO», fix and rebuild the draft. **The checks are a gate, not advice (creator, 2026-10-26):** at most 2 rounds of fixing; if it still fails, do not deliver: return «## Necesita al docente» listing what is left, in plain words. A check that looks wrong (a false positive) is never skipped: say so to the teacher; fixing the check is the creator's job.
+3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, "<hidden>/drafts/<Unit title>.pptx", <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. Then the same gate with `--replace`: `deliver.py` backs up the teacher's file and replaces it only on «APROBADO».
 4. Keep the credits list in step with the images actually used.
 
 ## Images and icons

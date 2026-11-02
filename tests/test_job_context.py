@@ -13,9 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "plugins" / "profe-nakama" / "scripts" / "job_context.py"
 
 
-def run(cwd):
-    result = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps({"cwd": str(cwd)}),
-                            capture_output=True, text=True)
+def run(cwd, source=None, home=None):
+    import os
+    payload = {"cwd": str(cwd), **({"source": source} if source else {})}
+    env = dict(os.environ, PROFE_NAKAMA_HOME=str(home)) if home else None
+    result = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(payload),
+                            capture_output=True, text=True, env=env)
     return result.returncode, result.stdout
 
 
@@ -58,6 +61,35 @@ class JobContext(unittest.TestCase):
     def test_broken_input_never_fails_the_session(self):
         result = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
+
+
+class AfterCompaction(unittest.TestCase):
+    """Creator, 2026-11-02: after Claude compacts the conversation, luffy gets the job's tracker back in full, so
+    nothing depends on the automatic summary (teachers without Engram)."""
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.home = self.base / "home"
+        hidden = self.home / "topics" / "Internet de todo"
+        hidden.mkdir(parents=True)
+        (hidden / "topic.json").write_text(json.dumps({"id": "t1", "topic": "Internet de todo"}), encoding="utf-8")
+        (hidden / "tracker.md").write_text("RA1 aprobado: Antología y cuestionario. Sigue: práctica del RA1.",
+                                           encoding="utf-8")
+        self.material = self.base / "material"
+        mark(self.material, "Internet de todo")
+
+    def context(self, source):
+        code, out = run(self.material, source, self.home)
+        self.assertEqual(code, 0)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+    def test_after_a_compaction_the_tracker_comes_back(self):
+        text = self.context("compact")
+        self.assertIn("profe-nakama:luffy", text)
+        self.assertIn("RA1 aprobado: Antología y cuestionario. Sigue: práctica del RA1.", text)
+
+    def test_a_new_session_gets_only_the_notice(self):
+        self.assertNotIn("RA1 aprobado", self.context("startup"))
 
 
 if __name__ == "__main__":

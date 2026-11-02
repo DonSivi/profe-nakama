@@ -58,6 +58,26 @@ def folder_name(title):
     return f"{name} (tema)" if name.upper() in RESERVED else name   # names Windows reserves
 
 
+def material_folder_of(path):
+    """The material folder (the one with the marker) that holds this path, or None; stops at the home folder."""
+    here = Path(path).expanduser().resolve().parent
+    stop = {Path.home().resolve(), Path(here.anchor)}
+    while here not in stop:
+        if (here / MARKER).is_file():
+            return here
+        here = here.parent
+    return None
+
+
+def refuse_material_output(path):
+    """Generators never write into the teacher's material folder: they build into the topic's «drafts/» folder and
+    deliver.py copies the file only when every check passes (creator, 2026-11-02, the delivery gate)."""
+    folder = material_folder_of(path)
+    if folder is not None:
+        sys.exit(f"No se escribe directo en la carpeta del material ({path}). Arme el archivo en la carpeta «drafts/» "
+                 "del tema y entréguelo con deliver.py, que lo copia solo si pasa todos los controles.")
+
+
 def read_marker(folder):
     try:
         return json.loads((Path(folder) / MARKER).read_text(encoding="utf-8"))

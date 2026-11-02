@@ -97,6 +97,17 @@ class Sweep(unittest.TestCase):
         cleanup.clean_safe(self.hidden)
         self.assertTrue((self.hidden / "book.md").exists())
 
+    def test_copies_of_a_topic_untouched_for_30_days_are_offered(self):
+        # creator, 2026-11-02: a topic left half done keeps its approved copies; kuma lists them after 30 days.
+        copy = touch(self.hidden / "approved" / "antología" / f"Antología {TITLE}.docx")
+        self.assertNotIn(copy.parent.parent, self.paths(cleanup.review(), safe=False))
+        old = cleanup.time.time() - 31 * 86400
+        for f in [*self.hidden.rglob("*"), *self.material.rglob("*")]:
+            os.utime(f, (old, old))
+        items = [i for i in cleanup.review() if Path(i["path"]) == copy.parent.parent]
+        self.assertEqual([(i["safe"], i["kind"]) for i in items],
+                         [(False, "copias de un tema sin cambios hace más de 30 días")])
+
     def test_leftovers_of_older_versions_are_offered(self):
         old_jobs = touch(self.home / "trabajos" / "x" / "soporte" / "libro.md").parents[2]
         stray = touch(self.home / "practica_docx.py")

@@ -262,6 +262,173 @@ class TextLoad(unittest.TestCase):
         self.assertEqual(c.check_content_size(prs), [])
 
 
+class AnimationRules(unittest.TestCase):
+    """Creator, 2026-11-02 (notes L343-344, L459-465): every shape animated, a connector with its element, a visible
+    pause in automatic chains, one click per sibling with text, side notes never in the middle of a series."""
+
+    def builds(self, sl, steps):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        pptx_engine.add_builds(sl, [dict(trig=t, kind=None, shapes=list(shapes)) for t, shapes in steps])
+
+    def cards(self, n=3, words="Una frase que el docente lee y explica"):
+        prs = deck()
+        sl = slide(prs)
+        title = text(sl, "Título", "Habilidades", 72, 40, 600, 50, 36)
+        cards = [text(sl, f"Tarjeta {k}", words, 72 + k * 380, 200, 340, 120) for k in range(n)]
+        return prs, sl, title, cards
+
+    def test_a_visible_shape_without_animation_is_reported(self):
+        prs, sl, title, cards = self.cards()
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]])])
+        self.assertEqual([(f[1], f[2]) for f in c.check_unanimated(prs)], [("Tarjeta 2", "forma visible sin animación")])
+
+    def test_every_shape_animated_passes(self):
+        prs, sl, title, cards = self.cards()
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]]), ("click", [cards[2]])])
+        self.assertEqual(c.check_unanimated(prs), [])
+
+    def test_siblings_with_text_sharing_a_click_are_reported(self):
+        prs, sl, title, cards = self.cards()
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1], cards[2]])])
+        found = c.check_siblings_per_click(prs)
+        self.assertEqual([f[2] for f in found], ["entra en el mismo clic que «Tarjeta 1»: cada uno con texto va en su clic"])
+
+    def test_one_click_per_sibling_passes(self):
+        prs, sl, title, cards = self.cards()
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]]), ("click", [cards[2]])])
+        self.assertEqual(c.check_siblings_per_click(prs), [])
+
+    def test_a_note_in_the_middle_of_a_series_is_reported(self):
+        prs, sl, title, cards = self.cards()
+        note = text(sl, "Nota", "El dinero de terceros tiene un costo", 72, 500, 900, 60)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]]), ("click", [note]), ("click", [cards[2]])])
+        self.assertEqual([(f[1], f[2]) for f in c.check_note_in_series(prs)],
+                         [("Nota", "una nota interrumpe la serie: va después del texto que complementa o al final")])
+
+    def test_a_note_at_the_end_passes(self):
+        prs, sl, title, cards = self.cards()
+        note = text(sl, "Nota", "El dinero de terceros tiene un costo", 72, 500, 900, 60)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]]), ("click", [cards[2]]), ("click", [note])])
+        self.assertEqual(c.check_note_in_series(prs), [])
+
+    def connected(self, arrow_step):
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        a = box(sl, "Caja 1", 72, 100, 100, 50)
+        b = box(sl, "Caja 2", 300, 100, 100, 50)
+        ar = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, int(176 * PX), int(125 * PX), int(296 * PX), int(125 * PX))
+        ar.name = "~Enlace"
+        steps = [("auto", [a]), ("click", [ar, b])] if arrow_step == "with" else [("auto", [a]), ("click", [ar]), ("click", [b])]
+        self.builds(sl, steps)
+        return prs
+
+    def test_a_connector_in_another_step_than_its_element_is_reported(self):
+        found = c.check_connector_step(self.connected("apart"))
+        self.assertEqual([f[2] for f in found], ["el conector entra en otro paso que «Caja 2», a donde lleva"])
+
+    def test_a_connector_with_its_element_passes(self):
+        self.assertEqual(c.check_connector_step(self.connected("with")), [])
+
+    def test_a_chain_without_a_pause_is_reported_and_the_engine_chain_passes(self):
+        prs, sl, title, cards = self.cards()
+        self.builds(sl, [("auto", [title, cards[0], cards[1], cards[2]])])
+        self.assertEqual(c.check_chain_pause(prs), [])
+        for cond in sl._element.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}cond"):
+            if cond.get("delay", "").isdigit() and int(cond.get("delay")) > 0:
+                cond.set("delay", "0")     # everything at once
+        self.assertTrue(c.check_chain_pause(prs))
+
+
+class TypeAndGeometry(unittest.TestCase):
+    """Creator, 2026-11-02 (notes L431, L466-468): a fixed type scale, card numbers at the same height, geometric
+    cycle arrows."""
+
+    def test_more_than_five_text_styles_on_a_slide_are_reported(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "La cultura emprendedora", 72, 40, 900, 50, 34)
+        for k, size in enumerate((18, 20, 22, 26)):
+            text(sl, f"Texto {k}", "Una frase de contenido", 72, 120 + k * 60, 900, 50, size)
+        found = c.check_type_scale(prs)
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0][2].startswith("5 estilos de letra en la diapositiva (máximo 4)"))
+
+    def test_bold_inside_the_text_is_not_another_style(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "La cultura emprendedora", 72, 40, 900, 50, 34)
+        text(sl, "Idea", "Una idea destacada", 72, 110, 900, 50, 26)
+        body = text(sl, "Texto", "Una frase de contenido", 72, 180, 900, 50, 22)
+        run = body.text_frame.paragraphs[0].add_run()
+        run.text, run.font.bold, run.font.size, run.font.name = " con una parte en negrita", True, Pt(22), "Arial"
+        text(sl, "Rótulo", "Un rótulo corto aquí", 72, 260, 900, 50, 18)
+        self.assertEqual(c.check_type_scale(prs), [])
+
+    def test_a_highlight_almost_as_big_as_the_title_is_reported(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "Qué es una oportunidad", 72, 40, 900, 50, 34)
+        text(sl, "Idea", "La idea nace en la mente", 72, 140, 900, 50, 28)
+        self.assertEqual([f[2] for f in c.check_type_scale(prs)],
+                         ["texto destacado de 28 pt junto a un título de 34 pt: debe ser claramente más chico (hasta 27 pt)"])
+
+    def test_a_clear_scale_passes(self):
+        prs = deck()
+        sl = slide(prs)
+        text(sl, "Título", "Qué es una oportunidad", 72, 40, 900, 50, 34)
+        text(sl, "Idea", "La idea nace en la mente", 72, 140, 900, 50, 26)
+        text(sl, "Texto", "Una frase de contenido", 72, 240, 900, 50, 22)
+        self.assertEqual(c.check_type_scale(prs), [])
+
+    def cards(self, offsets):
+        prs = deck()
+        sl = slide(prs)
+        for k, dy in enumerate(offsets):
+            box(sl, f"Tarjeta {k + 1}", 72 + k * 300, 200, 260, 160)
+            text(sl, f"Número {k + 1}", str(k + 1), 90 + k * 300, 220 + dy, 40, 40, 18)
+        return prs
+
+    def test_card_numbers_at_different_heights_are_reported(self):
+        found = c.check_card_numbers(self.cards([0, 30, 0]))
+        self.assertEqual([(f[1], f[2]) for f in found],
+                         [("Número 2", "los números de las tarjetas hermanas no están a la misma altura")])
+
+    def test_card_numbers_at_the_same_height_pass(self):
+        self.assertEqual(c.check_card_numbers(self.cards([0, 0, 0])), [])
+
+    def cycle(self, engine=True):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        prs = deck()
+        sl = slide(prs)
+        boxes = [box(sl, f"Paso {k + 1}", x, y, 200, 100) for k, (x, y) in
+                 enumerate([(540, 120), (900, 310), (540, 500), (180, 310)])]
+        for b in boxes:
+            b.text_frame.text = b.name
+        if engine:
+            pptx_engine.cycle_arrows(sl.shapes, boxes)
+        else:
+            pptx_engine.arrow(sl.shapes, 745, 175, 900, 330)
+            pptx_engine.arrow(sl.shapes, 1000, 415, 745, 520)
+            pptx_engine.arrow(sl.shapes, 540, 560, 385, 400)
+            pptx_engine.arrow(sl.shapes, 300, 305, 535, 170)
+        return prs, sl
+
+    def test_engine_cycle_arrows_pass_and_sit_behind_the_boxes(self):
+        prs, sl = self.cycle()
+        self.assertEqual(c.check_cycle_arrows(prs), [])
+        names = [sh.name for sh in sl.shapes]
+        self.assertTrue(all(n.startswith("~Flecha del ciclo") for n in names[:4]), names)
+        lengths = {round(((a.end_x - a.begin_x) ** 2 + (a.end_y - a.begin_y) ** 2) ** 0.5) for a in list(sl.shapes)[:4]}
+        self.assertLessEqual(max(lengths) - min(lengths), 2)
+
+    def test_hand_drawn_uneven_cycle_arrows_are_reported(self):
+        prs, _ = self.cycle(engine=False)
+        self.assertTrue(any("distinto largo" in f[2] or "separación" in f[2] for f in c.check_cycle_arrows(prs)))
+
+
 class SectionNumber(unittest.TestCase):
     def setUp(self):
         c.use_fonts(FONTS)

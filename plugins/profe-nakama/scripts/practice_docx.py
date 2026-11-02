@@ -8,7 +8,9 @@ then «Rúbricas» on its own page and «Respuestas correctas» on another page.
 Arial 12, justified text, no fields that make Word prompt on open.
 The build refuses a practice that breaks the rules `check_practice` checks (creator, 2026-11-01): an instruction or
 item that asks to draw, a case under 4 lines, a written question with fewer than 2 answer lines and no declared
-space to build («construir»: height in inches of a blank frame, for a diagram, a table or a chart).
+space to build («construir»: height in inches of a blank frame, for a diagram, a table or a chart), and a practice in
+groups whose cases, groups, section size, answer blocks or directions do not match («grupos»: {"integrantes": [3, 3, 4],
+"seccion": 10}; a part's «casos_grupo»: [{"grupo": 1, "titulo", "caso", "respuestas": {item id: answer}}]).
 """
 import copy
 import json
@@ -187,16 +189,55 @@ def answer_block(doc, answer, indent=0.3):
     p.paragraph_format.left_indent = Inches(indent)
 
 
+def group_problems(spec):
+    """A practice in groups (creator, 2026-11-01): the teacher's distribution for THIS practice («grupos»: members of
+    each group, which may differ, and the section size when known), one case per group with its own answer block, and
+    directions that say the same numbers."""
+    parts = [p for p in spec["partes"] if p.get("casos_grupo")]
+    if not parts:
+        return []
+    dist = spec.get("grupos")
+    if not dist or not dist.get("integrantes"):
+        return [("grupos", "falta la distribución de los grupos que dio el docente para esta práctica")]
+    sizes, out = dist["integrantes"], []
+    if dist.get("seccion") and sum(sizes) != dist["seccion"]:
+        out.append(("grupos", f"los grupos suman {sum(sizes)} estudiantes y la sección tiene {dist['seccion']}"))
+    for part in parts:
+        cases = part["casos_grupo"]
+        if len(cases) != len(sizes):
+            out.append((part["titulo"], f"hay {len(cases)} casos para {len(sizes)} grupos: un caso por grupo"))
+        if sorted(c.get("grupo") for c in cases) != list(range(1, len(cases) + 1)):
+            out.append((part["titulo"], "los casos no van numerados por grupo del 1 en adelante"))
+        for c in cases:
+            for item in part["items"]:
+                answer = (c.get("respuestas") or {}).get(item["id"])
+                if not answer:
+                    out.append((part["titulo"], f"el caso del grupo {c.get('grupo')} no tiene la respuesta de {item['id']}"))
+                elif inline_numbering(answer):
+                    out.append((item["id"], f"respuesta del grupo {c.get('grupo')} con numeración seguida: escríbala como lista"))
+    said = " ".join(spec.get("instrucciones", []) + spec.get("indicaciones", []))
+    for n in re.findall(r"(\d+)\s+grupos", said):
+        if int(n) != len(sizes):
+            out.append(("indicaciones", f"las indicaciones dicen {n} grupos y son {len(sizes)}"))
+    for n in re.findall(r"grupos de (\d+)", said):
+        if int(n) not in sizes:
+            out.append(("indicaciones", f"las indicaciones dicen grupos de {n} y los grupos son de {', '.join(map(str, sorted(set(sizes))))}"))
+    return out
+
+
 def check_practice(spec):
     """[(where, problem)] of the practice rules the build enforces (creator, 2026-11-01)."""
     out = [(w, f"«{t}» pide dibujar") for w, t in drawing_requests(spec)]
-    cases = [("caso", spec.get("caso"))] + [(f"{part['titulo']}, caso", part.get("caso")) for part in spec["partes"]]
+    cases = [("caso", spec.get("caso"))] + [(f"{part['titulo']}, caso", part.get("caso")) for part in spec["partes"]] \
+        + [(f"{part['titulo']}, caso del grupo {c.get('grupo')}", c.get("caso"))
+           for part in spec["partes"] for c in part.get("casos_grupo", [])]
     for where, text in cases:
         if text:
             n = case_lines(text)
             if n < MIN_CASE_LINES:
                 out.append((where, f"el caso ocupa {n} líneas en el documento: necesita al menos {MIN_CASE_LINES}, "
                                    "con todos los datos para responder"))
+    out += group_problems(spec)
     for part in spec["partes"]:
         for item in part["items"]:
             if inline_numbering(item.get("respuesta")):
@@ -411,8 +452,10 @@ def word_box(doc, words):
 
 
 def keep(p):
-    """Keep this paragraph on the same page as the next one (question → list → table)."""
+    """Keep this paragraph on the same page as the next one (question → list → table), and never split it
+    (creator, 2026-11-02: an exam exercise was cut across two pages)."""
     p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_together = True
     return p
 
 
@@ -432,13 +475,15 @@ def page_break(doc):
 
 def new_page(doc, text, **kw):
     """A heading that starts a new page, with no empty paragraph before it: empty paragraphs before a page
-    break on a nearly full page spill over and leave a blank page (creator, 2026-10-20)."""
+    break on a nearly full page spill over and leave a blank page (creator, 2026-10-20). Answer lines are blank
+    paragraphs with a border: they stay (creator, 2026-10-25)."""
     body = doc.element.body
     while True:
         tail = [e for e in body if e.tag != qn("w:sectPr")]
         el = tail[-1] if tail else None
         if el is None or el.tag != qn("w:p") or "".join(el.itertext()).strip() \
-                or el.findall(".//" + qn("w:drawing")) or el.findall(".//" + qn("w:br")):
+                or el.findall(".//" + qn("w:drawing")) or el.findall(".//" + qn("w:br")) \
+                or el.findall(".//" + qn("w:pBdr")):
             break
         body.remove(el)
     p = para(doc, text, **kw)
@@ -536,6 +581,11 @@ def build(spec, out):
             # The case is never split and travels with its part heading and first question block.
             p = keep(case_box(para(doc, f"**Caso:** {part['caso']}", after=8)))
             p.paragraph_format.keep_together = True
+        for c in part.get("casos_grupo", []):
+            # One case per group (creator, 2026-11-01): each group answers the items with its own case.
+            keep(para(doc, f"Caso del grupo {c['grupo']}: {c['titulo']}", bold=True, before=6, after=4))
+            p = case_box(para(doc, c["caso"], after=8))
+            p.paragraph_format.keep_together = True
         for item in part["items"]:
             entries = item.get("lista", [])
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
@@ -576,6 +626,15 @@ def build(spec, out):
     if spec.get("caso_titulo"):
         para(doc, spec["caso_titulo"], bold=True, align=C, after=8)
     for part in spec["partes"]:
+        if part.get("casos_grupo"):
+            # One block per assigned case, to check group by group (creator, 2026-10-25).
+            for c in part["casos_grupo"]:
+                para(doc, f"Grupo {c['grupo']}: {c['titulo']}", bold=True, before=10, after=2)
+                for item in part["items"]:
+                    label = item_label(part, item) or f"**{part['titulo'].split(' – ')[0]}.** "
+                    para(doc, f"{label}{item['pregunta']}", before=6, after=2)
+                    answer_block(doc, c["respuestas"][item["id"]])
+            continue
         for item in part["items"]:
             # On the teacher's page a lone item is named by its part, so each answer is easy to find.
             label = item_label(part, item) or f"**{part['titulo'].split(' – ')[0]}.** "
@@ -583,6 +642,8 @@ def build(spec, out):
             answer_block(doc, item["respuesta"])
     doc.core_properties.title = f"Práctica {spec['numero']} - {spec['titulo']}"
     center_all(doc)
+    import topic
+    topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "practica")   # plugin version and document kind (spec S6)

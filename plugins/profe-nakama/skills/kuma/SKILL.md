@@ -33,6 +33,7 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 3. If something is left that needs a decision, show it as one short list in plain words, with the space each one frees:
    - a backup of a document that no longer exists;
    - a topic whose material folder is not found where it last was (name the topic; warn that its work files go with it; a folder the teacher moved or renamed is found again as soon as Claude is opened in it, so if the teacher moved it, or it is on another disk or a USB drive, it is better to keep it);
+   - the copies of the Antología and the presentation of a topic with no changes for more than 30 days (a topic left half done; creator, 2026-11-02);
    - leftovers of an older version of the plugin.
    Then ask ONE question: «¿Borro todo esto, solo algunos, o nada?».
 4. Remove only what the teacher approved: `scripts/cleanup.py remove --trash --data "${CLAUDE_PLUGIN_DATA}" <path> …`.

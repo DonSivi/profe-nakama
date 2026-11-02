@@ -286,6 +286,36 @@ def arrow(shapes, x1, y1, x2, y2, color=None, w=4, head=True, dash=None, name="~
     return c
 
 
+def cycle_arrows(shapes, boxes, gap=10, color=None, w=4, name="~Flecha del ciclo"):
+    """The arrows of a cycle, drawn geometrically (creator, 2026-11-02): each one goes from the edge of a box towards
+    the edge of the next along the line between their centres, all with the same length and the same gap to the
+    boxes, and behind them. boxes: the shapes in cycle order (the last one points back to the first)."""
+    px = [(b.left / PX, b.top / PX, b.width / PX, b.height / PX) for b in boxes]
+    segs = []
+    for (x1, y1, w1, h1), (x2, y2, w2, h2) in zip(px, px[1:] + px[:1]):
+        c1, c2 = (x1 + w1 / 2, y1 + h1 / 2), (x2 + w2 / 2, y2 + h2 / 2)
+        dx, dy = c2[0] - c1[0], c2[1] - c1[1]
+        exit_ = lambda hw, hh: min(hw / abs(dx) if dx else 1e9, hh / abs(dy) if dy else 1e9)
+        t1, t2 = exit_(w1 / 2, h1 / 2), exit_(w2 / 2, h2 / 2)
+        p1 = (c1[0] + dx * t1, c1[1] + dy * t1)
+        p2 = (c2[0] - dx * t2, c2[1] - dy * t2)
+        segs.append((p1, p2, (dx * dx + dy * dy) ** 0.5 * (1 - t1 - t2)))
+    length = min(L for _, _, L in segs) - 2 * gap
+    if length <= 0:
+        raise ValueError("los recuadros del ciclo están demasiado juntos para dibujar sus flechas")
+    out = []
+    tree = shapes._spTree
+    for k, (p1, p2, L) in enumerate(segs, 1):
+        mx, my = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+        ux, uy = (p2[0] - p1[0]) / L, (p2[1] - p1[1]) / L
+        a = arrow(shapes, mx - ux * length / 2, my - uy * length / 2, mx + ux * length / 2, my + uy * length / 2,
+                  color=color, w=w, name=f"{name} {k}")
+        tree.remove(a._element)
+        tree.insert(2, a._element)      # behind the boxes
+        out.append(a)
+    return out
+
+
 # ------------------------------------------------------------------ text
 # Office's own highlighter colours: never in a deck (slide-design.md, «Emphasis in the text»).
 OFFICE_HIGHLIGHTS = {"FFFF00", "00FFFF", "FF00FF", "00FF00", "0000FF", "FF0000", "000080", "008080", "008000",

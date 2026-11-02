@@ -123,6 +123,8 @@ def build(base, spec, out, size):
     from word_spacing import apply_air
     apply_air(doc)   # air between text and components and between two components, in any order
     doc.core_properties.title = f"Resumen - {spec['unidad']}"
+    import topic
+    topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
     doc.save(out)
 
 
