@@ -34,7 +34,7 @@ Each direction shows at least these slides, in this order, all designed in that 
 
 1. **Portada:** unit title, course/level.
 2. **Título de sección:** like a cover, opens a theme inside the deck.
-3. **Contenido:** TEXT ONLY, for concepts or explanations worth reading as prose. Creative through typography alone (scale contrast, editorial or asymmetric composition, a large lead sentence, weight and color within the palette, generous whitespace), but no bullets, lists, images, charts, timelines, icons, labels, tags or decorative shapes; only the direction's plain background ground.
+3. **Contenido:** TEXT ONLY, for concepts or explanations worth reading as prose. Creative through typography alone (scale contrast, editorial or asymmetric composition, a large lead sentence, weight and color within the palette, generous whitespace), but no bullets, lists, images, charts, timelines, icons, labels, tags or decorative shapes; only the direction's own base background.
 4. **Contenido con viñetas:** a concept explained as points plus a worked example.
 5. **Contenido con imagen:** explanation plus a labelled, editable, replaceable image frame (intended image, aspect ratio).
 6. **Contenido con gráficos:** a chart from real or explicitly illustrative figures, with the takeaway.
@@ -42,6 +42,10 @@ Each direction shows at least these slides, in this order, all designed in that 
 8. **Cards:** independent items of equal rank.
 9. **Flujo:** ordered stages or a process with what travels between steps.
 10. **Despedida:** the closing "Muchas gracias" slide.
+
+**One template inverted (creator, 2026-11-01):** one of the content templates (any but the cover, the section title and the closing slide) is shown with the colours inverted (e.g. a yellow ground with black text becomes black with yellow text); it needs no new template. The cover, section title and closing slide keep one fixed design, repeated unchanged through the deck; that design may use the inverted colours or a distinct design the system defines.
+
+**The base background (creator, 2026-11-01):** each direction defines one base background shared by every slide: solid, a gradient, noise, blur, shapes when the design calls for them, or any other resource that makes it more professional and distinctive. Solid is accepted, but it should not be the only resource. The only background that breaks from the base is the inverted one.
 
 Once the user picks a direction, its design system governs the whole presentation. The ten slides are examples of that system, NOT a closed set: design each deck slide for the idea it must convey, creating as many different compositions as the content needs, always within the same palette, typography, materials and motifs (see [contenido y aprobación](content-and-approval.md)).
 
