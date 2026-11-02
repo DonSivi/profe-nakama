@@ -319,6 +319,53 @@ def text(shapes, x, y, w, paras, h=None, anchor="m", name="Texto", pad=3):
     return tb, h
 
 
+# ------------------------------------------------------------------ centring on the visible letters
+def center_ink(tb, rounds=2):
+    """Moves the visible letters of a text box onto the centre of the box, horizontally and vertically, through its
+    insets: for a number in its circle or a label in its chip, give the text box the container's own position and
+    size. Measured on the real glyphs (use_design(fonts_dir=…) first), as check_number_centering measures them."""
+    tf = tb.text_frame
+    w, h = tb.width / PX, tb.height / PX
+    for _ in range(rounds):
+        ink = chk.preview.visible_text_bbox(chk.preview.layout(tb._element.find(qn("p:txBody")), w, h))
+        if ink is None:
+            return tb
+        dx, dy = w / 2 - (ink[0] + ink[2]) / 2, h / 2 - (ink[1] + ink[3]) / 2
+        hor = (tf.margin_left - tf.margin_right) / PX + 2 * dx
+        ver = (tf.margin_top - tf.margin_bottom) / PX + 2 * dy
+        tf.margin_left, tf.margin_right = E(max(hor, 0)), E(max(-hor, 0))
+        tf.margin_top, tf.margin_bottom = E(max(ver, 0)), E(max(-ver, 0))
+    return tb
+
+
+def numbered_disc(shapes, cx, cy, n, d, size, fill, color, face=None, line=None, name=None):
+    """A number in a circle of diameter d centred on (cx, cy), the digit centred by its visible glyph.
+    Returns (circle, number)."""
+    name = name or f"Marcador {n}"
+    disc = box(shapes, cx - d / 2, cy - d / 2, d, d, "ellipse", fill=fill, line=line, name=name)
+    nb, _ = text(shapes, cx - d / 2, cy - d / 2, d, [P(R(str(n), size, face, False, color), "c", pitch=size * 1.2)],
+                 h=d, anchor="m", name=f"Número {n}")
+    return disc, center_ink(nb)
+
+
+def first_line_middle(tb):
+    """The y (px) of the middle of the first line's capitals of a text box, from the baseline to the capital height,
+    on the real glyphs: where a marker (bullet, number circle, icon) beside the text puts its centre."""
+    lay = chk.preview.layout(tb._element.find(qn("p:txBody")), tb.width / PX, tb.height / PX)
+    runs = [r for r in (lay["lines"][0]["runs"] if lay["lines"] else []) if r[0].strip()]
+    if not runs:
+        raise ValueError(f"{tb.name}: sin texto para alinear el marcador")
+    _, size, face, bold = runs[0][:4]
+    cap = chk.preview.ink_bbox("H", face, bold, size / 0.75)[1]
+    return tb.top / PX + lay["lines"][0]["baseline"] + cap / 2
+
+
+def align_marker(marker, tb):
+    """Moves a marker shape (or group) so its centre sits on the middle of the first line's capitals of tb."""
+    marker.top = E(first_line_middle(tb) - marker.height / PX / 2)
+    return marker
+
+
 def body(text_, size=22, color=None, bold=False, align="l", pitch=None, after=0):
     return P(R(text_, size, D.body_font, bold, color), align=align, pitch=pitch, after=after)
 

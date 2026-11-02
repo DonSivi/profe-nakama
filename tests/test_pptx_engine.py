@@ -101,5 +101,43 @@ class Resources(unittest.TestCase):
             self.finalize({"recursos": ["tarjetas"]})
 
 
+@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "measured with the macOS Arial files")
+class Centring(unittest.TestCase):
+    """Centring done at build time, on the visible letters: the deck checks find nothing to fix (plan, stage 3)."""
+
+    def setUp(self):
+        Design.setUp(self)
+        self.deck = m.Deck()
+        self.s = self.deck.new_slide()
+
+    def ink_centre(self, tb):
+        ink = m.chk.preview.visible_text_bbox(m.chk.preview.layout(tb._element.find(m.qn("p:txBody")),
+                                                                     tb.width / m.PX, tb.height / m.PX))
+        return tb.left / m.PX + (ink[0] + ink[2]) / 2, tb.top / m.PX + (ink[1] + ink[3]) / 2
+
+    def test_a_number_is_centred_in_its_circle_at_any_size(self):
+        for n, d, size in [(1, 40, 18), (7, 56, 28), (24, 120, 60)]:
+            _disc, nb = m.numbered_disc(self.s.shapes, 300, 300, n, d, size, "0A84FF", "FFFFFF")
+            x, y = self.ink_centre(nb)
+            self.assertLess(abs(x - 300), 1, (n, d))
+            self.assertLess(abs(y - 300), 1, (n, d))
+        self.assertEqual(m.chk.check_number_centering(self.deck.prs), [])
+
+    def test_a_label_is_centred_in_its_chip(self):
+        m.box(self.s.shapes, 100, 500, 180, 40, "round", fill="0A84FF", name="Chip")
+        tb, _ = m.text(self.s.shapes, 100, 500, 180, [m.body("Creatividad", 16, align="c")], h=40, name="Texto del chip")
+        x, y = self.ink_centre(m.center_ink(tb))
+        self.assertLess(abs(x - 190), 1)
+        self.assertLess(abs(y - 520), 1)
+
+    def test_a_marker_sits_on_the_first_line_capitals(self):
+        tb, _ = m.text(self.s.shapes, 160, 200, 400, [m.body("Ahorrar energía en el local y en la producción", 20)],
+                       anchor="t", name="Texto")
+        dot = m.box(self.s.shapes, 120, 200, 24, 24, "ellipse", fill="0A84FF", name="Viñeta")
+        self.assertTrue(m.chk.check_marker_alignment(self.deck.prs))   # placed by eye: off its line
+        m.align_marker(dot, tb)
+        self.assertEqual(m.chk.check_marker_alignment(self.deck.prs), [])
+
+
 if __name__ == "__main__":
     unittest.main()
