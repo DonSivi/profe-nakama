@@ -47,6 +47,13 @@ class Direct(unittest.TestCase):
         entry = json.loads((folder / "index.json").read_text())["semaforo"]
         self.assertEqual((entry["autor"], entry["licencia"], entry["pagina"]), ("Ana Pérez", "CC0", "https://example.org/p"))
 
+    def test_unsplash_photos_are_never_downloaded_by_direct_link(self):
+        folder = Path(tempfile.mkdtemp())
+        r = self.run_cli("direct", "x", "https://images.unsplash.com/photo-1?w=2400", str(folder), "--license", "Unsplash License")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Unsplash solo con la clave", r.stdout + r.stderr)
+        self.assertFalse((folder / "x.jpg").exists())
+
     def test_restricted_licence_is_refused_and_nothing_saved(self):
         src, folder = local_jpg(), Path(tempfile.mkdtemp())
         r = self.run_cli("direct", "x", src.as_uri(), str(folder), "--license", "CC BY-NC 4.0")
@@ -93,6 +100,63 @@ class Openverse(unittest.TestCase):
         entry = json.loads((self.folder / "index.json").read_text())["sensor"]
         self.assertEqual((entry["autor"], entry["licencia"], entry["origen"]), ("Ana Pérez", "CC BY-SA 4.0", "openverse"))
         self.assertTrue((self.folder / "sensor.jpg").exists())
+
+
+class FakeUnsplash:
+    """Answers like api.unsplash.com (search and download registration) plus the image host, without network."""
+
+    def __init__(self, jpg):
+        self.jpg, self.registered = jpg, []
+
+    def api(self, path, params=None, full=False):
+        if full:
+            self.registered.append(path)
+            return {}, "48"
+        return {"results": [{"id": "u1", "description": "Taller", "width": 4000, "height": 2600,
+                             "user": {"name": "Luis Mora", "links": {"html": "https://unsplash.com/@luis"}},
+                             "links": {"html": "https://unsplash.com/photos/u1",
+                                       "download_location": "https://api.unsplash.com/photos/u1/download"},
+                             "urls": {"raw": "https://images.unsplash.com/u1", "small": "https://images.unsplash.com/u1s"}}]}, "49"
+
+    def get(self, url, binary=False, headers=None):
+        return self.jpg.read_bytes() if binary else {}
+
+
+class Unsplash(unittest.TestCase):
+    def setUp(self):
+        self.folder, self.fake = Path(tempfile.mkdtemp()), FakeUnsplash(local_jpg())
+        self.originals = il._unsplash, il.get
+        il._unsplash, il.get = self.fake.api, self.fake.get
+
+    def tearDown(self):
+        il._unsplash, il.get = self.originals
+
+    def test_search_then_download_records_the_author_and_registers_the_download(self):
+        il.unsplash_search("taller", "taller mecánico", self.folder)
+        il.unsplash_download("taller", "u1", self.folder)
+        entry = json.loads((self.folder / "index.json").read_text())["taller"]
+        self.assertEqual((entry["autor"], entry["pagina"], entry["licencia"]),
+                         ("Luis Mora", "https://unsplash.com/photos/u1", "Unsplash License"))
+        self.assertEqual(self.fake.registered, ["https://api.unsplash.com/photos/u1/download"])
+
+
+class Commons(unittest.TestCase):
+    def setUp(self):
+        self.folder, self.original, jpg = Path(tempfile.mkdtemp()), il.get, local_jpg()
+        info = {"query": {"pages": {"1": {"imageinfo": [{
+            "url": "https://upload.wikimedia.org/a.jpg", "thumburl": "https://upload.wikimedia.org/a2000.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:A.jpg",
+            "extmetadata": {"Artist": {"value": "<a>Eva Ruiz</a>"}, "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                            "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"}}}]}}}}
+        il.get = lambda url, binary=False, headers=None: jpg.read_bytes() if binary else info
+
+    def tearDown(self):
+        il.get = self.original
+
+    def test_download_by_name_records_author_and_licence(self):
+        il.commons("plaza", "File:A.jpg", self.folder)
+        entry = json.loads((self.folder / "index.json").read_text())["plaza"]
+        self.assertEqual((entry["autor"], entry["licencia"]), ("Eva Ruiz", "CC BY-SA 4.0"))
 
 
 class UnsplashKey(unittest.TestCase):

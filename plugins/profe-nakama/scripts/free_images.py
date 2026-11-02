@@ -18,6 +18,7 @@ Usage:
       calls download_location (required by the Unsplash API guidelines) and downloads the photo
   python3 free_images.py commons <clave> "File:<nombre en Wikimedia Commons>" <carpeta>
   python3 free_images.py direct <clave> <url> <carpeta> --page <url> --author "<autor>" --license CC0 --title "<título>"
+      never for Unsplash photos: those only through the teacher's key (unsplash-search, unsplash-download)
 Unsplash demo keys allow about 50 requests per hour (each search and each download_location counts).
 """
 import io
@@ -181,8 +182,8 @@ def unsplash_download(key, photo_id, folder):
         raise SystemExit(f"Foto {photo_id} no está en los candidatos guardados")
     _unsplash(cand["download_location"], full=True)      # download registration the Unsplash guidelines require
     save(folder, key, get(cand["regular"], True),
-            dict(origen="unsplash", titulo=cand["desc"] or "Foto de Unsplash", pagina=cand["foto_url"], autor=cand["autor"],
-                 autor_url=cand["autor_url"], licencia="Unsplash License", licencia_url="https://unsplash.com/license"))
+            dict(origen="unsplash", titulo=cand["desc"] or "Foto de Unsplash", pagina=cand["photo_url"], autor=cand["author"],
+                 autor_url=cand["author_url"], licencia="Unsplash License", licencia_url="https://unsplash.com/license"))
 
 
 # ------------------------------------------------------------------ Wikimedia Commons (no key)
@@ -195,11 +196,14 @@ def commons(key, title, folder):
     clean = lambda s: re.sub(r"\s+", " ", re.sub("<[^>]+>", "", s)).strip()
     save(folder, key, get(ii.get("thumburl") or ii["url"], True),
             dict(titulo=title, pagina=ii["descriptionurl"], autor=clean(md.get("Artist", {}).get("value", "")) or "Autor no indicado",
-                 license=md.get("LicenseShortName", {}).get("value", ""), license_url=md.get("LicenseUrl", {}).get("value", "")))
+                 licencia=md.get("LicenseShortName", {}).get("value", ""), licencia_url=md.get("LicenseUrl", {}).get("value", ""),
+                 origen="wikimedia"))
 
 
 # ------------------------------------------------------------------ a direct link with a free licence
 def direct(key, url, folder, page, author, license, title, license_url=""):
+    if re.search(r"(^|[/.])unsplash\.com/", url) or re.search(r"(^|[/.])unsplash\.com/", page):
+        raise SystemExit("Unsplash solo con la clave del docente (unsplash-search y unsplash-download), nunca por enlace directo.")
     save(folder, key, get(url, True), dict(titulo=title, pagina=page, autor=author, licencia=license, licencia_url=license_url))
 
 
