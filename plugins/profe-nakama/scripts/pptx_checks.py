@@ -12,10 +12,12 @@ Convenciones de nombres del generador de presentaciones: una forma cuyo nombre e
 deliberada (se omite en solapes y centrado); «Título…» marca los títulos (tamaño mínimo 30 pt); «Fondo de etiqueta»
 y «~Pantalla…» marcan las píldoras sobre una pantalla.
 
-Uso: python3 pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-of-scope "DNS,IP,…"]
+Uso: python3 pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-of-scope "DNS,IP,…"] [--images <index.json>]
   --out-of-scope  términos que esta unidad NO enseña (de la matriz de cobertura); se buscan en las diapositivas.
+  --images        el index.json de la carpeta de imágenes: como máximo 2 fotos seguidas de la misma categoría.
 Sale con 1 cuando encuentra problemas.
 """
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -944,6 +946,24 @@ def check_table_text(prs, max_lines=2, max_words=60):
     return out
 
 
+def check_photo_balance(prs, index, max_run=2):
+    """Balance of the photos (nami images.md): the same category (man, woman, group, no people) on at most 2 photos in
+    a row, in deck order; index: the image folder's index.json (key -> its record with «categoria»)."""
+    out, run, last = [], 0, None
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in iter_shapes(slide.shapes):
+            if sh.shape_type != 13 or not sh.name.startswith("Imagen: "):
+                continue
+            cat = index.get(sh.name[len("Imagen: "):], {}).get("categoria")
+            if cat is None:
+                continue
+            run = run + 1 if cat == last else 1
+            last = cat
+            if run > max_run:
+                out.append((idx, sh.name, f"{run} fotos seguidas de la misma categoría ({cat}): máximo {max_run}", ""))
+    return out
+
+
 def _chips(slide):
     """Rows of chips: three or more short pill shapes (up to 56 px high, wider than high, one short line) sharing their
     vertical centre, as lists of shapes from left to right, top row first. A card's own header or tag is not a chip."""
@@ -1158,6 +1178,9 @@ def main(argv):
               ("Etiquetas fuera del borde de la pantalla", check_pills_inset(prs)),
               ("Términos fuera del alcance de la unidad", check_scope(slide_texts(prs), terms))]
     report += [(t[0].upper() + t[1:], pr) for t, pr in quality_round(prs, fonts=True)]
+    if "--images" in argv:
+        index = json.loads(Path(argv[argv.index("--images") + 1]).read_text(encoding="utf8"))
+        report.append(("Fotos de la misma categoría seguidas", check_photo_balance(prs, index)))
     motion = motion_report(deck)
     report.append(("Elementos que entran «con anterior»", [(i, m["slide"], f'{m["with_prev"]} nodo(s)', "")
                                                          for i, m in enumerate(motion, 1) if m["with_prev"]]))

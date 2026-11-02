@@ -494,6 +494,22 @@ class SectionNumber(unittest.TestCase):
                               ["imagen"], ["chips:pastilla"])
         self.assertEqual(found, [(7, "", "chips con el mismo diseño que la última vez (pastilla)")])
 
+    def balance(self, *cats):
+        """A deck with one photo per slide, of these categories, and its image index."""
+        prs, index = deck(), {}
+        for i, cat in enumerate(cats):
+            pic = picture(slide(prs), 72, 100, 400, 300)
+            pic.name = f"Imagen: foto{i}"
+            index[f"foto{i}"] = {"categoria": cat}
+        return [f[2] for f in c.check_photo_balance(prs, index)]
+
+    def test_two_photos_in_a_row_of_the_same_category_pass(self):
+        self.assertEqual(self.balance("mujer", "mujer", "hombre", "grupo", "grupo", "sin-personas"), [])
+
+    def test_a_third_photo_in_a_row_of_the_same_category_is_reported(self):
+        self.assertEqual(self.balance("hombre", "mujer", "mujer", "mujer"),
+                         ["3 fotos seguidas de la misma categoría (mujer): máximo 2"])
+
     def chips(self, rows, start=72, fill=(200, 60, 60), sl=None, prs=None):
         """Chip rows under a title at x=72 on a 1280-wide slide: the content spans 72 to 1208."""
         from pptx.dml.color import RGBColor
