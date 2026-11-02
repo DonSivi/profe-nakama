@@ -222,5 +222,15 @@ class ProjectGroups(unittest.TestCase):
                           "las indicaciones dicen 4 grupos y son 5"])
 
 
+class ProjectCases(unittest.TestCase):
+    def test_a_case_that_narrows_the_context_is_reported(self):
+        import project_docx
+        spec = {"distribucion": {"integrantes": [3, 3]}, "grupos": [
+            {"numero": 1, "tema": "Soda", "descripcion": "Una soda para los jóvenes del barrio."},
+            {"numero": 2, "tema": "Taller", "descripcion": "Un taller que repara bicicletas."}]}
+        self.assertEqual(project_docx.group_problems(spec),
+                         ["el caso del grupo 1 acota el contexto de más («los jóvenes», «del barrio»): sin barrio, edad ni público"])
+
+
 if __name__ == "__main__":
     unittest.main()

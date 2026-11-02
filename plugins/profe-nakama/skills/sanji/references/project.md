@@ -22,6 +22,7 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 - When each group has its own topic, generate ONE project Word per group (same document, only the topic changes) (user, 2026-10-11).
 - The project guides students on what to research: give concrete guiding sub-questions they must answer in the written work and/or presentation (user's example for a topic about vehicles: «¿Cuándo fue creado el primer vehículo?», «¿Cuáles son las mayores empresas vendedoras de vehículos?»).
 - The guiding points are common across groups, phrased so they apply to any of the assigned topics.
+- **Solid cases (creator, 2026-11-01):** each topic is a concrete, solid business case: a short name and what the business does, without ambiguity. By judgement, not a fixed rule («No es una prohibición total, no es una regla, es más bien de sentido común y análisis … Dependerá de cuál es el objetivo»), the case does not give away what the student must discover or imagine: if the project evaluates imagining the clients, the case does not name them; if reading comprehension leads to them, it may. Never narrow the context more than needed («del barrio», «los jóvenes», «para estudiantes»; checked). Before proposing, read the cases of the practices, the presentation and the Antología, and repeat none.
 - **Topic names:** each group's topic is a concrete place or business named plainly: [shared documents](../../luffy/references/shared-documents.md) «Names, places and numbers».
 
 ## Workflow: build it step by step, ONE question at a time

@@ -94,6 +94,11 @@ def build(spec, group, out):
     apply(out, "proyecto")   # plugin version and document kind (spec S6)
 
 
+# Phrases that narrow a case more than it needs (creator, 2026-11-01: «sin acotar el contexto de más ("del barrio",
+# "los jóvenes")»).
+NARROWING = re.compile(r"\b(?:del barrio|de barrio|l[oa]s jóvenes|para (?:los )?estudiantes|para jóvenes)\b", re.I)
+
+
 def group_problems(spec):
     """The teacher's distribution for this project («distribucion»: members of each group, which may differ, and the
     section size when known; creator, 2026-11-01): one topic per group, no group beyond the distribution, the groups
@@ -107,6 +112,12 @@ def group_problems(spec):
     for g in spec["grupos"]:
         if not 1 <= g["numero"] <= len(sizes):
             out.append(f"el grupo {g['numero']} no está en la distribución de {len(sizes)} grupos")
+    for g in spec["grupos"]:
+        text = " ".join(str(g.get(k, "")) for k in ("tema", "descripcion", "campo"))
+        hits = [m.group(0) for m in NARROWING.finditer(text)]
+        if hits:
+            out.append(f"el caso del grupo {g['numero']} acota el contexto de más ({', '.join(f'«{h}»' for h in hits)}): "
+                       "sin barrio, edad ni público")
     topics = [g["tema"] for g in spec["grupos"]]
     if len(set(topics)) != len(topics):
         out.append("dos grupos tienen el mismo tema: un tema por grupo")
