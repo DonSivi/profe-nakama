@@ -5,8 +5,8 @@ side ≤ 2000 px) and is recorded in <carpeta>/index.json (source, author, licen
 
 Only free licences are accepted: Unsplash License, CC0, public domain, CC BY and CC BY-SA. The Unsplash key is read
 from the teacher's settings file ~/.profe-nakama/preferences/configuracion.txt (line «UNSPLASH_KEY=», which the
-agent opens for them with unsplash_key.py) or, for maintainers, the environment variable UNSPLASH_ACCESS_KEY; it is
-never printed, written elsewhere or shown in the conversation.
+agent opens for them with unsplash_key.py), and only from there: no other place counts, not even an environment
+variable (creator, 2026-11-02); it is never printed, written elsewhere or shown in the conversation.
 
 Usage:
   python3 free_images.py search <clave> "<consulta>" <carpeta> [--bank unsplash|openverse|commons]
@@ -29,7 +29,6 @@ Unsplash demo keys allow about 50 requests per hour (each search and each downlo
 """
 import io
 import json
-import os
 import re
 import sys
 import time
@@ -160,9 +159,9 @@ def openverse_download(key, photo_id, folder, category=None):
 
 # ------------------------------------------------------------------ Unsplash (the teacher's free key)
 def unsplash_key():
-    """The teacher's Unsplash Access Key from their settings file (or, for maintainers, the environment); None if absent."""
+    """The teacher's Unsplash Access Key from their settings file, the only place profe-nakama reads it; None if absent."""
     import unsplash_key
-    return os.environ.get("UNSPLASH_ACCESS_KEY") or unsplash_key.read_key()
+    return unsplash_key.read_key()
 
 
 def _unsplash(path, params=None, full=False):

@@ -110,7 +110,7 @@ Para ver qué cambió en cada versión, mirá el [registro de versiones](plugins
 ## Fotos para las presentaciones
 
 - **Sin hacer nada**, las fotos salen de bancos gratuitos con licencia libre (Wikimedia Commons, Flickr y otros, a través de [Openverse](https://openverse.org)), con sus créditos anotados.
-- **Si querés fotos de más calidad**, podés usar tu propia cuenta gratuita de [Unsplash](https://unsplash.com). Luffy te guía pantalla por pantalla para crear tu clave y después te abre un archivo de texto: pegás la clave, guardás y cerrás. **Nunca la escribas en el chat.** Claude no la lee ni la muestra; solo la usa el buscador de fotos. Para dejar de usarla, pedile a Luffy que te abra ese archivo y borrá la clave.
+- **Si querés fotos de más calidad**, podés usar tu propia cuenta gratuita de [Unsplash](https://unsplash.com). Luffy te guía pantalla por pantalla para crear tu clave y después te abre un archivo de texto: pegás la clave, guardás y cerrás. **Nunca la escribas en el chat.** Claude no la lee ni la muestra; solo la usa el buscador de fotos. Para dejar de usarla, pedile a Luffy que te abra ese archivo y borrá la clave. Ese archivo (`~/.profe-nakama/preferences/configuracion.txt`) es el único lugar donde Profe Nakama busca la clave: si no está ahí, es como si no existiera y se usan los bancos gratuitos.
 
 ## La tripulación
 
