@@ -77,12 +77,4 @@ Each point below was sent back by the creator; `scripts/pptx_checks.py` checks t
 
 ## 8. Image quality
 
-- **Modern and beautiful, always (creator, 2026-10-20):** people and homes look western, modern and upper-middle-class (white, Black or Latino people), in bright, tidy, current settings. Never an old living room, an old house, worn furniture or dated equipment, and never a pixelated or low-quality image (checked: an image with fewer than 1.5 pixels per design pixel looks blurry on a 1920-pixel projector).
-- **The image shows what the slide says:** look at each candidate against the slide's text before placing it; a blueprint is not a network diagram, and a laptop does not illustrate a slide about something else. If no free image shows the content, leave a labelled replaceable frame.
-
-- Use free-licensed images that look professional: bright, well lit, sharp, well composed, clean. No dark, blurry, shadowy or amateur snapshots unless the content specifically requires darkness.
-- Show attractive contexts: tidy, modern, middle-to-upper-class homes, schools and workplaces, unless the topic explicitly deals with situations that call for something else. Never use images of deterioration, poverty, neglect or visually unpleasant places.
-- Color temperature must match the deck palette: for a cool, neutral system, avoid warm, yellowish, sepia or vintage-looking photos; if a good photo is slightly off, color-correct it (white balance, saturation) so it does not clash.
-- People photos must agree with the slide text (e.g. a grandmother who «does not use a phone» is never shown holding one) and look natural and pleasant: clean setting, calm everyday activity, no awkward poses or busy textures that pull attention from the person.
-- The image must make its point instantly to a student; if it needs explanation (an unrecognizable sensor close-up, a cluttered breadboard), replace it.
-- Prefer curated quality collections (e.g. Wikimedia Commons Quality/Featured images, Openverse with high-resolution filters, Unsplash/Pexels when accessible without accounts). Inspect every candidate visually before placing it; if none meets this bar, leave a labelled replaceable frame instead of a weak photo.
+The rules for choosing, searching and placing photos live in [imágenes](images.md), the file the images stage reads. The deck stage plans each image (slide, what it shows and why, its category) and leaves a pending frame; it never searches for photos.

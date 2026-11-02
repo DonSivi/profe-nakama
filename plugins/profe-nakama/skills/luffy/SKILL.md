@@ -104,7 +104,7 @@ Engram is an optional memory some computers have (its tools are named `mem_save`
    - **usopp** builds that outcome's questionnaire;
    - **brook** proposes three practices, builds the chosen one(s), one at a time.
 2. When every learning outcome is approved, ask «¿Deseas generar el resumen de la Antología?» and, on yes, launch **clover** for the summary.
-3. **nami:** the presentation, design proposal first, then learning outcome by learning outcome.
+3. **nami:** the presentation, design proposal first, then learning outcome by learning outcome. Each learning outcome goes in two stages (creator, 2026-10-26): the deck without photos, with a pending frame per image, and the message «la presentación está lista, faltan las imágenes»; then the images, with a NEW nami subagent that receives only the handoff (`<hidden>/presentacion/pending-images.json`), the teacher's deck, the image folder and the deck script, and reads only [imágenes](../nami/references/images.md).
 4. **sanji** (project) and **zoro** (exam): only on request, at any point after the Antología of the outcomes they cover is approved.
 5. **franky:** the plan, last, from what was really made.
 6. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy launches the owning subagent for each agreed fix.

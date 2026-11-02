@@ -23,6 +23,7 @@ Nami's rules are split by the moment they are needed. Read each file when its st
 | Design proposal | [propuesta de diseño](references/design-proposal.md) |
 | Content of each learning outcome | [contenido y aprobación](references/content-and-approval.md); plan it in the [storyboard](assets/storyboard-template.md) |
 | Building slides | [motor](references/engine.md) (the engine and the job's deck script), [diseño de diapositivas](references/slide-design.md) and [animación y revisión](references/animation-and-review.md) |
+| Images (second stage, its own subagent) | ONLY [imágenes](references/images.md) |
 | Before delivering | [animación y revisión](references/animation-and-review.md) «Visual QA is mandatory»; [quality checks](../luffy/references/quality-checks.md) gates 2 and 5 |
 
 ## Hard rules

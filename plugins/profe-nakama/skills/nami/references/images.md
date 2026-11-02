@@ -1,0 +1,33 @@
+# Images: the second stage
+
+The deck's photos come last, in their own stage, with a new subagent that reads only this file (creator, 2026-10-26: «son 2 etapas, la presentación 1, las imágenes 2»). Every script path is relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages"`.
+
+## Two stages
+
+1. **The deck, without searching for photos:** the storyboard plans each image (slide, what it shows and why, its category) and the build leaves a pending frame with that description (`D.pending`). Once the deck passes its gate, nami writes the handoff with `presentation_pptx.write_pending(deck, "<hidden>/presentacion/pending-images.json", pending)` and luffy tells the teacher «la presentación está lista, faltan las imágenes».
+2. **The images, in a new subagent** that receives only: the handoff file, the teacher's deck, the image folder and the job's deck script. Never the history of earlier rounds, never the rest of nami's rules.
+
+## Searching
+
+- **One search per image, with the tool:** `free_images.py search <key> "<what to look for>" <image folder>`. It uses the first available bank (Unsplash only with the teacher's key, then Openverse, then Wikimedia Commons) and saves a numbered contact sheet. Look at the sheet once and choose by number; download with the bank's command (`unsplash-download`, `openverse-download`, or `commons` with the chosen file name). Never open candidates one by one, never search outside `free_images.py`.
+- **At most 2 searches per image** (the tool refuses a third). With nothing suitable after that, the frame stays pending with its description.
+- **A failing bank stops the work:** the search exits 3 and names the next bank. Return «## Necesita al docente» saying which bank failed and offering the next one; never retry it nor switch banks in silence. When every bank fails, the frames stay pending and the teacher is told.
+- **Unsplash only with the teacher's key** (creator, 2026-10-26), never by direct link: the tool refuses unsplash.com links.
+
+## Choosing
+
+- **Region (creator, 2026-11-01):** places and scenes of America (Latin America, the United States, Canada) and Europe. Chosen by place, never by people's features.
+- **Balance (creator, 2026-10-26):** across the deck, the images are shared evenly among men, women, groups and scenes or objects without people, never loading one category nor repeating it on consecutive slides; every image fits its slide.
+- **No visible tattoos (creator, 2026-10-26):** avoid photos of people with visible tattoos.
+- **The image shows what the slide says:** look at each candidate against the slide's text; a blueprint is not a network diagram, and a laptop does not illustrate a slide about something else. People agree with the text (a grandmother who «does not use a phone» never holds one) and look natural: clean setting, calm everyday activity, no awkward poses or busy textures.
+- **Modern and beautiful (creator, 2026-10-20):** bright, tidy, current homes, schools and workplaces; never an old living room, worn furniture, dated equipment, deterioration, poverty or neglect, unless the topic deals with them. Well lit, sharp and well composed; no dark, blurry or amateur snapshots.
+- **Instantly clear:** a student gets the point at a glance; an image that needs explaining (an unrecognizable close-up, a cluttered bench) is replaced.
+- **Colour temperature matches the palette:** a warm or vintage photo in a cool system is corrected (white balance, saturation) or replaced.
+- **Never pixelated (checked):** a full-slide photo needs a source of 1920 px or more; the deck checks report a photo with fewer than 1.5 pixels per design pixel, or one enlarged from a smaller one.
+
+## Placing
+
+1. The download commands leave each photo in the image folder as `<key>.jpg`, with its credit in `index.json`.
+2. The deck script rebuilds only the slides still waiting: `pptx_merge.add(<teacher's deck>, <new file>, <slides>, builders, redo=pptx_merge.pending_keys(<teacher's deck>, <slides>))`. Every other slide, and every slide the teacher already changed, stays byte for byte.
+3. The same gate as the deck: `pptx_checks.py` ends with 0. Then `backup.py save` the teacher's file and replace it.
+4. Update the credits (`write_credits`) and the handoff (`write_pending`) for the frames still pending, and report: images placed, and each frame left pending with its reason.

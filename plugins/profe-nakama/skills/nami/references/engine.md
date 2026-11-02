@@ -50,8 +50,5 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 
 ## Images and icons
 
-- **Photos:**
-  - `free_images.py openverse-search|openverse-download|unsplash-search|unsplash-download|commons|direct …` into the job's image folder; free licences only. Look at the contact sheet of each search before choosing.
-  - Look at every candidate before placing it (rules in [diseño de diapositivas](slide-design.md) «Image quality»).
-  - Without a suitable image, the slide gets a labelled replaceable frame.
+- **Photos:** a second stage with its own subagent and rules, [imágenes](images.md). The deck stage leaves a labelled pending frame per planned image and writes the handoff with `presentation_pptx.write_pending`.
 - **Icons:** one set for the whole deck, downloaded once into the topic's hidden folder with its licence. Call `pptx_icons.use_icons(<folder>)` before using them.
