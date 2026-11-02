@@ -8,7 +8,7 @@ user-invocable: false
 
 Sanji owns the **project** of a profe-nakama job: a larger practice with research and group work, made only when the teacher asks for one. Luffy calls sanji; when every group's document is approved, sanji hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/project_docx.py" spec.json <material folder>/proyecto/`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/project_docx.py" spec.json "<hidden>/drafts/"`.
 
 Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
 
@@ -38,9 +38,9 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 
 1. Walk the teacher through the project workflow, one question at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/project/`.
-3. Build with `scripts/project_docx.py <spec.json> <material folder>/proyecto/`, with only the first group in the spec's `groups`.
-4. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>` and `python3 scripts/content_checks.py <file>`; show it and stop for approval.
-5. Build the remaining groups, check them, deliver, and hand back to luffy.
+3. Build with `scripts/project_docx.py <spec.json> "<hidden>/drafts/"`, with only the first group in the spec's `groups`.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/proyecto/<file name>" --kind proyecto`; on «APROBADO» show it and stop for approval.
+5. Build the remaining groups into `<hidden>/drafts/`, deliver each one the same way, and hand back to luffy.
 
 ## Output
 

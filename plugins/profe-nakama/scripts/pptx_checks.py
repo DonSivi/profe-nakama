@@ -1558,36 +1558,46 @@ def fonts_report(path):
         return dict(parts=len(parts), families=fams, embed_flag='embedTrueTypeFonts="1"' in pres)
 
 
-def main(argv):
+def deck_report(deck, fonts, terms=(), images=None):
+    """Every deck check as (title, problems), in the order the report prints them."""
     from pptx import Presentation
-    if not argv or "--fonts" not in argv:
-        print(__doc__.split("\n\n")[3]); return 2
-    deck = argv[0]
-    use_fonts(argv[argv.index("--fonts") + 1])
-    terms = []
-    if "--out-of-scope" in argv:
-        terms = [t.strip() for t in argv[argv.index("--out-of-scope") + 1].split(",") if t.strip()]
+    use_fonts(fonts)
     package_ok(deck)
     prs = Presentation(deck)
     report = [("Texto que no entra en su caja", check_fit(prs)), ("Tamaño de letra menor al mínimo", check_font_sizes(prs)),
               ("Formas encimadas o fuera de la diapositiva", check_overlap(prs)), ("Contenido no centrado en su contenedor", check_centering(prs)),
               ("Etiquetas fuera del borde de la pantalla", check_pills_inset(prs)),
-              ("Términos fuera del alcance de la unidad", check_scope(slide_texts(prs), terms))]
+              ("Términos fuera del alcance de la unidad", check_scope(slide_texts(prs), list(terms)))]
     report += [(t[0].upper() + t[1:], pr) for t, pr in quality_round(prs, fonts=True)]
-    if "--images" in argv:
-        index = json.loads(Path(argv[argv.index("--images") + 1]).read_text(encoding="utf8"))
+    if images:
+        index = json.loads(Path(images).read_text(encoding="utf8"))
         report.append(("Fotos de la misma categoría seguidas", check_photo_balance(prs, index)))
     motion = motion_report(deck)
     report.append(("Elementos que entran «con anterior»", [(i, m["slide"], f'{m["with_prev"]} nodo(s)', "")
                                                          for i, m in enumerate(motion, 1) if m["with_prev"]]))
-    fonts = fonts_report(deck)
+    return report
+
+
+def main(argv):
+    if not argv or "--fonts" not in argv:
+        print(__doc__.split("\n\n")[3]); return 2
+    deck = argv[0]
+    terms = []
+    if "--out-of-scope" in argv:
+        terms = [t.strip() for t in argv[argv.index("--out-of-scope") + 1].split(",") if t.strip()]
+    images = argv[argv.index("--images") + 1] if "--images" in argv else None
+    report = deck_report(deck, argv[argv.index("--fonts") + 1], terms, images)
     total = 0
-    for title, problems in report:
+    for title, problems in report:    # only the failures, never counters at zero (creator, 2026-11-02)
+        if not problems:
+            continue
         total += len(problems)
         print(f"{title}: {len(problems)}")
         for pr in problems[:50]:
             print("   diapositiva " + " | ".join(str(x) for x in pr if x != ""))
+    fonts = fonts_report(deck)
     print(f"Fuentes incrustadas: {fonts['families'] or 'ninguna'}")
+    print("APROBADO" if not total else f"NO APROBADO: {total} falla(s)")
     return 1 if total else 0
 
 

@@ -199,6 +199,8 @@ def build(slides, builders, output, families=(), fonts_dir=None, title_font=None
         want = 0 if auto == "todo" else c.get("builds", c["clics"]) - auto
         if clicks != want:
             raise SystemExit(f"Diapositiva {i} ({c['key']}): {clicks} clics, se esperaban {want}")
+    import topic
+    topic.refuse_material_output(output)   # the delivery gate: deliver.py copies it
     output.parent.mkdir(parents=True, exist_ok=True)
     deck.prs.save(output)
     spanish(output)   # every language mark in Spanish (creator rule, 2026-10-15)

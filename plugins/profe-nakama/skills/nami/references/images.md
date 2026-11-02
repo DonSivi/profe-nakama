@@ -28,6 +28,6 @@ The deck's photos come last, in their own stage, with a new subagent that reads 
 ## Placing
 
 1. The download commands leave each photo in the image folder as `<key>.jpg`, with its credit in `index.json`.
-2. The deck script rebuilds only the slides still waiting: `pptx_merge.add(<teacher's deck>, <new file>, <slides>, builders, redo=pptx_merge.pending_keys(<teacher's deck>, <slides>))`. Every other slide, and every slide the teacher already changed, stays byte for byte.
-3. The same gate as the deck, plus the photos' balance: `pptx_checks.py … --images <image folder>/index.json` ends with 0. Then `backup.py save` the teacher's file and replace it.
+2. The deck script rebuilds only the slides still waiting: `pptx_merge.add(<teacher's deck>, "<hidden>/drafts/<Unit title>.pptx", <slides>, builders, redo=pptx_merge.pending_keys(<teacher's deck>, <slides>))`. Every other slide, and every slide the teacher already changed, stays byte for byte.
+3. The same delivery gate as the deck, with the photos' balance: `deliver.py <draft> <teacher's deck> --kind presentacion --fonts … --images <image folder>/index.json --replace`; it backs up the teacher's file and replaces it only on «APROBADO».
 4. Update the credits (`write_credits`) and the handoff (`write_pending`) for the frames still pending, and report: images placed, and each frame left pending with its reason.

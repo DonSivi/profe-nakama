@@ -1,0 +1,95 @@
+"""The delivery gate (creator, 2026-11-02): a document reaches the teacher's folder only through this script.
+
+It runs every check for the kind of document on the draft built in the topic's «drafts/» folder. Only when ALL of them
+pass does it copy the file to the material folder and print «APROBADO». Otherwise it prints «NO APROBADO» with only the
+failures (never counters at zero), leaves the draft where it is and exits 1. No option skips a check: a check that
+looks wrong (a false positive) is told to the teacher and its fix stays with the creator.
+
+Usage:
+  python3 deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
+                     [--fonts <fonts folder>] [--out-of-scope "term1,term2"] [--images <index.json>] [--replace]
+--replace: the destination already exists (an in-place change of a delivered document): it is backed up first
+(backup.py, one copy) and replaced. Without it, an existing destination is never overwritten.
+"""
+import contextlib
+import io
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+PAGED = {"antologia", "resumen", "cuestionario", "practica", "proyecto", "examen"}
+KINDS = PAGED | {"planeamiento", "presentacion"}
+
+
+def _language(path):
+    import language
+    out = []
+    left = language.foreign(path)
+    if left:
+        out.append(f"idiomas que no son español: {left}")
+    words = language.to_replace(path)
+    if words:
+        out.append(f"palabras que se reemplazan («póster» → «cartel»): {words}")
+    return out
+
+
+def problems(draft, kind, fonts=None, terms=(), images=None):
+    """Every failing check as (group, [findings]); an empty list means the document may be delivered."""
+    import content_checks
+    groups = [("Reglas de texto", content_checks.check(draft)), ("Idioma", _language(draft))]
+    if kind in PAGED:
+        import check_pages
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, pages = check_pages.check(draft)
+        groups.append(("Páginas", pages))
+    if kind == "presentacion":
+        import pptx_checks
+        if not fonts:
+            sys.exit("Falta --fonts: la presentación se controla con sus fuentes reales.")
+        groups += pptx_checks.deck_report(draft, fonts, terms, images)
+    return [(g, [str(x) if not isinstance(x, tuple) else " | ".join(str(v) for v in x if v != "") for x in found])
+            for g, found in groups if found]
+
+
+def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace=False):
+    """Copy the draft to the destination only when every check passes. Returns (approved, failures)."""
+    draft, destination = Path(draft), Path(destination)
+    if kind not in KINDS:
+        sys.exit(f"Tipo de documento desconocido: {kind}")
+    if not draft.is_file():
+        sys.exit(f"No existe el borrador {draft}")
+    if destination.exists() and not replace:
+        sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
+    found = problems(str(draft), kind, fonts, terms, images)
+    if found:
+        return False, found
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        import backup
+        backup.save(destination)
+    shutil.copy2(draft, destination)
+    return True, []
+
+
+def main(argv):
+    if len(argv) < 2 or "--kind" not in argv:
+        print(__doc__.split("\n\n")[2]); return 2
+    opt = lambda name: argv[argv.index(name) + 1] if name in argv else None
+    terms = [t.strip() for t in (opt("--out-of-scope") or "").split(",") if t.strip()]
+    ok, found = deliver(argv[0], argv[1], opt("--kind"), opt("--fonts"), terms, opt("--images"), "--replace" in argv)
+    if ok:
+        print(f"APROBADO: {argv[1]}")
+        return 0
+    print(f"NO APROBADO (no se entregó; el borrador sigue en {argv[0]}): {sum(len(f) for _, f in found)} falla(s)")
+    for group, items in found:
+        print(f"{group}:")
+        for item in items[:50]:
+            print(f"   {item}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

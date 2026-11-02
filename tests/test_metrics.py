@@ -164,6 +164,13 @@ class Collect(unittest.TestCase):
         self.assertEqual((m["check_rejections"], m["tool_errors"]), (1, 1))
         self.assertEqual(m["duplicates"], 0)                 # checking again after a fix is not repeated work
 
+    def test_a_delivery_gate_refusal_is_a_check_rejection(self):
+        s = Session()
+        s.run("brook", "python3 scripts/deliver.py drafts/a.docx practicas/a.docx --kind practica", error=True)
+        s.run("brook", "python3 scripts/practice_docx.py a.json drafts/a.docx")
+        s.run("brook", "python3 scripts/deliver.py drafts/a.docx practicas/a.docx --kind practica")
+        self.assertEqual(self.measure(s)["components"]["brook"]["check_rejections"], 1)
+
     def test_a_script_that_crashes_is_not_a_check_rejection(self):
         s = Session()
         s.run("nami", "python3 scripts/presentation_pptx.py spec.json out.pptx", error=True)

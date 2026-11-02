@@ -62,6 +62,8 @@ def build_all(slides, builders, first_number, out_path):
             errors.append(f"Diapositiva {n} ({c['key']}): {clicks} clics, se esperaban {exp}")
     if errors:
         raise SystemExit("\n".join(errors))
+    import topic
+    topic.refuse_material_output(out_path)   # the delivery gate: deliver.py copies it
     deck.prs.save(out_path)
     return deck
 
@@ -131,6 +133,8 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
     """Write out_path: the teacher's deck without learning-outcome slides, with the new sequence in order."""
     user_path, out_path = Path(user_path).resolve(), Path(out_path).resolve()
     assert user_path != out_path, "La salida no puede ser la presentación del usuario"
+    import topic
+    topic.refuse_material_output(out_path)   # the delivery gate: deliver.py replaces the teacher's deck
     prefix, existing, removed, closing = plan(user_path, slides)
     if rebuild:   # True: every slide of the sequence is rebuilt; a set of keys: only those (the rest stay untouched)
         redo = set(existing) if rebuild is True else set(rebuild) & set(existing)

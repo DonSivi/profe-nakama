@@ -311,6 +311,8 @@ def build(spec, out):
         sys.exit("Textos demasiado largos (máximo 5 líneas):\n" + "\n".join(problems))
     doc.core_properties.title = "Plan de práctica pedagógica"
     doc.core_properties.subject = spec["datos"]["unidad"]
+    import topic
+    topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "planeamiento")   # plugin version and document kind (spec S6)

@@ -61,7 +61,7 @@ Read only the rules of the categories being diagnosed; each file belongs to its 
    - under it, each finding with a brief explanation in plain words (which document, what is wrong, why it matters);
    - then ask ONE question: «¿Querés que delegue los ajustes para aplicarlos, o dejamos el diagnóstico pendiente?» (the teacher may also choose only some categories or findings).
 6. **Delegate or keep:**
-   - **Delegate:** hand luffy the agreed findings grouped by owner; luffy launches each owner's subagent, which fixes in place with a backup (`scripts/backup.py`). After the fixes, run steps 2–3 again for the touched documents and report what is now fine. A document whose every finding was fixed, including the «actualización» ones, gets the current version stamp (`scripts/stamp.py <file> <documento>`); a partially fixed one keeps its old stamp.
+   - **Delegate:** hand luffy the agreed findings grouped by owner; luffy launches each owner's subagent, which fixes in place on a copy and delivers it back through the delivery gate (`scripts/deliver.py --replace`, which backs up first). After the fixes, run steps 2–3 again for the touched documents and report what is now fine. A document whose every finding was fixed, including the «actualización» ones, gets the current version stamp (`scripts/stamp.py <file> <documento>`); a partially fixed one keeps its old stamp.
    - **Pending:** save the diagnosis, with its date and findings, to `~/.profe-nakama/topics/<Tema>/diagnoses/<YYYY-MM-DD>.md`, so it can be resumed or compared later. Tell the teacher it was saved.
 
 ## Output

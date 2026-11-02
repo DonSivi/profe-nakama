@@ -31,7 +31,7 @@ import backup  # noqa: E402
 import topic  # noqa: E402
 import trash  # noqa: E402
 
-SAFE_DIRS = {"previews", "candidates", "__pycache__"}
+SAFE_DIRS = {"previews", "candidates", "drafts", "__pycache__"}   # drafts: the delivery gate already copied them
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
 LEGACY = ["trabajos", "respaldos"]   # folders of versions before 1.0.0
 

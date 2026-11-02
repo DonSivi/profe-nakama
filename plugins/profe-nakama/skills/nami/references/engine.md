@@ -44,13 +44,12 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 
 ## Learning outcome by learning outcome
 
-1. **First outcome:** `build(slides, builders, "<material folder>/presentaciones/<Unit title>.pptx", families=[(typeface, regular file, bold file)…], fonts_dir=…, title_font=…, body_font=…, index_path=<images>/index.json, credits=<hidden>/presentacion/image-credits.md)`.
+1. **First outcome:** `build(slides, builders, "<hidden>/drafts/<Unit title>.pptx", families=[(typeface, regular file, bold file)…], fonts_dir=…, title_font=…, body_font=…, index_path=<images>/index.json, credits=<hidden>/presentacion/image-credits.md)`.
 2. **Before showing it:**
    - render every slide with `preview.py` into `<hidden>/previews/` and look at each one (kuma removes the previews after the approval);
-   - run `pptx_checks.py --fonts <fonts> --out-of-scope "<terms the unit does not teach>"` and `content_checks.py <deck.pptx>`;
-   - fix and rebuild while the teacher has not touched the file;
-   - **the checks are a gate, not advice (creator, 2026-10-26):** the deck reaches the teacher only when `pptx_checks.py` ends with 0. At most 2 rounds of fixing; if it still fails, do not deliver: return «## Necesita al docente» listing what is left, in plain words.
-3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, <new file>, <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. After checking the result (the same gate: `pptx_checks.py` ends with 0), back up the teacher's file with `backup.py save` and replace it.
+   - deliver through the [delivery gate](../../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/<Unit title>.pptx" "<material folder>/presentaciones/<Unit title>.pptx" --kind presentacion --fonts <fonts> --out-of-scope "<terms the unit does not teach>" --images <images>/index.json`. It runs every deck check (`pptx_checks.py`), the content and the language checks, and copies the deck only on «APROBADO»; the generators cannot write into the material folder;
+   - on «NO APROBADO», fix and rebuild the draft. **The checks are a gate, not advice (creator, 2026-10-26):** at most 2 rounds of fixing; if it still fails, do not deliver: return «## Necesita al docente» listing what is left, in plain words. A check that looks wrong (a false positive) is never skipped: say so to the teacher; fixing the check is the creator's job.
+3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, "<hidden>/drafts/<Unit title>.pptx", <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. Then the same gate with `--replace`: `deliver.py` backs up the teacher's file and replaces it only on «APROBADO».
 4. Keep the credits list in step with the images actually used.
 
 ## Images and icons

@@ -5,7 +5,7 @@ subagents of that session) and measures, for each component (the skill that was 
   consumption  tokens by kind and by model; the session cost in USD
   time         seconds of model and script work, without the time a person takes to answer
   retries      a failed tool call followed by another call of the same tool
-  rejections   a validator (check_pages, pptx_checks, diagnosis) that found a document breaking a rule
+  rejections   a validator (check_pages, pptx_checks, diagnosis, deliver) that found a document breaking a rule
   duplicates   the same command run again after it already worked (checking again is not one)
   repeated     a document built again after a validator rejected its previous build (the user's rejections come
                from the verdicts); built again after new content (a new RA part, or a new RA's text) it is the next
@@ -46,7 +46,7 @@ COMPONENTS = {
 OTHER = "otros"          # work outside any profe-nakama skill (startup, the harness, other skills)
 SYSTEM_PROMPT = re.compile(r"^\s*<(task-notification|system-reminder|local-command|command-|bash-)")
 # The plugin's validators: they end with an error when a document breaks a rule, so the component has to redo it.
-CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis)\.py\b")
+CHECK = re.compile(r"scripts/(?:check_pages|pptx_checks|diagnosis|deliver)\.py\b")
 # Work on the summary: its rules, its generator, or a path in its folder (resumen/ for the teacher, summary/ in the topic).
 SUMMARY = re.compile(r"references/summary\.md|scripts/summary_docx\.py|(?:^|[\s\"'/])(?:resumen|summary)/")
 NOT_A_MODEL = {"<synthetic>", "?"}       # records Claude Code writes for an API error
@@ -81,8 +81,9 @@ ANY_DOCUMENT = re.compile(r""""([^"]+\.(?:docx|pptx))"|'([^']+\.(?:docx|pptx))'|
 GENERATOR = re.compile(r"\b(?:anthology_docx|finish_anthology|practice_docx|questionnaire_docx|summary_docx|exam_docx|"
                        r"project_docx|teaching_plan_docx|presentation_pptx|pptx_merge|pptx_engine)\b|\bbuild_\w+\.py\b")
 # What the validators print when a document breaks a rule; the model often runs them from its own scripts, which end
-# well even when the check failed: check_pages «FALLA …», pptx_checks «<problem>: N», diagnosis «<category>: N hallazgo(s)».
-CHECK_FAILED = re.compile(r"(?m)^\s*(?:FALLA|FAIL)\b|^(?:Texto que no entra en su caja|Tamaño de letra menor al mínimo|"
+# well even when the check failed: check_pages «FALLA …», pptx_checks «<problem>: N», diagnosis «<category>: N hallazgo(s)»,
+# the delivery gate (deliver.py) and pptx_checks «NO APROBADO …».
+CHECK_FAILED = re.compile(r"(?m)^\s*(?:FALLA|FAIL|NO APROBADO)\b|^(?:Texto que no entra en su caja|Tamaño de letra menor al mínimo|"
                           r"Formas encimadas o fuera de la diapositiva|Contenido no centrado en su contenedor|"
                           r"Etiquetas fuera del borde de la pantalla|Términos fuera del alcance de la unidad|"
                           r"Elementos que entran «con anterior»): [1-9]\d*\s*$|^[^\n:]+: [1-9]\d* hallazgo\(s\)\s*$")

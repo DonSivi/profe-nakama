@@ -41,8 +41,8 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 
 1. Check the input gate per RA and gather what was really made.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/plan/`; the administrative values must match `assets/plan-catalogs.json`.
-3. Build with `scripts/teaching_plan_docx.py <spec.json> "<material folder>/planeamiento/Plan de práctica pedagógica.docx"`, then run `python3 scripts/language.py --check <file>`.
-4. Deliver it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire or a complementary practice, and why; for each blank RA, why it is blank and how to cover it.
+3. Build with `scripts/teaching_plan_docx.py <spec.json> "<hidden>/drafts/Plan de práctica pedagógica.docx"`.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md) (`python3 scripts/deliver.py <draft> "<material folder>/planeamiento/Plan de práctica pedagógica.docx" --kind planeamiento`), and on «APROBADO» give it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire or a complementary practice, and why; for each blank RA, why it is blank and how to cover it.
 5. Offer to review anything the teacher writes by hand in the blank cells, then hand back to luffy.
 
 ## Output

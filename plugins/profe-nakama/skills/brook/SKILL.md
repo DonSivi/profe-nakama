@@ -38,13 +38,13 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **In groups:** ask the teacher how many members per group and how many groups, one question at a time; one case per group (blueprint «How practices are proposed and built»).
 - **Headings exactly as the blueprint** (references/practice.md); there is no sample file.
 - **Scope fidelity:** every item uses only concepts traceable to a manifest row of the same theme, as the Antología teaches it.
-- **Before showing any practice,** run `scripts/check_pages.py <file.docx>`: no table split across pages, no gap over 15% left by a block that jumped pages, no page under 20% content.
+- **Before showing any practice,** it passes the [delivery gate](../luffy/references/workflow.md) (`scripts/deliver.py`, which runs `check_pages.py`, the language and the content checks): no table split across pages, no gap over 15% left by a block that jumped pages, no page under 20% content.
 
 ## Steps
 
 1. Propose three alternatives for the learning outcome, in step with its indicators, and stop. A rejection reason is for that round only.
-2. Write the chosen practice's spec (JSON) in the topic's hidden folder and build it with `scripts/practice_docx.py`.
-3. Run `scripts/check_pages.py` and `python3 scripts/language.py --check <file>` and `python3 scripts/content_checks.py <file>`; fix by content decisions, never by padding.
+2. Write the chosen practice's spec (JSON) in the topic's hidden folder and build it with `scripts/practice_docx.py` into `<hidden>/drafts/`.
+3. Deliver it with `python3 scripts/deliver.py <draft> "<material folder>/practicas/<file name>" --kind practica`; on «NO APROBADO» fix by content decisions, never by padding, and build again.
 4. Check it against the blueprint element by element, then show it and stop for approval.
 5. On approval, hand back to luffy.
 

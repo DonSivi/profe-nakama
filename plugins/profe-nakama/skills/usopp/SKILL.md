@@ -33,9 +33,9 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 
 1. For each theme of the approved learning outcome, write its ten questions with answers under «### Preguntas del tema N» in `book.md`, following [questions](references/questions.md).
 2. Build the questionnaire:
-   `python3 scripts/questionnaire_docx.py <book.md> "<material folder>/cuestionarios/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --school "<school>" [--crest <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferences/profile.json`)
-3. Run `scripts/check_pages.py <file>` and `python3 scripts/language.py --check <file>` and `python3 scripts/content_checks.py <file>`.
-4. Deliver it and hand back to luffy.
+   `python3 scripts/questionnaire_docx.py <book.md> "<hidden>/drafts/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --school "<school>" [--crest <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferences/profile.json`)
+3. Deliver through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/Cuestionario RA<n>.docx" "<material folder>/cuestionarios/Cuestionario RA<n>.docx" --kind cuestionario`; on «NO APROBADO» fix and build again.
+4. On «APROBADO», hand back to luffy.
 
 When robin changes a theme of the Antología after its questionnaire exists, review that theme's ten questions: keep the ones still answerable, propose rewording the rest, and change nothing without the teacher's approval.
 

@@ -87,6 +87,8 @@ def build(spec, group, out):
     doc.core_properties.title = f"Proyecto - Grupo {group['numero']} - {group['tema']}"
     doc.core_properties.subject = spec["unidad"]
     center_all(doc)
+    import topic
+    topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "proyecto")   # plugin version and document kind (spec S6)
