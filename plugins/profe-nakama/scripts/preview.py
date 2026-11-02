@@ -3,7 +3,7 @@
 It is an APPROXIMATION of PowerPoint, faithful enough to judge contrast, wrapping, centering, equal sizes and
 alignment. It never opens PowerPoint, Keynote, LibreOffice or Quick Look.
 
-Drawn: slide background (solid, linear and radial gradients), preset shapes (rect, roundRect, ellipse,
+Drawn: slide background (solid, linear and radial gradients, a picture: noise, blur or the design's own image), preset shapes (rect, roundRect, ellipse,
 round2SameRect, triangle, hexagon, chevron, diamond, cloud, flowChartOffpageConnector, arc, circularArrow),
 custom geometry, solid/gradient/pattern fills with alpha, outlines (solid and dashed), connectors with arrow heads,
 outer shadows and glows, group transforms, pictures (JPEG/PNG, including the PNG fallback of SVG icons, cropped to
@@ -469,8 +469,20 @@ def gradient_array(fill, w, h):
     return out
 
 
+def bg_image(slide):
+    """The slide's background picture (noise, blur or the design's own image), or None."""
+    blip = slide._element.find(P + "cSld/" + P + "bg/" + P + "bgPr/" + A + "blipFill/" + A + "blip")
+    if blip is None:
+        return None
+    return Image.open(io.BytesIO(slide.part.related_part(blip.get(RNS + "embed")).blob)).convert("RGB")
+
+
 def bg_color_at(slide, x, y):
     """Background colour (r, g, b) of the slide at design px (x, y)."""
+    img = bg_image(slide)
+    if img is not None:
+        return img.getpixel((int(min(img.width - 1, max(0, x * img.width / 1280))),
+                             int(min(img.height - 1, max(0, y * img.height / 720)))))
     bgpr = slide._element.find(P + "cSld/" + P + "bg/" + P + "bgPr")
     fill = fill_of(bgpr)
     if fill[0] == "solid":
@@ -853,6 +865,9 @@ def render_slide(slide, scale=1.5, ss=2):
         arr = gradient_array(fill, cv.W // 4, cv.H // 4)
         arr[..., 3] = 255
         cv.img = Image.fromarray(arr.astype("uint8")).resize((cv.W, cv.H), Image.BILINEAR)
+    picture = bg_image(slide)
+    if picture is not None:
+        cv.img = picture.resize((cv.W, cv.H), Image.LANCZOS).convert("RGBA")
     for lf in flatten(slide):
         if lf["group"]:
             continue

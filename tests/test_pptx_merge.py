@@ -35,8 +35,8 @@ class ImagesStage(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial", images=self.dir / "imagenes")
-        self.seq = [dict(key="plaza", tipo="contenido", titulo="La plaza", clics=0, auto="todo", recursos=["imagen"]),
-                    dict(key="texto", tipo="contenido", titulo="Sin foto", clics=0, auto="todo", recursos=[])]
+        self.seq = [dict(key="plaza", tipo="contenido", titulo="La plaza", clics=0, auto="todo", ra=1, recursos=["imagen"]),
+                    dict(key="texto", tipo="contenido", titulo="Sin foto", clics=0, auto="todo", ra=1, recursos=[])]
         ends = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)]
         closing = [dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
         self.builders = {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in ends + self.seq + closing}
@@ -59,6 +59,30 @@ class ImagesStage(unittest.TestCase):
         self.assertNotIn(e.PENDING, slide_xml(out, "La plaza"))
         self.assertEqual(slide_xml(out, "Sin foto"), slide_xml(self.teacher, "Sin foto"))
         self.assertEqual(mg.pending_keys(out, self.seq), set())
+
+
+    def test_slides_added_later_keep_a_rendered_base_background(self):
+        e.use_design(background=("n", "F4F1EA", 0.06), inverted=dict(background="203040", ink="FFFFFF"))
+        try:
+            teacher = self.dir / "ruido.pptx"
+            first = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)] + self.seq[1:] + \
+                [dict(key="ra2", tipo="seccion", titulo="Resultado de aprendizaje 2", clics=0),
+                 dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
+            mg.build_all(first, {**self.builders, "ra2": lambda sl, c: sl.title(c["titulo"])}, 1, teacher)
+            later = [dict(key="nueva", tipo="contenido", titulo="Nueva", clics=0, auto="todo", ra=2, recursos=["tabla"],
+                          fondo="invertido"),
+                     dict(key="otra", tipo="contenido", titulo="Otra", clics=0, auto="todo", ra=2, recursos=["diagrama"])]
+            builders = {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in later}
+            out = self.dir / "ruido-2.pptx"
+            mg.add(teacher, out, later, builders)
+            from pptx import Presentation
+            slides = list(Presentation(out).slides)
+            self.assertEqual([s.shapes.title.text if s.shapes.title else e.chk._title(s).text_frame.text
+                              for s in slides[2:4]], ["Nueva", "Otra"])
+            self.assertEqual(e.chk.preview.bg_color_at(slides[2], 600, 300), (32, 48, 64))
+            self.assertIsNotNone(e.chk.preview.bg_image(slides[3]))
+        finally:
+            e.use_design(background="FFFFFF", inverted=None)
 
 
 if __name__ == "__main__":

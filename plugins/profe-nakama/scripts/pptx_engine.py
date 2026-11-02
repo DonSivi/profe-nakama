@@ -35,6 +35,7 @@ import pptx_checks as chk
 PX = 9525
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 # ------------------------------------------------------------------ design system of the job
 class Design:
@@ -46,7 +47,8 @@ class Design:
         self.ink, self.soft_ink = "111111", "333333"            # main and body text colours
         self.accent = "444444"                                      # glow, arrows, frame dashes
         self.shadow_color = "141618"                                      # shadow colour
-        self.background = "FFFFFF"                                       # slide background (fill spec)
+        self.background = "FFFFFF"                                       # base background of every slide (fill or background spec)
+        self.inverted = None                       # inverted slides: the Design fields that change, e.g. {background, ink, soft_ink}
         self.photo_frame = "222222"                                  # photo bezel fill (fill spec)
         self.light = "F2F3F5"                                       # text on dark frames
         self.palette = []                                        # the design system's other colours (hex)
@@ -66,6 +68,10 @@ def use_design(fonts_dir=None, **tokens):
     for k, v in tokens.items():
         if not hasattr(D, k):
             raise ValueError(f"campo de diseño desconocido: {k}")
+        if k == "inverted" and v is not None:
+            unknown = [f for f in v if not hasattr(D, f) or f == "inverted"]
+            if unknown or "background" not in v:
+                raise ValueError(f"fondo invertido: necesita «background» y solo campos de diseño ({', '.join(unknown)})")
         setattr(D, k, Path(v) if k == "images" else v)
     if fonts_dir:
         chk.use_fonts(fonts_dir)
@@ -104,6 +110,82 @@ def fill_xml(spec):
         return (f'<a:pattFill xmlns:a="{A_NS}" prst="{spec[1]}"><a:fgClr>{_clr(spec[2])}</a:fgClr>'
                 f'<a:bgClr>{_clr(spec[3])}</a:bgClr></a:pattFill>')
     raise ValueError(spec)
+
+
+# ------------------------------------------------------------------ base background (slide-design.md, «Backgrounds»)
+BG_PX = (1920, 1080)          # rendered backgrounds: 1.5 pixels per design pixel
+BG_IMAGE = ("n", "d", "i")    # noise over a fill, soft blurred blobs over a fill, the design's own image
+_bg_cache = {}
+
+
+def _rgb(hex_):
+    return tuple(int(hex_[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _fill_array(spec, w, h):
+    """A solid or gradient fill spec drawn as an (h, w, 3) float array."""
+    import math
+    import numpy as np
+    if isinstance(spec, str):
+        spec = ("s", spec)
+    if spec[0] == "s":
+        return np.ones((h, w, 3)) * np.array(_rgb(spec[1]), float)
+    y, x = np.mgrid[0:h, 0:w]
+    if spec[0] == "l":
+        a = math.radians(spec[1])
+        t = x / w * math.cos(a) + y / h * math.sin(a)
+        stops = spec[2]
+    elif spec[0] == "r":
+        l, t_, _r, _b = spec[2] if len(spec) > 2 else (50000, 50000, 50000, 50000)
+        t = np.hypot(x / w - l / 100000, y / h - t_ / 100000)
+        stops = spec[1]
+    else:
+        raise ValueError(f"fondo: {spec[0]} no sirve de base (sólido o degradado)")
+    t = (t - t.min()) / max(t.max() - t.min(), 1e-9)
+    pos = [p / 100 for p, _h, _a in stops]
+    return np.stack([np.interp(t, pos, [_rgb(hx)[ch] for _p, hx, _a in stops]) for ch in range(3)], axis=-1)
+
+
+def render_background(spec):
+    """JPEG bytes of a background spec that is drawn as an image (BG_IMAGE): ("n", base, amount) grain of strength
+    amount (0-1) over a solid or gradient base; ("d", base, [(x, y, r, hex, alpha)...], blur) soft colour blobs
+    (design px) blurred over the base; ("i", path) the design's own image (texture, shapes), stretched to the slide."""
+    key = repr(spec)
+    if key in _bg_cache:
+        return _bg_cache[key]
+    import numpy as np
+    from PIL import ImageDraw, ImageFilter
+    w, h = BG_PX
+    k = w / 1280
+    if spec[0] == "n":
+        arr = _fill_array(spec[1], w, h)
+        grain = np.random.default_rng(7).normal(0, spec[2] * 255, (h, w, 1))
+        img = Image.fromarray(np.clip(arr + grain, 0, 255).astype("uint8"))
+    elif spec[0] == "d":
+        img = Image.fromarray(_fill_array(spec[1], w, h).astype("uint8"))
+        for x, y, r, hex_, alpha in spec[2]:      # only the mask is blurred, so no dark halo creeps in
+            mask = Image.new("L", (w, h), 0)
+            ImageDraw.Draw(mask).ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=int(alpha * 255))
+            img = Image.composite(Image.new("RGB", (w, h), _rgb(hex_)), img, mask.filter(ImageFilter.GaussianBlur(spec[3] * k)))
+    elif spec[0] == "i":
+        img = Image.open(spec[1]).convert("RGB").resize((w, h), Image.LANCZOS)
+    else:
+        raise ValueError(spec)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=92)
+    _bg_cache[key] = buf.getvalue()
+    return _bg_cache[key]
+
+
+def background_xml(part, spec):
+    """The <p:bg> of a slide or master part: a fill, or a rendered background embedded once per package."""
+    if not isinstance(spec, str) and spec is not None and spec[0] in BG_IMAGE:
+        _img, rid = part.get_or_add_image_part(io.BytesIO(render_background(spec)))
+        fill = (f'<a:blipFill xmlns:a="{A_NS}" xmlns:r="{R_NS}" dpi="0" rotWithShape="1"><a:blip r:embed="{rid}"/>'
+                f'<a:srcRect/><a:stretch><a:fillRect/></a:stretch></a:blipFill>')
+    else:
+        fill = fill_xml(spec)
+    return etree.fromstring(f'<p:bg xmlns:p="{P_NS}"><p:bgPr>{fill}<a:effectLst xmlns:a="{A_NS}"/></p:bgPr></p:bg>')
 
 
 def line_xml(spec, head=False):
@@ -204,7 +286,8 @@ OFFICE_HIGHLIGHTS = {"FFFF00", "00FFFF", "FF00FF", "00FF00", "0000FF", "FF0000",
 
 def palette_colors():
     """Every colour of the job's design system, as upper-case hex."""
-    tokens = [D.ink, D.soft_ink, D.accent, D.shadow_color, D.light, D.background, D.photo_frame, *D.palette]
+    tokens = [D.ink, D.soft_ink, D.accent, D.shadow_color, D.light, D.background, D.photo_frame, *D.palette,
+              *(D.inverted or {}).values()]
     return {t.upper() for t in tokens if isinstance(t, str) and re.fullmatch(r"[0-9A-Fa-f]{6}", t)}
 
 
@@ -486,18 +569,16 @@ class Deck:
         cSld = self.prs.slide_master._element.find(qn("p:cSld"))
         for bg in cSld.findall(qn("p:bg")):
             cSld.remove(bg)
-        cSld.insert(0, self._bg())
+        cSld.insert(0, background_xml(self.prs.slide_master.part, D.background))
         self.images = []      # (n diapositiva, clave, 'foto'|'pendiente')
         self.frames = {}      # clave pendiente -> (ancho, alto) del marco en px de diseño
         self.records = []
 
-    @staticmethod
-    def _bg():
-        return etree.fromstring(f'<p:bg xmlns:p="{P_NS}"><p:bgPr>{fill_xml(D.background)}<a:effectLst xmlns:a="{A_NS}"/></p:bgPr></p:bg>')
-
     def new_slide(self):
+        """A blank slide on the current background (D.background: the base one, or the inverted one while an
+        inverted slide is being built)."""
         s = self.prs.slides.add_slide(self.prs.slide_layouts[6])
-        s._element.find(qn("p:cSld")).insert(0, self._bg())
+        s._element.find(qn("p:cSld")).insert(0, background_xml(s.part, D.background))
         return s
 
 
@@ -535,8 +616,17 @@ RESOURCES = "recursos: "   # prefix of a slide's internal name that lists its re
 class Sl:
     """Una diapositiva: formas, título, grupos de clic."""
 
+    _saved = None    # the design tokens an inverted slide replaced, until its finalize (or the next slide)
+
     def __init__(self, deck, spec, n):
         self.deck, self.spec, self.n = deck, spec, n
+        Sl._restore()
+        if spec.get("fondo") == "invertido":
+            if not D.inverted:
+                raise ValueError(f"{spec['key']}: fondo invertido sin «inverted» en el diseño")
+            Sl._saved = {k: getattr(D, k) for k in D.inverted}
+            for k, v in D.inverted.items():
+                setattr(D, k, v)
         self.s = deck.new_slide()
         self.sh = self.s.shapes
         self.steps = []      # pasos listados, en orden de lectura
@@ -557,6 +647,13 @@ class Sl:
     def then(self, *objs, kind=None):
         """An explanatory step that appears automatically after the element it explains."""
         self.click(*objs, kind=kind, after=True)
+
+    @staticmethod
+    def _restore():
+        if Sl._saved:
+            for k, v in Sl._saved.items():
+                setattr(D, k, v)
+        Sl._saved = None
 
     @property
     def clicks(self):
@@ -670,6 +767,7 @@ class Sl:
         assert len(seen) == len(set(seen)), f"{self.spec['key']}: forma en dos pasos"
         self.final_steps = out
         self._record_resources()
+        Sl._restore()
         add_transition(self.s, "med" if self.spec["tipo"] in ("portada", "seccion", "despedida") else "fast")
         if out:
             add_builds(self.s, out)
@@ -677,13 +775,18 @@ class Sl:
     def _record_resources(self):
         """Writes the slide's declared resources (spec «recursos») where the deck checks read them: the slide's
         internal name, which the teacher never sees. A content slide must declare them; cards and chips name their
-        design («tarjetas:invertida», «chips:contorno»), and «candidato» marks content that could have gone in chips."""
+        design («tarjetas:invertida», «chips:contorno»), and «candidato» marks content that could have gone in chips.
+        The learning outcome («ra:N») and an inverted background («fondo:invertido») go first."""
         res = self.spec.get("recursos")
+        content = self.spec["tipo"] == "contenido"
         if res is None:
-            if self.spec["tipo"] == "contenido":
+            if content:
                 raise ValueError(f"{self.spec['key']}: falta «recursos» (los recursos que usa la diapositiva)")
             return
-        res = [r.strip().lower() for r in res]
+        if content and not self.spec.get("ra"):
+            raise ValueError(f"{self.spec['key']}: falta «ra» (el número del resultado de aprendizaje)")
+        res = ([f"ra:{self.spec['ra']}"] if content else []) + \
+            (["fondo:invertido"] if self.spec.get("fondo") == "invertido" else []) + [r.strip().lower() for r in res]
         bare = [r for r in res if r in ("tarjetas", "chips")]
         if bare:
             raise ValueError(f"{self.spec['key']}: {bare[0]} sin diseño (p. ej. «{bare[0]}:invertida»)")
