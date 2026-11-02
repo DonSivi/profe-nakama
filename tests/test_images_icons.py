@@ -153,6 +153,19 @@ class Commons(unittest.TestCase):
     def tearDown(self):
         il.get = self.original
 
+    def test_search_by_words_keeps_only_free_licences_in_a_contact_sheet(self):
+        page = lambda i, title, lic: {"index": i, "title": title, "imageinfo": [{
+            "url": "https://upload.wikimedia.org/x.jpg", "thumburl": "https://upload.wikimedia.org/x300.jpg",
+            "descriptionurl": f"https://commons.wikimedia.org/wiki/{title}", "width": 3000, "height": 2000,
+            "extmetadata": {"LicenseShortName": {"value": lic}}}]}
+        jpg = local_jpg()
+        il.get = lambda url, binary=False, headers=None: jpg.read_bytes() if binary else {"query": {"pages": {
+            "7": page(1, "File:Plaza.jpg", "CC BY 4.0"), "8": page(2, "File:Feria.jpg", "CC BY-NC 2.0")}}}
+        il.commons_search("plaza", "plaza de pueblo", self.folder)
+        cands = json.loads((self.folder / "candidates" / "plaza.json").read_text())
+        self.assertEqual([c["id"] for c in cands], ["File:Plaza.jpg"])
+        self.assertTrue((self.folder / "candidates" / "plaza.png").exists())
+
     def test_download_by_name_records_author_and_licence(self):
         il.commons("plaza", "File:A.jpg", self.folder)
         entry = json.loads((self.folder / "index.json").read_text())["plaza"]

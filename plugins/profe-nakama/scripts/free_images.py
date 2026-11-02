@@ -16,6 +16,8 @@ Usage:
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png
   python3 free_images.py unsplash-download <clave> <id_de_foto> <carpeta>
       calls download_location (required by the Unsplash API guidelines) and downloads the photo
+  python3 free_images.py commons-search <clave> "<consulta>" <carpeta> [n]
+      saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
   python3 free_images.py commons <clave> "File:<nombre en Wikimedia Commons>" <carpeta>
   python3 free_images.py direct <clave> <url> <carpeta> --page <url> --author "<autor>" --license CC0 --title "<título>"
       never for Unsplash photos: those only through the teacher's key (unsplash-search, unsplash-download)
@@ -200,6 +202,26 @@ def commons(key, title, folder):
                  origen="wikimedia"))
 
 
+def commons_search(key, query, folder, n=12):
+    """Search Wikimedia Commons by words (photos only, free licences, big enough) into a numbered contact sheet;
+    the chosen one is downloaded with commons(<clave>, <id>, <carpeta>), the id being its file name."""
+    q = {"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{query} filetype:bitmap",
+         "gsrnamespace": 6, "gsrlimit": n, "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 300}
+    pages = sorted(get(COMMONS + "?" + urllib.parse.urlencode(q)).get("query", {}).get("pages", {}).values(),
+                   key=lambda p: p.get("index", 0))
+    cands = []
+    for page in pages:
+        ii = (page.get("imageinfo") or [{}])[0]
+        md = ii.get("extmetadata", {})
+        lic = md.get("LicenseShortName", {}).get("value", "")
+        if not ii or not free_license(lic) or not big_enough(ii.get("width") or 0, ii.get("height") or 0):
+            continue
+        cands.append(dict(id=page["title"], desc=page["title"][5:95], w=ii.get("width") or 0, h=ii.get("height") or 0,
+                          licencia=lic, pagina=ii.get("descriptionurl", ""), small=ii.get("thumburl") or ii["url"]))
+    contact_sheet(folder, key, cands)
+    print(f"{key}: {len(cands)} candidatos con licencia libre")
+
+
 # ------------------------------------------------------------------ a direct link with a free licence
 def direct(key, url, folder, page, author, license, title, license_url=""):
     if re.search(r"(^|[/.])unsplash\.com/", url) or re.search(r"(^|[/.])unsplash\.com/", page):
@@ -223,6 +245,8 @@ def main(argv):
         unsplash_search(args[0], args[1], args[2], args[3] if len(args) > 3 else "landscape", int(args[4]) if len(args) > 4 else 12)
     elif cmd == "unsplash-download":
         unsplash_download(args[0], args[1], args[2])
+    elif cmd == "commons-search":
+        commons_search(args[0], args[1], args[2], int(args[3]) if len(args) > 3 else 12)
     elif cmd == "commons":
         commons(args[0], args[1], args[2])
     elif cmd == "direct":
