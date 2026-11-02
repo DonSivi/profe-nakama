@@ -70,7 +70,7 @@ Read each file when its stage starts, not all at once.
 ## Known failures (deck)
 
 - Cards or cells with the same fill as the background; text that does not fit (a word broken inside a pill); parallel cards of different sizes or internal layout; badge numbers and icons off-centre; mixed or pixelated icons.
-- Title + intro left alone waiting for a click; one click per chip in a long series; an explanatory banner behind a click; a statistic without saying «of what».
+- Title + intro left alone waiting for a click; several elements with text to explain sharing one click; an explanatory banner behind a click; a statistic without saying «of what».
 - Unexplained acronyms; photos that do not show the subject of the title; examples that cannot be explained at first sight; invented authorities; every example set in a school.
 - Building the whole deck at once repeats the same design and animation errors across dozens of slides (step 3).
 - **Complete unit review (creator, 2026-10-20; 24 rejections):** each is now a rule in [diseño de diapositivas](references/slide-design.md), [contenido y aprobación](references/content-and-approval.md) or [animación y revisión](references/animation-and-review.md); `scripts/pptx_checks.py` checks the measurable ones.

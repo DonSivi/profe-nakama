@@ -44,7 +44,7 @@ The user called this "the most generic design in the universe" and "horrible". N
 ## Phase 2: the chosen direction, ten template slides
 
 Only after the user picks a direction, show it in at least these slides, in this order, all designed in its language. The proposal is about seeing the design and its variants: use short generic texts related to the topic (no lorem ipsum), mark any chart values "Datos ilustrativos", and do not decorate slides with curriculum category labels:
-1. **Portada:** unit title, course/level.
+1. **Portada:** only the unit of study (the literal unit title) and the teacher's name, as [slide design](slide-design.md) «Cover» says; never the course, level, specialty or school.
 2. **Título de sección:** like a cover, opens a theme inside the deck.
 3. **Contenido:** TEXT ONLY, for concepts or explanations worth reading as prose. Creative through typography alone (scale contrast, editorial or asymmetric composition, a large lead sentence, weight and color within the palette, generous whitespace), but no bullets, lists, images, charts, timelines, icons, labels, tags or decorative shapes; only the direction's own base background.
 4. **Contenido con viñetas:** a concept explained as points plus a worked example.
