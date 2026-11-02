@@ -9,6 +9,9 @@ agent opens for them with unsplash_key.py) or, for maintainers, the environment 
 never printed, written elsewhere or shown in the conversation.
 
 Usage:
+  python3 free_images.py search <clave> "<consulta>" <carpeta> [--bank unsplash|openverse|commons]
+      the way to search: the first available bank (Unsplash only with the teacher's key, then Openverse, then
+      Wikimedia Commons), at most 2 searches per photo; a failing bank exits 3 and names the next one to offer
   python3 free_images.py openverse-search <clave> "<consulta>" <carpeta> [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
   python3 free_images.py openverse-download <clave> <id> <carpeta>
@@ -51,7 +54,7 @@ def free_license(lic):
 
 
 def get(url, binary=False, headers=None):
-    for i in range(5):
+    for i in range(2):      # two tries at most, then stop and tell the teacher: never retries in the background
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=60) as r:
                 data = r.read()
@@ -222,6 +225,47 @@ def commons_search(key, query, folder, n=12):
     print(f"{key}: {len(cands)} candidatos con licencia libre")
 
 
+# ------------------------------------------------------------------ one search per photo, bank by bank
+BANKS = ("unsplash", "openverse", "commons")
+BANK_NAMES = {"unsplash": "Unsplash", "openverse": "Openverse", "commons": "Wikimedia Commons"}
+MAX_SEARCHES = 2      # per photo: then the frame stays empty with its description and the teacher is told
+
+
+def banks():
+    """The banks in their order: Unsplash only with the teacher's key, then Openverse, then Wikimedia Commons."""
+    return [b for b in BANKS if b != "unsplash" or unsplash_key()]
+
+
+def search(key, query, folder, bank=None):
+    """Searches one photo in one bank (the first available unless named). A failing bank is never retried nor
+    replaced in silence: it exits 3 naming the next bank to offer the teacher. A third search of a photo is refused."""
+    order = banks()
+    bank = bank or order[0]
+    if bank not in order:
+        raise SystemExit(f"{BANK_NAMES.get(bank, bank)} no está disponible" +
+                         (": Unsplash solo con la clave del docente." if bank == "unsplash" else "."))
+    log_path = Path(folder) / "candidates" / "searches.json"
+    log = json.loads(log_path.read_text(encoding="utf8")) if log_path.exists() else {}
+    done = log.get(key, [])
+    if len(done) >= MAX_SEARCHES:
+        raise SystemExit(f"Tope de {MAX_SEARCHES} búsquedas para «{key}»: la imagen queda vacía con su descripción; "
+                         "avisale al docente.")
+    run = {"unsplash": unsplash_search, "openverse": openverse_search, "commons": commons_search}[bank]
+    try:
+        run(key, query, folder)
+    except (Exception, SystemExit) as err:
+        rest = order[order.index(bank) + 1:]
+        offer = (f"ofrecele buscar en {BANK_NAMES[rest[0]]} (--bank {rest[0]})." if rest else
+                 "fallaron todos los bancos: la imagen queda vacía con su descripción; avisale al docente.")
+        print(f"{BANK_NAMES[bank]} no respondió ({str(err)[:120]}). Avisale al docente y {offer}")
+        return 3
+    done.append(dict(bank=bank, query=query))
+    log[key] = done
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf8")
+    return 0
+
+
 # ------------------------------------------------------------------ a direct link with a free licence
 def direct(key, url, folder, page, author, license, title, license_url=""):
     if re.search(r"(^|[/.])unsplash\.com/", url) or re.search(r"(^|[/.])unsplash\.com/", page):
@@ -237,6 +281,8 @@ def main(argv):
     if not argv:
         print(__doc__.split("\n\n")[2]); return 2
     cmd, args = argv[0], argv[1:]
+    if cmd == "search":
+        return search(args[0], args[1], args[2], _opt(args, "--bank", None))
     if cmd == "openverse-search":
         openverse_search(args[0], args[1], args[2], int(args[3]) if len(args) > 3 else 12)
     elif cmd == "openverse-download":

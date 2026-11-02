@@ -2,12 +2,14 @@
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
+import io
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "plugins" / "profe-nakama" / "scripts"
@@ -170,6 +172,60 @@ class Commons(unittest.TestCase):
         il.commons("plaza", "File:A.jpg", self.folder)
         entry = json.loads((self.folder / "index.json").read_text())["plaza"]
         self.assertEqual((entry["autor"], entry["licencia"]), ("Eva Ruiz", "CC BY-SA 4.0"))
+
+
+class Search(unittest.TestCase):
+    """One search per photo through the banks in order, never retried in silence, at most two per photo."""
+
+    def setUp(self):
+        self.folder, self.calls = Path(tempfile.mkdtemp()), []
+        self.originals = {n: getattr(il, n) for n in ("unsplash_key", "unsplash_search", "openverse_search", "commons_search")}
+        for bank in ("unsplash", "openverse", "commons"):
+            setattr(il, f"{bank}_search", lambda key, q, folder, bank=bank: self.calls.append(bank))
+        il.unsplash_key = lambda: None
+
+    def tearDown(self):
+        for n, f in self.originals.items():
+            setattr(il, n, f)
+
+    def failing(self, bank):
+        def fail(key, q, folder):
+            raise SystemExit("No se pudo descargar: https://api.example")
+        setattr(il, f"{bank}_search", fail)
+
+    def test_without_the_key_the_first_bank_is_openverse(self):
+        self.assertEqual(il.search("plaza", "plaza", self.folder), 0)
+        self.assertEqual(self.calls, ["openverse"])
+
+    def test_with_the_key_the_first_bank_is_unsplash(self):
+        il.unsplash_key = lambda: "clave"
+        il.search("plaza", "plaza", self.folder)
+        self.assertEqual(self.calls, ["unsplash"])
+
+    def test_unsplash_without_the_key_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "Unsplash solo con la clave"):
+            il.search("plaza", "plaza", self.folder, "unsplash")
+
+    def test_a_failing_bank_stops_and_names_the_next_one_without_trying_it(self):
+        self.failing("openverse")
+        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(il.search("plaza", "plaza", self.folder), 3)
+        self.assertIn("Openverse no respondió", out.getvalue())
+        self.assertIn("ofrecele buscar en Wikimedia Commons (--bank commons)", out.getvalue())
+        self.assertEqual(self.calls, [])
+
+    def test_when_the_last_bank_fails_the_image_stays_empty(self):
+        self.failing("commons")
+        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(il.search("plaza", "plaza", self.folder, "commons"), 3)
+        self.assertIn("fallaron todos los bancos: la imagen queda vacía", out.getvalue())
+
+    def test_a_third_search_of_the_same_photo_is_refused(self):
+        il.search("plaza", "plaza", self.folder)
+        il.search("plaza", "plaza de pueblo", self.folder, "commons")
+        with self.assertRaisesRegex(SystemExit, "Tope de 2 búsquedas para «plaza»"):
+            il.search("plaza", "plaza central", self.folder)
+        self.assertEqual(self.calls, ["openverse", "commons"])
 
 
 class UnsplashKey(unittest.TestCase):
