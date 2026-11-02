@@ -81,7 +81,7 @@ Most of the points go to block 1 (fast to grade); block 2 always exists but stay
 - **Tables (creator, 2026-10-20):** any column holding a number, a short word («Sí», «No») or a single letter is centred; every scoring table (checklist of criteria and points, distribution of points) ends with a «Total» row with the sum.
 - Before the answer sheet, on its own page, the distribution: which instrument (part) covers which learning outcomes and with how many points, and the points per learning outcome.
 - At the end, on a separate page, the answer sheet with the exam solved: every answer strictly valid and complete, on the pages it needs, never shortened ([shared documents](../../luffy/references/shared-documents.md) «Correct answers»).
-- Answers must be unambiguous: a short or case answer may be worded differently by different students, but a question must never admit two different correct answers (that would be appealable).
+- Answers must be unambiguous: a short or case answer may be worded differently by different students, but a question must never admit two different correct answers (that would be appealable). The list of valid answers of other documents never applies to the exam (creator, 2026-11-01).
 
 ### Report to the creator (development mode)
 

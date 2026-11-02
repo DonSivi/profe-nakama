@@ -47,6 +47,7 @@ Every answer page or answer sheet (practice, exam, questionnaire, project): «Na
 - Each answer is the correct one, complete and exact, for the teacher to compare with; never «a reference model» nor «another correct answer is also valid».
 - No page limit: answers are never shortened or summarised to fit a page.
 - When a question or case admits several correct answers, the answer sheet gives the list of the valid answers for it: «si esto es así necesito que en la hoja de respuestas para esa pregunta me des una lista de respuestas válidas». Never one example with «otras también valen».
+- **The exam is the exception (creator, 2026-11-01):** it admits no ambiguity, so every question has one valid answer, never a list. In short answers and cases the student may say the same in other words, but the essence is unique; in «selección única» and «asocie», with even more reason ([exam](../../zoro/references/exam.md)).
 
 ## No drawing (creator, 2026-10-25)
 
