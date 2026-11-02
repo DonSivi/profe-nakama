@@ -87,7 +87,7 @@ Page break. The correct answer for every item, numbered like the exercises, deri
 ## Varying the answer format
 
 Vary the answer format between practices; never copy the previous practice's mechanics just because they were approved. When proposing the three alternatives, choose the format that fits the content, for example:
-- «Asocie» (column A vs column B) for definitions and concepts;
+- «Asocie» (column A vs column B) for definitions and concepts, in the exam's matching format (creator, 2026-11-01): concepts with a symbol, descriptions without letters, each with its parenthesis ([exam](../../zoro/references/exam.md) «Correspondencia»). The item gives only the correct pairs in `correspondencia` ([[concept, description]…], at most 5); the generator draws the symbols, shuffles and writes the answer;
 - a numbered list of statements plus a sorting table with one blank column per category (`lista` + `tabla` with empty rows), where the student writes each number under its category (user's choice for Practice 3, 2026-10-11);
 - a table with a blank column to complete (Practice 2);
 - short written answers on lines: at least 2 lines per written question, more when the answer needs them, and air after the last line before the next question; no lines in a space to build a database model, an entity-relationship diagram, a network or flow diagram, database tables, binary conversion tables or a chart, where lines get in the way (`construir` in the spec: the height of a blank frame) (creator, 2026-11-01): «por defecto el mínimo debería ser 2 guiones», «hay que dejar aire siempre». `practice_docx.py` refuses a written question with fewer than 2 lines and no declared space to build.

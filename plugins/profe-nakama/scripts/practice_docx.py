@@ -12,6 +12,7 @@ space to build («construir»: height in inches of a blank frame, for a diagram,
 """
 import copy
 import json
+import random
 import re
 import sys
 from pathlib import Path
@@ -149,7 +150,7 @@ def case_lines(text):
 
 def written(item):
     """A question answered on lines (no table, no options)."""
-    return not item.get("tabla") and not item.get("opciones")
+    return not item.get("tabla") and not item.get("opciones") and not item.get("correspondencia")
 
 
 def check_practice(spec):
@@ -273,11 +274,35 @@ def _rubric(doc, rows, total, size):
     return table
 
 
+SYMBOLS = "%$@*#"
+
+
+def correspondence(pairs, rng=random):
+    """A matching item from its correct pairs [[concept, description], ...] (creator, 2026-10-25): column A shows each
+    concept with a random symbol («* - Confidencialidad»), column B the descriptions shuffled and without letters,
+    each with its parenthesis right next to it. Returns (rows, answer): the answer is the symbols in description
+    order («$, %, #»). At most 5 concepts, one per symbol."""
+    if len(pairs) > len(SYMBOLS):
+        raise ValueError(f"correspondencia de {len(pairs)} conceptos: máximo {len(SYMBOLS)}, uno por símbolo")
+    symbols = rng.sample(SYMBOLS, len(pairs))
+    order = list(range(len(pairs)))
+    rng.shuffle(order)
+    rows = [[f"{symbols[i]} - {pairs[i][0]}", "(       )", pairs[order[i]][1]] for i in range(len(pairs))]
+    return rows, ", ".join(symbols[j] for j in order)
+
+
+def correspondence_table(doc, pairs, heads=("Columna A", "", "Columna B")):
+    """Draws a matching item and returns its answer; the parentheses sit right-aligned, next to column B."""
+    rows, answer = correspondence(pairs)
+    answer_table(doc, {"encabezados": list(heads), "filas": rows, "anchos": [1.9, 0.7, 4.3], "alinear": "lrl"})
+    return answer
+
+
 def answer_table(doc, spec):
     """Table to complete: given columns filled, the remaining columns left blank for the student
     (rows given as [] are fully blank, e.g. a sorting table with one column per category).
 
-    spec = {"encabezados": [...], "filas": [[...], ...], "anchos": [inches, ...]}
+    spec = {"encabezados": [...], "filas": [[...], ...], "anchos": [inches, ...], optional "alinear": "lrl"}
     """
     heads = spec["encabezados"]
     table = doc.add_table(rows=1, cols=len(heads))
@@ -297,9 +322,11 @@ def answer_table(doc, spec):
         if spec.get("alto_fila"):
             # Room to write by hand in cells the student completes.
             row.height = Inches(spec["alto_fila"])
-        for cell, v, w in zip(row.cells, list(values) + [""] * (len(heads) - len(values)), widths):
+        align = spec.get("alinear", "l" * len(heads))     # per column: l, r or c
+        for col, (cell, v, w) in enumerate(zip(row.cells, list(values) + [""] * (len(heads) - len(values)), widths)):
             cell.width = w
-            p = cell.paragraphs[0]; p.alignment = L
+            p = cell.paragraphs[0]
+            p.alignment = {"l": L, "r": WD_ALIGN_PARAGRAPH.RIGHT, "c": C}[align[col]]
             p.paragraph_format.space_before = Pt(4); p.paragraph_format.space_after = Pt(4)
             add_runs(p, v)
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
@@ -485,7 +512,9 @@ def build(spec, out):
                 # Numbered list the student sorts into the table below (by number).
                 p = keep(para(doc, f"{n}. {text}", align=L, after=TABLE_AIR if n == len(entries) else 2))
                 p.paragraph_format.left_indent = Inches(0.3)
-            if item.get("opciones"):
+            if item.get("correspondencia"):
+                item["respuesta"] = correspondence_table(doc, item["correspondencia"])
+            elif item.get("opciones"):
                 options_row(doc, item["opciones"])
             elif item.get("tabla"):
                 if entries and all(not r for r in item["tabla"]["filas"]):

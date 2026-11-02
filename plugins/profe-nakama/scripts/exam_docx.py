@@ -22,7 +22,7 @@ from page_footer import empty_footer, page_bar
 from header import base_document, set_crest
 from docx.enum.section import WD_SECTION
 import datetime
-from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, check_drawing, keep,
+from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, check_drawing, correspondence_table, keep,
                            keep_table, new_page, page_break, para, set_font, shade, word_box)
 from practice_docx import rubric_table as shared_rubric
 from language import spanish
@@ -185,9 +185,11 @@ def build(spec, out):
                     if k < len(it["opciones"]) - 1:
                         keep(p)
         elif t == "correspondencia":
-            # MEP: one parenthesis per statement, aligned vertically between the two identified columns.
-            answer_table(doc, {"encabezados": part.get("columnas", ["Columna A", "", "Columna B"]),
-                               "filas": [[a, "(       )", b] for a, b in part["filas"]], "anchos": [1.9, 0.7, 4.3]})
+            # Concepts with a random symbol, descriptions without letters (creator, 2026-10-25).
+            try:
+                part["respuesta"] = correspondence_table(doc, part["filas"], part.get("columnas", ["Columna A", "", "Columna B"]))
+            except ValueError as exc:
+                sys.exit(str(exc))
         elif t == "identificacion":
             keep(para(doc, after=0)).add_run().add_picture(part["imagen"], width=Inches(part.get("ancho", 6.5)))
             if part.get("lista"):   # only at easy difficulty (exam.md)
