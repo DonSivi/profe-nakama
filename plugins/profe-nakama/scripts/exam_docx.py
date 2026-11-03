@@ -130,7 +130,25 @@ def rubric_table(doc, crit, levels):
     keep_table(table)
 
 
-def build(spec, out):
+def figure_width(doc, part):
+    """Inches for the identification figure: as wide as the text, so its labels can be read (Beta 2026-11-03: «la
+    figura no está ocupando el 100% del ancho … casi no se lee esa letra de la figura»); narrower only as much as
+    it takes for the figure, the instructions and the answer table to fit on one page, never under the width the
+    spec gives."""
+    from PIL import Image
+    sec = doc.sections[0]
+    text_width = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
+    text_height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400
+    with Image.open(part["imagen"]) as im:
+        ratio = im.height / im.width
+    # What shares the page with it: the part heading and its instructions (about 4 lines), the air around the
+    # figure and the answer table (a heading row and one 0.35 in row per answer).
+    others = (4 * 0.21 + 2 * TABLE_AIR / 72) + 0.3 + 0.35 * len(part["respuestas"]) + 0.3
+    fits = (text_height - others) / ratio
+    return max(part.get("ancho", text_width), min(text_width, fits))
+
+
+def build(spec, out, narrower=0.0):
     check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
         [part.get("respuesta") for part in spec["partes"] if part["tipo"] == "ejecucion"]
@@ -187,7 +205,7 @@ def build(spec, out):
         if part["tipo"] in ("seleccion", "correspondencia", "identificacion") and "1 punto" not in instruction:
             # Block 1: the instructions always state the value of each correct answer.
             instruction = instruction.rstrip() + " Cada respuesta correcta vale 1 punto."
-        keep(para(doc, f"**Instrucciones:** {instruction}", after=TABLE_AIR if part["tipo"] == "correspondencia" else 6))
+        keep(para(doc, f"**Instrucciones:** {instruction}", after=TABLE_AIR if part["tipo"] in ("correspondencia", "identificacion") else 6))
         t = part["tipo"]
         if t == "seleccion":
             for it in part["items"]:
@@ -205,7 +223,9 @@ def build(spec, out):
             except ValueError as exc:
                 sys.exit(str(exc))
         elif t == "identificacion":
-            keep(para(doc, after=0)).add_run().add_picture(part["imagen"], width=Inches(part.get("ancho", 6.5)))
+            picture = keep(para(doc, align=C, after=0))
+            width = max(part.get("ancho", 0), figure_width(doc, part) - narrower)
+            picture.add_run().add_picture(part["imagen"], width=Inches(width))
             if part.get("lista"):   # only at easy difficulty (exam.md)
                 keep(para(doc, part["pregunta_lista"], before=6, after=6))
                 word_box(doc, part["lista"])
@@ -300,10 +320,34 @@ def build(spec, out):
     return rows, per_ra
 
 
+def build_fitted(spec, out):
+    """Build the exam with its identification figures as wide as possible: from the text width down, 0.25 in at a
+    time and never under the spec's width, the first width whose pages pass check_pages (Beta 2026-11-03: the
+    figure grows so it can be read, and shrinks only as much as it takes to fit). Else the widest, for the delivery
+    gate to report."""
+    import contextlib, copy, io, random
+    from check_pages import check
+    shuffle = random.getstate()   # every try shuffles the matching columns the same way
+    figures = [p for p in spec["partes"] if p["tipo"] == "identificacion"]
+    # Enough steps to reach the narrowest given width from any text width (a Letter page is at most 8.5 in wide).
+    steps = 1 + int((8.5 - min((p.get("ancho", 0) for p in figures), default=8.5)) / 0.25) if figures else 1
+    for k in range(steps):
+        random.setstate(shuffle)
+        result = build(copy.deepcopy(spec), out, narrower=0.25 * k)
+        if not figures:
+            return result
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, problems = check(out, "examen")
+        if not problems:
+            return result
+    random.setstate(shuffle)
+    return build(spec, out)
+
+
 if __name__ == "__main__":
     with open(sys.argv[1], encoding="utf-8") as fh:
         spec = json.load(fh)
-    rows, per_ra = build(spec, sys.argv[2])
+    rows, per_ra = build_fitted(spec, sys.argv[2])
     for r in rows:
         print(" | ".join(r))
     print("Por RA: " + ", ".join(f"RA {r}: {v}" for r, v in sorted(per_ra.items())))

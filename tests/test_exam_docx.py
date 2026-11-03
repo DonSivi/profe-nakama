@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "plugins" / "profe-nakama" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+from docx import Document  # noqa: E402
+from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: E402
+from docx.oxml.ns import qn  # noqa: E402
+
 
 def paragraphs(path):
     xml = zipfile.ZipFile(path).read("word/document.xml").decode()
@@ -105,6 +109,53 @@ class WrittenExamUnchanged(unittest.TestCase):
         self.assertIn("3- Utilizar lapicero de tinta negra o azul.", text)
         self.assertIn("5- En caso de utilizar corrector, tachones o lápiz pierde el derecho a reclamos.", text)
 
+
+class IdentificationPart(unittest.TestCase):
+    def test_the_figure_has_air_below_the_instructions(self):
+        from PIL import Image
+        import check_pages
+        image = Path(tempfile.mkdtemp()) / "figura.png"
+        Image.new("RGB", (600, 300), "white").save(image)
+        part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": 4.0, "imagen": str(image),
+                "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
+                "respuestas": ["Preparación", "Incubación"]}
+        result, out = build(dict(BASE, total=3, partes=[SELECCION, part]))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        _, problems = check_pages.check(out)
+        self.assertFalse([p for p in problems if "pegado" in p], problems)
+
+
+    def figure(self, size, ancho=4.0):
+        from PIL import Image
+        image = Path(tempfile.mkdtemp()) / "figura.png"
+        Image.new("RGB", size, "white").save(image)
+        part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": ancho, "imagen": str(image),
+                "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
+                "respuestas": ["Preparación", "Incubación"]}
+        result, out = build(dict(BASE, total=3, partes=[SELECCION, part]))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        doc = Document(str(out))
+        sec = doc.sections[0]
+        text_width = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
+        pictures = [p for p in doc.paragraphs if p._p.find(".//" + qn("w:drawing")) is not None]
+        extent = pictures[0]._p.find(".//" + qn("wp:extent"))
+        return pictures[0], int(extent.get("cx")) / 914400, int(extent.get("cy")) / 914400, text_width, sec
+
+    def test_the_figure_is_centred_and_as_wide_as_the_text(self):
+        # Beta 2026-11-03: «la figura no está ocupando el 100% del ancho, ni está centrada si no lo ocupase … casi no
+        # se lee esa letra de la figura, y tiene margen para crecer»
+        paragraph, width, _, text_width, _ = self.figure((600, 150))
+        self.assertEqual(paragraph.alignment, WD_ALIGN_PARAGRAPH.CENTER)
+        self.assertAlmostEqual(width, text_width, places=2)
+
+    def test_a_tall_figure_shrinks_only_to_fit_a_page_and_never_under_its_width(self):
+        _, width, height, text_width, sec = self.figure((600, 900))
+        text_height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400
+        self.assertGreaterEqual(width, 4.0 - 0.01)
+        self.assertLess(width, text_width)
+        self.assertLess(height, text_height - 1.5)   # the instructions and the table fit on the same page
+        _, width, _, _, _ = self.figure((300, 3000), ancho=2.0)
+        self.assertAlmostEqual(width, 2.0, places=2)   # never under the width zoro gave it
 
 if __name__ == "__main__":
     unittest.main()
