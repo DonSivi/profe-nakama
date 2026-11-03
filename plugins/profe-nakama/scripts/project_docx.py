@@ -19,7 +19,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 from header import base_document, set_crest
-from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, student_block
+from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, stated_groups, student_block
 from language import spanish
 from table_style import center_all
 from stamp import apply
@@ -122,10 +122,7 @@ def group_problems(spec):
     if len(set(topics)) != len(topics):
         out.append("dos grupos tienen el mismo tema: un tema por grupo")
     said = " ".join(str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    for n in re.findall(r"(\d+)\s+grupos", said):
-        if int(n) != len(sizes):
-            out.append(f"las indicaciones dicen {n} grupos y son {len(sizes)}")
-    return out
+    return out + stated_groups(said)
 
 
 if __name__ == "__main__":

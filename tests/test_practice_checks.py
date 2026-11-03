@@ -18,6 +18,7 @@ SCRIPTS = ROOT / "plugins" / "profe-nakama" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from docx import Document  # noqa: E402
+from docx.oxml.ns import qn  # noqa: E402
 
 import practice_docx as p  # noqa: E402
 
@@ -87,15 +88,54 @@ class AnswerLines(unittest.TestCase):
     def test_no_lines_without_a_space_to_build_is_refused(self):
         self.assertIn("menos de 2 líneas", " ".join(problems(spec_with(lineas=0))))
 
+    def test_an_activity_done_in_class_needs_no_lines(self):
+        # Beta 2026-11-02: «esto es la presentación, acá no deben escribir nada, que hacen esas líneas ahi?»
+        self.assertEqual(problems(spec_with(lineas=0, sin_escritura=True)), [])
+
     def test_a_declared_space_to_build_passes(self):
         self.assertEqual(problems(spec_with(lineas=0, construir=2.5)), [])
 
-    def test_tables_and_options_need_no_lines(self):
+    def test_a_table_of_more_than_15_rows_is_refused(self):
+        table = {"encabezados": ["Dato", "Uso"], "filas": [["Plato", ""]] * 16, "anchos": [3, 3.9],
+                 "escribe": {"Uso": "frase"}}
+        self.assertIn("la tabla tiene 16 filas: como máximo 15", " ".join(problems(spec_with(lineas=0, tabla=table))))
+        self.assertEqual(problems(spec_with(lineas=0, tabla=dict(table, filas=[["Plato", ""]] * 15))), [])
+
+    def test_lines_under_a_list_need_a_label_saying_what_to_write(self):
+        # Beta 2026-11-02: «los estudiantes no tienen por qué saber a que responden esas 2 lineas debajo de la lista»
+        self.assertTrue(any("rótulo" in w for w in problems(spec_with(lista=["Tema uno", "Tema dos"]))))
+        self.assertEqual(problems(spec_with(lista=["Tema uno", "Tema dos"], rotulo_lineas="Escriban su tema:")), [])
+
+    def test_one_table_continued_in_the_next_item_is_refused(self):
+        # Beta 2026-11-02: «Cuando se dividen tablas deberán ser para enunciados distintos que evaluan otras cosas»
+        table = {"encabezados": ["Letra", "Idea"], "filas": [["S", ""]], "anchos": [3.4, 3.4]}
+        s = copy.deepcopy(SPEC)
+        for item in s["partes"][0]["items"]:
+            item.pop("lineas")
+            item["tabla"] = table
+        self.assertTrue(any("misma tabla" in w for w in problems(s)))
+
+    def test_a_column_to_complete_says_what_the_student_writes(self):
+        # Beta 2026-11-02: «la columna donde el estudiante escribe … Debe ser coherente con lo que debe escribir»
         table = {"encabezados": ["Dato", "Uso"], "filas": [["Plato", ""]], "anchos": [3, 3.9]}
+        self.assertTrue(any("«Uso» no dice qué escribe" in w for w in problems(spec_with(lineas=0, tabla=table))))
+        self.assertEqual(problems(spec_with(lineas=0, tabla=dict(table, escribe={"Uso": "palabra"}))), [])
+
+    def test_a_matching_item_goes_in_correspondencia_with_at_most_5_pairs(self):
+        # brook's rule (creator, 2026-11-01): «Asocie» in the exam's matching format, «at most 5» pairs
+        table = {"encabezados": ["Columna A", "Letra", "Columna B"], "filas": [["1. Uno", "", "A. Uno"]] * 6,
+                 "anchos": [2.2, 0.7, 4.0], "escribe": {"Letra": "letra"}}
+        self.assertTrue(any("«correspondencia»" in w for w in problems(spec_with(lineas=0, tabla=table))))
+        self.assertTrue(any("6 pares: como máximo 5" in w
+                            for w in problems(spec_with(lineas=0, correspondencia=[["Uno", "Uno"]] * 6))))
+        self.assertEqual(problems(spec_with(lineas=0, correspondencia=[["Uno", "Uno"]] * 5)), [])
+
+    def test_tables_and_options_need_no_lines(self):
+        table = {"encabezados": ["Dato", "Uso"], "filas": [["Plato", ""]], "anchos": [3, 3.9], "escribe": {"Uso": "frase"}}
         self.assertEqual(problems(spec_with(lineas=0, tabla=table)), [])
 
 
-def group_spec(sizes=(3, 3, 4), cases=3, section=10, said="Trabajen en 3 grupos."):
+def group_spec(sizes=(3, 3, 4), cases=3, section=10, said="Trabajen en los grupos que indique la persona docente."):
     s = copy.deepcopy(SPEC)
     s["grupos"] = {"integrantes": list(sizes), "seccion": section}
     s["instrucciones"] = [said]
@@ -115,7 +155,7 @@ class Groups(unittest.TestCase):
         self.assertEqual(problems(group_spec()), [])
 
     def test_an_unequal_distribution_is_allowed(self):
-        self.assertEqual(problems(group_spec(sizes=(3, 3, 3, 3, 4), cases=5, section=16, said="Trabajen en 5 grupos.")), [])
+        self.assertEqual(problems(group_spec(sizes=(3, 3, 3, 3, 4), cases=5, section=16)), [])
 
     def test_fewer_cases_than_groups_is_refused(self):
         self.assertIn("hay 2 casos para 3 grupos", " ".join(problems(group_spec(cases=2))))
@@ -128,8 +168,12 @@ class Groups(unittest.TestCase):
         del s["partes"][0]["casos_grupo"][1]["respuestas"]["1.2."]
         self.assertIn("el caso del grupo 2 no tiene la respuesta de 1.2.", " ".join(problems(s)))
 
-    def test_directions_with_another_number_of_groups_are_refused(self):
-        self.assertIn("las indicaciones dicen 4 grupos y son 3", " ".join(problems(group_spec(said="Trabajen en 4 grupos."))))
+    def test_directions_never_say_how_many_groups_or_members(self):
+        # Beta 2026-11-03: «Siempre es mejor que indiques que la docente es la que indica la cantidad por grupo …
+        # Lo que te dije es solo para lo que se escribe en las indicaciones del documento.»
+        for said in ("Trabajen en 3 grupos.", "Trabajo en grupos de 3 integrantes.", "Grupos de 4."):
+            self.assertTrue(any("la persona docente" in w for w in problems(group_spec(said=said))), said)
+        self.assertEqual(problems(group_spec()), [])
 
     def test_group_cases_without_the_distribution_are_refused(self):
         s = group_spec()
@@ -182,6 +226,47 @@ class Build(unittest.TestCase):
         self.assertEqual([t for t in texts[answers:] if t.startswith("Grupo ")],
                          ["Grupo 1: Negocio 1", "Grupo 2: Negocio 2", "Grupo 3: Negocio 3"])
 
+    def test_an_activity_done_in_class_draws_no_answer_lines(self):
+        def lines(spec):
+            r, out = self.run_build(spec)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return sum(1 for x in Document(str(out)).paragraphs if x._p.find(".//" + qn("w:pBdr")) is not None)
+        self.assertEqual(lines(spec_with(lineas=2)) - lines(spec_with(lineas=0, sin_escritura=True)), 2)
+
+    def test_the_label_goes_right_above_the_answer_lines(self):
+        r, out = self.run_build(spec_with(lista=["Tema uno", "Tema dos"], rotulo_lineas="Escriba el tema que se les asignó:"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        paragraphs = Document(str(out)).paragraphs
+        i = next(i for i, x in enumerate(paragraphs) if x.text == "Escriba el tema que se les asignó:")
+        self.assertIsNotNone(paragraphs[i + 1]._p.find(".//" + qn("w:pBdr")))
+        self.assertTrue(paragraphs[i].paragraph_format.keep_with_next)
+
+    def test_a_part_after_a_table_has_the_air_of_a_part_after_answer_lines(self):
+        # Beta 2026-11-02: «no veo el suficiente aire entre la tabla y el titulo de "Parte 3"»
+        s = spec_with(tabla={"encabezados": ["A", "B"], "filas": [["uno", ""], ["dos", ""]], "anchos": [3.4, 3.4],
+                             "escribe": {"B": "palabra"}})
+        del s["partes"][0]["items"][0]["lineas"]
+        s["partes"][0]["items"] = s["partes"][0]["items"][:1]
+        s["partes"].append({"titulo": "Parte 2 – Cierre", "items": [copy.deepcopy(SPEC["partes"][0]["items"][1])]})
+        r, out = self.run_build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        heading = next(x for x in Document(str(out)).paragraphs if x.text == "Parte 2 – Cierre")
+        self.assertGreaterEqual(heading.paragraph_format.space_before.pt, 12)
+
+    def test_the_directions_of_a_part_go_under_its_heading_not_inside_an_item(self):
+        # Beta 2026-11-02: «Si hay instrucciones generales, no deberían ir como parte de un ítem en particular»
+        s = copy.deepcopy(SPEC)
+        s["partes"][0]["consigna"] = "Lea el caso y responda cada punto con sus palabras."
+        r, out = self.run_build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = [x.text for x in Document(str(out)).paragraphs]
+        at = texts.index("Lea el caso y responda cada punto con sus palabras.")
+        self.assertTrue(texts[at - 1].startswith("Caso:"))
+        self.assertTrue(texts[at + 1].startswith("1.1."))
+        self.assertTrue(Document(str(out)).paragraphs[at].paragraph_format.keep_with_next)
+        s["partes"][0]["consigna"] = "Dibuje la soda."
+        self.assertTrue(any("pide dibujar" in w for w in problems(s)))
+
     def test_a_space_to_build_is_a_blank_frame_without_lines(self):
         r, out = self.run_build(spec_with(lineas=0, construir=2.0))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -204,7 +289,7 @@ class OtherDocuments(unittest.TestCase):
 
 
 class ProjectGroups(unittest.TestCase):
-    def spec(self, sizes=(3, 3, 3, 3, 4), section=16, numbers=(1,), said="Trabajen en 5 grupos."):
+    def spec(self, sizes=(3, 3, 3, 3, 4), section=16, numbers=(1,), said="Trabajen en los grupos que indique la persona docente."):
         return {"distribucion": {"integrantes": list(sizes), "seccion": section}, "instrucciones": [said],
                 "grupos": [{"numero": n, "tema": f"Tema {n}"} for n in numbers]}
 
@@ -219,7 +304,8 @@ class ProjectGroups(unittest.TestCase):
         self.assertEqual(project_docx.group_problems(self.spec(section=18, numbers=(1, 6), said="Son 4 grupos.")),
                          ["los grupos suman 16 estudiantes y la sección tiene 18",
                           "el grupo 6 no está en la distribución de 5 grupos",
-                          "las indicaciones dicen 4 grupos y son 5"])
+                          "las indicaciones dicen «4 grupos»: digan que la persona docente indica los grupos y sus "
+                          "integrantes"])
 
 
 class ProjectCases(unittest.TestCase):
@@ -230,6 +316,137 @@ class ProjectCases(unittest.TestCase):
             {"numero": 2, "tema": "Taller", "descripcion": "Un taller que repara bicicletas."}]}
         self.assertEqual(project_docx.group_problems(spec),
                          ["el caso del grupo 1 acota el contexto de más («los jóvenes», «del barrio»): sin barrio, edad ni público"])
+
+
+
+ROW = "Una oficina guarda facturas en papel y pierde datos de clientes cada mes."
+
+
+def long_spec(rows=0, entries=0):
+    """A practice whose first item is a long table (rows) or a numbered list above a sorting table (entries)."""
+    s = copy.deepcopy(SPEC)
+    s["partes"][0]["items"] = s["partes"][0]["items"][:1]   # one exercise: nothing left alone on a last page
+    item = s["partes"][0]["items"][0]
+    del item["lineas"]
+    if rows:
+        item["tabla"] = {"encabezados": ["Situación", "Herramienta"], "filas": [[ROW, ""]] * rows, "anchos": [4.4, 2.5],
+                         "escribe": {"Herramienta": "palabra"}}
+    else:
+        item["lista"] = [ROW] * entries
+        item["tabla"] = {"encabezados": ["A", "B", "C"], "filas": [[]] * -(-entries // 3), "anchos": [2.3, 2.3, 2.3]}
+    return s
+
+
+@unittest.skipUnless(Path("/System/Library/Fonts/Supplemental/Arial.ttf").exists(), "the page model needs Arial")
+class Fitting(unittest.TestCase):
+    """creator, 2026-11-02: «al usuario le llegue un documento terminado, que cumpla las reglas, los formatos y que no
+    le diga que hubo un problema»: the build changes only the layout until the pages pass, never the content."""
+
+    def build(self, spec):
+        import check_pages
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        (out.parent / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(out.parent / "spec.json"), str(out)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        _, found = check_pages.check(out, "practica")
+        self.assertEqual(found, [])
+        return Document(str(out))
+
+    def rubric(self, doc):
+        table = doc.tables[[i for i, t in enumerate(doc.tables) if t.rows[0].cells[0].text == "Aspectos para evaluar"][0]]
+        return [r.cells[0].text for r in table.rows[1:]]
+
+    def test_every_row_of_a_table_is_as_tall_as_the_tallest(self):
+        # Beta 2026-11-02: «no me gusta es que las tablas tengan diferente tamaño de altura en las filas … o bien,
+        # hacer más altas todas, como si fuese de dos líneas»
+        from docx_pages import row_heights
+        s = long_spec(rows=4)
+        s["partes"][0]["items"][0]["tabla"]["filas"] = [["Corta.", ""], [ROW + " " + ROW, ""], ["Otra corta.", ""], [ROW, ""]]
+        table = self.build(s).tables[0]
+        heights = row_heights(table, 6.9 * 72)[1:]
+        self.assertLess(max(heights) - min(heights), 1, heights)
+
+    def test_a_table_is_never_continued_in_another_table(self):
+        # Beta 2026-11-02: «JAMÁS una continuación de tabla así. es aberrante, NUNCA hagas eso!»
+        doc = self.build(long_spec(rows=4))
+        self.assertEqual(len([t for t in doc.tables if t.rows[0].cells[0].text == "Situación"]), 1)
+        self.assertFalse(any(x.text.startswith("Continuación") for x in doc.paragraphs))
+
+    def test_a_table_that_does_not_fit_tells_how_many_rows_fit(self):
+        # «O cortás hasta donde entra y calificás esos puntos»: brook keeps the rows that fit; nothing is saved.
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        (out.parent / "spec.json").write_text(json.dumps(long_spec(rows=15)), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(out.parent / "spec.json"), str(out)],
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertRegex(r.stderr, r"La tabla del punto 1\.1 no entra entera donde empieza: entran (\d+) de sus 15 filas\. Sin avisar al docente: "
+                                   r"recórtela a \1 filas o menos.*solo funciona completo")
+        self.assertFalse(out.exists())
+
+    def test_text_columns_take_the_width_their_text_needs(self):
+        # «por qué nunca se te ocurrió hacer algo así … Debes poder tener claridad para cambiar anchos de columnas»
+        s = long_spec(rows=4)
+        s["partes"][0]["items"][0]["tabla"] = {
+            "encabezados": ["Letra y acción", "Pregunta", "Idea para la barbería"], "anchos": [1.85, 2.45, 2.6],
+            "escribe": {"Idea para la barbería": "frase"},
+            "filas": [["S – Sustituir", "¿Qué se puede reemplazar?"], ["C – Combinar", "¿Qué se puede unir?"],
+                      ["A – Adaptar", "¿Qué se puede tomar de otro negocio?"],
+                      ["M – Modificar", "¿Qué se puede cambiar o ampliar?"]]}
+        from docx_pages import SCALE, font
+        table = self.build(s).tables[0]
+        grid = [int(g.get(qn("w:w"))) / 1440 for g in table._tbl.tblGrid.findall(qn("w:gridCol"))]
+        self.assertGreaterEqual(grid[2], p.WRITE["frase"][0] - 0.001)   # at least a phrase written by hand
+        self.assertLess(grid[0], 1.85)
+        longest = font(12, False).getlength("¿Qué se puede tomar de otro negocio?") / SCALE + 2 * 5.4
+        self.assertGreater(grid[1] * 72, longest)   # every question on one line
+
+    def test_the_room_to_write_follows_the_air_but_never_under_the_least(self):
+        import practice_docx
+        from docx_pages import row_heights
+        s = long_spec(rows=4)
+        s["partes"][0]["items"][0]["tabla"]["escribe"] = {"Herramienta": "frase"}
+        s["partes"][0]["items"][0]["tabla"]["filas"] = [["Corta.", ""]] * 4
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        practice_docx.build(copy.deepcopy(s), str(out), air=0.7)
+        heights = row_heights(Document(str(out)).tables[0], 6.9 * 72)[1:]
+        self.assertAlmostEqual(min(heights), p.MIN_ROW_HEIGHT * 72 + 0.5, delta=1)
+
+    def test_a_column_for_one_letter_is_narrow_but_never_cuts_its_heading(self):
+        # «si solo tiene que escribir una letra, puede ser del ancho de una letra»; «cuidar el titulo de cada columna»
+        from docx_pages import SCALE, font
+        s = long_spec(rows=4)
+        s["partes"][0]["items"][0]["tabla"] = {
+            "encabezados": ["Situación", "X", "Financiamiento"], "anchos": [4.4, 1.25, 1.25],
+            "escribe": {"X": "letra", "Financiamiento": "letra"}, "filas": [[ROW, "", ""]] * 4}
+        grid = [int(g.get(qn("w:w"))) / 1440 for g in self.build(s).tables[0]._tbl.tblGrid.findall(qn("w:gridCol"))]
+        self.assertAlmostEqual(grid[1], p.WRITE["letra"][0], places=2)
+        self.assertGreaterEqual(grid[2] * 72, font(12, True).getlength("Financiamiento") / SCALE + 2 * 5.4)
+
+    def test_a_short_given_column_leaves_the_rest_to_the_student(self):
+        # Beta 2026-11-02: «si la columna de las ERRE no usa nada de espacio, porque no ledas el 20% a esa columna y
+        # 80% a lo que escribe el estudiante???»
+        s = long_spec(rows=3)
+        s["partes"][0]["items"][0]["tabla"] = {
+            "encabezados": ["Erre", "Acción para la pizzería"], "anchos": [5.5, 1.4],
+            "escribe": {"Acción para la pizzería": "frase"}, "filas": [["Reducir"], ["Reutilizar"], ["Reciclar"]]}
+        grid = [int(g.get(qn("w:w"))) / 1440 for g in self.build(s).tables[0]._tbl.tblGrid.findall(qn("w:gridCol"))]
+        self.assertLess(grid[0], 1.5)
+        self.assertGreater(grid[1], 5.4)
+
+    def test_one_exercise_alone_on_a_nearly_empty_last_page_is_found(self):
+        # «si eso va a pasar prefiero que se suprima ese ejercicio, es un desperdicio total»
+        fills = [(0.9, "práctica"), (0.26, "práctica"), (0.8, "rúbrica")]
+        self.assertEqual(p.lone_exercise(fills, [(1, 0, "1.1. Uno"), (2, 0, "3.2. Con los datos")]), "3.2.")
+        self.assertEqual(p.lone_exercise(fills, [(2, 0, "Parte 3 – Cierre"), (2, 40, "3.1. Escriba")]), "3.1.")
+        self.assertIsNone(p.lone_exercise(fills, [(2, 0, "3.1. Uno"), (2, 90, "3.2. Dos")]))
+        self.assertIsNone(p.lone_exercise(fills, [(2, 60, "3.2. Con los datos")]))   # lines of 3.1 open the page
+        self.assertIsNone(p.lone_exercise([(0.9, "práctica"), (0.6, "práctica")], [(2, 0, "3.2. Uno")]))
+
+    def test_a_practice_that_fits_is_built_as_before(self):
+        import practice_docx
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        self.assertEqual(practice_docx.build_fitted(SPEC, str(out)), 1.0)
 
 
 if __name__ == "__main__":

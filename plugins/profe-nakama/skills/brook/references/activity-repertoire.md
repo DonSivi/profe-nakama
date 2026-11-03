@@ -48,7 +48,7 @@ Do not demand an elaborate research report, a long presentation, a device, an ac
 
 ## Expanded stock (creator, 2026-10-12)
 
-Draw from the whole stock and vary structure (1–4 parts) and modality. Never role-plays, dramatizations or debates.
+Draw from the whole stock and vary structure (1–3 parts) and modality. Never role-plays, dramatizations or debates.
 
 Individual or written
 - Concept map to complete or build: relations between concepts.

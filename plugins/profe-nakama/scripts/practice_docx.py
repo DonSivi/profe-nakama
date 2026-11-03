@@ -21,7 +21,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.section import WD_SECTION
-from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT, WD_ROW_HEIGHT_RULE
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -93,6 +93,7 @@ def bullet(doc, text):
 LINES_AIR = 18  # points of air between the last answer line and the next question («hay que dejar aire siempre»)
 MIN_LINES = 2    # every written question has at least 2 answer lines (creator, 2026-11-01)
 MIN_CASE_LINES = 4
+MAX_TABLE_ROWS = 15   # creator, 2026-11-02: «una tabla de más de 15 filas me parece obsceno»
 CASE_PAD = 5     # points between the case's box and its text
 
 # Asking to draw (creator, 2026-10-25): never an activity that depends on drawing; labelling a given diagram
@@ -151,8 +152,10 @@ def case_lines(text):
 
 
 def written(item):
-    """A question answered on lines (no table, no options)."""
-    return not item.get("tabla") and not item.get("opciones") and not item.get("correspondencia")
+    """A question answered on lines (no table, no options, not an activity done in class such as a presentation:
+    «sin_escritura», Beta 2026-11-02: «acá no deben escribir nada, que hacen esas líneas ahi?»)."""
+    return not item.get("tabla") and not item.get("opciones") and not item.get("correspondencia") \
+        and not item.get("sin_escritura")
 
 
 INLINE_LIST = re.compile(r"(^|\s)1[.)]\s.+\s2[.)]\s", re.S)
@@ -216,13 +219,20 @@ def group_problems(spec):
                 elif inline_numbering(answer):
                     out.append((item["id"], f"respuesta del grupo {c.get('grupo')} con numeración seguida: escríbala como lista"))
     said = " ".join(spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    for n in re.findall(r"(\d+)\s+grupos", said):
-        if int(n) != len(sizes):
-            out.append(("indicaciones", f"las indicaciones dicen {n} grupos y son {len(sizes)}"))
-    for n in re.findall(r"grupos de (\d+)", said):
-        if int(n) not in sizes:
-            out.append(("indicaciones", f"las indicaciones dicen grupos de {n} y los grupos son de {', '.join(map(str, sorted(set(sizes))))}"))
+    out += [("indicaciones", x) for x in stated_groups(said)]
     return out
+
+
+STATED = re.compile(r"\b\d+\s+(?:grupos|integrantes)\b|\bgrupos\s+de\s+\d+", re.I)
+
+
+def stated_groups(said):
+    """The directions never say how many groups or members: the teacher gives them in class (creator, 2026-11-03:
+    «Siempre es mejor que indiques que la docente es la que indica la cantidad por grupo … Lo que te dije es solo
+    para lo que se escribe en las indicaciones del documento»). The distribution is still asked and builds the
+    documents."""
+    return [f"las indicaciones dicen «{m.group(0)}»: digan que la persona docente indica los grupos y sus integrantes"
+            for m in STATED.finditer(said)]
 
 
 def check_practice(spec):
@@ -239,9 +249,35 @@ def check_practice(spec):
                                    "con todos los datos para responder"))
     out += group_problems(spec)
     for part in spec["partes"]:
+        heads = [(item.get("tabla") or {}).get("encabezados") for item in part["items"]]
+        for item, before, now in zip(part["items"][1:], heads, heads[1:]):
+            if now and now == before:
+                # Beta 2026-11-02: «Cuando se dividen tablas deberán ser para enunciados distintos que evaluan otras
+                # cosas, JAMÁS una continuación de tabla así»
+                out.append((item["id"], "sigue la misma tabla del punto anterior: júntelas en una sola tabla, con "
+                                        "«rubrica_grupos» si se califica por partes"))
         for item in part["items"]:
+            if item.get("tabla"):
+                for c, kind in write_columns(item["tabla"]).items():
+                    if kind not in WRITE:
+                        out.append((item["id"], f"la columna «{item['tabla']['encabezados'][c]}» no dice qué escribe el "
+                                                "estudiante: «escribe» con letra, palabra, frase o frases"))
+            heads = (item.get("tabla") or {}).get("encabezados", [])
+            if "Columna A" in heads and "Columna B" in heads:
+                out.append((item["id"], "un «Asocie» va en «correspondencia», con el formato del examen, no en una tabla"))
+            pairs = len(item.get("correspondencia") or [])
+            if pairs > len(SYMBOLS):
+                out.append((item["id"], f"«Asocie» de {pairs} pares: como máximo {len(SYMBOLS)}"))
+            rows = len((item.get("tabla") or {}).get("filas", []))
+            if rows > MAX_TABLE_ROWS:
+                out.append((item["id"], f"la tabla tiene {rows} filas: como máximo {MAX_TABLE_ROWS}"))
             if inline_numbering(item.get("respuesta")):
                 out.append((item["id"], "respuesta con numeración seguida en un solo párrafo: escríbala como lista"))
+            if written(item) and item.get("lista") and not item.get("construir") and not item.get("rotulo_lineas"):
+                # Beta 2026-11-02: «los estudiantes no tienen por qué saber a que responden esas 2 lineas debajo de
+                # la lista de temas»
+                out.append((item["id"], "líneas de respuesta debajo de una lista sin rótulo: agregue «rotulo_lineas» "
+                                        "con lo que se escribe en ellas"))
             if written(item) and item.get("lineas", 3) < MIN_LINES and not item.get("construir"):
                 out.append((item["id"], f"pregunta escrita con menos de {MIN_LINES} líneas de respuesta: ponga "
                                         f"{MIN_LINES} o más, o declare un espacio para construir («construir»)"))
@@ -258,9 +294,9 @@ def build_space(doc, height):
     keep_table(table)
 
 
-def answer_lines(doc, n):
+def answer_lines(doc, n, before=10):
     for i in range(n):
-        p = para(doc, " ", after=0, before=10)
+        p = para(doc, " ", after=0, before=before)
         # A question and its answer lines stay on one page (short-answer questions may flow, whole).
         p.paragraph_format.keep_with_next = i < n - 1
         pbdr = OxmlElement("w:pBdr")
@@ -371,7 +407,8 @@ def correspondence(pairs, rng=random):
 def correspondence_table(doc, pairs, heads=("Columna A", "", "Columna B")):
     """Draws a matching item and returns its answer; the parentheses sit right-aligned, next to column B."""
     rows, answer = correspondence(pairs)
-    answer_table(doc, {"encabezados": list(heads), "filas": rows, "anchos": [1.9, 0.7, 4.3], "alinear": "lrl"})
+    answer_table(doc, {"encabezados": list(heads), "filas": rows, "anchos": [1.9, 0.7, 4.3], "alinear": "lrl",
+                       "escribe": {heads[1]: "letra"}})
     return answer
 
 
@@ -385,7 +422,10 @@ def answer_table(doc, spec):
     table = doc.add_table(rows=1, cols=len(heads))
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    widths = [Inches(w) for w in spec["anchos"]]
+    widths = [Inches(w) for w in fit_columns(spec)]
+    table.autofit = False   # Word keeps these widths, the ones the page model measures
+    for g, w in zip(table._tbl.tblGrid.findall(qn("w:gridCol")), widths):
+        g.set(qn("w:w"), str(round(w.inches * 1440)))
     for cell, h, w in zip(table.rows[0].cells, heads, widths):
         cell.width = w
         p = cell.paragraphs[0]; p.alignment = C
@@ -396,9 +436,10 @@ def answer_table(doc, spec):
     for values in spec["filas"]:
         row = table.add_row()
         cant = OxmlElement("w:cantSplit"); cant.set(qn("w:val"), "true"); row._tr.get_or_add_trPr().append(cant)
-        if spec.get("alto_fila"):
+        high = spec.get("alto_fila") or row_height(spec)   # the build passes it already fitted to the air
+        if high:
             # Room to write by hand in cells the student completes.
-            row.height = Inches(spec["alto_fila"])
+            row.height = Inches(high)
         align = spec.get("alinear", "l" * len(heads))     # per column: l, r or c
         for col, (cell, v, w) in enumerate(zip(row.cells, list(values) + [""] * (len(heads) - len(values)), widths)):
             cell.width = w
@@ -407,9 +448,97 @@ def answer_table(doc, spec):
             p.paragraph_format.space_before = Pt(4); p.paragraph_format.space_after = Pt(4)
             add_runs(p, v)
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+    even_rows(doc, table)
     keep_table(table)
     # No empty spacer paragraph after a table: it can land at the top of the next page as a blank line.
     # The next heading or question carries its own space before.
+
+
+MIN_ROW_HEIGHT = 0.45   # inches: the least room to write a phrase by hand in a table row
+# What the student writes in a column to complete → (least width, row height) in inches, for handwriting: just what
+# goes in it (Beta 2026-11-02: «si solo tiene que escribir una letra, puede ser del ancho de una letra … si es una o
+# mas frases, pues quiza un ancho mayor que junto con el alto alcance para escribir»). The column also gets the room
+# the columns with given text leave (fit_columns). Never narrower than the longest word of its heading.
+WRITE = {"letra": (0.45, 0.35), "palabra": (1.4, 0.35), "frase": (2.4, 0.6), "frases": (3.2, 0.9)}
+
+
+def write_columns(spec):
+    """{column: what the student writes} for the columns with no given text, from «escribe» ({heading: kind})."""
+    heads, rows = spec["encabezados"], spec["filas"]
+    if not any(rows):
+        return {}   # a sorting table: every cell takes the numbers of the list above
+    kinds = spec.get("escribe", {})
+    return {c: kinds.get(h) for c, h in enumerate(heads) if not any(len(r) > c and str(r[c]).strip() for r in rows)}
+
+
+def row_height(spec):
+    """Inches of room to write in each row: what its columns to complete need, else the declared «alto_fila»."""
+    kinds = [k for k in write_columns(spec).values() if k in WRITE]
+    return max(WRITE[k][1] for k in kinds) if kinds else spec.get("alto_fila")
+
+
+
+def fit_columns(spec):
+    """Column widths in inches, the table as wide as given. The columns with given text get just what puts their
+    text on one line, and everything left goes to the columns the student writes in (Beta 2026-11-02: «si la columna
+    de las ERRE no usa nada de espacio, porque no ledas el 20% a esa columna y 80% a lo que escribe el
+    estudiante???»). When the given text cannot be on one line that way, a column to write in keeps just the width of
+    what goes in it (WRITE) and the given text takes the rest («si al comprimir haces que algo pase a 2 lineas,
+    entonces no, ahi si debes tratar de que la columna del estudiante sea la justa para escribir su respuesta»). No
+    column is narrower than the longest word of its heading or its text («cuidar el titulo de cada columna»).
+    Without the page model's font, the widths as given."""
+    widths, heads, rows = list(spec["anchos"]), spec["encabezados"], spec["filas"]
+    write = write_columns(spec)
+    if not write or any(k not in WRITE for k in write.values()):
+        return widths
+    cols = range(len(heads))
+    given = [c for c in cols if c not in write]
+    try:
+        from docx_pages import SCALE, font
+        pad = 2 * 5.4 + 2   # cell padding + slack, in points
+
+        def width(text, bold, words=False):
+            text = str(text).replace("**", "")
+            return max((font(12, bold).getlength(t) / SCALE for t in (text.split() if words else text.split("\n"))),
+                       default=0) + pad
+        cells = {c: [r[c] for r in rows if len(r) > c] for c in cols}
+        floor = {c: max([width(heads[c], True, True)] + [width(t, False, True) for t in cells[c]]) for c in cols}
+        need = {c: max([width(heads[c], True)] + [width(t, False) for t in cells[c]]) for c in given}
+    except OSError:
+        return widths
+    total = sum(widths) * 72
+    least = {c: max(WRITE[k][0] * 72, floor[c]) for c, k in write.items()}   # just what goes in it
+    room = total - sum(least.values())
+    if sum(need.values()) <= room:
+        # Every given text on one line; what is left goes to the columns to write in, by their least width.
+        spare = room - sum(need.values())
+        out = dict(need)
+        out.update({c: w + spare * w / sum(least.values()) for c, w in least.items()})
+    elif sum(floor[c] for c in given) <= room:
+        # Not all on one line: each given column gets its longest word and the rest by how much more its text needs.
+        rest, more = room - sum(floor[c] for c in given), sum(need[c] - floor[c] for c in given) or 1
+        out = dict(least)
+        out.update({c: floor[c] + rest * (need[c] - floor[c]) / more for c in given})
+    else:
+        return widths
+    return [out[c] / 72 for c in cols]
+
+
+def even_rows(doc, table):
+    """Every row below the headings as tall as the tallest one (Beta 2026-11-02: «no me gusta es que las tablas tengan
+    diferente tamaño de altura en las filas … o bien, hacer más altas todas»). Without the page model's font the
+    table keeps Word's own heights."""
+    from docx_pages import row_heights
+    sec = doc.sections[0]
+    try:
+        heights = row_heights(table, (sec.page_width - sec.left_margin - sec.right_margin) / 12700)[1:]
+    except OSError:
+        return
+    if len(heights) > 1 and max(heights) - min(heights) >= 0.5:
+        for row in table.rows[1:]:
+            # The measured height counts the 0.5 pt border on the row's top edge; Word adds it to the row's own.
+            row.height = Pt(max(heights) - 0.5)
+            row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
 
 
 TABLE_AIR = 12  # points between a question or list and the table below it
@@ -533,7 +662,15 @@ def student_block(doc, unit, total):
     form_line("Fecha de entrega:", after=12)
 
 
-def build(spec, out):
+# Invisible layout adjustment (creator, 2026-11-02: «al usuario le llegue un documento terminado, que cumpla las
+# reglas»): the air between blocks and between answer lines is scaled until the page check passes, so a gap is
+# never handed back to brook to fix by changing the content. 1.0 is the normal layout.
+AIRS = (1.0, 0.9, 1.1, 0.85, 1.15, 0.8, 1.2, 0.75, 1.25, 0.7, 1.3)
+
+
+def build(spec, out, air=1.0):
+    def a(points, floor=0):
+        return max(floor, round(points * air, 1))
     for key in ("colegio", "docente"):
         if not spec.get(key):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
@@ -571,9 +708,13 @@ def build(spec, out):
         case_box(para(doc, f"**Caso:** {spec['caso']}", after=8))
 
     lines_before = False   # the previous item ended with answer lines: the next block leaves air after them
+    table_before = False   # the previous item ended with a table: the next part heading leaves the same air
     for part in spec["partes"]:
-        keep(para(doc, part["titulo"], bold=True, size=14, before=LINES_AIR if lines_before else 8, after=6))
-        lines_before = False
+        # After answer lines or a table, a part heading gets the same air (Beta 2026-11-02: «no veo el suficiente aire
+        # entre la tabla y el titulo de "Parte 3"»).
+        keep(para(doc, part["titulo"], bold=True, size=14, before=a(LINES_AIR, 12) if lines_before or table_before
+                  else a(8), after=a(6)))
+        lines_before = table_before = False
         if part.get("caso"):
             # A case placed only before the parts that use it, so unrelated parts are not confused by it;
             # the practice title is the case's name and goes right above it.
@@ -586,17 +727,22 @@ def build(spec, out):
             keep(para(doc, f"Caso del grupo {c['grupo']}: {c['titulo']}", bold=True, before=6, after=4))
             p = case_box(para(doc, c["caso"], after=8))
             p.paragraph_format.keep_together = True
+        if part.get("consigna"):
+            # Directions for every item of the part, under its heading and case, never inside one item (Beta
+            # 2026-11-02: «Si hay instrucciones generales, no deberían ir como parte de un ítem en particular»).
+            keep(para(doc, part["consigna"], before=a(2), after=0))
         for item in part["items"]:
             entries = item.get("lista", [])
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
             words = item.get("palabras", [])
-            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=LINES_AIR if lines_before else 8,
-                      after=6 if entries else TABLE_AIR))
+            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=a(LINES_AIR, 12) if lines_before else a(8),
+                      after=a(6) if entries else a(TABLE_AIR, 8)))
             if words:
                 word_box(doc, words)
             for n, text in enumerate(entries, 1):
                 # Numbered list the student sorts into the table below (by number).
-                p = keep(para(doc, f"{n}. {text}", align=L, after=TABLE_AIR if n == len(entries) else 2))
+                p = para(doc, f"{n}. {text}", align=L, after=a(TABLE_AIR, 8) if n == len(entries) else 2)
+                keep(p)
                 p.paragraph_format.left_indent = Inches(0.3)
             if item.get("correspondencia"):
                 item["respuesta"] = correspondence_table(doc, item["correspondencia"])
@@ -607,12 +753,23 @@ def build(spec, out):
                     # Sorting table: every listed item must have a cell (none is left out).
                     cells = len(item["tabla"]["filas"]) * len(item["tabla"]["encabezados"])
                     assert cells >= len(entries), (item["id"], "tabla con menos casillas que elementos", cells, len(entries))
-                answer_table(doc, item["tabla"])
+                table = item["tabla"]
+                high = row_height(table)
+                if high:
+                    # The room to write in each row follows the air, never under MIN_ROW_HEIGHT inches.
+                    table = dict(table, alto_fila=max(min(high, MIN_ROW_HEIGHT), round(high * air, 2)))
+                answer_table(doc, table)
             elif item.get("construir") and not item.get("lineas"):
                 build_space(doc, item["construir"])
+            elif item.get("sin_escritura"):
+                pass
             else:
-                answer_lines(doc, item.get("lineas", 3))
+                if item.get("rotulo_lineas"):
+                    # What goes on the lines, right above them, when a list or more directions stand in between.
+                    keep(para(doc, item["rotulo_lineas"], align=L, before=a(8), after=0))
+                answer_lines(doc, item.get("lineas", 3), before=a(10, 8))
             lines_before = written(item) and not (item.get("construir") and not item.get("lineas"))
+            table_before = not written(item) and not item.get("sin_escritura")
 
     new_page(doc, "Rúbricas", bold=True, size=14, align=C, after=8)
     rubric_table(doc, rows, total)
@@ -649,7 +806,89 @@ def build(spec, out):
     apply(out, "practica")   # plugin version and document kind (spec S6)
 
 
+LONE_FILL = 0.5   # a last page holding one exercise and less than this share of content is wasted
+
+
+def lone_exercise(fills, starts):
+    """The id of the one exercise alone on the practice's last page when that page is under LONE_FILL, else None.
+    `fills` and `starts` are check_pages.check's pages and POS."""
+    pages = [n for n, (_, section) in enumerate(fills, 1) if section == "práctica"]
+    if len(pages) < 2 or fills[pages[-1] - 1][0] >= LONE_FILL:
+        return None
+    on_page = [(y, label) for page, y, label in starts if page == pages[-1]]
+    if not on_page or min(on_page)[0] > 2:
+        return None   # lines of an earlier exercise open the page: it is not alone
+    labels = [label for _, label in on_page]
+    items = [m.group(1) for m in (re.match(r"(\d+\.\d+\.)", x) for x in labels) if m]
+    others = [x for x in labels if not re.match(r"\d+\.\d+\.|Parte \d+", x)]   # a part heading may come with it
+    return items[0] if len(items) == 1 and not others else None
+
+
+def build_fitted(spec, out):
+    """Build the practice so its pages pass check_pages, changing only the layout, never the content: first the air
+    (AIRS), with the room to write in table rows. No table or list is ever split nor continued (Beta 2026-11-02:
+    «JAMÁS una continuación de tabla así. es aberrante, NUNCA hagas eso!»). A try with one exercise alone on a last
+    page under LONE_FILL does not pass either. When nothing passes, nothing is saved and brook is told how to fix it.
+    Returns the air."""
+    import contextlib, io
+    import check_pages
+    check = check_pages.check
+    best = lone = None
+    # Every try shuffles the matching columns the same way, so the document saved is the one the check passed.
+    shuffle = random.getstate()
+
+    for air in AIRS:
+        random.setstate(shuffle)
+        build(json.loads(json.dumps(spec)), out, air)
+        with contextlib.redirect_stdout(io.StringIO()):
+            fills, problems = check(out, "practica")
+        alone = lone_exercise(fills, check_pages.POS)
+        last = max(n for n, (_, section) in enumerate(fills, 1) if section == "práctica")
+        # A lone exercise on a last page that is also too empty: the fix is the same, remove it.
+        if alone and not [q for q in problems if not q.startswith(f"página {last}: solo")]:
+            lone = lone or alone
+            continue
+        if not problems:
+            return air
+        if best is None or len(problems) < best[0]:
+            best = (len(problems), problems)
+    if lone:
+        # Beta 2026-11-02: «noto que en varias prácticas queda un solo ejercicio en una hoja desperdiciada, si eso va
+        # a pasar prefiero que se suprima ese ejercicio, es un desperdicio total».
+        Path(out).unlink(missing_ok=True)
+        sys.exit(f"El punto {lone.rstrip('.')} queda solo en la última hoja de la práctica. Sin avisar al docente: "
+                 "suprímalo, con su respuesta y su fila de la rúbrica; si es el único punto de su parte, suprima la "
+                 "parte. Nunca lo rellene.")
+    # A table that does not fit whole: brook cuts it to the rows that fit, unless they are a set that only works
+    # complete (creator, 2026-11-02: «siempre sea recortar la primera opción (con excepciones como la de SCAMPER …)»).
+    # Nothing is saved.
+    for part in spec["partes"]:
+        for item in part["items"]:
+            n = len((item.get("tabla") or {}).get("filas", []))
+            for k in range(n - 1, 1, -1):
+                trial = json.loads(json.dumps(spec))
+                cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
+                cut["tabla"]["filas"] = cut["tabla"]["filas"][:k]
+                random.setstate(shuffle)
+                build(trial, out, 1.0)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    _, problems = check(out, "practica")
+                if not problems:
+                    Path(out).unlink()
+                    sys.exit(f"La tabla del punto {item['id'].rstrip('.')} no entra entera donde empieza: entran {k} "
+                             f"de sus {n} filas. Sin avisar al docente: recórtela a {k} filas o menos y ajuste su "
+                             "respuesta y su rúbrica; si sus filas son un conjunto que solo funciona completo (las letras "
+                             "de una técnica, los pasos de un proceso), no la recorte: pregunte de otra forma que entre "
+                             "con todo su contenido. Nunca la parta ni la continúe en otra tabla.")
+    # Nothing fits: nothing is saved, so a practice with gaps never looks built.
+    Path(out).unlink(missing_ok=True)
+    sys.exit("La práctica no entra sin huecos con ningún espacio. Sin avisar al docente: recorte filas o puntos que "
+             "sean ejemplos sueltos; si no alcanza, o si son un conjunto que solo funciona completo, pregunte de otra "
+             "forma que entre con todo su contenido. Nunca parta ni continúe una tabla. Lo que falla:\n"
+             + "\n".join(f"- {q}" for q in best[1]))
+
+
 if __name__ == "__main__":
     with open(sys.argv[1], encoding="utf-8") as fh:
-        build(json.load(fh), sys.argv[2])
+        build_fitted(json.load(fh), sys.argv[2])
     print(sys.argv[2])
