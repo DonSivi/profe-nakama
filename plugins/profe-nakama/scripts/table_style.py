@@ -34,5 +34,12 @@ def center_data(table):
 
 
 def center_all(doc):
+    """Short-data columns centred, and every cell of every table vertically centred (creator, 2026-11-02: «en todos
+    los documentos te pido alineacion vertical al centro»)."""
+    from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
+    from docx.table import _Cell
+    from docx.oxml.ns import qn
     for table in doc.tables:
         center_data(table)
+    for tc in doc.element.body.iter(qn("w:tc")):
+        _Cell(tc, None).vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER

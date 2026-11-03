@@ -55,6 +55,9 @@ PLACES = [
     "Shanghái", "Seúl", "Sídney", "Montevideo", "Asunción", "La Paz", "Sao Paulo", "São Paulo", "Río de Janeiro",
 ]
 SKIP_PREFIXES = ("Colegio", "Liceo", "CTP", "Escuela ", "Instituto ")   # the teacher's school is given data, not an example
+# The school's name may also come after a label («Centro educativo: Colegio … de Pavas»): it runs to the end of
+# its sentence (Beta 2026-11-02, the plan was rejected for the school's own name).
+_SCHOOL_RX = re.compile(r"(?<![\wÁÉÍÓÚÑáéíóúñ])(?:Colegio|Liceo|CTP|Escuela|Instituto)\b[^.;\n]*")
 _PLACE_RX = re.compile(r"(?<![\wÁÉÍÓÚÑáéíóúñ])(" + "|".join(sorted((re.escape(p) for p in set(PLACES)), key=len, reverse=True))
                        + r")(?![\wÁÉÍÓÚÑáéíóúñ])")
 
@@ -64,7 +67,10 @@ def geography(texts):
     for t in texts:
         if t.strip().startswith(SKIP_PREFIXES):
             continue
+        schools = [m.span() for m in _SCHOOL_RX.finditer(t)]
         for m in _PLACE_RX.finditer(t):
+            if any(a <= m.start() < b for a, b in schools):
+                continue
             out.append(f"zona geográfica «{m.group(1)}» en «{_short(t)}»: no se mencionan ciudades, cantones ni regiones")
     return out
 
@@ -85,7 +91,8 @@ def percent_space(texts):
 
 _MD = [(re.compile(r"(?<![\w*])\*{1,2}[^\s*][^*\n]*?\*{1,2}(?![\w*])"), "asteriscos"),
        (re.compile(r"`[^`\n]+`"), "acentos graves"),
-       (re.compile(r"^\s*#{1,6}\s+\S"), "almohadillas de título"),
+       # «# - Inversionistas» is a matching item's symbol (practice_docx.SYMBOLS), not a heading
+       (re.compile(r"^\s*#{1,6}\s+(?!-\s)\S"), "almohadillas de título"),
        (re.compile(r"\[[^\]\n]+\]\([^)\n]+\)"), "enlace en formato Markdown")]
 
 
@@ -277,6 +284,14 @@ def table_rules(doc):
         if re.search(r"\blogrado\b", head, re.I):
             _rubric(t, out)
         _tables(t, out)
+    from docx.oxml.ns import qn
+    # creator, 2026-11-02: «en todos los documentos te pido alineacion vertical al centro»
+    loose = [tc for tc in doc.element.body.iter(qn("w:tc"))
+             if (tc.find(qn("w:tcPr") + "/" + qn("w:vAlign")) is None
+                 or tc.find(qn("w:tcPr") + "/" + qn("w:vAlign")).get(qn("w:val")) != "center")]
+    if loose:
+        text = "".join(x.text or "" for x in loose[0].iter(qn("w:t"))).strip()
+        out.append(f"{len(loose)} celda(s) de tabla sin alineación vertical al centro (la primera: «{text[:40]}»)")
     return out
 
 

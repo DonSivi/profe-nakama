@@ -17,6 +17,7 @@ from docx import Document  # noqa: E402
 from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: E402
 
 import content_checks as cc  # noqa: E402
+from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT  # noqa: E402
 
 
 def has(findings, fragment):
@@ -33,6 +34,11 @@ class TextRules(unittest.TestCase):
         self.assertEqual(cc.geography(["Una floristería vende flores y plantas", "Colegio Técnico Profesional de Pavas",
                                        "La familia Rodríguez Mora", "Jugo de limón"]), [])
 
+    def test_a_school_name_inside_a_line_is_not_a_place(self):
+        self.assertEqual(cc.geography(["Centro educativo: Colegio Técnico Profesional de Pavas"]), [])
+        self.assertTrue(has(cc.geography(["Centro educativo: Colegio Técnico Profesional de Pavas. Una tienda en Hatillo"]),
+                            "«Hatillo»"))
+
     def test_percent_with_a_space_is_rejected(self):
         self.assertTrue(has(cc.percent_space(["Valor porcentual: 25 %"]), "25%"))
         self.assertTrue(has(cc.percent_space(["el 70 % de los casos"]), "70%"))
@@ -43,6 +49,9 @@ class TextRules(unittest.TestCase):
                      "## Tema 1", "Vea [la guía](https://ejemplo.org)"):
             self.assertTrue(has(cc.markdown([text]), "Markdown"), text)
         self.assertEqual(cc.markdown(["2 * 3 = 6", "Un texto normal"]), [])
+
+    def test_the_symbols_of_a_matching_item_are_not_markdown(self):
+        self.assertEqual(cc.markdown(["# - 5. Inversionistas", "* - Confidencialidad", "@ - Capital semilla"]), [])
 
     def test_figure_numbers_have_no_gaps_or_repeats(self):
         self.assertTrue(has(cc.figure_numbers(["Figura 1. A", "Figura 2. B", "Figura 3. C", "Figura 5. D"]), "Figura 4"))
@@ -92,6 +101,8 @@ class Tables(unittest.TestCase):
         for r, row in zip(t.rows[1:], rows):
             for c, v in zip(r.cells, row):
                 c.text = v
+        for cell in t._cells:   # as every generator leaves its tables: vertically centred
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
         return t
 
     def test_rubric_levels_are_the_three_fixed_ones(self):
@@ -173,6 +184,29 @@ class Documents(unittest.TestCase):
         d.add_paragraph("Caso: En una agencia de viajes instalaron una computadora.")
         d.save(path)
         self.assertTrue(has(cc.check(path), "nombre de caso"))
+
+
+class VerticalAlignment(unittest.TestCase):
+    """creator, 2026-11-02: «en todos los documentos te pido alineacion vertical al centro»."""
+
+    def cells(self, centred):
+        from docx import Document
+        from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
+        doc = Document()
+        table = doc.add_table(rows=2, cols=2)
+        for i, cell in enumerate(table._cells):
+            cell.text = f"Celda {i}"
+            if centred or i:
+                cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        path = Path(tempfile.mkdtemp()) / "doc.docx"
+        doc.save(str(path))
+        return [x for x in cc.check(path) if "alineación vertical" in x]
+
+    def test_a_cell_not_centred_vertically_is_reported(self):
+        self.assertEqual(self.cells(False), ["1 celda(s) de tabla sin alineación vertical al centro (la primera: «Celda 0»)"])
+
+    def test_every_cell_centred_passes(self):
+        self.assertEqual(self.cells(True), [])
 
 
 if __name__ == "__main__":

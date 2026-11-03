@@ -125,6 +125,8 @@ def build(base, spec, out, size):
     doc.core_properties.title = f"Resumen - {spec['unidad']}"
     import topic
     topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
+    from table_style import center_all
+    center_all(doc)   # every table cell vertically centred (creator, 2026-11-02)
     doc.save(out)
 
 

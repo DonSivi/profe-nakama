@@ -313,6 +313,8 @@ def build(spec, out):
     doc.core_properties.subject = spec["datos"]["unidad"]
     import topic
     topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
+    from table_style import center_all
+    center_all(doc)   # every table cell vertically centred (creator, 2026-11-02)
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "planeamiento")   # plugin version and document kind (spec S6)

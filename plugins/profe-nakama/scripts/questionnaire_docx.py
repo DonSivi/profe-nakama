@@ -102,6 +102,8 @@ def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     doc.core_properties.title = f"Cuestionario RA{ra}"
     import topic
     topic.refuse_material_output(out)   # the delivery gate: deliver.py copies it
+    from table_style import center_all
+    center_all(doc)   # every table cell vertically centred (creator, 2026-11-02)
     doc.save(out)
     spanish(out)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(out, "cuestionario")   # plugin version and document kind (spec S6)

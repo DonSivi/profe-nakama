@@ -16,6 +16,7 @@ Each document block ([book](../../robin/references/anthology.md), [practice](../
 
 - The document is formal: every text, title and heading in automatic colour (black on paper, white in Word dark mode), with no blue, teal, green or grey text, no coloured links and no theme colours left on styles (remove `w:color` and Title borders from the built-in styles).
 - Table headers use bold automatic text on a light grey fill (D9D9D9), never white text on a dark fill.
+- Every cell of every table, headings included, is vertically centred (creator, 2026-11-02): «en todos los documentos te pido alineacion vertical al centro». Every generator does it (`table_style.center_all`) and the content checks fail any cell that is not.
 - Arial 12 pt for all body text (set at style level, including eastAsia/cs fonts) and Arial for headings.
 - Every paragraph justified (table cells may be left-aligned) unless requested otherwise.
 - Every markdown table must render as one Word table with a single header row: never leave literal separator rows such as `|---|---|`.
