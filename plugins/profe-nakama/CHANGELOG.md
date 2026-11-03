@@ -18,6 +18,28 @@ Reglas nuevas tras la revisión completa de una unidad por el creador (2026-10-2
 - **Presentación:** portada solo con la unidad y la persona docente; «Muchas gracias» solo con el nombre de la persona docente; número de sección centrado; imágenes modernas, nítidas (solo fotos con resolución suficiente para proyectar) y acordes al texto; filas de tabla de igual altura; ningún texto mayor que el título; sin puntos sueltos; imagen y tarjeta vecinas de la misma altura; cada presentación única, con 3 o 4 tipos de tarjetas y diapositivas que cambian el ritmo; los elementos con un texto que la persona docente lee y explica entran uno por clic, y solo se animan solos, uno tras otro, los que se nombran de un vistazo; la cantidad de diapositivas sale de cada resultado de aprendizaje, nunca de otra presentación.
 - **Diagnóstico (chopper):** revisa todo lo anterior, con pasos de lectura para nombres, lugares, imágenes, variedad y animación.
 
+Cambios de la prueba Beta (2026-11-02 y 2026-11-03):
+
+- **Orden del trabajo:** primero la Antología con sus cuestionarios y el resumen; después la presentación completa; después las prácticas; después el examen y el proyecto; al final el plan.
+- **Prácticas, examen y proyecto:** cubren solo los temas que la presentación toca, con los mismos nombres que usa la presentación, y nunca relacionan dos temas si la presentación no explica esa relación; sin presentación, vale toda la Antología.
+- **Todas las tablas:** todas las celdas, títulos incluidos, con alineación vertical al centro.
+- **Prácticas:**
+  - nunca una tabla partida ni continuada en otra tabla, ni la misma tabla repartida entre dos puntos;
+  - como máximo 15 filas por tabla;
+  - las columnas con texto dado miden lo justo para su texto y el resto va a la columna donde escribe el estudiante, que mide según lo que escribe (una letra, una palabra, una frase o varias);
+  - todas las filas de una tabla miden lo mismo;
+  - más aire entre una tabla y la parte siguiente;
+  - las líneas debajo de una lista llevan un rótulo que dice qué se escribe en ellas;
+  - una actividad que se hace en clase sin escribir no lleva líneas;
+  - las instrucciones generales de una parte van debajo de su título, nunca dentro de un punto;
+  - un solo ejercicio en la última hoja casi vacía se suprime;
+  - una tabla que no entra se recorta, salvo que sea un conjunto que solo funciona completo;
+  - el «Asocie» va siempre con el formato del examen, con 5 pares como máximo;
+  - hasta 3 partes;
+  - el armado mide las páginas como Word, también los recuadros y las líneas para responder.
+- **Prácticas y proyecto en grupos:** las indicaciones dicen que la persona docente indica los grupos y sus integrantes, sin números; la distribución se sigue preguntando para armar los casos y los documentos de cada grupo.
+- **Examen:** la figura de identificación va centrada y tan grande como entre en la página, para que se lea.
+
 ## 1.0.0 (profe-nakama)
 
 Primera versión publicada.

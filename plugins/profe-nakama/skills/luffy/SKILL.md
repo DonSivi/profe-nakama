@@ -116,16 +116,18 @@ Engram is an optional memory some computers have (its tools are named `mem_save`
 
 ## Order of the work
 
-1. **robin:** Antología, learning outcome by learning outcome. After each approval:
-   - **usopp** builds that outcome's questionnaire;
-   - **brook** proposes three practices, builds the chosen one(s), one at a time.
+The presentation comes before the practices, the exam and the project, because only what it covers may go in them (creator, 2026-11-03): «si algo no está en la presentación, no puede ir a la práctica ni a un proyecto ni a un examen … lo único real es que esa presentación será lo que el docente cubra y explique en la clase». The order, «todo junto»:
+
+1. **robin:** Antología, learning outcome by learning outcome. After each approval, **usopp** builds that outcome's questionnaire.
 2. When every learning outcome is approved, ask «¿Deseas generar el resumen de la Antología?» and, on yes, launch **clover** for the summary.
 3. **nami:** the presentation, design proposal first, then learning outcome by learning outcome. Each learning outcome goes in two stages (creator, 2026-10-26): the deck without photos, with a pending frame per image, and the message «la presentación está lista, faltan las imágenes»; then the images, with a NEW nami subagent that receives only the handoff (`<hidden>/presentacion/pending-images.json`), the teacher's deck, the image folder and the deck script, and reads only [imágenes](../nami/references/images.md).
-4. **sanji** (project) and **zoro** (exam): when the teacher chose them in the wizard (step 5) or asks for them later, at any point after the Antología of the outcomes they cover is approved.
-5. **franky:** the plan, last, from what was really made.
-6. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy launches the owning subagent for each agreed fix.
+4. **brook:** when the whole presentation is approved, the practices of every learning outcome, one outcome at a time: three proposals, then the chosen one(s), one at a time.
+5. **zoro** (exam), then **sanji** (project): when the teacher chose them in the wizard (step 5) or asks for them later, after the practices (or, without practices, after the presentation).
+   Without a presentation in the job (the teacher did not choose it), the practices, the exam and the project come after the Antología and may cover every theme it teaches (creator, 2026-11-03: «Vale la Antología»).
+6. **franky:** the plan, last, from what was really made.
+7. **chopper:** whenever the teacher asks to review or diagnose the project; it reports per document category and, when the teacher agrees, luffy launches the owning subagent for each agreed fix.
 
-7. **kuma:** after every stage the teacher approves (an outcome of the Antología, a questionnaire, a practice, the presentation, the project, the exam, the plan), launch kuma for this topic so no temporary files pile up, without asking, and tell the teacher only «Ordené los archivos de trabajo que ya no hacían falta. Tus documentos no se tocaron.» (creator, 2026-10-28); and whenever the teacher asks to clean.
+8. **kuma:** after every stage the teacher approves (an outcome of the Antología, a questionnaire, a practice, the presentation, the project, the exam, the plan), launch kuma for this topic so no temporary files pile up, without asking, and tell the teacher only «Ordené los archivos de trabajo que ya no hacían falta. Tus documentos no se tocaron.» (creator, 2026-10-28); and whenever the teacher asks to clean.
 
 Hand-offs between crew subagents always go through luffy: after each step, record it in the job tracker and decide the next one.
 

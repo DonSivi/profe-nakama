@@ -40,10 +40,10 @@ CATEGORIES = [
     ("antología", lambda u: rf"Antología {re.escape(u)}\.docx"),
     ("resumen", lambda u: rf"Resumen {re.escape(u)}\.docx"),
     ("cuestionarios", lambda u: r"Cuestionario RA\d+\.docx"),
-    ("practicas", lambda u: r"Práctica \d+ RA(\d+) - [^_]+\.docx"),
     ("presentaciones", lambda u: r"[^_]+\.pptx"),
-    ("proyecto", lambda u: r"Proyecto Grupo \d+ - [^_]+\.docx"),
+    ("practicas", lambda u: r"Práctica \d+ RA(\d+) - [^_]+\.docx"),
     ("examen", lambda u: r"Examen [^_]+\.docx"),
+    ("proyecto", lambda u: r"Proyecto Grupo \d+ - [^_]+\.docx"),
     ("planeamiento", lambda u: r"Plan de práctica pedagógica\.docx"),
 ]
 NO_PAGE_CHECK = {"planeamiento"}

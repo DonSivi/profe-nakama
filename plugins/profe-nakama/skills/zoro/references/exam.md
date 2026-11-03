@@ -25,7 +25,7 @@ Block: Exam — rules and parameters for the written exam («Examen», Word DOCX
 
 ## Before building: ask, one question at a time (creator, 2026-10-12)
 
-1. Coverage: all the learning outcomes (default) or exclude some because they could not be taught in the school year.
+1. Coverage: all the learning outcomes (default) or exclude some because they could not be taught in the school year. Within them, only what the presentation covers, when the job has one ([quality checks](../../luffy/references/quality-checks.md) gate 2).
 2. Difficulty: medium by default (neither too easy nor too hard); the user may raise it to hard, lower it to easy, or set a different level per learning outcome, or keep it even.
 3. Total points and their distribution (rules above), then the instruments per block.
 

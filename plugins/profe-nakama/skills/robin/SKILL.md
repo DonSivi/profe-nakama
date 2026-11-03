@@ -40,7 +40,7 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 3. Build: `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/anthology_docx.py" <book.md> <anthology.json> "<hidden>/drafts/Antología <Unit title>.docx" --replace`. The build runs the finishing steps (air, sources, lead-ins, learning-outcome page breaks, table-of-contents numbers) and the page check, and stamps the file.
 4. Deliver through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/Antología <Unit title>.docx" "<material folder>/antología/Antología <Unit title>.docx" --kind antologia` (add `--replace` from the second outcome on). It runs every check (page layout, names, places, Markdown marks, figure numbers, glossary, tables, language) and copies the file only on «APROBADO». If the page check reports a gap or a cut (a table that does not keep its rows together counts as a cut: move it whole by adding text before it), fix it in the writing itself (add a paragraph with real value, complete or condense the text, or choose another component) and build again; never filler. While the Antología is being built nothing depends on it, so rebuilding with `--replace` is fine.
 5. Show the outcome to the user and stop for approval.
-6. On approval, hand back to luffy: the outcome is ready for its questionnaire (usopp) and its practice proposals (brook).
+6. On approval, hand back to luffy: the outcome is ready for its questionnaire (usopp); its practices come after the presentation (luffy «Order of the work»).
 
 ### When every learning outcome is approved
 

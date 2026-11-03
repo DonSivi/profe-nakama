@@ -142,5 +142,14 @@ class Diagnosis(unittest.TestCase):
         self.assertEqual(order, ["cuestionarios", "examen", "planeamiento"])
 
 
+class JobOrder(unittest.TestCase):
+    def test_the_report_follows_the_order_of_the_work(self):
+        # creator, 2026-11-03: «Todo junto»: Antología, resumen y cuestionarios; la presentación; las prácticas; el
+        # examen y el proyecto; el plan.
+        self.assertEqual([name for name, _ in diagnosis.CATEGORIES],
+                         ["antología", "resumen", "cuestionarios", "presentaciones", "practicas", "examen", "proyecto",
+                          "planeamiento"])
+
+
 if __name__ == "__main__":
     unittest.main()

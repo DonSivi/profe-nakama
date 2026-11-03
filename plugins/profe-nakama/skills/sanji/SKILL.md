@@ -23,6 +23,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 2. Sanji's own rules: [project](references/project.md).
 3. Brook's [practice blueprint](../brook/references/practice.md), «Page header and page setup» and «Page layout»: the project uses the same header, page setup and page checks.
 4. The approved Antología text of the themes the project covers, and their manifest rows.
+5. The approved presentation's scripts (`<topic's hidden folder>/presentacion/guion-RA<n>.md`), when the job has a presentation: only what they cover may go in the project ([quality checks](../luffy/references/quality-checks.md) gate 2).
 
 ## Hard rules
 

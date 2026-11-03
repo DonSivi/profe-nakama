@@ -87,6 +87,16 @@ Después te pregunta qué querés hacer, con preguntas de opciones:
 2. **El Plan de práctica pedagógica:** si lo querés, también se hacen las prácticas, los cuestionarios y la presentación, porque el plan se arma con ellos.
 3. **Los demás documentos:** el examen y el proyecto siempre se ofrecen; las prácticas, los cuestionarios y la presentación, solo si no elegiste el plan.
 
+Se arma en este orden:
+
+1. la Antología, resultado de aprendizaje por resultado de aprendizaje, cada uno con su cuestionario, y después el resumen;
+2. la presentación completa;
+3. las prácticas de cada resultado de aprendizaje;
+4. el examen y el proyecto;
+5. el plan.
+
+Las prácticas, el examen y el proyecto cubren solo lo que la presentación explica, porque es lo que vas a dar en clase. Si no pediste la presentación, cubren todos los temas de la Antología.
+
 Podés cambiar de idea en cualquier momento: si después pedís el plan, Luffy te dice qué falta hacer antes; si pedís el proyecto cuando el plan ya está hecho, te pregunta si querés sumarlo al plan; y si terminás todo menos el plan, te ofrece hacerlo. Nunca arranca un documento sin preguntarte.
 
 ## Modelo recomendado
@@ -179,12 +189,20 @@ Profe Nakama trabaja con reglas fijas. Acá están todas las que tienen un núme
 - Si rechazás una ronda, las nuevas direcciones no repiten los colores principales de las rechazadas.
 - Portada solo con la unidad y tu nombre.
 
+**Todas las tablas**
+- Todas las celdas, títulos incluidos, van con alineación vertical al centro.
+
 **Prácticas, proyecto y examen**
 - Hasta **3 partes**, con una sola consigna por parte salvo que haga falta más.
 - El caso ocupa **al menos 4 líneas**, y cada pregunta escrita tiene **al menos 2 líneas** para responder.
 - Asocie como máximo **5 pares**.
 - Ninguna pregunta, tabla ni ejercicio queda partido entre dos páginas.
+- Una tabla tiene como máximo **15 filas**, nunca se parte ni sigue en otra tabla, y la misma tabla no se reparte entre dos puntos seguidos.
+- Las columnas con texto dado reciben solo lo que su texto necesita para ir en una línea, y el resto va a la columna donde escribe el estudiante. Si así el texto dado no entra en una línea, la columna del estudiante mide justo lo que se escribe en ella: una letra o un número (**0,45 pulgadas**), una palabra (**1,4**), una frase (**2,4**, con filas de **0,6** de alto) o dos o tres frases (**3,2**, con filas de **0,9**). Nunca se corta una palabra del título, y una fila para escribir nunca baja de **0,45 pulgadas**.
+- Si una tabla no entra, primero se recorta a las filas que entran, salvo que sea un conjunto que solo funciona completo (como las letras de una técnica): entonces se pregunta de otra forma.
+- Las líneas que van debajo de una lista llevan arriba un rótulo que dice qué se escribe en ellas, y una actividad que se hace en clase sin escribir no lleva líneas.
 - Ningún hueco mayor al **15 %** de una página, y ninguna página de la práctica con menos del **20 %** de contenido.
+- Si un solo ejercicio queda en la última hoja de la práctica, con menos de la **mitad** de la hoja usada, se suprime (con su fila de la rúbrica).
 - La rúbrica cabe en **una página**; las respuestas correctas ocupan las páginas que necesiten.
 - **En grupos:** cada vez se pregunta la distribución, que puede ser desigual. Hay un caso por grupo con su bloque de respuestas, y los grupos tienen que sumar la cantidad de estudiantes de la sección.
 - **Variedad:** si **3 de cada 4** casos son de tu especialidad, los siguientes se buscan en otras profesiones u oficios.

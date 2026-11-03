@@ -21,7 +21,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
    - [shared documents](../luffy/references/shared-documents.md);
    - [quality checks](../luffy/references/quality-checks.md), gates 2 and 3.
 2. Zoro's own rules: [exam](references/exam.md). Its «Written or performance exam» block decides which kind of exam to build.
-3. The approved Antología, the practices, the project and the presentation of the unit, so items resemble what was taught (figures, cases, notation).
+3. The approved Antología, the presentation and the practices of the unit, and the project when it already exists, so items resemble what was taught (figures, cases, notation). Only what the presentation covers may go in the exam ([quality checks](../luffy/references/quality-checks.md) gate 2).
 
 ## Hard rules
 

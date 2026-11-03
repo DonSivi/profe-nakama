@@ -46,8 +46,8 @@ Only the general flow of a job; each document type's rules live in its own block
 
 ### Learning-outcome approval gate
 
-- Produce the book and practices learning outcome by learning outcome, with user approval at each step (see SKILL.md). The user reviews the text of a whole outcome (all its themes) at once, not theme by theme.
-- Order within an outcome: [robin](../../robin/SKILL.md) «Learning-outcome gate», then [brook](../../brook/SKILL.md) «Propose before building» (one practice per learning outcome, not per theme; user, 2026-10-11), then the next outcome.
+- Produce the book learning outcome by learning outcome, with user approval at each step (see SKILL.md). The user reviews the text of a whole outcome (all its themes) at once, not theme by theme: [robin](../../robin/SKILL.md) «Learning-outcome gate», then the next outcome.
+- The practices come after the whole presentation, also one learning outcome at a time ([brook](../../brook/SKILL.md) «Propose before building»; one practice per learning outcome, not per theme; user, 2026-10-11): luffy SKILL.md «Order of the work».
 
 ## 3. Write teaching content first
 
