@@ -201,7 +201,43 @@ def paragraph_lines(p, width):
         # The picture stands on the baseline: its line is the picture plus the font's descent (calibrated on
         # Word, 2026-10-20: 134.9 pt and 287.5 pt pictures gave lines 2.4-2.8 pt taller, Arial descent 0.212 em).
         out[0] = max(out[0], max(pics) + max(sizes) * ARIAL_DESCENT_EM)
+    _add_borders(p, out)
     return out
+
+
+BORDER_EXTRA = 0.4   # points Word adds per drawn paragraph border beyond its space and width (Word PDF, 2026-11-03)
+
+
+def _paragraph_border(el):
+    """(borders, indents) of a paragraph element as Word groups them, or None without borders."""
+    ppr = el.find(qn("w:pPr")) if el is not None and el.tag == qn("w:p") else None
+    bdr = ppr.find(qn("w:pBdr")) if ppr is not None else None
+    if bdr is None:
+        return None
+    from lxml import etree
+    ind = ppr.find(qn("w:ind"))
+    return etree.tostring(bdr), etree.tostring(ind) if ind is not None else b""
+
+
+def _add_borders(p, out):
+    """Word draws a paragraph border with its space and its width, and the paragraph grows by them. Consecutive
+    paragraphs with the same borders and indents form one box: the top border only above the first, the
+    «between» border between them and the bottom border only below the last (calibrated on the Word PDF of a
+    practice, 2026-11-03: a boxed case grew about 10 pt, each question with 2 answer lines about 4.7 pt)."""
+    mine = _paragraph_border(p._p)
+    if mine is None or not out:
+        return
+    bdr = p._p.pPr.find(qn("w:pBdr"))
+
+    def edge(side):
+        e = bdr.find(qn(f"w:{side}"))
+        if e is None or e.get(qn("w:val")) in (None, "nil", "none"):
+            return 0.0
+        return int(e.get(qn("w:space"), "0")) + int(e.get(qn("w:sz"), "0")) / 8 + BORDER_EXTRA
+
+    if _paragraph_border(p._p.getprevious()) != mine:
+        out[0] += edge("top")
+    out[-1] += edge("between") if _paragraph_border(p._p.getnext()) == mine else edge("bottom")
 
 
 def blocks(doc):

@@ -218,6 +218,26 @@ class PageModel(unittest.TestCase):
         _, problems = self.check(doc)
         self.assertTrue(any("por el salto de página antes de «Parte 2»" in p for p in problems), problems)
 
+    def test_a_table_followed_by_a_heading_on_a_new_page_is_not_glued(self):
+        doc = Document()
+        lines_of(doc, 4, 10)
+        exact(doc.add_paragraph("Ubique cada enunciado:"), 10, after=8)
+        doc.add_table(rows=1, cols=2).cell(0, 0).text = "Clientes"
+        exact(doc.add_paragraph("Rúbricas"), 14).paragraph_format.page_break_before = True
+        lines_of(doc, 5, 10)
+        _, problems = self.check(doc)
+        self.assertFalse([p for p in problems if "pegado" in p], problems)
+
+    def test_a_table_followed_by_a_heading_on_the_same_page_is_still_glued(self):
+        doc = Document()
+        lines_of(doc, 4, 10)
+        exact(doc.add_paragraph("Ubique cada enunciado:"), 10, after=8)
+        doc.add_table(rows=1, cols=2).cell(0, 0).text = "Clientes"
+        exact(doc.add_paragraph("Rúbricas"), 14)
+        lines_of(doc, 5, 10)
+        _, problems = self.check(doc)
+        self.assertIn("objeto pegado al texto de abajo: «Rúbricas»", problems)
+
     def test_a_table_whose_last_row_keeps_with_the_next_paragraph_joins_its_block(self):
         doc = Document()
         box = self.table(doc, rows=1)
@@ -408,6 +428,48 @@ class PageModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class ParagraphBorders(unittest.TestCase):
+    """Word draws a paragraph border with its space and its width, and the page grows by them (Word PDF of a
+    practice, 2026-11-03: the model left them out and lost about 40 pt on two pages, so a part jumped a page that
+    the check said fit)."""
+
+    def test_a_boxed_case_grows_by_its_top_and_bottom_borders(self):
+        import practice_docx
+        doc = Document()
+        p = practice_docx.case_box(exact(doc.add_paragraph("Caso: una soda."), 12))
+        self.assertAlmostEqual(sum(docx_pages.paragraph_lines(p, WIDTH)), 12 + 2 * (4 + 0.75 + docx_pages.BORDER_EXTRA),
+                               places=2)
+
+    def test_answer_lines_grow_by_the_border_between_them_and_the_last_one(self):
+        import practice_docx
+        doc = Document()
+        exact(doc.add_paragraph("1.1. Escriba una idea."), 12)
+        practice_docx.answer_lines(doc, 2, before=0)
+        lines = [exact(p, 12) for p in doc.paragraphs[1:]]
+        self.assertAlmostEqual(sum(sum(docx_pages.paragraph_lines(p, WIDTH)) for p in lines),
+                               2 * 12 + 2 * (1 + 0.75 + docx_pages.BORDER_EXTRA), places=2)
+
+    def test_a_question_with_two_answer_lines_takes_what_word_gives_it(self):
+        # Word PDF, 2026-11-03: one-line questions with 2 answer lines one after another start 89.3 pt apart.
+        import copy
+        import practice_docx
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_practice_checks import SPEC
+        spec = copy.deepcopy(SPEC)
+        spec["partes"][0].pop("caso")
+        spec["partes"][0]["items"] = [dict(spec["partes"][0]["items"][1], id=f"1.{n}.", lineas=2,
+                                           pregunta="M – Modificar. ¿Qué se puede cambiar o ampliar?")
+                                      for n in range(1, 6)]
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        practice_docx.build(spec, str(out))
+        check_pages.check(out, "practica")
+        starts = [y for page, y, label in check_pages.POS if page == 1 and label.startswith("1.")]
+        pitches = [b - a for a, b in zip(starts[1:], starts[2:])]
+        for pitch in pitches:
+            self.assertAlmostEqual(pitch, 89.3, delta=1.0)
 
 
 class AnswerPages(unittest.TestCase):

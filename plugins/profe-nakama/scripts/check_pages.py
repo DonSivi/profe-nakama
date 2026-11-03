@@ -330,15 +330,31 @@ def check(path, document=None):
     # Air around objects: a table or a picture never sits glued to the text above or below it.
     from docx.text.paragraph import Paragraph as _P
     def _txt(el): return "".join(x.text or "" for x in el.iter(qn("w:t"))).strip()
+
+    def _breaks(el, start):
+        """Whether a paragraph starts (start=True) or ends with a page break: the text then sits on another page
+        than the object next to it, so nothing is glued (Beta 2026-11-02: «Rúbricas» after the last table)."""
+        if el is None or el.tag != qn("w:p"):
+            return False
+        if start and resolve(_P(el, doc), "page_break_before"):
+            return True
+        for node in (el.iter() if start else reversed(list(el.iter()))):
+            if node.tag == qn("w:t") and (node.text or "").strip():
+                return False
+            if node.tag == qn("w:br") and node.get(qn("w:type")) == "page":
+                return True
+        return False
     for el in doc.element.body.iterchildren():
         is_obj = el.tag == qn("w:tbl") or (el.tag == qn("w:p") and el.find(".//" + qn("w:drawing")) is not None)
         if not is_obj:
             continue
         prev, nxt = el.getprevious(), el.getnext()
-        if prev is not None and prev.tag == qn("w:p") and _txt(prev) and prev.find(".//" + qn("w:drawing")) is None:
+        if prev is not None and prev.tag == qn("w:p") and _txt(prev) and prev.find(".//" + qn("w:drawing")) is None \
+                and not _breaks(prev, False) and not _breaks(el, True):
             if pt(resolve(_P(prev, doc), "space_after")) < 8:
                 problems.append(f"objeto pegado al texto de arriba: «{_txt(prev)[:50]}»")
-        if nxt is not None and nxt.tag == qn("w:p") and _txt(nxt) and nxt.find(".//" + qn("w:drawing")) is None:
+        if nxt is not None and nxt.tag == qn("w:p") and _txt(nxt) and nxt.find(".//" + qn("w:drawing")) is None \
+                and not _breaks(nxt, True) and not _breaks(el, False):
             if pt(resolve(_P(nxt, doc), "space_before")) < 8 and not _txt(nxt).startswith("Figura"):
                 problems.append(f"objeto pegado al texto de abajo: «{_txt(nxt)[:50]}»")
         # Two objects one after the other (any component order) need a spacer paragraph between them
