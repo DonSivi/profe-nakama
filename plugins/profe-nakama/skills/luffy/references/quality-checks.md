@@ -41,4 +41,4 @@ Only cases the gates above do not already settle.
 | Practice / Presentation | Novice conceptual topic with no numbers | Explanation/definition and a short recognition or association activity; no invented charts, no data skill. |
 | Presentation | Real category comparison with cited measurements | The appropriate editable table/chart; check units and sources. |
 | Presentation | User requests no animations | The same content as a readable static deck. |
-| Presentation | `python-pptx` missing or installation not authorized/available | Follow workflow «Tools that fail» («Python and its components»): the launcher rebuilds it by itself; the teacher hears only the approved setup texts (W5, «Sin red»), never a library name; never fabricate a URL or block unrelated Word work. |
+| Presentation | `python-pptx` missing or its installation failed | Follow workflow «Tools that fail» («Python and its components»): the launcher rebuilds it by itself; the teacher hears only the approved «Sin red» text, never a library name; never fabricate a URL or block unrelated Word work. |
