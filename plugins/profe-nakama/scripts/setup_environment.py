@@ -1,13 +1,18 @@
 """Check or install the Python components profe-nakama needs, in the plugin's own data folder.
 
 Usage: python3 setup_environment.py [--check] <deps_dir>
+       <venv python> setup_environment.py --uv <uv executable>
   --check   only check; never installs (exit 1 when something is missing)
   <deps_dir>  the plugin's data folder for components, e.g. "${CLAUDE_PLUGIN_DATA}/python-packages"
+  --uv      install the components into the environment of the interpreter running this file, with uv
+            (used by scripts/launcher; no PYTHONPATH is needed afterwards)
 
 Components are installed with pip into <deps_dir> only (never system-wide), and scripts run with
 PYTHONPATH=<deps_dir>. The check imports each component in a clean interpreter that sees only the standard
 library and <deps_dir>, so a copy installed elsewhere on the computer never hides a missing one.
 """
+import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +29,11 @@ COMPONENTS = [
 ]
 
 
+def components_key():
+    """Short fingerprint of COMPONENTS; scripts/launcher/key.txt must end with it (tests check it)."""
+    return hashlib.sha256("\n".join(req for req, _ in COMPONENTS).encode()).hexdigest()[:12]
+
+
 def name(requirement):
     return requirement.split(">")[0].split("<")[0].split("=")[0]
 
@@ -38,7 +48,29 @@ def missing(deps):
     return out
 
 
+def missing_here():
+    """Components the running interpreter's own environment cannot import (no user site, no PYTHONPATH)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    return [name(req) for req, module in COMPONENTS
+            if subprocess.run([sys.executable, "-s", "-c", f"import {module}"], capture_output=True,
+                              env=env).returncode != 0]
+
+
+def install_with_uv(uv):
+    absent = missing_here()
+    if not absent:
+        return 0
+    reqs = [req for req, _ in COMPONENTS if name(req) in absent]
+    result = subprocess.run([uv, "pip", "install", "--quiet", "--python", sys.executable, *reqs])
+    if result.returncode != 0 or missing_here():
+        print("No se pudieron instalar los componentes con uv: " + ", ".join(absent))
+        return 1
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ["--uv"] and len(argv) == 2:
+        return install_with_uv(argv[1])
     check_only = "--check" in argv
     args = [a for a in argv if a != "--check"]
     if len(args) != 1:

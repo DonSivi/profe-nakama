@@ -54,6 +54,21 @@ class Preflight(unittest.TestCase):
             self.skipTest("the components are installed system-wide")
         self.assertIn("Faltan componentes para armar los documentos", out)
 
+    def test_components_without_a_folder_are_checked_in_the_running_python(self):
+        """The launcher's environment holds the components inside its own venv: `--packages` alone checks them
+        there, and an absent folder is never added to the search path."""
+        from unittest import mock
+        found = {"docx", "pptx", "lxml", "PIL", "numpy"}
+        spec = lambda name: object() if name in found else None  # noqa: E731
+        with mock.patch.object(preflight.importlib.util, "find_spec", side_effect=spec):
+            before = list(sys.path)
+            self.assertEqual(self.run_main("--packages"), (0, ""))
+            self.assertEqual(self.run_main("--packages", str(self.tmp / "absent")), (0, ""))
+            self.assertEqual(sys.path, before)
+            found.discard("numpy")
+            self.assertEqual(self.run_main("--packages"),
+                             (1, "Faltan componentes para armar los documentos (numpy).\n"))
+
 
 class FontsAndPhotos(unittest.TestCase):
     """Creator, 2026-11-02 (notes L597): the preflight also checks the fonts and that the photo bank answers."""

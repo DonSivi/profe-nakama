@@ -5,11 +5,12 @@ file is missing, and then returns having done nothing. This check costs no model
 fails luffy tells the teacher in one line what to do and launches nothing.
 
 Usage:
-  python3 preflight.py [--closed <document> …] [--exists <path> …] [--packages <python components folder>]
+  python3 preflight.py [--closed <document> …] [--exists <path> …] [--packages [<python components folder>]]
                        [--fonts <job fonts folder>] [--photos]
 --closed: the documents the subagent will rewrite must not be open in Word or PowerPoint (their «~$» lock file).
 --exists: the files and folders the subagent needs.
---packages: the Python components the generators import.
+--packages: the Python components the generators import, in the running interpreter (the launcher's own
+  environment holds them in its venv) plus the given folder, when it exists (the computer's own Python).
 --fonts: the job's fonts folder holds the font files the deck and its checks use (creator, 2026-11-02).
 --photos: the photo bank answers (a one-result search), before an image stage.
 Prints one plain line per problem, in Spanish, and ends with 1; prints nothing and ends with 0 when all is ready.
@@ -57,7 +58,8 @@ def problems(closed=(), exists=(), packages=None, fonts=None, photos=False):
         if not Path(path).exists():
             out.append(f"No encuentro «{Path(path).name}», que hace falta para este paso.")
     if packages is not None:
-        sys.path.insert(0, str(packages))
+        if packages and Path(packages).is_dir():
+            sys.path.insert(0, str(packages))
         missing = [name for module, name in PACKAGES.items() if importlib.util.find_spec(module) is None]
         if missing:
             out.append("Faltan componentes para armar los documentos (" + ", ".join(missing) + ").")
@@ -72,7 +74,7 @@ def main(argv):
     p = argparse.ArgumentParser(description="Check that a crew subagent can do its work before launching it.")
     p.add_argument("--closed", nargs="*", default=[])
     p.add_argument("--exists", nargs="*", default=[])
-    p.add_argument("--packages")
+    p.add_argument("--packages", nargs="?", const="")
     p.add_argument("--fonts")
     p.add_argument("--photos", action="store_true")
     args = p.parse_args(argv)

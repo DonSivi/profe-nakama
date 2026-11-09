@@ -5,7 +5,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/job_context.py\"",
+            "command": ". \"${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd\" --if-ready \"${CLAUDE_PLUGIN_DATA}\" job_context.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ". \"${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd\" --if-ready \"${CLAUDE_PLUGIN_DATA}\" version_check.py \"${CLAUDE_PLUGIN_DATA}\"",
             "timeout": 10
           }
         ]
@@ -17,8 +28,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/guard_plugin.py\"",
-            "timeout": 10
+            "command": ". \"${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd\" --if-ready \"${CLAUDE_PLUGIN_DATA}\" guard_plugin.py",
+            "timeout": 15
           }
         ]
       }
