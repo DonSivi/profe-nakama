@@ -8,6 +8,10 @@ import math
 from PIL import Image, ImageDraw, ImageFont
 
 _D = "/System/Library/Fonts/Supplemental/"
+class FigureError(ValueError):
+    """A figure whose texts do not fit its canvas: word_blocks refuses the component with its source line (row afig)."""
+
+
 INK, DARK, MID, SOFT, LIGHT, WHITE = (31, 41, 55), (75, 85, 99), (156, 163, 175), (209, 213, 219), (243, 244, 246), (255, 255, 255)
 W = 1700
 
@@ -54,7 +58,9 @@ def save(img, out, margin=6):
     g = img.convert("L"); w, h = g.size
     for box_ in ((0, 0, w, margin), (0, h - margin, w, h), (0, 0, margin, h), (w - margin, 0, w, h)):
         if g.crop(box_).getextrema()[0] < 245:
-            raise SystemExit(f"{out}: el dibujo toca el borde del lienzo (quedaría cortado)")
+            # way-out: afig
+            raise FigureError("el dibujo toca el borde del lienzo (quedaría cortado): acorte sus textos a una o dos "
+                              "palabras o use menos elementos")
     img.save(out)
     return out
 

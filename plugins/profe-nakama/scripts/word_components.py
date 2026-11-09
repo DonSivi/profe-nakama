@@ -49,6 +49,11 @@ def is_single_datum(text):
                         re.fullmatch(r"[\d.,]+\s?%?", t) is not None)
 
 
+class ComponentError(ValueError):
+    """A component whose content breaks a catalogue rule (odd grid, cards not in threes, words wider than the text):
+    word_blocks and summary_docx turn it into a refusal with its way out."""
+
+
 class Kit:
     def __init__(self, doc):
         self.doc = doc
@@ -135,7 +140,10 @@ class Kit:
         rest = total - sum(widths)
         if rest > 0:
             for i in flex: widths[i] += rest * chars[i] / sum(chars[j] for j in flex)
-        assert sum(widths) <= total + 1, ("las palabras más largas no entran en el ancho del texto", rows[0])
+        if sum(widths) > total + 1:
+            # way-out: acomp, scomp
+            raise ComponentError("las palabras más largas de la tabla no entran en el ancho del texto (encabezados: "
+                                 + " | ".join(rows[0]) + "): use palabras más cortas o menos columnas")
         return [w / total for w in widths]
 
     def write(self, target, parts, first=True, align=None, size=11, color=None, after=2, before=0, font=None, noproof=False):
@@ -224,7 +232,9 @@ class Kit:
     def grid(self, anchor_el, items):
         """Two-column card grid, ONLY for an even number of items. Each pair of cards is a title row
         (12 pt, vertically centred, same band height on both sides) over a body row (11 pt)."""
-        assert len(items) % 2 == 0, ("cuadrícula con cantidad impar", [i[0] for i in items])
+        if len(items) % 2:
+            # way-out: acomp, scomp
+            raise ComponentError(f"la cuadrícula necesita una cantidad par de tarjetas (tiene {len(items)})")
         t = self._table(anchor_el, len(items), 2)
         self.full_width(t, [0.5, 0.5]); self.gap_borders(t, 48); self.margins(t, 110, 110, 150, 150)
         for k, (head, fields) in enumerate(items):
@@ -341,7 +351,9 @@ def definition(self, anchor_el, term, text, note=None):
 def cards_row(self, anchor_el, items):
     """Three (or a multiple of three) cards in a row. Each row of cards is three table rows: number
     (under the dark top bar), title (12 pt, vertically centred, same height across the row) and body (11 pt)."""
-    assert len(items) % 3 == 0, "tarjetas en fila: múltiplo de 3"
+    if len(items) % 3:
+        # way-out: acomp, scomp
+        raise ComponentError(f"las tarjetas en fila van en múltiplos de 3 (hay {len(items)})")
     t = self._table(anchor_el, len(items), 3)
     self.full_width(t, [1 / 3] * 3); self.gap_borders(t, 48); self.margins(t, 0, 0, 150, 150)
     none = ("nil", 0, "auto")

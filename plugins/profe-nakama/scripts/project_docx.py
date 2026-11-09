@@ -65,6 +65,7 @@ def build(spec, group, out):
         keep(para(doc, f"Parte {k} – {part['titulo']}", bold=True, size=14, before=8, after=6))
         # Mandatory in projects: context and orientation before the part's instructions (creator, 2026-10-14).
         if not part.get("intro"):
+            # way-out: pintro
             sys.exit(f"La parte «{part['titulo']}» no tiene texto introductorio: en un proyecto es obligatorio.")
         para(doc, part["intro"].format(campo=group["campo"]), after=4)
         for line in part.get("indicaciones", []):
@@ -130,9 +131,11 @@ if __name__ == "__main__":
         spec = json.load(fh)
     for key in ("colegio", "docente"):
         if not spec.get(key):
+            # way-out: key
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
     bad = group_problems(spec)
     if bad:
+        # way-out: pgroups, narrow, stated
         sys.exit("El proyecto no cumple las reglas de los grupos:\n" + "\n".join(f"- {b}" for b in bad))
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(exist_ok=True)

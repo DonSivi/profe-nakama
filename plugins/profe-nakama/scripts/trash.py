@@ -73,6 +73,8 @@ def to_trash(path):
     try:
         ok = _macos(path) if sys.platform == "darwin" else _windows(path) if os.name == "nt" else _linux(path)
     except OSError as e:
+        # invariant: caught by cleanup: an item the Trash cannot take stays and is listed, never deleted
         raise TrashError(f"{path}: {e}") from e
     if not ok or path.exists() or path.is_symlink():
+        # invariant: caught by cleanup: an item the Trash cannot take stays and is listed, never deleted
         raise TrashError(str(path))

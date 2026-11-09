@@ -103,7 +103,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | stated | directions say numbers of groups | practice, project | content | Write «Trabajen en los grupos que indique la persona docente». | `test_directions_never_say_how_many_groups_or_members` |
 | key | missing «colegio» or «docente» | practice, project | input | Take them from the teacher's profile (`~/.profe-nakama/preferences/profile.json`). | `test_key_way_out` |
 | rubricfit | rubric does not fit even at 11 pt | practice, project | content | Grade related items together (`rubrica_grupos`) so the rubric has fewer rows. | `test_rubricfit_way_out` |
-| cells | sorting table with fewer cells than entries | practice | content | Give the table as many rows as the largest column needs. | `test_cells_way_out` |
+| cells | sorting table with fewer cells than entries | practice | content | Add rows so every listed item has its cell (as many rows as the largest column needs), or split the list into two items. | `test_cells_way_out` |
 | lone | exercise alone on the last page | practice | content | Remove it, with its answer and its rubric row (and its part when it is its only exercise). | `test_lone_way_out` |
 | rowsfit | table does not fit where it starts | practice | content | Cut it to the rows the build says fit, adjusting answer and rubric; a set that only works complete is asked another way. | `test_rowsfit_way_out` |
 | nofit | practice does not fit without gaps | practice | content | Cut loose rows or items; if that is not enough, or they are a set, ask another way that fits. | `test_nofit_way_out` |
@@ -118,10 +118,12 @@ A generator that crashes before the gate is not a control and has no row here: i
 | qempty | theme without questions | questionnaire | content | Give the theme its ten questions. | `test_qempty_way_out` |
 | qspace | questionnaire not clean with 18 to 24 pt | questionnaire | invariant | The generator leaves the try with the fewest page problems as the draft: deliver it with `deliver.py … --last-attempt`. | `test_qspace_way_out` |
 | sblock | unknown summary block | summary | content | Write the block with a catalogue component the summary knows (`p`, `h2`, `table`, `grid`, `cards`, `callout`, `definition`, `versus`, `steps`). | `test_sblock_way_out` |
+| scomp | summary component that breaks a catalogue rule | summary | content | `grid` with an even number of cards, `cards` in multiples of 3, a `table` whose longest words fit the text width (shorter words or fewer columns). | `test_scomp_way_out` |
 | spages | summary outcome over its pages | summary | content | Summarise further. | `test_spages_way_out` |
 | sshort | summary outcome under its pages | summary | content | Add more of the Antología's content (never filler). | `test_sshort_way_out` |
 | atheme | Antología theme without outcome | Antología | content | Give the theme its learning outcome in the spec. | `test_atheme_way_out` |
 | acomp | Antología component that does not parse | Antología | content | Write the component as the catalogue shows it (luffy components.md). | `test_acomp_way_out` |
+| afig | Antología figure that touches its canvas border | Antología | content | Shorten the figure's labels to a word or two, or give it fewer elements; the longer explanation goes in the text beside it. | `test_afig_way_out` |
 | akey | Antología spec without «key» | Antología | input | Give the spec its «key». | `test_akey_way_out` |
 | aexists | Antología already exists | Antología | input | Deliver with `--replace`. | `test_replace_backs_up_the_delivered_document_first` |
 | tcat | plan value outside the catalogue | plan | content | Use a value from `assets/plan-catalogs.json`. | `test_tcat_way_out` |
@@ -134,7 +136,8 @@ A generator that crashes before the gate is not a control and has no row here: i
 | ehl | highlight outside the palette | deck | content | Use a palette colour. | `test_a_highlight_from_the_palette_passes` |
 | emark | marker without text to align | deck | content | Give `align_marker` the text box the marker belongs to. | `test_a_marker_sits_on_the_first_line_capitals` |
 | einv | inverted slide without «inverted» in the design | deck | content | Declare `inverted` in the design (`use_design(inverted=…)`). | `test_an_inverted_slide_takes_the_inverted_background_and_text_colours` |
-| eanim | shape animated twice or not top-level | deck | content | List each top-level shape once in `sl.click`/`sl.then`. | `test_a_shape_not_listed_is_still_animated` |
+| eanim | shape animated twice or not top-level | deck | content | List each top-level shape once in `sl.click`/`sl.then`; a shape inside a group is animated through its group. | `test_eanim_way_out` |
+| esteps | slide builder and plan disagree | deck | content | Write a builder for every slide of the plan, and list in it as many steps as the slide's `builds` (or `clics`), so its clicks are `clics` minus `auto`. | `test_esteps_way_out` |
 | erec | content slide without «recursos», «ra» or card design | deck | content | Declare `"ra"` and `"recursos"`, naming card and chip designs (`tarjetas:<design>`). | `test_declared_resources_are_recorded_for_the_checks` |
 | etitle | title too long | deck | content | Shorten the title to two lines at the title size. | `test_etitle_way_out` |
 | eauto | automatic steps not first | deck | content | List the automatic steps first. | `test_every_element_enters_on_its_own` |

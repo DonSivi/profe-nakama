@@ -75,6 +75,7 @@ def check_topic_dir(topic_dir):
     """Only a hidden topic folder, directly under ~/.profe-nakama/topics/, may be swept."""
     path = Path(topic_dir)
     if path.is_symlink() or not path.is_dir() or path.resolve().parent != topic.topics().resolve():
+        # invariant: caught in main: kuma is called only with a topic's hidden folder; the message names the wrong one
         raise NotOffered(f"{topic_dir} no es una carpeta oculta de un tema")
     return path
 
@@ -171,6 +172,7 @@ def remove(paths, data_dir=None, to_trash=False):
     wanted = [plain(p) for p in paths]
     missing = [str(p) for p in wanted if p not in offered]
     if missing:
+        # invariant: caught in main: kuma removes only what review offered; the message lists the rest
         raise NotOffered(", ".join(missing))
     result = {"files": 0, "bytes": 0, "trash": to_trash}
     for p in wanted:

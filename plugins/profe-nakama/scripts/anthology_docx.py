@@ -63,6 +63,7 @@ def outcome_of(theme_number):
     for ra in SPEC["resultados"]:
         if theme_number in ra["temas"]:
             return ra["numero"], re.sub(r"^\d+\.\s*", "", ra["texto"])
+    # way-out: atheme
     sys.exit(f"El tema {theme_number} no pertenece a ningún resultado de aprendizaje de la especificación.")
 
 def set_fonts(element, name=FONT):
@@ -438,6 +439,7 @@ def build(source, output):
             try:
                 word_blocks.render(kit, anchor, kind, word_blocks.parse("\n".join(block), start), Path(source).parent)
             except word_blocks.BlockError as exc:
+                # way-out: acomp, afig
                 sys.exit(f"Componente en la línea {start} del texto fuente: {exc}")
             anchor.getparent().remove(anchor)
         elif line.startswith("```"):
@@ -499,9 +501,11 @@ def main(argv):
     SPEC.clear(); SPEC.update(json.loads(Path(spec_path).read_text(encoding="utf-8")))
     for key in ("unidad", "colegio", "docente", "portada_subtitulo", "resultados"):
         if not SPEC.get(key):
+            # way-out: akey
             sys.exit(f"Falta «{key}» en la especificación de la Antología.")
     out = Path(out).expanduser()
     if out.exists() and "--replace" not in argv:
+        # way-out: aexists
         sys.exit(f"{out.name} ya existe: una Antología entregada se cambia en el archivo del docente, no se rehace.")
     build(source, out)
     if "--no-finish" not in argv:

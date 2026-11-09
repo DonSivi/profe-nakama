@@ -61,6 +61,54 @@ class ImagesStage(unittest.TestCase):
         self.assertEqual(mg.pending_keys(out, self.seq), set())
 
 
+    def titles(self, path):
+        with zipfile.ZipFile(path) as z:
+            return [s["title"] for s in mg.user_layout(z)]
+
+    def teacher_deck(self, middle):
+        """A delivered deck whose sequence region holds `middle` (keys), as the teacher left it."""
+        extra = {"kahoot": dict(key="kahoot", tipo="contenido", titulo="Kahoot", clics=0, auto="todo", ra=1, recursos=[]),
+                 "copia": dict(key="copia", tipo="contenido", titulo="Sin foto", clics=0, auto="todo", ra=1, recursos=[])}
+        specs = {c["key"]: c for c in self.seq} | extra
+        deck = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)] + [specs[k] for k in middle] + \
+            [dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
+        builders = {**self.builders, **{k: (lambda sl, c: sl.title(c["titulo"])) for k in extra}}
+        path = self.dir / f"docente-{'-'.join(middle)}.pptx"
+        mg.build_all(deck, builders, 1, path)
+        return path
+
+    def test_a_slide_the_teacher_added_inside_the_themes_stays_where_it_was(self):
+        # creator, 2026-11-09: «Lo que haya hecho un docente no debería frenar nada, el sabrá lo que hace».
+        teacher = self.teacher_deck(["plaza", "kahoot", "texto"])
+        out = self.dir / "con-kahoot.pptx"
+        mg.add(teacher, out, self.seq, self.builders, redo={"plaza"})
+        self.assertEqual(self.titles(out), ["Portada", "La plaza", "Kahoot", "Sin foto", "Muchas gracias"])
+
+    def test_two_teacher_slides_with_one_title_are_both_kept(self):
+        teacher = self.teacher_deck(["plaza", "texto", "copia"])
+        out = self.dir / "con-copia.pptx"
+        mg.add(teacher, out, self.seq, self.builders)
+        self.assertEqual(self.titles(out), ["Portada", "La plaza", "Sin foto", "Sin foto", "Muchas gracias"])
+
+    def test_a_deck_without_any_theme_slide_gets_the_sequence_after_its_opening(self):
+        teacher = self.teacher_deck(["kahoot"])
+        out = self.dir / "sin-temas.pptx"
+        mg.add(teacher, out, self.seq, self.builders)
+        self.assertEqual(self.titles(out), ["Portada", "Kahoot", "La plaza", "Sin foto", "Muchas gracias"])
+
+    def test_a_deck_without_a_blank_layout_uses_its_emptiest_layout(self):
+        teacher = self.teacher_deck(["plaza"])
+        renamed = self.dir / "en-blanco.pptx"
+        with zipfile.ZipFile(teacher) as zi, zipfile.ZipFile(renamed, "w", zipfile.ZIP_DEFLATED) as zo:
+            for info in zi.infolist():
+                data = zi.read(info.filename)
+                if info.filename.startswith("ppt/slideLayouts/slideLayout"):
+                    data = data.replace(b'name="Blank"', b'name="En blanco"')
+                zo.writestr(info, data)
+        out = self.dir / "sin-blank.pptx"
+        mg.add(renamed, out, self.seq, self.builders)
+        self.assertEqual(self.titles(out), ["Portada", "La plaza", "Sin foto", "Muchas gracias"])
+
     def test_slides_added_later_keep_a_rendered_base_background(self):
         e.use_design(background=("n", "F4F1EA", 0.06), inverted=dict(background="203040", ink="FFFFFF"))
         try:

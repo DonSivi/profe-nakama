@@ -35,6 +35,7 @@ def save(path):
 def restore(path):
     source = slot(path)
     if not source.exists():
+        # invariant: a restore asked with no saved copy: the message is the answer to the teacher, no document is refused
         sys.exit(f"No hay versión anterior guardada de {Path(path).name}.")
     shutil.copy2(source, path)
     return path

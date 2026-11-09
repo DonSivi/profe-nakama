@@ -122,6 +122,7 @@ def check_drawing(spec):
     """Stop the build when a spec asks to draw (practices, projects and exams)."""
     bad = drawing_requests(spec)
     if bad:
+        # way-out: draw
         sys.exit("Consignas que piden dibujar (nunca una actividad que dependa de dibujar; rotular un diagrama dado "
                  "sí vale):\n" + "\n".join(f"- {w}: «{t}» → pide dibujar" for w, t in bad))
 
@@ -268,6 +269,16 @@ def check_practice(spec):
             pairs = len(item.get("correspondencia") or [])
             if pairs > len(SYMBOLS):
                 out.append((item["id"], f"«Asocie» de {pairs} pares: como máximo {len(SYMBOLS)}"))
+            table = item.get("tabla") or {}
+            entries = item.get("lista", [])
+            if entries and table and not item.get("correspondencia") and not item.get("opciones") \
+                    and all(not r for r in table.get("filas", [])):
+                # Sorting table: every listed item must have a cell (none is left out).
+                cells = len(table.get("filas", [])) * len(table.get("encabezados", []))
+                if cells < len(entries):
+                    out.append((item["id"], f"la tabla para ordenar tiene {cells} casillas para {len(entries)} elementos "
+                                            "de la lista: agregue filas para que cada elemento tenga su casilla, o "
+                                            "divida la lista"))
             rows = len((item.get("tabla") or {}).get("filas", []))
             if rows > MAX_TABLE_ROWS:
                 out.append((item["id"], f"la tabla tiene {rows} filas: como máximo {MAX_TABLE_ROWS}"))
@@ -332,6 +343,7 @@ def rubric_table(doc, rows, total):
         if table_height(table, width) <= room:
             return table
         table._tbl.getparent().remove(table._tbl)
+    # way-out: rubricfit, onepage
     sys.exit("La rúbrica no entra en una página ni a 11 pt: acorte o replantee las descripciones.")
 
 
@@ -396,6 +408,7 @@ def correspondence(pairs, rng=random):
     each with its parenthesis right next to it. Returns (rows, answer): the answer is the symbols in description
     order («$, %, #»). At most 5 concepts, one per symbol."""
     if len(pairs) > len(SYMBOLS):
+        # way-out: asocie
         raise ValueError(f"correspondencia de {len(pairs)} conceptos: máximo {len(SYMBOLS)}, uno por símbolo")
     symbols = rng.sample(SYMBOLS, len(pairs))
     order = list(range(len(pairs)))
@@ -673,9 +686,11 @@ def build(spec, out, air=1.0, last_attempt=False):
         return max(floor, round(points * air, 1))
     for key in ("colegio", "docente"):
         if not spec.get(key):
+            # way-out: key
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
     bad = check_practice(spec)
     if bad and not last_attempt:
+        # way-out: draw, caselines, groups, grpnum, grpans, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines
         sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
     doc = base_document()
     set_crest(doc.sections[0].header, spec["colegio"], spec.get("escudo"))
@@ -745,15 +760,16 @@ def build(spec, out, air=1.0, last_attempt=False):
                 keep(p)
                 p.paragraph_format.left_indent = Inches(0.3)
             if item.get("correspondencia"):
-                item["respuesta"] = correspondence_table(doc, item["correspondencia"])
+                pairs = item["correspondencia"]
+                if last_attempt:
+                    # The third attempt always delivers: the «asocie» way out applied by itself, the first 5 pairs
+                    # (the rule problem already went to the creator with the gate's report).
+                    pairs = pairs[:len(SYMBOLS)]
+                item["respuesta"] = correspondence_table(doc, pairs)
             elif item.get("opciones"):
                 options_row(doc, item["opciones"])
             elif item.get("tabla"):
-                if entries and all(not r for r in item["tabla"]["filas"]):
-                    # Sorting table: every listed item must have a cell (none is left out).
-                    cells = len(item["tabla"]["filas"]) * len(item["tabla"]["encabezados"])
-                    assert cells >= len(entries), (item["id"], "tabla con menos casillas que elementos", cells, len(entries))
-                table = item["tabla"]
+                table = item["tabla"]   # a sorting table with fewer cells than entries: check_practice refuses it
                 high = row_height(table)
                 if high:
                     # The room to write in each row follows the air, never under MIN_ROW_HEIGHT inches.
@@ -870,6 +886,7 @@ def build_fitted(spec, out, last_attempt=False):
         # Beta 2026-11-02: «noto que en varias prácticas queda un solo ejercicio en una hoja desperdiciada, si eso va
         # a pasar prefiero que se suprima ese ejercicio, es un desperdicio total».
         Path(out).unlink(missing_ok=True)
+        # way-out: lone
         sys.exit(f"El punto {lone.rstrip('.')} queda solo en la última hoja de la práctica. Sin avisar al docente: "
                  "suprímalo, con su respuesta y su fila de la rúbrica; si es el único punto de su parte, suprima la "
                  "parte. Nunca lo rellene.")
@@ -889,6 +906,7 @@ def build_fitted(spec, out, last_attempt=False):
                     _, problems = check(out, "practica")
                 if not problems:
                     Path(out).unlink()
+                    # way-out: rowsfit
                     sys.exit(f"La tabla del punto {item['id'].rstrip('.')} no entra entera donde empieza: entran {k} "
                              f"de sus {n} filas. Sin avisar al docente: recórtela a {k} filas o menos y ajuste su "
                              "respuesta y su rúbrica; si sus filas son un conjunto que solo funciona completo (las letras "
@@ -896,6 +914,7 @@ def build_fitted(spec, out, last_attempt=False):
                              "con todo su contenido. Nunca la parta ni la continúe en otra tabla.")
     # Nothing fits: nothing is saved, so a practice with gaps never looks built.
     Path(out).unlink(missing_ok=True)
+    # way-out: nofit
     sys.exit("La práctica no entra sin huecos con ningún espacio. Sin avisar al docente: recorte filas o puntos que "
              "sean ejemplos sueltos; si no alcanza, o si son un conjunto que solo funciona completo, pregunte de otra "
              "forma que entre con todo su contenido. Nunca parta ni continúe una tabla. Lo que falla:\n"

@@ -65,6 +65,7 @@ def _figure(kit, anchor, draw, data):
 def render(kit, anchor, kind, data, base_dir):
     """Build the component right before `anchor` (an element of the document body)."""
     if kind not in KINDS:
+        # way-out: acomp
         raise BlockError(f"tipo de componente desconocido «{kind}»; los válidos son: " + ", ".join(KINDS))
     if data.get("rotulo"):
         kit.caption(anchor, data["rotulo"])
@@ -79,6 +80,7 @@ def render(kit, anchor, kind, data, base_dir):
             return kit.steps(anchor, d.get("etiqueta", "Paso"), [(p["titulo"], _fields(p)) for p in d["pasos"]])
         if kind == "cuadricula":
             if len(d["tarjetas"]) % 2:
+                # way-out: acomp
                 raise BlockError("la cuadrícula necesita una cantidad par de tarjetas")
             return kit.grid(anchor, [(c["titulo"], _fields(c)) for c in d["tarjetas"]])
         if kind == "codigo":
@@ -91,6 +93,7 @@ def render(kit, anchor, kind, data, base_dir):
             return kit.definition(anchor, d["termino"], d["texto"], d.get("nota"))
         if kind == "tarjetas":
             if len(d["tarjetas"]) % 3:
+                # way-out: acomp
                 raise BlockError("las tarjetas en fila van en múltiplos de 3")
             return kit.cards_row(anchor, [(c["titulo"], _fields(c) if "campos" in c else c["texto"]) for c in d["tarjetas"]])
         if kind == "cifras":
@@ -125,8 +128,10 @@ def render(kit, anchor, kind, data, base_dir):
         if kind == "barras":
             return _figure(kit, anchor, lambda out: fw.bars(out, d["titulo"], _pairs(d["datos"]), d.get("unidad", "")), d)
     except KeyError as exc:
+        # way-out: acomp
         raise BlockError(f"al componente «{kind}» le falta el campo {exc}; sus campos son: {KINDS[kind]}") from None
-    except AssertionError as exc:
+    except (AssertionError, ValueError) as exc:
+        # way-out: acomp
         raise BlockError(f"el componente «{kind}» no cumple una regla del catálogo: {exc}") from None
 
 
@@ -134,4 +139,5 @@ def parse(text, line_number):
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
+        # way-out: acomp
         raise BlockError(f"el bloque que empieza en la línea {line_number} no es JSON válido ({exc.msg})") from None

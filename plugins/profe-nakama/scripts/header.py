@@ -249,6 +249,7 @@ def apply_header(doc, school, teacher, keep_geometry=False, crest=None):
     teaching plan): both pictures are aligned to the margins, so they follow its width; the top margin grows to at
     least 1.32 in so the body still starts below the logos."""
     if not school or not teacher:
+        # way-out: key
         sys.exit("Faltan «colegio» o «docente»: se preguntan al iniciar el trabajo.")
     sec = doc.sections[0]
     if keep_geometry:

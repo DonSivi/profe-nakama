@@ -69,10 +69,12 @@ def use_design(fonts_dir=None, **tokens):
     fuentes_dir: the job's font files, used to measure text exactly as PowerPoint will draw it."""
     for k, v in tokens.items():
         if not hasattr(D, k):
+            # way-out: efield
             raise ValueError(f"campo de diseño desconocido: {k}")
         if k == "inverted" and v is not None:
             unknown = [f for f in v if not hasattr(D, f) or f == "inverted"]
             if unknown or "background" not in v:
+                # way-out: einvf
                 raise ValueError(f"fondo invertido: necesita «background» y solo campos de diseño ({', '.join(unknown)})")
         setattr(D, k, Path(v) if k == "images" else v)
     if fonts_dir:
@@ -111,6 +113,7 @@ def fill_xml(spec):
     if kind == "p":
         return (f'<a:pattFill xmlns:a="{A_NS}" prst="{spec[1]}"><a:fgClr>{_clr(spec[2])}</a:fgClr>'
                 f'<a:bgClr>{_clr(spec[3])}</a:bgClr></a:pattFill>')
+    # way-out: efill
     raise ValueError(spec)
 
 
@@ -168,6 +171,7 @@ def _layer_array(spec, w, h):
         return np.asarray(img, float)
     if kind == "i":
         return np.asarray(Image.open(spec[1]).convert("RGB").resize((w, h), Image.LANCZOS), float)
+    # way-out: ebg
     raise ValueError(f"fondo desconocido: {spec}")
 
 
@@ -303,6 +307,7 @@ def cycle_arrows(shapes, boxes, gap=10, color=None, w=4, name="~Flecha del ciclo
         segs.append((p1, p2, (dx * dx + dy * dy) ** 0.5 * (1 - t1 - t2)))
     length = min(L for _, _, L in segs) - 2 * gap
     if length <= 0:
+        # way-out: ecycle
         raise ValueError("los recuadros del ciclo están demasiado juntos para dibujar sus flechas")
     out = []
     tree = shapes._spTree
@@ -342,6 +347,7 @@ def R(text, size, face=None, bold=False, color=None, highlight=None):
     if highlight is None:
         return run
     if highlight.upper() in OFFICE_HIGHLIGHTS or highlight.upper() not in palette_colors():
+        # way-out: ehl
         raise ValueError(f"resaltado {highlight}: solo colores de la paleta del diseño")
     return run + (highlight.upper(),)
 
@@ -476,6 +482,7 @@ def first_line_middle(tb):
     lay = chk.preview.layout(tb._element.find(qn("p:txBody")), tb.width / PX, tb.height / PX)
     runs = [r for r in (lay["lines"][0]["runs"] if lay["lines"] else []) if r[0].strip()]
     if not runs:
+        # way-out: emark
         raise ValueError(f"{tb.name}: sin texto para alinear el marcador")
     _, size, face, bold = runs[0][:4]
     cap = chk.preview.ink_bbox("H", face, bold, size / 0.75)[1]
@@ -752,6 +759,7 @@ class Sl:
         Sl._restore()
         if spec.get("fondo") == "invertido":
             if not D.inverted:
+                # way-out: einv
                 raise ValueError(f"{spec['key']}: fondo invertido sin «inverted» en el diseño")
             Sl._saved = {k: getattr(D, k) for k in D.inverted}
             for k, v in D.inverted.items():
@@ -815,7 +823,10 @@ class Sl:
         step_of = {}
         for k, st in enumerate(self.steps):
             for sh in st["shapes"]:
-                assert sh.shape_id in pos, f"{self.spec['key']}: forma animada que no es de nivel superior: {sh.name}"
+                if sh.shape_id not in pos:
+                    # way-out: eanim
+                    raise ValueError(f"forma animada que no es de nivel superior: {sh.name} (anime el grupo que la "
+                                     "contiene)")
                 step_of[sh.shape_id] = k
         first_listed = min((pos[i] for i in step_of), default=10 ** 6)
         INTRO = -1
@@ -892,8 +903,10 @@ class Sl:
             out.append(dict(trig=trig, kind=kind, shapes=mem))
         covered = {sh.shape_id for st in out for sh in st["shapes"]}
         missing = [sh.name for sh in self.s.shapes if sh.shape_id not in covered]
+        # invariant: finalize itself places every top-level shape in one step, listed or not (unanim, eanim)
         assert not missing, f"{self.spec['key']}: formas sin animar {missing}"
         seen = [sh.shape_id for st in out for sh in st["shapes"]]
+        # invariant: each shape keeps only its last listed step (step_of), so none can sit in two steps
         assert len(seen) == len(set(seen)), f"{self.spec['key']}: forma en dos pasos"
         self.final_steps = out
         self._record_resources()
@@ -911,14 +924,17 @@ class Sl:
         content = self.spec["tipo"] == "contenido"
         if res is None:
             if content:
+                # way-out: erec
                 raise ValueError(f"{self.spec['key']}: falta «recursos» (los recursos que usa la diapositiva)")
             return
         if content and not self.spec.get("ra"):
+            # way-out: erec
             raise ValueError(f"{self.spec['key']}: falta «ra» (el número del resultado de aprendizaje)")
         res = ([f"ra:{self.spec['ra']}"] if content else []) + \
             (["fondo:invertido"] if self.spec.get("fondo") == "invertido" else []) + [r.strip().lower() for r in res]
         bare = [r for r in res if r in ("tarjetas", "chips")]
         if bare:
+            # way-out: erec
             raise ValueError(f"{self.spec['key']}: {bare[0]} sin diseño (p. ej. «{bare[0]}:invertida»)")
         self.s._element.find(qn("p:cSld")).set("name", RESOURCES + "; ".join(res))
 
@@ -940,6 +956,7 @@ class Sl:
             if chosen:
                 break
         if not chosen:
+            # way-out: etitle
             raise ValueError(f"Título demasiado largo para {w}px: {text_!r}")
         sz = chosen
         lines = balanced_lines(text_, sz, face, False, w, color)
@@ -1028,6 +1045,7 @@ def add_builds(slide, steps):
     único grupo que arranca al entrar la diapositiva (todos «tras el anterior»); cada paso de clic arranca con el clic en su
     primer elemento y los demás van «tras el anterior». Nunca hay «con el anterior»."""
     autos = [s_ for s_ in steps if s_["trig"] == "auto"]
+    # invariant: finalize gives «auto» only to the intro and the first listed steps, before any click (row eauto)
     assert all(steps[i]["trig"] == "auto" for i in range(len(autos))), "los pasos automáticos van primero"
     # «after» steps continue the previous click group (After Previous), so they never need their own click
     clicks = []

@@ -83,6 +83,7 @@ def refuse_material_output(path):
     deliver.py copies the file only when every check passes (creator, 2026-11-02, the delivery gate)."""
     folder = material_folder_of(path)
     if folder is not None:
+        # invariant: the crew builds every document in drafts/ and delivers it with deliver.py; a wrong call
         sys.exit(f"No se escribe directo en la carpeta del material ({path}). Arme el archivo en la carpeta «drafts/» "
                  "del tema y entréguelo con deliver.py, que lo copia solo si pasa todos los controles.")
 
@@ -218,10 +219,12 @@ def find(folder):
 def start(folder, title):
     folder = Path(folder)
     if folder.resolve() in (Path.home().resolve(), home().resolve()) or (folder / MARKER).is_dir():
+        # invariant: caught in main, which tells luffy the folder is not a material folder
         raise NotAMaterialFolder(str(folder))
     found = find(folder)
     if found["status"] != "unlinked":
         if found["topic"] != title:
+            # invariant: caught in main, which tells luffy the folder belongs to another topic
             raise OtherTopic(found["topic"])
         return found
     base = folder_name(title)
@@ -242,10 +245,12 @@ def relink(folder, topic_id):
     """Link the folder again to an existing topic; never takes a topic that another folder still carries."""
     folder = Path(folder)
     if folder.resolve() in (Path.home().resolve(), home().resolve()) or (folder / MARKER).is_dir():
+        # invariant: caught in main, which tells luffy the folder is not a material folder
         raise NotAMaterialFolder(str(folder))
     found = find(folder)
     if found["status"] != "unlinked":
         if found["id"] != topic_id:
+            # invariant: caught in main, which tells luffy the folder belongs to another topic
             raise OtherTopic(found["topic"])
         return found
     hidden = hidden_for(topic_id)

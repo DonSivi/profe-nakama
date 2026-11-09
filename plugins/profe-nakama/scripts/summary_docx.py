@@ -63,7 +63,7 @@ def build(base, spec, out, size):
     from docx.enum.text import WD_LINE_SPACING
     from docx.shared import Pt
     from docx.text.paragraph import Paragraph
-    from word_components import Kit
+    from word_components import ComponentError, Kit
 
     doc = Document(base)
     body = doc.element.body
@@ -104,12 +104,17 @@ def build(base, spec, out, size):
                 p.paragraph_format.space_before = Pt(14)   # tighter than the book: a summary
             elif kind == "p":
                 par(None, val)
-            elif kind == "table":
-                kit.table(end, val["head"], val["rows"], title=val.get("title"), fractions=val.get("fractions"))
-            elif kind == "grid":
-                kit.grid(end, [(h, [tuple(f) for f in fields]) for h, fields in val])
-            elif kind == "cards":
-                kit.cards_row(end, [tuple(x) for x in val])
+            elif kind in ("table", "grid", "cards"):
+                try:
+                    if kind == "table":
+                        kit.table(end, val["head"], val["rows"], title=val.get("title"), fractions=val.get("fractions"))
+                    elif kind == "grid":
+                        kit.grid(end, [(h, [tuple(f) for f in fields]) for h, fields in val])
+                    else:
+                        kit.cards_row(end, [tuple(x) for x in val])
+                except ComponentError as exc:
+                    # way-out: scomp
+                    sys.exit(f"Bloque «{kind}» del RA {ra['numero']}: {exc}")
             elif kind == "callout":
                 kit.callout(end, val[0], val[1])
             elif kind == "definition":
@@ -119,6 +124,7 @@ def build(base, spec, out, size):
             elif kind == "steps":
                 kit.steps(end, val["label"], [(t, [tuple(f) for f in fs]) for t, fs in val["items"]])
             else:
+                # way-out: sblock
                 sys.exit(f"Bloque desconocido: {kind}")
     end.getparent().remove(end)
     from word_spacing import apply_air
@@ -170,8 +176,10 @@ if __name__ == "__main__":
     under = {n: p for n, p in pages.items() if p < budget.get(n, PAGES)}
     print(f"Páginas por RA: {pages}; total: {sum(pages.values())}")
     if over:
+        # way-out: spages
         sys.exit(f"Estos RA pasan de sus páginas: {over} (deben ser {budget}). Hay que resumir más (la letra no se achica).")
     if under:
+        # way-out: sshort
         sys.exit(f"Estos RA no llenan sus páginas: {under} (deben ser {budget}). Hay que agregar más contenido de la "
                  "Antología (nunca relleno).")
     for p in problems:

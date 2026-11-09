@@ -451,5 +451,33 @@ class Fitting(unittest.TestCase):
         self.assertEqual(practice_docx.build_fitted(SPEC, str(out)), 1.0)
 
 
+class LastAttemptAlwaysDelivers(unittest.TestCase):
+    """The third attempt always delivers (creator, 2026-11-08: «un documento NUNCA debería no poder ser entregado»)."""
+
+    def test_an_asocie_over_five_pairs_keeps_five_and_is_delivered(self):
+        spec = json.loads((ROOT / "tests" / "fixtures" / "release-job" / "practices" / "practica-ra1.json")
+                          .read_text(encoding="utf-8"))
+
+        def first_matching(o):
+            if isinstance(o, dict):
+                if "correspondencia" in o:
+                    return o
+                o = list(o.values())
+            if isinstance(o, list):
+                for v in o:
+                    found = first_matching(v)
+                    if found:
+                        return found
+            return None
+        first_matching(spec)["correspondencia"] += [["Ahorro", "Parte del ingreso que se guarda."],
+                                                    ["Riesgo", "Posibilidad de perder lo invertido."]]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "practica.docx"
+            p.build_fitted(spec, str(out), last_attempt=True)
+            self.assertTrue(out.exists())
+            text = "\n".join(c.text for t in Document(str(out)).tables for r in t.rows for c in r.cells)
+            self.assertNotIn("Riesgo", text)
+
+
 if __name__ == "__main__":
     unittest.main()

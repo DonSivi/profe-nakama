@@ -176,6 +176,7 @@ def build(slides, builders, output, families=(), fonts_dir=None, title_font=None
     output = Path(output).expanduser()
     if output.exists() and not replace:
         # A delivered deck carries the teacher's own edits (quiz slides, photos): never regenerate over it.
+        # way-out: dexists
         sys.exit(f"{output} ya existe: la presentación entregada se cambia en el archivo del docente, no se rehace.")
     deck = Deck()
     for i, c in enumerate(slides, 1):
@@ -183,21 +184,25 @@ def build(slides, builders, output, families=(), fonts_dir=None, title_font=None
         fn = builders.get(c["key"])
         if fn is None:
             if not partial:
+                # way-out: esteps
                 raise SystemExit(f"Falta el constructor de {c['key']}")
             sl.title(c["titulo"])
             continue
+        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
         try:
             fn(sl, c)
+            n_listed = len(sl.steps)
+            if auto != "todo" and n_listed != c.get("builds", c["clics"]):
+                # way-out: esteps
+                raise SystemExit(f"Diapositiva {i} ({c['key']}): {n_listed} pasos construidos, se esperaban {c.get('builds', c['clics'])}")
+            sl.finalize(auto)   # the engine's refusals while it finalizes (eanim, erec) carry the slide, never a traceback
         except ValueError as exc:
+            # way-out: efield, einvf, ebg, ecycle, ehl, emark, einv, eanim, erec, etitle, efill
             raise SystemExit(f"Diapositiva {i} ({c['key']}): {exc}")
-        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
-        n_listed = len(sl.steps)
-        if auto != "todo" and n_listed != c.get("builds", c["clics"]):
-            raise SystemExit(f"Diapositiva {i} ({c['key']}): {n_listed} pasos construidos, se esperaban {c.get('builds', c['clics'])}")
-        sl.finalize(auto)
         clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
         want = 0 if auto == "todo" else c.get("builds", c["clics"]) - auto
         if clicks != want:
+            # way-out: esteps
             raise SystemExit(f"Diapositiva {i} ({c['key']}): {clicks} clics, se esperaban {want}")
     import topic
     topic.refuse_material_output(output)   # the delivery gate: deliver.py copies it

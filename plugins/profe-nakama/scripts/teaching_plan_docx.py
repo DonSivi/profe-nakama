@@ -49,6 +49,7 @@ def catalog_value(name, value):
     plain = lambda x: re.sub(r"^\d+\.\s*", "", x).strip().lower()
     hit = next((c for c in CATALOGS[name] if plain(c) == plain(value)), None)
     if hit is None:
+        # way-out: tcat
         sys.exit(f"«{value}» no está en el catálogo de {name} de la plantilla del MEP: {CATALOGS[name]}")
     return hit
 
@@ -106,6 +107,7 @@ def measure(text, size, bold=False):
     if key not in _fonts:
         path = _font_file(bold)
         if path is None:
+            # way-out: tfont
             sys.exit(f"No se encontró la fuente {FONT} para medir las líneas.")
         _fonts[key] = ImageFont.truetype(str(path), size * 100)
     return _fonts[key].getlength(text) / 100
@@ -327,6 +329,7 @@ def build(spec, out):
             p.paragraph_format.space_before = Pt(6)
         style_run(p.add_run(text), BODY)
     if problems:
+        # way-out: t5
         sys.exit("Textos demasiado largos (máximo 5 líneas):\n" + "\n".join(problems))
     doc.core_properties.title = "Plan de práctica pedagógica"
     doc.core_properties.subject = spec["datos"]["unidad"]

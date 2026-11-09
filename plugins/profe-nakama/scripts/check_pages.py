@@ -435,4 +435,5 @@ if __name__ == "__main__":
     for p in problems:
         print("FALLA " + p)
     print("PASS" if not problems else f"{len(problems)} falla(s)")
+    # way-out: gate
     sys.exit(1 if problems else 0)

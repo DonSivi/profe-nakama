@@ -344,6 +344,14 @@ class DeckChecks(unittest.TestCase):
         deck.prs.save(out)
         return out
 
+    def test_a_damaged_package_is_a_gate_finding(self):
+        good = self.engine_deck()
+        bad = good.parent / "bad.pptx"
+        bad.write_bytes(good.read_bytes()[: len(good.read_bytes()) // 2])
+        report = dict(self.c.deck_report(bad, FONTS))   # a finding of the gate, never a traceback
+        self.assertTrue(report["Paquete que no está como lo escribe Office"])
+        self.assertNotIn("Paquete que no está como lo escribe Office", dict(self.c.deck_report(good, FONTS)))
+
     def test_withprev_way_out(self):
         import zipfile
         good = self.engine_deck()
@@ -364,6 +372,68 @@ class DeckChecks(unittest.TestCase):
         bad.write_bytes(good.read_bytes()[: len(good.read_bytes()) // 2])
         with self.assertRaises(Exception):
             self.c.package_ok(bad)
+
+
+@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "measured with the macOS Arial files")
+class DeckBuild(unittest.TestCase):
+    """The refusals of presentation_pptx.build: the slide's builder against its plan, and the engine's own refusals
+    while it finalizes (once tracebacks, census of note 104)."""
+
+    def setUp(self):
+        import pptx_engine as m
+        from test_pptx_engine import Design
+        Design.setUp(self)
+        self.m = m
+        self.out = Path(tempfile.mkdtemp()) / "d.pptx"
+        self.slides = [dict(key="uno", tipo="contenido", titulo="Uno", clics=2, ra=1, recursos=[])]
+
+    def build(self, builder):
+        import presentation_pptx
+        return presentation_pptx.build(self.slides, {"uno": builder}, self.out)
+
+    def blocks(self, sl):
+        a, _ = self.m.text(sl.sh, 72, 200, 500, [self.m.body("Primer bloque")], name="Bloque A")
+        b, _ = self.m.text(sl.sh, 72, 300, 500, [self.m.body("Segundo bloque")], name="Bloque B")
+        return a, b
+
+    def test_esteps_way_out(self):
+        def short(sl, c):
+            sl.title(c["titulo"])
+            sl.click(self.blocks(sl)[0])
+        with self.assertRaises(SystemExit) as refused:
+            self.build(short)
+        self.assertIn("1 pasos construidos, se esperaban 2", str(refused.exception))
+
+        def full(sl, c):   # one step per «clics», as the plan says
+            sl.title(c["titulo"])
+            a, b = self.blocks(sl)
+            sl.click(a)
+            sl.click(b)
+        self.build(full)
+        self.assertTrue(self.out.is_file())
+
+    def test_eanim_way_out(self):
+        def inner(sl, c):
+            sl.title(c["titulo"])
+            a, _ = self.blocks(sl)
+            g = self.m.group(sl.sh, "Grupo")
+            part, _ = self.m.text(g.shapes, 72, 400, 300, [self.m.body("Dentro del grupo")], name="Parte")
+            sl.click(a)
+            sl.click(part)
+        with self.assertRaises(SystemExit) as refused:
+            self.build(inner)
+        self.assertIn("Diapositiva 1 (uno)", str(refused.exception))
+        self.assertIn("no es de nivel superior", str(refused.exception))
+
+        def top(sl, c):   # the group itself, the top-level shape, listed once
+            sl.title(c["titulo"])
+            a, _ = self.blocks(sl)
+            g = self.m.group(sl.sh, "Grupo")
+            self.m.text(g.shapes, 72, 400, 300, [self.m.body("Dentro del grupo")], name="Parte")
+            sl.click(a)
+            sl.click(g)
+        self.build(top)
+        self.assertTrue(self.out.is_file())
 
 
 @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
@@ -410,8 +480,10 @@ class PracticeBuild(unittest.TestCase):
     def test_cells_way_out(self):
         s = self.long_spec(entries=6)
         s["partes"][0]["items"][0]["tabla"]["filas"] = [[]]     # 3 cells for 6 entries
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(SystemExit) as refused:
             self.p.build(s, str(self.out))
+        self.assertIn("3 casillas para 6 elementos", str(refused.exception))   # a refusal, never a traceback
+        self.assertIn("agregue filas", str(refused.exception))
         self.assertIsInstance(self.fitted(self.long_spec(entries=6)), float)   # as many rows as the list needs
 
     def test_rubricfit_way_out(self):
@@ -534,7 +606,9 @@ class QuestionnaireBuild(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_qempty_way_out(self):
-        self.assertNotEqual(self.build(theme="2")[0].returncode, 0)   # theme 2 has no questions
+        refused = self.build(theme="2")[0]   # theme 2 has no questions
+        self.assertIn("no tiene preguntas", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
         self.assertEqual(self.build(theme="1")[0].returncode, 0)
 
     def test_qinline_way_out(self):
@@ -600,6 +674,15 @@ class SummaryBuild(unittest.TestCase):
     def test_sblock_way_out(self):
         self.assertIn("Bloque desconocido", self.build([{"cartel": "Algo"}]).stderr)
         r = self.build([{"p": "Una red conecta equipos para compartir información y recursos entre las personas de una oficina. " * 6}] * 8)   # a catalogue block, exactly 2 pages
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_scomp_way_out(self):
+        text = "Una red conecta equipos para compartir información y recursos entre las personas de una oficina. " * 6
+        card = ["Red", [["Qué es", "Equipos conectados."]]]
+        refused = self.build([{"p": text}] * 7 + [{"grid": [card] * 3}])
+        self.assertIn("cuadrícula", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
+        r = self.build([{"p": text}] * 7 + [{"grid": [card] * 2}])   # an even number of cards
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_spages_way_out(self):
@@ -716,12 +799,16 @@ class InvariantsAndInputs(unittest.TestCase):
         return build(spec)[0]
 
     def test_extotal_way_out(self):
-        self.assertNotEqual(self.exam(total=9).returncode, 0)
+        refused = self.exam(total=9)
+        self.assertIn("no es la suma de los puntos de sus partes", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
         r = self.exam(total=1)   # the sum of the parts' points
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_exadmin_way_out(self):
-        self.assertNotEqual(self.exam(nivel="Undécimo año de la especialidad técnica, sección nocturna").returncode, 0)
+        refused = self.exam(nivel="Undécimo año de la especialidad técnica, sección nocturna")
+        self.assertIn("no caben en una línea", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
         self.assertEqual(self.exam(nivel="Undécimo").returncode, 0)
         long_name = "Nombre Segundo Nombre Primer Apellido Segundo Apellido de la persona docente"
         self.assertEqual(self.exam(docente=long_name).returncode, 0)   # a long name takes two lines, never refused
@@ -754,6 +841,22 @@ class InvariantsAndInputs(unittest.TestCase):
         good = t.SOURCE.replace("Una topología describe", '```componente caso\n{"titulo": "La oficina", "texto": '
                                 '"Una oficina conecta sus equipos con cable."}\n```\n\nUna topología describe')
         r = self.anthology(source=good)   # the component as the catalogue writes it
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_afig_way_out(self):
+        import json
+        import test_anthology_docx as t
+
+        def figure(label):
+            block = json.dumps({"eventos": [["1990", label], ["2000", label], ["2010", label]], "pie": "Etapas de la red."},
+                               ensure_ascii=False)
+            return t.SOURCE.replace("Una topología describe", f"```componente linea-de-tiempo\n{block}\n```\n\n"
+                                    "Una topología describe")
+        refused = self.anthology(source=figure("Supercalifragilisticoespialidoso" * 3))
+        self.assertIn("Componente en la línea", refused.stderr)
+        self.assertIn("toca el borde del lienzo", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
+        r = self.anthology(source=figure("Red local"))   # short labels
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_akey_way_out(self):

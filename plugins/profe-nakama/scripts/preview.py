@@ -86,6 +86,7 @@ def use_fonts(fonts_dir):
             family, style = font_names(f)
             FAMILIES.setdefault(family, {})[style.lower().replace(" ", "")] = str(f)
     if not FAMILIES:
+        # invariant: the job's fonts folder is filled at the design stage; an empty folder is a wrong call (nofonts)
         sys.exit(f"No hay fuentes .ttf u .otf en {fonts_dir}")
     with_regular = [fam for fam, styles in FAMILIES.items() if "regular" in styles]
     DEFAULT_FACE = (with_regular or sorted(FAMILIES))[0]
@@ -927,6 +928,7 @@ def main(argv):
     rng = argv[argv.index("--slides") + 1] if "--slides" in argv else None
     scale = float(argv[argv.index("--scale") + 1]) if "--scale" in argv else 1.5
     if "--fonts" not in argv:
+        # invariant: usage error: the crew always passes --fonts to the preview
         sys.exit("Falta --fonts <carpeta con las fuentes de la presentación>")
     use_fonts(argv[argv.index("--fonts") + 1])
     prs = Presentation(str(deck))

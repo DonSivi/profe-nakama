@@ -153,10 +153,14 @@ def build(spec, out, narrower=0.0):
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
         [part.get("respuesta") for part in spec["partes"] if part["tipo"] == "ejecucion"]
     if any(inline_numbering(a) for a in inline):
+        # way-out: inline
         sys.exit("Respuesta con numeración seguida en un solo párrafo: escríbala como lista (creator, 2026-10-25).")
     doc = start(spec)
     total = sum(part_points(p) for p in spec["partes"])
-    assert total == spec["total"], ("total de puntos", total, spec["total"])
+    if total != spec["total"]:
+        # way-out: extotal
+        sys.exit(f"El total del examen ({spec['total']}) no es la suma de los puntos de sus partes ({total}): "
+                 f"ponga «total»: {total}.")
     # The percentage of the grade is the teacher's answer (creator, note 87); a spec made before it was asked
     # was always worth 25%.
     percent = spec.get("porcentaje", 25)
@@ -170,11 +174,14 @@ def build(spec, out, narrower=0.0):
              "Duración de la prueba: 80 minutos", f"Puntuación: {total} puntos", f"Valor porcentual: {percent}%",
              "Puntos obtenidos: ____________", "Porcentaje obtenido: ____________", "Calificación obtenida: ____________"]
     # Every administrative line fits ONE line of its column (measured with the real font).
-    for lines, w in ((left, 3.9), (right, 3.0)):
-        for ln in lines:
-            # The specialty, the subarea and the teacher's name may take two lines: a long name cannot be shortened.
-            if not ln.startswith(("Especialidad", "Subárea", "Docente")):
-                assert font(12, False).getlength(ln) / SCALE <= w * 72 - 11, ("línea administrativa que no cabe", ln)
+    # The specialty, the subarea and the teacher's name may take two lines: a long name cannot be shortened.
+    wide = [ln for lines, w in ((left, 3.9), (right, 3.0)) for ln in lines
+            if not ln.startswith(("Especialidad", "Subárea", "Docente"))
+            and font(12, False).getlength(ln) / SCALE > w * 72 - 11]
+    if wide:
+        # way-out: exadmin
+        sys.exit("Líneas administrativas que no caben en una línea: " + " | ".join(wide)
+                 + ". Escriba el nivel como lo nombra el programa («Undécimo»).")
     adm = doc.add_table(rows=1, cols=2)
     for cell, lines, w in zip(adm.rows[0].cells, (left, right), (3.9, 3.0)):
         cell.width = Inches(w)
@@ -200,6 +207,7 @@ def build(spec, out, narrower=0.0):
     long_opts = [o for p in spec["partes"] if p["tipo"] == "seleccion" for it in p["items"] for o in it["opciones"]
                  if font(12, False).getlength(f"(     ) {o}") / SCALE > avail]
     if long_opts:
+        # way-out: exopts
         sys.exit("Opciones que no caben en una línea (acórtelas): " + " | ".join(long_opts))
 
     q = 0
@@ -226,6 +234,7 @@ def build(spec, out, narrower=0.0):
             try:
                 part["respuesta"] = correspondence_table(doc, part["filas"], part.get("columnas", ["Columna A", "", "Columna B"]))
             except ValueError as exc:
+                # way-out: asocie
                 sys.exit(str(exc))
         elif t == "identificacion":
             picture = keep(para(doc, align=C, after=0))

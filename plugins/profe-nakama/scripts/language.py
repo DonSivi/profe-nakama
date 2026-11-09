@@ -141,4 +141,5 @@ if __name__ == "__main__":
         if review:
             print(f"REVISAR {f}: {review}: si nombra dibujos hechos a mano, llámelos por su nombre "
                   "(«dibujos hechos a mano»); si es el animal, está bien")
+    # way-out: gate
     sys.exit(1 if bad else 0)

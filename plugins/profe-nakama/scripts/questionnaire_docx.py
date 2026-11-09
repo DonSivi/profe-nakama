@@ -73,6 +73,7 @@ def theme_prose(md):
 def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     # Same institutional header as every document (the two logos; creator, 2026-10-16) and the school's crest.
     if not school:
+        # way-out: qschool
         sys.exit("Falta --school: el colegio decide el escudo del encabezado.")
     doc = base_document()
     set_crest(doc.sections[0].header, school, crest)
@@ -85,10 +86,13 @@ def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     bad += [(qq, "respuesta con numeración seguida en un solo párrafo: la pregunta pide una sola cosa")
             for n in wanted for qq, a in data[n][1] if inline_numbering(a)]
     if bad:
+        # way-out: qcase, inline
         sys.exit("Preguntas que no son de repaso:\n" + "\n".join(f"- {qq} → {why}" for qq, why in bad))
     for k, n in enumerate(wanted):
         title, qs = data[n]
-        assert qs, (n, "tema sin preguntas")
+        if not qs:
+            # way-out: qempty
+            sys.exit(f"El tema {n} no tiene preguntas: escriba sus diez preguntas en el texto fuente.")
         keep(para(doc, f"{n}. {title}", bold=True, size=14, align=L, before=0 if k == 0 else 18, after=8))
         for q_n, (q, a) in enumerate(qs, 1):
             # Whole question in bold, with wide air above it (creator, 2026-10-14).
@@ -141,5 +145,6 @@ if __name__ == "__main__":
             k = argv.index(flag); opts[flag[2:]] = argv[k + 1]; del argv[k:k + 2]
     args = argv[0:4] + [[int(x) for x in argv[4].split(",")]]
     if not fit(lambda air: build(*args, air=air, **opts), lambda: check(sys.argv[2])[1]):
+        # way-out: qspace
         sys.exit("El cuestionario no queda limpio con ningún espacio entre 18 y 24 pt: revise el contenido.")
     print(sys.argv[2])

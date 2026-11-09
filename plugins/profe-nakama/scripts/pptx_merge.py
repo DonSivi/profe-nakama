@@ -55,12 +55,17 @@ def build_all(slides, builders, first_number, out_path):
         if auto != "todo" and len(sl.steps) != want:
             errors.append(f"Diapositiva {n} ({c['key']}): {len(sl.steps)} pasos construidos, se esperaban {want}")
             continue
-        sl.finalize(auto)
+        try:
+            sl.finalize(auto)   # the engine's refusals while it finalizes (eanim, erec), never a traceback
+        except ValueError as exc:
+            errors.append(f"Diapositiva {n} ({c['key']}): {exc}")
+            continue
         clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
         exp = 0 if auto == "todo" else want - auto - c.get("tras", 0)
         if clicks != exp:
             errors.append(f"Diapositiva {n} ({c['key']}): {clicks} clics, se esperaban {exp}")
     if errors:
+        # way-out: esteps, efield, einvf, ebg, ecycle, ehl, emark, einv, eanim, erec, etitle, efill
         raise SystemExit("\n".join(errors))
     import topic
     topic.refuse_material_output(out_path)   # the delivery gate: deliver.py copies it
@@ -107,35 +112,44 @@ def rel_targets(zu, part):
 
 def plan(user_path, sequence):
     """Split the teacher's slides into: the opening ones, the existing slides of the new sequence (matched by title),
-    the learning-outcome slides to remove, and the closing slide."""
+    the learning-outcome slides to remove, the closing slide, and the teacher's own slides inside the sequence
+    ({key of the sequence slide they follow, or None: [slides]}).
+
+    What the teacher did never stops anything (creator, 2026-11-09: «Lo que haya hecho un docente no debería frenar
+    nada, el sabrá lo que hace. Las revisiones deberían ser solo sobre cosas hechas por el plugin»): a slide the teacher
+    added (e.g. a Kahoot) or duplicated (a second slide with a sequence title) is theirs, kept untouched right after
+    the sequence slide it followed."""
     with zipfile.ZipFile(user_path) as zu:
         slides = user_layout(zu)
     closing = slides[-1]
     body = slides[:-1]
     wanted = {norm_title(c["titulo"]): c["key"] for c in sequence}
-    start = next(i for i, s in enumerate(body) if s["ra"] or s["title"] in wanted)
+    # A deck without learning-outcome or sequence slides: everything is the opening; the sequence goes after it.
+    start = next((i for i, s in enumerate(body) if s["ra"] or s["title"] in wanted), len(body))
     prefix, region = body[:start], body[start:]
-    existing, removed = {}, []
+    existing, removed, teacher = {}, [], {}
+    after = None
     for s in region:
         if s["ra"]:
             removed.append(s)
-        elif s["title"] in wanted:
-            assert wanted[s["title"]] not in existing, ("título repetido", s["title"])
-            existing[wanted[s["title"]]] = s
+        elif s["title"] in wanted and wanted[s["title"]] not in existing:
+            after = wanted[s["title"]]
+            existing[after] = s
         else:
-            # Slides the user added inside the themes (e.g. Kahoot) are theirs: kept untouched, not checked.
-            continue
+            teacher.setdefault(after, []).append(s)
+    # invariant: the region starts at the first learning-outcome or sequence slide, so the prefix never holds one
     assert not any(s["ra"] for s in prefix), "Diapositiva de resultado de aprendizaje antes de la zona prevista"
-    return prefix, existing, removed, closing
+    return prefix, existing, removed, closing, teacher
 
 
 def merge(user_path, new_path, out_path, slides, rebuild=False):
     """Write out_path: the teacher's deck without learning-outcome slides, with the new sequence in order."""
     user_path, out_path = Path(user_path).resolve(), Path(out_path).resolve()
+    # invariant: the crew writes the merged deck to the draft, never over the teacher's deck; a wrong call
     assert user_path != out_path, "La salida no puede ser la presentación del usuario"
     import topic
     topic.refuse_material_output(out_path)   # the delivery gate: deliver.py replaces the teacher's deck
-    prefix, existing, removed, closing = plan(user_path, slides)
+    prefix, existing, removed, closing, teacher = plan(user_path, slides)
     if rebuild:   # True: every slide of the sequence is rebuilt; a set of keys: only those (the rest stay untouched)
         redo = set(existing) if rebuild is True else set(rebuild) & set(existing)
         removed = removed + [existing.pop(k) for k in sorted(redo)]
@@ -161,13 +175,17 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
         prels = re.sub(rf'<Relationship [^>]*Id="{s["rid"]}"[^>]*/>', "", prels)
         ct = ct.replace(f'<Override PartName="/{s["part"]}" ContentType="{SLIDE_CT}"/>', "")
     for d in drop:
+        # invariant: every dropped part had its content type removed a few lines above
         assert f'PartName="/{d}"' not in ct, ("tipo de contenido sin quitar", d)
-    # disposición «Blank» del usuario
-    blank = None
-    for n in names:
-        if re.fullmatch(r"ppt/slideLayouts/slideLayout\d+\.xml", n) and 'name="Blank"' in zu.read(n).decode("utf8"):
-            blank = n.split("/")[-1]
-    assert blank, "No se halló la disposición Blank"
+    # The teacher's «Blank» layout; without one (another template, or a Spanish PowerPoint's «En blanco»), the emptiest
+    # layout the deck has, without asking (creator, 2026-11-09): the new slides draw everything themselves.
+    layouts = sorted(n for n in names if re.fullmatch(r"ppt/slideLayouts/slideLayout\d+\.xml", n))
+    # invariant: every PowerPoint deck has at least one slide layout
+    assert layouts, "Presentación sin disposiciones"
+    blank = next((n for n in layouts if 'name="Blank"' in zu.read(n).decode("utf8")), None) or \
+        min(layouts, key=lambda n: (zu.read(n).decode("utf8").count("<p:sp>") + zu.read(n).decode("utf8").count("<p:sp "),
+                                    layouts.index(n)))
+    blank = blank.split("/")[-1]
     kept = set(names) - drop
     next_slide = max(int(m) for m in re.findall(r"ppt/slides/slide(\d+)\.xml", " ".join(names))) + 1
     used_media = set(n for n in kept if n.startswith("ppt/media/"))
@@ -175,12 +193,15 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
     next_rid = max(int(x) for x in re.findall(r'Id="rId(\d+)"', zu.read("ppt/_rels/presentation.xml.rels").decode("utf8"))) + 1
     next_id = max(int(x) for x in re.findall(r'<p:sldId id="(\d+)"', pres)) + 1
     src_slides = sorted((n for n in zn.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
+    # invariant: the draft is built from the same slide list just above, one slide per entry
     assert len(src_slides) == len(slides)
-    new_parts, new_rels, new_ct, entries = {}, [], [], []
+    new_parts, new_rels, new_ct = {}, [], []
+    entries = [s["entry"] for s in teacher.get(None, [])]   # the teacher's slides before any sequence slide
     added = 0
     for spec, sn in zip(slides, src_slides):
         if spec["key"] in existing:
             entries.append(existing[spec["key"]]["entry"])
+            entries += [s["entry"] for s in teacher.pop(spec["key"], [])]
             continue
         xml = zn.read(sn)
         rels = zn.read(sn.replace("slides/", "slides/_rels/") + ".rels").decode("utf8")
@@ -200,21 +221,27 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
                 used_media.add(dst)
                 new_parts[dst] = zn.read(src)
                 return m.group(0).replace(target, f"../media/imageRA{media_n}.{ext}")
+            # invariant: the draft comes from the engine, whose slides relate only to their layout and images
             raise SystemExit(f"Relación no prevista en {sn}: {typ}")
         rels = re.sub(r'<Relationship [^>]*?Type="([^"]+)"[^>]*?Target="([^"]+)"[^>]*/>', fix, rels)
         for t_ in re.findall(r'Target="([^"]+)"', rels):
+            # invariant: every relation was rewritten just above to the Blank layout or an imageRA part
             assert t_ == f"../slideLayouts/{blank}" or t_.startswith("../media/imageRA"), (sn, t_)
         new_parts[part] = xml
         new_parts[f"ppt/slides/_rels/slide{next_slide}.xml.rels"] = rels.encode("utf8")
         rid = f"rId{next_rid}"
         new_rels.append(f'<Relationship Id="{rid}" Type="{SLIDE_REL}" Target="slides/slide{next_slide}.xml"/>')
         entries.append(f'<p:sldId id="{next_id}" r:id="{rid}"/>')
+        entries += [s["entry"] for s in teacher.pop(spec["key"], [])]   # a rebuilt slide keeps the teacher's after it
         new_ct.append(f'<Override PartName="/{part}" ContentType="{SLIDE_CT}"/>')
         next_slide += 1
         next_rid += 1
         next_id += 1
         added += 1
+    # invariant: each slide of the list is either kept or added in the loop just above
     assert len(existing) + added == len(slides)
+    # The teacher's slides after a sequence slide that is no longer in the list stay too, at the end of the sequence.
+    entries += [s["entry"] for k, group in teacher.items() if k is not None for s in group]
     order = [s["entry"] for s in prefix] + entries + [closing["entry"]]
     lst = re.search(r"<p:sldIdLst>.*?</p:sldIdLst>", pres, re.S)
     pres = pres[:lst.start()] + "<p:sldIdLst>" + "".join(order) + "</p:sldIdLst>" + pres[lst.end():]
@@ -225,6 +252,7 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
         if f'Extension="{ext}"' not in ct and ext in media_types:   # the first image of its kind in the deck
             ct = ct.replace("</Types>", f'<Default Extension="{ext}" ContentType="{media_types[ext]}"/></Types>')
     for ext in {p.rsplit(".", 1)[1] for p in new_parts if p.startswith("ppt/media/")}:
+        # invariant: the content type of every new image extension is added just above
         assert f'Extension="{ext}"' in ct, f"Falta el tipo de contenido para .{ext}"
     changed = {"ppt/presentation.xml": pres.encode("utf8"), "ppt/_rels/presentation.xml.rels": prels.encode("utf8"),
                "[Content_Types].xml": ct.encode("utf8")}
@@ -244,7 +272,7 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
 def pending_keys(user_path, slides):
     """Keys of the sequence's slides that still show a pending image frame in the teacher's deck: the only slides
     the images stage rebuilds (one the teacher already changed has no pending frame left)."""
-    _, existing, _, _ = plan(user_path, slides)
+    _, existing, _, _, _ = plan(user_path, slides)
     with zipfile.ZipFile(user_path) as zu:
         return {k for k, s in existing.items() if f'name="{PENDING}' in zu.read(s["part"]).decode("utf8")}
 
@@ -253,6 +281,6 @@ def add(user_path, out_path, slides, builders, draft=None, redo=False):
     """Build the sequence into `draft` and merge it into a copy of the teacher's deck; returns the merge report and
     the draft deck (its .images feed the credits)."""
     draft = draft or str(Path(out_path).with_suffix("")) + "-borrador.pptx"
-    prefix, _, _, _ = plan(user_path, slides)
+    prefix, _, _, _, _ = plan(user_path, slides)
     deck = build_all(slides, builders, len(prefix) + 1, draft)
     return merge(user_path, draft, out_path, slides, rebuild=redo), deck

@@ -1587,9 +1587,13 @@ def check_scope(texts, terms=()):
 # ---------------------------------------------------------------- paquete, movimiento, fuentes
 def package_ok(path):
     with zipfile.ZipFile(path) as z:
-        assert z.testzip() is None, f"ZIP dañado: {path}"
+        if z.testzip() is not None:
+            # way-out: zip
+            raise ValueError(f"ZIP dañado: {Path(path).name}")
         names = set(z.namelist())
-        assert "[Content_Types].xml" in names and "_rels/.rels" in names
+        if "[Content_Types].xml" not in names or "_rels/.rels" not in names:
+            # way-out: zip
+            raise ValueError(f"{Path(path).name}: faltan [Content_Types].xml o _rels/.rels")
         for n in names:
             if n.endswith((".xml", ".rels")):
                 ElementTree.fromstring(z.read(n))
@@ -1624,6 +1628,7 @@ def motion_report(path):
                     if is_auto:
                         autos.extend(t for _, _, t in effs)
                     else:
+                        # invariant: the engine and PowerPoint always open a click group with its click effect
                         assert effs and effs[0][0] == "clickEffect", (n, "el primer elemento de un grupo de clic arranca con el clic")
                         clicks.append([t for _, _, t in effs])
             rep.append(dict(slide=n, fade=fade, spd=spd, autos=autos, clicks=clicks, with_prev=with_prev, presets=kinds))
@@ -1643,7 +1648,11 @@ def deck_report(deck, fonts, terms=(), images=None):
     """Every deck check as (title, problems), in the order the report prints them."""
     from pptx import Presentation
     use_fonts(fonts)
-    package_ok(deck)
+    try:
+        package_ok(deck)
+    except (zipfile.BadZipFile, ValueError, ElementTree.ParseError) as exc:
+        # A damaged package is a finding of the gate (row zip), never a traceback: nothing else can be read in it.
+        return [("Paquete que no está como lo escribe Office", [str(exc)])]
     prs = Presentation(deck)
     report = [("Texto que no entra en su caja", check_fit(prs)), ("Tamaño de letra menor al mínimo", check_font_sizes(prs)),
               ("Formas encimadas o fuera de la diapositiva", check_overlap(prs)), ("Contenido no centrado en su contenedor", check_centering(prs)),

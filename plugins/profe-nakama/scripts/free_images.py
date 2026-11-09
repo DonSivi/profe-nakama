@@ -63,6 +63,7 @@ def get(url, binary=False, headers=None):
             if url.startswith("file:"):
                 raise
             time.sleep(2 + 3 * i)
+    # invariant: network stop while downloading a photo: no document is refused (workflow «Tools that fail»)
     raise SystemExit(f"No se pudo descargar: {url}")
 
 
@@ -72,8 +73,10 @@ CATEGORIES = ("hombre", "mujer", "grupo", "sin-personas")   # the balance of the
 def save(folder, key, data, record, category=None):
     """Save the image (≤ 2000 px, JPEG) and record it in index.json with its category."""
     if not free_license(record["licencia"]):
+        # invariant: the crew saves only photos with an accepted licence; a wrong call, no document is refused
         raise SystemExit(f"Licencia no admitida para {key}: {record['licencia']}")
     if category not in CATEGORIES:
+        # invariant: the crew passes --category as nami's rule asks; a wrong call, no document is refused
         raise SystemExit(f"Falta la categoría de {key} (--category {'|'.join(CATEGORIES)}): equilibra las fotos.")
     record = dict(record, categoria=category)
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
@@ -151,6 +154,7 @@ def openverse_search(key, query, folder, n=12):
 def openverse_download(key, photo_id, folder, category=None):
     cand = _candidate(folder, photo_id)
     if cand is None:
+        # invariant: the crew downloads only a candidate it searched; a wrong call, no document is refused
         raise SystemExit(f"Imagen {photo_id} no está en los candidatos guardados")
     save(folder, key, get(cand["regular"], True),
             dict(origen="openverse", titulo=cand["desc"] or "Imagen libre", pagina=cand["pagina"], autor=cand["autor"],
@@ -167,6 +171,7 @@ def unsplash_key():
 def _unsplash(path, params=None, full=False):
     key = unsplash_key()
     if not key:
+        # invariant: without the teacher's Unsplash key the free banks are used, as the message says; no document is refused
         raise SystemExit("No hay clave de Unsplash guardada: se usan los bancos de fotos gratuitos (openverse-search).")
     url = path if full else UNSPLASH + path + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(url, headers={**UA, "Authorization": f"Client-ID {key}", "Accept-Version": "v1"})
@@ -190,6 +195,7 @@ def unsplash_search(key, query, folder, orient="landscape", n=12):
 def unsplash_download(key, photo_id, folder, category=None):
     cand = _candidate(folder, photo_id)
     if cand is None:
+        # invariant: the crew downloads only a candidate it searched; a wrong call, no document is refused
         raise SystemExit(f"Foto {photo_id} no está en los candidatos guardados")
     _unsplash(cand["download_location"], full=True)      # download registration the Unsplash guidelines require
     save(folder, key, get(cand["regular"], True),
@@ -203,6 +209,7 @@ def commons(key, title, folder, category=None):
     q = {"action": "query", "format": "json", "titles": title, "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 2000}
     page = next(iter(get(COMMONS + "?" + urllib.parse.urlencode(q))["query"]["pages"].values()))
     if "imageinfo" not in page:
+        # invariant: a Commons title that does not exist: the crew searches another photo; no document is refused
         raise SystemExit(f"No existe en Wikimedia Commons: {title}")
     ii = page["imageinfo"][0]; md = ii["extmetadata"]
     clean = lambda s: re.sub(r"\s+", " ", re.sub("<[^>]+>", "", s)).strip()
@@ -250,12 +257,14 @@ def search(key, query, folder, bank=None):
     order = banks()
     bank = bank or order[0]
     if bank not in order:
+        # invariant: a bank this computer does not offer (Unsplash without the key): the crew searches one of banks()
         raise SystemExit(f"{BANK_NAMES.get(bank, bank)} no está disponible" +
                          (": Unsplash solo con la clave del docente." if bank == "unsplash" else "."))
     log_path = Path(folder) / "candidates" / "searches.json"
     log = json.loads(log_path.read_text(encoding="utf8")) if log_path.exists() else {}
     done = log.get(key, [])
     if len(done) >= MAX_SEARCHES:
+        # invariant: search cap: the image stays empty with its description (nami's rule), no document is refused
         raise SystemExit(f"Tope de {MAX_SEARCHES} búsquedas para «{key}»: la imagen queda vacía con su descripción.")
     run = {"unsplash": unsplash_search, "openverse": openverse_search, "commons": commons_search}[bank]
     try:
@@ -279,6 +288,7 @@ def search(key, query, folder, bank=None):
 # ------------------------------------------------------------------ a direct link with a free licence
 def direct(key, url, folder, page, author, license, title, license_url="", category=None):
     if re.search(r"(^|[/.])unsplash\.com/", url) or re.search(r"(^|[/.])unsplash\.com/", page):
+        # invariant: Unsplash is used only through its key commands; a wrong call, no document is refused
         raise SystemExit("Unsplash solo con la clave del docente (unsplash-search y unsplash-download), nunca por enlace directo.")
     save(folder, key, get(url, True), dict(titulo=title, pagina=page, autor=author, licencia=license, licencia_url=license_url),
          category)

@@ -64,6 +64,7 @@ def use_icons(folder):
     global FOLDER, CHOSEN
     FOLDER, CHOSEN = Path(folder).expanduser(), None
     if not FOLDER.is_dir():
+        # invariant: the icon folder comes with the plugin's setup; a missing install, no document is refused
         sys.exit(f"No existe la carpeta de íconos {FOLDER}")
 
 
@@ -71,8 +72,10 @@ def use_icon_set(name, style):
     """Choose the deck's icon set and style (one for the whole deck, chosen by the design)."""
     global CHOSEN, FOLDER
     if name not in SETS:
+        # invariant: nami names one of the sets the message lists; a wrong call, no document is refused
         sys.exit(f"Juego de íconos desconocido: {name}. Los juegos: {', '.join(SETS)}.")
     if style not in SETS[name]["styles"]:
+        # invariant: nami names one of the set's styles the message lists; a wrong call, no document is refused
         sys.exit(f"Estilo desconocido para {name}: {style}. Sus estilos: {', '.join(SETS[name]['styles'])}.")
     CHOSEN, FOLDER = (name, style), None
 
@@ -85,6 +88,7 @@ def _fetch(url):
                 return r.read()
         except Exception as exc:     # noqa: BLE001 — any network failure ends the same way
             err = exc
+    # invariant: network stop while downloading an icon: no document is refused (workflow «Tools that fail»)
     sys.exit(f"No se pudo descargar {url} ({err}).")
 
 
@@ -126,6 +130,7 @@ def _source(name):
             path.write_bytes(data)
         return path.read_text(encoding="utf8"), st
     if FOLDER is None:
+        # invariant: nami calls use_icon_set before drawing icons; a wrong call, no document is refused
         sys.exit("Falta el juego de íconos: llame a use_icon_set(<juego>, <estilo>) antes de dibujar íconos.")
     return (FOLDER / f"{name}.svg").read_text(encoding="utf8"), FOLDER.name
 
@@ -154,6 +159,7 @@ def render_png(svg, px):
     try:
         out = subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px), "-f", "png"], input=svg, capture_output=True, check=True)
     except FileNotFoundError:
+        # invariant: rsvg-convert comes with the plugin's setup; a missing install, no document is refused
         sys.exit("Falta el programa rsvg-convert (paquete librsvg), necesario para dibujar íconos: "
                  "en macOS «brew install librsvg»; en Windows, el paquete librsvg de MSYS2 o una presentación sin íconos.")
     return out.stdout

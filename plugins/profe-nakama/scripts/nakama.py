@@ -148,6 +148,7 @@ def read(folder):
         return None
     lines = [l.strip() for l in _lines(folder)]
     if END not in lines:
+        # invariant: caught by the callers of read: a changed Nakama.txt block is reported as damaged, never a stop
         raise Damaged("sin final")
     start = lines.index(BEGIN) + 1
     body = lines[start:lines.index(END)]
@@ -156,8 +157,10 @@ def read(folder):
         data = base64.b64decode("".join(body[blank + 1:]), validate=True)
         saved = parse_time(head["saved"])
     except (ValueError, TypeError) as e:
+        # invariant: caught by the callers of read: a changed Nakama.txt block is reported as damaged, never a stop
         raise Damaged(str(e))
     if hashlib.sha256(data).hexdigest() != head["sha256"]:
+        # invariant: caught by the callers of read: a changed Nakama.txt block is reported as damaged, never a stop
         raise Damaged("sha256")
     head["saved_at"] = saved
     return head, data

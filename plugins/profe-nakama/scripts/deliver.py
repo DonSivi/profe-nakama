@@ -52,6 +52,7 @@ def problems(draft, kind, fonts=None, terms=(), images=None):
     if kind == "presentacion":
         import pptx_checks
         if not fonts:
+            # way-out: nofonts
             sys.exit("Falta --fonts: la presentación se controla con sus fuentes reales.")
         groups += pptx_checks.deck_report(draft, fonts, terms, images)
     return [(g, [str(x) if not isinstance(x, tuple) else " | ".join(str(v) for v in x if v != "") for x in found])
@@ -64,10 +65,13 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     failures then go to the creator). Returns (delivered, failures)."""
     draft, destination = Path(draft), Path(destination)
     if kind not in KINDS:
+        # invariant: the crew passes one of the kinds the usage lists; a wrong call, no document is refused
         sys.exit(f"Tipo de documento desconocido: {kind}")
     if not draft.is_file():
+        # invariant: the crew delivers the draft it just built; a wrong path is a wrong call
         sys.exit(f"No existe el borrador {draft}")
     if destination.exists() and not replace:
+        # way-out: exists
         sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
     found = problems(str(draft), kind, fonts, terms, images)
     if found and not last_attempt:
