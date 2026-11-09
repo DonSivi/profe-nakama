@@ -1,14 +1,16 @@
 """kuma's sweep: what profe-nakama leaves on the teacher's computer that no longer serves (creator, 2026-10-17).
 
-Never touched: the deliverables, the hidden marker and the hidden .claude/CLAUDE.md note in the material folder, the teacher's preferences, and each
-topic's work files (book.md, specs, fonts, downloaded images, manifest, diagnoses), which later stages and
-changes after delivery still need.
+Never touched: the material folder (the deliverables, «Nakama.txt» and the old hidden marker, which topic.py
+migrates), the teacher's preferences, and each topic's work files (book.md, specs, fonts, downloaded
+images, manifest, diagnoses), which later stages and changes after delivery still need.
 
-Two kinds of leftovers:
-- safe: temporary files that are always rebuilt when needed (slide previews, photo-search contact sheets and
-  candidates, Python caches, .bak and .tmp files). luffy has kuma remove them after every stage the teacher approves.
-- ask: things only the teacher can decide on (a backup whose document no longer exists, a topic whose material
-  folder is gone, leftovers of older versions). kuma lists them and removes only what the teacher approves.
+Two kinds of leftovers, both removed without a question (K2, creator, 2026-11-08):
+- per topic: temporary files that are always rebuilt when needed (slide previews, photo-search contact sheets and
+  candidates, Python caches, .bak and .tmp files). luffy has kuma remove them after every stage the teacher approves
+  (clean-safe).
+- general, only when the teacher asks for the cleaning: a backup whose document no longer exists, a topic whose
+  material folder is not found (its «Nakama.txt» rebuilds it when the folder comes back), the copies of a topic with no
+  changes for 30 days, and leftovers of older versions (remove).
 When the teacher asks for the cleaning, everything goes to the system Trash (--trash), so it can be recovered,
 and kuma reports how many files it removed and how much space it freed.
 
@@ -97,36 +99,37 @@ def last_change(hidden, folder):
     return max(times, default=0)
 
 
-def ask_items(data_dir=None):
+def general_items(data_dir=None):
+    """Leftovers outside the topics' temporary files; safe too (K2): kuma removes them without asking."""
     out, home = [], topic.home()
     for slot in sorted(p for p in (home / "backups").glob("*") if p.is_dir()):
         origin = slot / backup.ORIGIN
         if not origin.exists():
-            out.append(item(slot, "respaldo de una versión anterior del plugin", False))
+            out.append(item(slot, "respaldo de una versión anterior del plugin", True))
         elif not Path(origin.read_text(encoding="utf-8").strip()).exists():
-            out.append(item(slot, "respaldo de un documento que ya no existe", False))
+            out.append(item(slot, "respaldo de un documento que ya no existe", True))
     for hidden, record in topic.records():
         if not Path(record.get("folder", "")).exists():
-            out.append(dict(item(hidden, "tema cuya carpeta de material no se encuentra", False), topic=record.get("topic")))
+            out.append(dict(item(hidden, "tema cuya carpeta de material no se encuentra", True), topic=record.get("topic")))
         elif (hidden / "approved").is_dir() and last_change(hidden, record["folder"]) < time.time() - ABANDONED_DAYS * 86400:
             # The copies of the Antología and the presentation of a topic left half done (creator, 2026-11-02).
             out.append(dict(item(hidden / "approved", f"copias de un tema sin cambios hace más de {ABANDONED_DAYS} días",
-                                 False), topic=record.get("topic")))
+                                 True), topic=record.get("topic")))
     for name in LEGACY:
         if (home / name).exists():
-            out.append(item(home / name, "carpeta de una versión anterior del plugin", False))
+            out.append(item(home / name, "carpeta de una versión anterior del plugin", True))
     for path in sorted(home.glob("*")):
         if path.is_file() and path.suffix in {".py", ".bak", ".tmp"}:
-            out.append(item(path, "archivo suelto de una versión anterior del plugin", False))
+            out.append(item(path, "archivo suelto de una versión anterior del plugin", True))
     if data_dir and (Path(data_dir) / "deps").exists():
-        out.append(item(Path(data_dir) / "deps", "componentes de Python de una versión anterior", False))
+        out.append(item(Path(data_dir) / "deps", "componentes de Python de una versión anterior", True))
     return out
 
 
 def review(topic_dir=None, data_dir=None):
     dirs = [Path(topic_dir)] if topic_dir else [d for d, _ in topic.records()]
     out = [i for d in dirs for i in safe_items(d)]
-    return out + ask_items(data_dir)
+    return out + general_items(data_dir)
 
 
 def delete(path, to_trash=False):
@@ -163,7 +166,7 @@ def clean_safe(topic_dir, to_trash=False):
 
 
 def remove(paths, data_dir=None, to_trash=False):
-    """Remove leftovers the teacher approved; every path must be one the review offers right now."""
+    """Remove leftovers; every path must be one the review offers right now (never the material folder)."""
     offered = {plain(i["path"]) for i in review(data_dir=data_dir)}
     wanted = [plain(p) for p in paths]
     missing = [str(p) for p in wanted if p not in offered]
@@ -190,7 +193,7 @@ def main(argv):
             print(json.dumps(items, ensure_ascii=False, indent=2))
         else:
             for i in items:
-                print(f"{'seguro' if i['safe'] else 'preguntar'}\t{mb(i['size'])}\t{i['kind']}\t{i['path']}")
+                print(f"{mb(i['size'])}\t{i['kind']}\t{i['path']}")
             print(f"Total: {mb(sum(i['size'] for i in items))}")
         return 0
     use_trash = "--trash" in argv

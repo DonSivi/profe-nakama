@@ -28,13 +28,13 @@ Only the general flow of a job; each document type's rules live in its own block
 
 - The deliverable folders go right in the material folder, the folder where the AI was opened and the teacher confirmed (luffy wizard step 1; linked at step 7): never a topic folder or a container such as `trabajos/` around them (creator, 2026-10-17).
 - Folders and file names: as luffy «Output» and `catalog.py` set them (literal unit title with spaces, no hyphens or underscores; creator, 2026-10-13).
-- The user's material folder holds ONLY those deliverables: never put scripts, `.deps`, sources, manifests, previews, images, keys, trackers or history there (the user rejected `soporte/` and `historial/` in the material folder, 2026-10-10). The only exception is the hidden marker `.profe-nakama` (`scripts/topic.py`), which links the folder to its hidden folder.
+- The user's material folder holds ONLY those deliverables: never put scripts, `.deps`, sources, manifests, previews, images, keys, trackers or history there (the user rejected `soporte/` and `historial/` in the material folder, 2026-10-10). The only exception is «Nakama.txt» (`scripts/nakama.py`, written by `scripts/topic.py` and the Stop hook), the one visible file that links the folder to its hidden folder and carries the job's progress to another computer (S2: no hidden marker, no copies); never write, edit or move it by hand.
 - Everything else lives in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/`, named exactly like the unit title (no hyphens, no slugs): `book.md`, specs (`practices/`, `project/`, `exam/`, `plan/`, `presentation/`), `fonts/`, `images/`, `icons/`, `previews/`, `diagnoses/`, `drafts/`, the manifest and `preferences.md`. Generators build into `drafts/` and never into the material folder (they refuse it); only the delivery gate copies a document there.
 - Never keep old versions of deliverables, practice specs or tests in the material folder; temporary checks go to the session scratchpad.
 
 ### Job identity
 
-- One material folder holds one topic; its identity is the topic id in the marker and in every document stamp (`scripts/topic.py`, `scripts/stamp.py`).
+- One material folder holds one topic; its identity is the topic id in «Nakama.txt» and in every document stamp (`scripts/topic.py`, `scripts/stamp.py`).
 - Use sequential filenames that visibly associate the original theme with each artifact.
 - A new requested topic gets its own material folder and hidden folder; the same title in another folder gets «<Tema> (2)» as its hidden folder, never the other one's.
 - Corrections explicitly targeting the same job may update that job.

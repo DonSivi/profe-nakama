@@ -35,7 +35,7 @@ class Sweep(unittest.TestCase):
         self.hidden = Path(topic.start(self.material, TITLE)["hidden"])
         self.keep = [
             touch(self.material / "antología" / f"Antología {TITLE}.docx"),
-            self.material / topic.MARKER,
+            self.material / topic.LINK,
             touch(self.home / "preferences" / "profile.json"),
             touch(self.home / "preferences" / "configuracion.txt"),
             touch(self.hidden / "book.md"),
@@ -96,26 +96,26 @@ class Sweep(unittest.TestCase):
         old_copy = backup.save(gone).parent
         gone.unlink()
         items = cleanup.review()
-        self.assertIn(old_copy, self.paths(items, safe=False))
+        self.assertIn(old_copy, self.paths(items, safe=True))   # K2: goes without a question
         self.assertNotIn(backup.slot(live).parent, self.paths(items))
 
-    def test_topic_whose_material_folder_vanished_is_offered_but_never_removed_on_its_own(self):
+    def test_topic_whose_material_folder_vanished_is_offered_but_never_removed_by_the_topic_sweep(self):
         shutil.rmtree(self.material)
         items = cleanup.review()
-        self.assertIn(self.hidden, self.paths(items, safe=False))
+        self.assertIn(self.hidden, self.paths(items, safe=True))
         cleanup.clean_safe(self.hidden)
         self.assertTrue((self.hidden / "book.md").exists())
 
     def test_copies_of_a_topic_untouched_for_30_days_are_offered(self):
         # creator, 2026-11-02: a topic left half done keeps its approved copies; kuma lists them after 30 days.
         copy = touch(self.hidden / "approved" / "antología" / f"Antología {TITLE}.docx")
-        self.assertNotIn(copy.parent.parent, self.paths(cleanup.review(), safe=False))
+        self.assertNotIn(copy.parent.parent, self.paths(cleanup.review()))
         old = cleanup.time.time() - 31 * 86400
         for f in [*self.hidden.rglob("*"), *self.material.rglob("*")]:
             os.utime(f, (old, old))
         items = [i for i in cleanup.review() if Path(i["path"]) == copy.parent.parent]
         self.assertEqual([(i["safe"], i["kind"]) for i in items],
-                         [(False, "copias de un tema sin cambios hace más de 30 días")])
+                         [(True, "copias de un tema sin cambios hace más de 30 días")])
 
     def test_leftovers_of_older_versions_are_offered(self):
         old_jobs = touch(self.home / "trabajos" / "x" / "soporte" / "libro.md").parents[2]
@@ -123,7 +123,7 @@ class Sweep(unittest.TestCase):
         data = self.tmp / "plugin-data"
         touch(data / "python-packages" / "docx" / "__init__.py")
         old_deps = touch(data / "deps" / "docx" / "__init__.py").parents[1]
-        listed = self.paths(cleanup.review(data_dir=data), safe=False)
+        listed = self.paths(cleanup.review(data_dir=data), safe=True)
         self.assertTrue({old_jobs, stray, old_deps} <= listed)
 
     def test_remove_refuses_anything_the_review_did_not_offer(self):
@@ -202,6 +202,39 @@ class Sweep(unittest.TestCase):
         self.assertTrue((self.hidden / "previews" / "slide-01.png").exists())
         self.assertFalse((self.hidden / "diseno.py.bak").exists())
         self.assertEqual(sum(1 for i in cleanup.review(str(self.hidden)) if i["safe"]), 1)   # retried next time
+
+    def test_kuma_never_touches_nakama(self):
+        # S4: «Kuma tampoco deberá borrarlo nunca.»
+        nakama = self.material / "Nakama.txt"
+        self.assertTrue(nakama.is_file())
+        shutil.rmtree(self.material / "antología")
+        for i in cleanup.review():
+            self.assertNotEqual(Path(i["path"]), nakama)
+        with self.assertRaises(cleanup.NotOffered):
+            cleanup.remove([nakama])
+        self.assertTrue(nakama.is_file())
+
+    def test_every_leftover_goes_without_a_question(self):
+        # K2 (S9): kuma cleans everything without asking; the review never says «preguntar».
+        import contextlib, io
+        gone = touch(self.material / "Vieja.docx")
+        backup.save(gone)
+        gone.unlink()
+        touch(self.home / "trabajos" / "x.md")
+        data = self.tmp / "plugin-data"
+        touch(data / "deps" / "docx" / "__init__.py")
+        items = cleanup.review(data_dir=data)
+        self.assertTrue(items and all(i["safe"] for i in items))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cleanup.main(["review", "--data", str(data)])
+        self.assertNotIn("preguntar", out.getvalue())
+        for d in {i["topic_dir"] for i in items if "topic_dir" in i}:
+            cleanup.clean_safe(d)
+        cleanup.remove([i["path"] for i in cleanup.review(data_dir=data)], data_dir=data)
+        self.assertEqual(cleanup.review(data_dir=data), [])
+        for path in self.keep:
+            self.assertTrue(path.exists(), path)
 
     def test_cli_prints_the_count_as_json(self):
         import contextlib, io, json

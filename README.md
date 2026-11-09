@@ -24,6 +24,7 @@
 - [Antes de instalar](#antes-de-instalar)
 - [Instalar](#instalar)
 - [Empezar a trabajar](#empezar-a-trabajar)
+- [Llevar el material a otra computadora](#llevar-el-material-a-otra-computadora)
 - [Modelo recomendado](#modelo-recomendado)
 - [Recibir las actualizaciones](#recibir-las-actualizaciones)
 - [Fotos para las presentaciones](#fotos-para-las-presentaciones)
@@ -90,7 +91,7 @@ Abra Claude Code en la carpeta donde desea guardar su material y escriba:
 
 O cuéntele a Claude lo que necesita **nombrando a profe-nakama**, por ejemplo *«profe-nakama, quiero armar el material de la unidad Internet de todo con el programa de décimo»*. Sin el nombre «profe-nakama» (o «profe nakama»), Claude no usa el plugin: así nunca se activa por error en sus otros trabajos. El nombre hace falta solo para empezar: una vez que la carpeta del material existe, cada vez que abra Claude Code en ella lo atiende Luffy sin nombrarlo (por ejemplo *«sigamos»*, *«revise la presentación»* o *«limpie los temporales»*), y dentro de una misma conversación tampoco hace falta repetirlo. Luffy le hace unas pocas preguntas, una a la vez (su nombre, su colegio, el programa y qué materiales desea), y va armando todo **resultado de aprendizaje por resultado de aprendizaje**, mostrándole cada parte antes de seguir.
 
-Cree una carpeta para el material de cada unidad y abra Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy le pregunta primero si esa es la carpeta correcta. Puede moverla o cambiarle el nombre cuando quiera: Profe Nakama la sigue reconociendo. Sus datos de trabajo y sus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
+Cree una carpeta para el material de cada unidad y abra Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy le pregunta primero si esa es la carpeta correcta. Puede moverla, cambiarle el nombre o llevarla a otra computadora cuando quiera: Profe Nakama la sigue reconociendo (consulte [Llevar el material a otra computadora](#llevar-el-material-a-otra-computadora)). Sus datos de trabajo y sus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
 
 Después le pregunta qué desea hacer, con preguntas de opciones:
 
@@ -118,6 +119,15 @@ Puede cambiar de idea en cualquier momento: si después pide el plan, Luffy le d
 - **Nunca sigue solo:** después de aprobar, le pregunta «¿Comenzamos con <lo siguiente>?». Si elige **Más tarde**, el material queda guardado: cuando desee seguir, abra Claude Code en esa carpeta y pídale que siga.
 - **Sin mensajes de avance:** no llena el chat con «estoy trabajando en…». Le habla cuando necesita algo de usted o cuando un documento está listo.
 - **Las fallas no son su problema:** si una herramienta del plugin falla, Profe Nakama busca otro camino por su cuenta y no lo molesta con detalles técnicos.
+
+## Llevar el material a otra computadora
+
+Al crear el material, Profe Nakama le avisa que va a guardar en la carpeta un archivo llamado **«Nakama»** (`Nakama.txt`). Ahí se guarda el avance del material: qué está aprobado, qué decidió, sus preferencias de ese material y lo que hace falta para seguir armando o corregir cada documento, incluidas las revisiones que dejó guardadas. Es el único archivo de Profe Nakama en su carpeta, además de sus documentos.
+
+- **No lo borre ni lo modifique.** Su primera línea se lo recuerda. Si alguien lo cambia, Profe Nakama ya no puede leer el avance guardado ahí y sigue con lo que muestran los documentos.
+- **Para seguir en otra computadora, copie la carpeta completa** (en una memoria USB, en la nube o como prefiera) y abra Claude Code en la copia, con Profe Nakama instalado. Luffy retoma el mismo material donde lo dejó, sin repetir las preguntas del inicio. Si copia solo algunos documentos, sin «Nakama», el avance no viaja con ellos.
+- **Si se borra, se vuelve a crear.** Cada vez que trabaja en la carpeta, Profe Nakama lo mantiene al día; si falta, lo crea de nuevo a partir de lo que tiene guardado en esa computadora y de los documentos, y Chopper le avisa cuando lo vuelve a crear.
+- **Kuma nunca lo borra**, ni siquiera cuando le pide que limpie.
 
 ## Modelo recomendado
 
@@ -171,14 +181,14 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 | Qué | Dónde | Cuánto dura |
 | --- | --- | --- |
 | **Sus documentos** | La carpeta del material (`antología/`, `practicas/`…) | Siempre: son suyos y nada los borra |
-| **Copia de la Antología y de la presentación** mientras se aprueban de a un resultado de aprendizaje | `~/.profe-nakama/topics/<tema>/approved/` | Una sola copia de cada una, que reemplaza a la anterior. Kuma la borra cuando el material termina. Si el material no tiene cambios hace **más de 30 días**, cuando le pide a Kuma que limpie, le pregunta si las borra; nunca las borra sin preguntar |
+| **Copia de la Antología y de la presentación** mientras se aprueban de a un resultado de aprendizaje | `~/.profe-nakama/topics/<tema>/approved/` | Una sola copia de cada una, que reemplaza a la anterior. Kuma la borra cuando el material termina. Si el material no tiene cambios hace **más de 30 días**, cuando le pide a Kuma que limpie, las manda a la Papelera |
 | **Respaldo antes de cambiar un documento entregado** | `~/.profe-nakama/backups/` | Una sola copia por documento: la versión anterior al último cambio. Si dice *«vuelva a como estaba»*, se recupera |
 | **Borradores** (cada documento antes de llegar a su carpeta) | `~/.profe-nakama/topics/<tema>/drafts/` | Hasta que apruebe la etapa: después Kuma los borra |
 | **Vistas previas de las diapositivas y búsquedas de fotos** | `~/.profe-nakama/topics/<tema>/previews/` y `candidates/` | Hasta que apruebe la etapa: después Kuma los borra |
 | **Registro del material**: qué está aprobado, qué decidió y qué sigue | `~/.profe-nakama/topics/<tema>/tracker.md` | Lo que dura el material. Luffy lo actualiza después de cada etapa aprobada |
 | **Sus datos** (nombre, colegio, escudo) y **la clave de Unsplash** | `~/.profe-nakama/preferences/` | Siempre, hasta que los cambie |
 | **Sus preferencias de un material** | `~/.profe-nakama/topics/<tema>/preferences.md` | Lo que dura el material |
-| **La marca del material** | Un archivo oculto `.profe-nakama` en la carpeta del material | Siempre: así Profe Nakama reconoce la carpeta aunque la mueva o le cambie el nombre |
+| **Nakama.txt**: el avance del material | Un archivo visible, `Nakama.txt`, en la carpeta del material | Siempre: así Profe Nakama reconoce la carpeta aunque la mueva, le cambie el nombre o la lleve a otra computadora. Se actualiza solo y, si se borra, se vuelve a crear. Kuma nunca lo borra |
 
 ### Límites para no gastar de más
 

@@ -1,6 +1,6 @@
 ---
 name: kuma
-description: "Removes the temporary files of an approved stage and lists the rest for the teacher. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
+description: "Removes the temporary files of an approved stage, and everything profe-nakama no longer needs when the teacher asks. profe-nakama internal: only luffy launches it, inside a profe-nakama job; never for a user's request or any other task; never talks to the teacher directly."
 model: haiku
 effort: low
 skills:
