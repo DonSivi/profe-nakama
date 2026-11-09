@@ -12,10 +12,10 @@
 ██║ ╚████║██║  ██║██║  ██╗██║  ██║██║ ╚═╝ ██║██║  ██║
 ╚═╝  ╚═══╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝
 
-        ⚓  Tu tripulación para crear material didáctico  ⚓
+        ⚓  Su tripulación para crear material didáctico  ⚓
 ```
 
-**Profe Nakama** es un plugin para [Claude Code](https://code.claude.com) que arma, a partir del programa de estudio del MEP, el material de una unidad de la Educación Técnica Profesional de Costa Rica: Antología, cuestionarios, prácticas, presentación, proyecto, examen y planeamiento. Todo sale en Word y PowerPoint editables, en español y con el encabezado de tu colegio.
+**Profe Nakama** es un plugin para [Claude Code](https://code.claude.com) que arma, a partir del programa de estudio del MEP, el material de una unidad de la Educación Técnica Profesional de Costa Rica: Antología, cuestionarios, prácticas, presentación, proyecto, examen y planeamiento. Todo sale en Word y PowerPoint editables, en español y con el encabezado de su colegio.
 
 ---
 
@@ -24,20 +24,22 @@
 - [Antes de instalar](#antes-de-instalar)
 - [Instalar](#instalar)
 - [Empezar a trabajar](#empezar-a-trabajar)
+- [Modelo recomendado](#modelo-recomendado)
 - [Recibir las actualizaciones](#recibir-las-actualizaciones)
 - [Fotos para las presentaciones](#fotos-para-las-presentaciones)
 - [La tripulación](#la-tripulación)
+- [Plazos, límites y controles](#plazos-límites-y-controles)
 - [Desinstalar](#desinstalar)
 - [Reportar un problema](#reportar-un-problema)
 - [Licencia](#licencia)
 
 ## Antes de instalar
 
-Necesitás:
+Necesita:
 
-- **Una suscripción de pago de Claude** (Pro, Max, Team o Enterprise). Profe Nakama funciona solo en Claude Code, que no está incluido en el plan gratuito. Tampoco funciona en el chat de claude.ai: ahí no puede crear los documentos de Word ni las presentaciones en tu computadora.
+- **Una suscripción de pago de Claude** (Pro, Max, Team o Enterprise). Profe Nakama funciona solo en Claude Code, que no está incluido en el plan gratuito. Tampoco funciona en el chat de claude.ai: ahí no puede crear los documentos de Word ni las presentaciones en su computadora.
 - **Claude Code**, en la app de escritorio (pestaña **Code**), en VS Code o en la terminal.
-- **Python 3.9 o más reciente.** La primera vez que uses Profe Nakama te pide permiso para instalar unos componentes gratuitos (`python-docx`, `python-pptx`, `lxml`, `Pillow` y `numpy`) dentro de su propia carpeta, sin tocar el resto de la computadora.
+- **Python 3.9 o más reciente.** La primera vez que use Profe Nakama, le pide permiso para instalar unos componentes gratuitos (`python-docx`, `python-pptx`, `lxml`, `Pillow` y `numpy`) dentro de su propia carpeta, sin tocar el resto de la computadora.
 - **Microsoft Word y PowerPoint** para abrir los documentos.
 
 ## Instalar
@@ -46,46 +48,46 @@ La instalación tiene dos pasos y se hace **una sola vez**: agregar el catálogo
 
 ### En la terminal de Claude Code
 
-Escribí estos dos comandos dentro de Claude Code:
+Escriba estos dos comandos dentro de Claude Code:
 
 ```text
 /plugin marketplace add DonSivi/profe-nakama
 /plugin install profe-nakama@profe-nakama
 ```
 
-El segundo abre la ficha del plugin: elegí **Install for you (user scope)** para tenerlo en todos tus proyectos.
+El segundo abre la ficha del plugin: elija **Install for you (user scope)** para tenerlo en todos sus proyectos.
 
 ### En VS Code
 
-1. En el panel de Claude Code, escribí `/plugins` para abrir **Manage plugins**.
-2. En la pestaña **Marketplaces**, agregá `DonSivi/profe-nakama`.
-3. En la pestaña **Plugins**, buscá **profe-nakama**, presioná **Install** y elegí **Install for you**.
+1. En el panel de Claude Code, escriba `/plugins` para abrir **Manage plugins**.
+2. En la pestaña **Marketplaces**, agregue `DonSivi/profe-nakama`.
+3. En la pestaña **Plugins**, busque **profe-nakama**, presione **Install** y elija **Install for you**.
 
 ### En la app de escritorio
 
-1. Agregá el catálogo una vez: en una sesión de la pestaña **Code**, escribí `/plugin marketplace add DonSivi/profe-nakama` en el cuadro de texto, como si fuera un mensaje.
-2. Presioná el botón **+** junto al cuadro de texto, elegí **Plugins** y luego **Add plugin**.
-3. Elegí **profe-nakama** y la opción para tu cuenta.
+1. Agregue el catálogo una vez: en una sesión de la pestaña **Code**, escriba `/plugin marketplace add DonSivi/profe-nakama` en el cuadro de texto, como si fuera un mensaje.
+2. Presione el botón **+** junto al cuadro de texto, elija **Plugins** y luego **Add plugin**.
+3. Elija **profe-nakama** y la opción para su cuenta.
 
-Para comprobar que quedó instalado, escribí `/` en Claude Code: debería aparecer `/profe-nakama:luffy`.
+Para comprobar que quedó instalado, escriba `/` en Claude Code: debería aparecer `/profe-nakama:luffy`.
 
 ## Empezar a trabajar
 
-Abrí Claude Code en la carpeta donde querés guardar tu material y escribí:
+Abra Claude Code en la carpeta donde desea guardar su material y escriba:
 
 ```text
 /profe-nakama:luffy
 ```
 
-O contale a Claude lo que necesitás **nombrando a profe-nakama**, por ejemplo *«profe-nakama, quiero armar el material de la unidad Internet de todo con el programa de décimo»*. Sin el nombre «profe-nakama» (o «profe nakama»), Claude no usa el plugin: así nunca se activa por error en tus otros trabajos. El nombre hace falta solo para empezar: una vez que la carpeta del tema existe, cada vez que abras Claude Code en ella te atiende Luffy sin nombrarlo (por ejemplo *«sigamos»*, *«revisá la presentación»* o *«limpiá los temporales»*), y dentro de una misma conversación tampoco hace falta repetirlo. Luffy te hace unas pocas preguntas, una a la vez (tu nombre, tu colegio, el programa y qué materiales querés), y va armando todo **resultado de aprendizaje por resultado de aprendizaje**, mostrándote cada parte antes de seguir.
+O cuéntele a Claude lo que necesita **nombrando a profe-nakama**, por ejemplo *«profe-nakama, quiero armar el material de la unidad Internet de todo con el programa de décimo»*. Sin el nombre «profe-nakama» (o «profe nakama»), Claude no usa el plugin: así nunca se activa por error en sus otros trabajos. El nombre hace falta solo para empezar: una vez que la carpeta del material existe, cada vez que abra Claude Code en ella lo atiende Luffy sin nombrarlo (por ejemplo *«sigamos»*, *«revise la presentación»* o *«limpie los temporales»*), y dentro de una misma conversación tampoco hace falta repetirlo. Luffy le hace unas pocas preguntas, una a la vez (su nombre, su colegio, el programa y qué materiales desea), y va armando todo **resultado de aprendizaje por resultado de aprendizaje**, mostrándole cada parte antes de seguir.
 
-Creá una carpeta para cada tema y abrí Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy te pregunta primero si esa es la carpeta correcta. Podés moverla o cambiarle el nombre cuando quieras: Profe Nakama la sigue reconociendo. Tus datos de trabajo y tus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
+Cree una carpeta para el material de cada unidad y abra Claude Code en ella: ahí mismo se crean las carpetas del material (`antología/`, `cuestionarios/`, `practicas/`…). Luffy le pregunta primero si esa es la carpeta correcta. Puede moverla o cambiarle el nombre cuando quiera: Profe Nakama la sigue reconociendo. Sus datos de trabajo y sus preferencias se guardan aparte, en `~/.profe-nakama/`, y nunca dentro del plugin.
 
-Después te pregunta qué querés hacer, con preguntas de opciones:
+Después le pregunta qué desea hacer, con preguntas de opciones:
 
-1. **La Antología**, que es la base de todo: crearla o usar una que ya tengas. Sin Antología no se puede seguir, porque todos los demás documentos salen de ella.
-2. **El Plan de práctica pedagógica:** si lo querés, también se hacen las prácticas, los cuestionarios y la presentación, porque el plan se arma con ellos.
-3. **Los demás documentos:** el examen y el proyecto siempre se ofrecen; las prácticas, los cuestionarios y la presentación, solo si no elegiste el plan.
+1. **La Antología**, que es la base de todo: crearla o usar una que ya tenga. Sin Antología no se puede seguir, porque todos los demás documentos salen de ella.
+2. **El Plan de práctica pedagógica:** si lo desea, también se hacen las prácticas, los cuestionarios y la presentación, porque el plan se arma con ellos.
+3. **Los demás documentos:** el examen y el proyecto siempre se ofrecen; las prácticas, los cuestionarios y la presentación, solo si no eligió el plan.
 
 Se arma en este orden:
 
@@ -95,46 +97,55 @@ Se arma en este orden:
 4. el examen y el proyecto;
 5. el plan.
 
-Las prácticas, el examen y el proyecto cubren solo lo que la presentación explica, porque es lo que vas a dar en clase. Si no pediste la presentación, cubren todos los temas de la Antología.
+Las prácticas, el examen y el proyecto cubren solo lo que la presentación explica, porque es lo que usted va a dar en clase. Si no pidió la presentación, cubren todos los temas de la Antología.
 
-Podés cambiar de idea en cualquier momento: si después pedís el plan, Luffy te dice qué falta hacer antes; si pedís el proyecto cuando el plan ya está hecho, te pregunta si querés sumarlo al plan; y si terminás todo menos el plan, te ofrece hacerlo. Nunca arranca un documento sin preguntarte.
+Puede cambiar de idea en cualquier momento: si después pide el plan, Luffy le dice qué falta hacer antes; si pide el proyecto cuando el plan ya está hecho, le pregunta si desea sumarlo al plan; y si termina todo menos el plan, le ofrece hacerlo. Nunca arranca un documento sin preguntarle.
+
+### Cómo le habla Profe Nakama
+
+- **Siempre con las mismas preguntas.** Todo lo que Profe Nakama le pregunta o le avisa es un texto fijo, revisado de antemano, en español neutro y de usted, casi siempre con opciones para elegir con un clic. Si alguna vez aparece una situación que ningún texto fijo cubre, Luffy le hace su propia pregunta y le avisa al creador del plugin (si usted lo permitió), para que la próxima versión tenga un texto fijo para ese caso.
+- **Cada documento empieza igual:** «Ahora es turno de <documento> del RA <n>.», y después la propuesta.
+- **Cada documento termina igual:** «<Documento> está listo: <archivo>, en la carpeta «<carpeta>». ¿Lo aprueba?», con **Aprobar** o **Pedir cambios**. Si pide cambios, le pregunta qué desea cambiar, lo corrige en silencio y se lo vuelve a mostrar.
+- **Nunca sigue solo:** después de aprobar, le pregunta «¿Comenzamos con <lo siguiente>?». Si elige **Más tarde**, el material queda guardado: cuando desee seguir, abra Claude Code en esa carpeta y pídale que siga.
+- **Sin mensajes de avance:** no llena el chat con «estoy trabajando en…». Le habla cuando necesita algo de usted o cuando un documento está listo.
+- **Las fallas no son su problema:** si una herramienta del plugin falla, Profe Nakama busca otro camino por su cuenta y no lo molesta con detalles técnicos.
 
 ## Modelo recomendado
 
 Para que Profe Nakama funcione bien y gaste menos, conviene trabajar con **Sonnet** y esfuerzo **medio**. Cada integrante de la tripulación ya trae su propio modelo; esto es solo para la conversación con Luffy.
 
-- **En la app de escritorio:** en el selector de modelo, a la derecha, debajo del cuadro donde escribís, elegí Sonnet y, en la sección «Effort», el esfuerzo medio.
-- **En la terminal:** escribí `/model sonnet` y después `/effort medium` en el chat.
+- **En la app de escritorio:** en el selector de modelo, a la derecha, debajo del cuadro donde escribe, elija Sonnet y, en la sección «Effort», el esfuerzo medio.
+- **En la terminal:** escriba `/model sonnet` y después `/effort medium` en el chat.
 
 ## Recibir las actualizaciones
 
-Cuando sale una versión nueva, la recibís de una de estas formas.
+Cuando sale una versión nueva, la recibe de una de estas formas.
 
 **Automática (recomendada)**, se activa una sola vez:
 
-1. En Claude Code escribí `/plugin`.
-2. Andá a la pestaña **Marketplaces** y elegí **profe-nakama**.
-3. Elegí **Enable auto-update**.
+1. En Claude Code, escriba `/plugin`.
+2. Vaya a la pestaña **Marketplaces** y elija **profe-nakama**.
+3. Elija **Enable auto-update**.
 
-Desde ahí, las versiones nuevas se descargan solas al abrir Claude Code. Para usarlas en la sesión que ya tenés abierta, escribí `/reload-plugins`, o simplemente abrí una sesión nueva.
+Desde ahí, las versiones nuevas se descargan solas al abrir Claude Code. Para usarlas en la sesión que ya tiene abierta, escriba `/reload-plugins`, o simplemente abra una sesión nueva.
 
-**A mano, cuando quieras:**
+**A mano, cuando quiera:**
 
 - En Claude Code: `/plugin` → pestaña **Marketplaces** → **profe-nakama** → **Update marketplace**.
 - O: `/plugin` → pestaña **Installed** → **profe-nakama** → **Update now**.
 
-Para ver qué cambió en cada versión, mirá el [registro de versiones](plugins/profe-nakama/CHANGELOG.md).
+Para ver qué cambió en cada versión, consulte el [registro de versiones](plugins/profe-nakama/CHANGELOG.md).
 
 ## Fotos para las presentaciones
 
 - **Sin hacer nada**, las fotos salen de bancos gratuitos con licencia libre (Wikimedia Commons, Flickr y otros, a través de [Openverse](https://openverse.org)), con sus créditos anotados.
-- **Si querés fotos de más calidad**, podés usar tu propia cuenta gratuita de [Unsplash](https://unsplash.com). Luffy te guía pantalla por pantalla para crear tu clave y después te abre un archivo de texto: pegás la clave, guardás y cerrás. **Nunca la escribas en el chat.** Claude no la lee ni la muestra; solo la usa el buscador de fotos. Para dejar de usarla, pedile a Luffy que te abra ese archivo y borrá la clave. Ese archivo (`~/.profe-nakama/preferences/configuracion.txt`) es el único lugar donde Profe Nakama busca la clave: si no está ahí, es como si no existiera y se usan los bancos gratuitos.
+- **Si desea fotos de más calidad**, puede usar su propia cuenta gratuita de [Unsplash](https://unsplash.com). Luffy lo guía pantalla por pantalla para crear su clave y después le abre un archivo de texto: pega la clave, guarda y cierra. **Nunca la escriba en el chat.** Claude no la lee ni la muestra; solo la usa el buscador de fotos. Para dejar de usarla, pídale a Luffy que le abra ese archivo y borre la clave. Ese archivo (`~/.profe-nakama/preferences/configuracion.txt`) es el único lugar donde Profe Nakama busca la clave: si no está ahí, es como si no existiera y se usan los bancos gratuitos.
 
 ## La tripulación
 
 | Skill | Se encarga de |
 |---|---|
-| `luffy` | El capitán: te recibe con un asistente, decide qué sigue y llama a los demás |
+| `luffy` | El capitán: lo recibe con un asistente, decide qué sigue y llama a los demás |
 | `robin` | La Antología y su resumen |
 | `usopp` | Los cuestionarios |
 | `brook` | Las prácticas |
@@ -142,40 +153,46 @@ Para ver qué cambió en cada versión, mirá el [registro de versiones](plugins
 | `zoro` | El examen, escrito o de ejecución |
 | `nami` | La presentación de PowerPoint |
 | `franky` | El planeamiento |
-| `chopper` | El doctor: revisa un trabajo contra todas las reglas y propone los ajustes |
-| `kuma` | La limpieza: borra los archivos temporales al terminar cada etapa; cuando se lo pedís, revisa todo lo que ocupa espacio, manda lo que sobra a la Papelera y te dice cuánto liberó |
+| `chopper` | El doctor: revisa un material contra todas las reglas y propone los ajustes |
+| `kuma` | La limpieza: borra en silencio los archivos temporales al terminar cada etapa; cuando usted se lo pide, revisa todo lo que ocupa espacio, manda lo que sobra a la Papelera y le dice cuántos archivos envió y cuánto espacio liberó. Si la Papelera no acepta algo, eso queda donde estaba y se intenta de nuevo la próxima vez; nunca se borra para siempre |
 
 ## Plazos, límites y controles
 
-Profe Nakama trabaja con reglas fijas. Acá están todas las que tienen un número, un plazo o un archivo de por medio, para que sepas qué esperar.
+Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un número, un plazo o un archivo de por medio, para que sepa qué esperar.
 
 ### Qué se guarda y cuánto tiempo
 
 | Qué | Dónde | Cuánto dura |
 | --- | --- | --- |
-| **Tus documentos** | La carpeta del tema (`antología/`, `practicas/`…) | Siempre: son tuyos y nada los borra |
-| **Copia de la Antología y de la presentación** mientras se aprueban de a un resultado de aprendizaje | `~/.profe-nakama/topics/<tema>/approved/` | Una sola copia de cada una, que reemplaza a la anterior. Kuma la borra cuando el tema termina. Si el tema no tiene cambios hace **más de 30 días**, cuando le pedís a Kuma que limpie te pregunta si las borra; nunca las borra sin preguntar |
-| **Respaldo antes de cambiar un documento entregado** | `~/.profe-nakama/backups/` | Una sola copia por documento: la versión anterior al último cambio. Si decís *«volvé a como estaba»*, se recupera |
-| **Borradores** (cada documento antes de llegar a tu carpeta) | `~/.profe-nakama/topics/<tema>/drafts/` | Hasta que apruebes la etapa: después Kuma los borra |
-| **Vistas previas de las diapositivas y búsquedas de fotos** | `~/.profe-nakama/topics/<tema>/previews/` y `candidates/` | Hasta que apruebes la etapa: después Kuma los borra |
-| **Registro del tema**: qué está aprobado, qué decidiste y qué sigue | `~/.profe-nakama/topics/<tema>/tracker.md` | Lo que dura el tema. Luffy lo actualiza después de cada etapa aprobada |
-| **Tus datos** (nombre, colegio, escudo) y **la clave de Unsplash** | `~/.profe-nakama/preferences/` | Siempre, hasta que los cambies |
-| **Tus preferencias de un tema** | `~/.profe-nakama/topics/<tema>/preferences.md` | Lo que dura el tema |
-| **La marca del tema** | Un archivo oculto `.profe-nakama` en la carpeta del tema | Siempre: así Profe Nakama reconoce la carpeta aunque la muevas o le cambies el nombre |
+| **Sus documentos** | La carpeta del material (`antología/`, `practicas/`…) | Siempre: son suyos y nada los borra |
+| **Copia de la Antología y de la presentación** mientras se aprueban de a un resultado de aprendizaje | `~/.profe-nakama/topics/<tema>/approved/` | Una sola copia de cada una, que reemplaza a la anterior. Kuma la borra cuando el material termina. Si el material no tiene cambios hace **más de 30 días**, cuando le pide a Kuma que limpie, le pregunta si las borra; nunca las borra sin preguntar |
+| **Respaldo antes de cambiar un documento entregado** | `~/.profe-nakama/backups/` | Una sola copia por documento: la versión anterior al último cambio. Si dice *«vuelva a como estaba»*, se recupera |
+| **Borradores** (cada documento antes de llegar a su carpeta) | `~/.profe-nakama/topics/<tema>/drafts/` | Hasta que apruebe la etapa: después Kuma los borra |
+| **Vistas previas de las diapositivas y búsquedas de fotos** | `~/.profe-nakama/topics/<tema>/previews/` y `candidates/` | Hasta que apruebe la etapa: después Kuma los borra |
+| **Registro del material**: qué está aprobado, qué decidió y qué sigue | `~/.profe-nakama/topics/<tema>/tracker.md` | Lo que dura el material. Luffy lo actualiza después de cada etapa aprobada |
+| **Sus datos** (nombre, colegio, escudo) y **la clave de Unsplash** | `~/.profe-nakama/preferences/` | Siempre, hasta que los cambie |
+| **Sus preferencias de un material** | `~/.profe-nakama/topics/<tema>/preferences.md` | Lo que dura el material |
+| **La marca del material** | Un archivo oculto `.profe-nakama` en la carpeta del material | Siempre: así Profe Nakama reconoce la carpeta aunque la mueva o le cambie el nombre |
 
 ### Límites para no gastar de más
 
-- **Correcciones automáticas:** si un documento no pasa los controles, se corrige solo **2 veces como máximo**. Si sigue fallando, Luffy te lo dice con la lista de lo que falta, sin seguir dando vueltas.
-- **Una herramienta que falla:** **2 intentos** como máximo; después se detiene y te avisa.
-- **Arreglos que pedís:** se corrige solo lo que señalaste, nunca lo que ya aprobaste. Si otra parte parece necesitar el mismo arreglo, te pregunta antes.
-- **Un documento a la vez:** se arma uno, te lo muestra y espera tu visto bueno antes del siguiente.
-- **Conversaciones largas:** cuando Claude compacta la conversación (la resume para seguir), Luffy recupera el registro del tema completo, así no se pierde lo aprobado ni lo que decidiste.
+- **Una herramienta que falla:** **2 intentos** como máximo. Si es algo complementario (íconos, fotos), se sigue sin eso; si falta una fuente, se usa una parecida. Solo si no se pueden reinstalar los componentes del plugin, se le dice «Hay que volver a instalar profe-nakama».
+- **Cada documento:** como máximo **3 intentos** para pasar la revisión de entrega; en el tercero se aplica la salida escrita de cada control y le llega la mejor versión.
+- **Un documento siempre se entrega.** Ningún control puede dejarlo sin su documento: al tercer intento llega igual. Y si un programa del plugin se cae al armarlo (un error nuestro), el integrante de la tripulación busca qué parte lo hace caer, la escribe de otra forma que el programa acepte (por ejemplo, una tabla como lista) y le entrega el documento.
+- **Aviso de fallos:** consulte [Avisos automáticos de fallos](#avisos-automáticos-de-fallos).
+- **Arreglos que pide:** se corrige solo lo que señaló, nunca lo que ya aprobó. Si otra parte parece necesitar el mismo arreglo, le pregunta antes.
+- **Un documento a la vez:** se arma uno, se le muestra y se espera su visto bueno antes del siguiente.
+- **Conversaciones largas:** cuando Claude compacta la conversación (la resume para seguir), Luffy recupera el registro del material completo, así no se pierde lo aprobado ni lo que usted decidió.
 
 ### Cómo se miden los documentos
 
 **Presentación**
-- Entre **10 y 20 diapositivas de contenido** por resultado de aprendizaje (lo ideal, de 10 a 14). Pasarse se justifica en la propuesta, y una diapositiva se divide en dos solo cuando hace falta de verdad.
+- De **4 a 6 diapositivas de contenido** por tema.
+- Por resultado de aprendizaje, de **8 a 16 diapositivas de contenido** se aceptan sin preguntarle. Si salen **17 o más**, o **7 o menos**, Luffy le dice cuántas son y por qué, y usted elige entre aprobar esa cantidad o pedir menos (o más). Una diapositiva se divide en dos solo cuando hace falta de verdad.
+- Primero se aprueba la cantidad, después el contenido, y después se arman las diapositivas.
+- **Dos aprobaciones por resultado de aprendizaje:** primero las diapositivas **sin fotos**; cuando las aprueba, le pregunta si comienza a agregar las fotos. Las fotos nunca empiezan sin su visto bueno.
 - **80 palabras** como máximo por diapositiva, sin contar el título.
+- Una diapositiva de contenido deja como máximo un **30 %** de su espacio vacío (debajo del título): tiene que tener contenido suficiente para explicar el tema.
 - Texto de contenido de **20 a 22 puntos**, siempre del mismo tamaño en toda la presentación.
 - Como máximo **4 estilos de letra** por diapositiva. La negrita dentro de un texto no cuenta como estilo aparte.
 - Un texto destacado mide como máximo el **80 % del título** (con un título de 34 puntos, hasta 27).
@@ -185,9 +202,17 @@ Profe Nakama trabaja con reglas fijas. Acá están todas las que tienen un núme
 - Todo entra animado, de a un elemento: cada elemento con texto para explicar va en su propio clic.
 
 **Propuesta de diseño**
-- **3 direcciones** de verdad distintas: si dos usan colores casi iguales, no se muestran.
-- Si rechazás una ronda, las nuevas direcciones no repiten los colores principales de las rechazadas.
-- Portada solo con la unidad y tu nombre.
+- **3 direcciones** de verdad distintas: si dos usan colores casi iguales, no se muestran. Usted elige una o «Ninguna me gusta»; las propuestas nunca se mezclan.
+- Se muestran en la herramienta de diseño de Claude; si no está disponible, en una página que se abre en su navegador. Nunca solo descritas en texto.
+- Si rechaza una ronda, marca qué no le gustó (los colores, las letras, el estilo) y las nuevas direcciones no repiten los colores principales de las rechazadas.
+- Portada solo con la unidad y su nombre.
+
+**Resumen de la Antología**
+- Exactamente **2 páginas por resultado de aprendizaje**, siempre. Si desea otra cantidad, se guarda como preferencia suya.
+
+**Examen**
+- Usted elige qué porcentaje de la nota vale (**30 %**, **25 %**, **20 %** u otro) y una sola dificultad para todo el examen.
+- Los puntos se calculan solos: como mínimo, tantos puntos como el porcentaje, y como máximo **35**. Si el porcentaje pasa de 35, el examen vale al menos ese porcentaje en puntos.
 
 **Todas las tablas**
 - Todas las celdas, títulos incluidos, van con alineación vertical al centro.
@@ -205,29 +230,42 @@ Profe Nakama trabaja con reglas fijas. Acá están todas las que tienen un núme
 - Si un solo ejercicio queda en la última hoja de la práctica, con menos de la **mitad** de la hoja usada, se suprime (con su fila de la rúbrica).
 - La rúbrica cabe en **una página**; las respuestas correctas ocupan las páginas que necesiten.
 - **En grupos:** cada vez se pregunta la distribución, que puede ser desigual. Hay un caso por grupo con su bloque de respuestas, y los grupos tienen que sumar la cantidad de estudiantes de la sección.
-- **Variedad:** si **3 de cada 4** casos son de tu especialidad, los siguientes se buscan en otras profesiones u oficios.
+- **Variedad:** si **3 de cada 4** casos son de su especialidad, los siguientes se buscan en otras profesiones u oficios.
 
 ### Controles automáticos
 
-- **Antes de empezar cada paso:** se comprueba que el documento a cambiar no esté abierto en Word o PowerPoint, que estén los archivos necesarios, los componentes, las fuentes de la presentación y, si hay fotos, que el banco de fotos responda. Si algo falla, Luffy te dice qué hacer y espera.
-- **Antes de entregarte un documento:** pasa por todos los controles de su tipo. Solo llega a tu carpeta si sale **«APROBADO»**; si no, se queda en borradores y se corrige. Ningún control se puede saltar.
-- **Archivos de más:** se revisa que no aparezcan copias, respaldos ni carpetas que ninguna regla pide, en tu carpeta ni en la carpeta oculta. Si aparece algo, te lo dice y te pregunta antes de borrar.
-- **Al retomar un tema:** se comparan las versiones de tus documentos con la actual. Si las reglas cambiaron, Luffy te pregunta si querés que Chopper los revise. Si solo hubo arreglos que corresponden a tu IA, corren los controles automáticos en silencio, y Luffy te habla solo si encuentran algo. Cada documento guarda la versión y la IA con que se hizo (Claude, Codex o Gemini).
-- **El plugin no se modifica desde un trabajo:** es igual para todos los docentes, y nada de lo que se haga en tu trabajo lo puede cambiar.
+- **Antes de empezar cada paso:** se comprueba que el documento a cambiar no esté abierto en Word o PowerPoint, que estén los archivos necesarios, los componentes, las fuentes de la presentación y, si hay fotos, que el banco de fotos responda. Solo dos cosas se le piden a usted: que guarde y cierre un archivo abierto, o que arrastre a la conversación un archivo que falta. Lo demás (componentes, fuentes, fotos) se resuelve solo.
+- **Si falta un documento ya aprobado** (la Antología o la presentación a medio aprobar), le pregunta antes de volver a ponerlo en su carpeta.
+- **Antes de entregarle un documento:** pasa por todos los controles de su tipo. Solo llega a su carpeta si sale **«APROBADO»**; si no, se queda en borradores y se corrige. Ningún control se puede saltar.
+- **Archivos de más:** se revisa que no aparezcan copias, respaldos ni carpetas que ninguna regla pide. En su carpeta del material, se los nombra y le pregunta si van a la Papelera; si dice que no, se anota y no se vuelve a preguntar por esos archivos. En la carpeta oculta y en la del plugin se limpian sin preguntar.
+- **Al retomar un material:** se comparan las versiones de sus documentos con la actual. Si las reglas cambiaron, Luffy le pregunta si desea que los revise; si dice «Ahora no», no se lo vuelve a preguntar hasta que salga otra versión con reglas nuevas. Si solo hubo arreglos que corresponden a su IA, corren los controles automáticos en silencio, y Luffy le habla solo si encuentran algo. Cada documento guarda la versión y la IA con que se hizo (Claude, Codex o Gemini).
+- **Revisión completa (Chopper):** antes de empezar le dice cuántos minutos puede tardar y que usa una parte importante del uso de su plan, y usted elige hacerla de una vez, por partes o no hacerla. El informe dice, por tipo de documento, «todo está bien» o cuántas cosas hay por corregir, cada una explicada en palabras simples. Usted elige corregir todo, elegir qué corregir o dejarlo para después; las correcciones se aprueban todas juntas, con una sola pregunta.
+- **El plugin no se modifica desde un material:** es igual para todos los docentes, y nada de lo que se haga en su material lo puede cambiar.
 
 ## Desinstalar
 
 En Claude Code: `/plugin` → pestaña **Installed** → **profe-nakama** → **Uninstall**.
 
-Tus documentos y tus preferencias en `~/.profe-nakama/` no se borran.
+Sus documentos y sus preferencias en `~/.profe-nakama/` no se borran.
 
 ## Reportar un problema
 
-Abrí un reporte en [Issues](https://github.com/DonSivi/profe-nakama/issues), contando qué estabas haciendo y qué pasó. El repositorio no acepta contribuciones de código.
+Abra un reporte en [Issues](https://github.com/DonSivi/profe-nakama/issues), contando qué estaba haciendo y qué pasó. El repositorio no acepta contribuciones de código.
+
+### Avisos automáticos de fallos
+
+Para que no tenga que reportar nada a mano, Profe Nakama puede avisarle solo al creador del plugin cuando algo le falla.
+
+- **Solo si usted lo permite.** Al empezar, Luffy le pregunta una sola vez por computadora: «¿Permite que profe-nakama nos avise cuando algo le falle, para mejorarlo en próximas versiones?». Si dice que no, nunca se envía nada.
+- **Cuándo se envía:** cuando un documento sigue sin pasar algún control después del tercer intento; cuando una herramienta falla (por ejemplo, no se pudieron bajar los íconos o una fuente); cuando un programa del plugin se cae al armar un documento; y cuando Luffy tuvo que hacerle una pregunta que no está entre sus textos fijos.
+- **Qué se envía:** la IA que usa (Claude, Codex o Gemini), la versión del plugin, el tipo de documento, una descripción fija de lo que falló (por ejemplo, «íconos: falta rsvg-convert») y cuántos intentos hubo.
+- **Qué nunca se envía:** el texto de sus documentos, su nombre, el de sus estudiantes ni el de su colegio.
+- **A dónde va:** a un formulario de Google del creador del plugin. No necesita cuenta de GitHub ni de Google.
+- **Nunca lo frena:** se envía en segundo plano. Sin internet, o si algo sale mal al enviarlo, simplemente no se envía, y su trabajo sigue igual.
 
 ## Licencia
 
-Uso permitido, sin modificación ni redistribución. **Los documentos que generás son tuyos.** El material de terceros incluido conserva su propia licencia. Ver [LICENSE](LICENSE).
+Uso permitido, sin modificación ni redistribución. **Los documentos que genera son suyos.** El material de terceros incluido conserva su propia licencia. Consulte [LICENSE](LICENSE).
 
 ## Rendimiento por versión
 
