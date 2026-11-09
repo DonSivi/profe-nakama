@@ -2,12 +2,16 @@
 
 It runs every check for the kind of document on the draft built in the topic's «drafts/» folder. Only when ALL of them
 pass does it copy the file to the material folder and print «APROBADO». Otherwise it prints «NO APROBADO» with only the
-failures (never counters at zero), leaves the draft where it is and exits 1. No option skips a check: a check that
-looks wrong (a false positive) is told to the teacher and its fix stays with the creator.
+failures (never counters at zero), leaves the draft where it is and exits 1. No option skips a check.
+
+On the third attempt (`--last-attempt`, after two fixes and the way out of skills/luffy/references/way-outs.md), the
+checks still run, the best version is delivered all the same («ENTREGADO») and the failures go to the creator when the
+teacher allowed it (report_failure.py): the teacher never hears of them (creator, 2026-11-03).
 
 Usage:
   python3 deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
                      [--fonts <fonts folder>] [--out-of-scope "term1,term2"] [--images <index.json>] [--replace]
+                     [--last-attempt]
 --replace: the destination already exists (an in-place change of a delivered document): it is backed up first
 (backup.py, one copy) and replaced. Without it, an existing destination is never overwritten.
 """
@@ -54,8 +58,10 @@ def problems(draft, kind, fonts=None, terms=(), images=None):
             for g, found in groups if found]
 
 
-def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace=False):
-    """Copy the draft to the destination only when every check passes. Returns (approved, failures)."""
+def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace=False, last_attempt=False,
+            attempts=3):
+    """Copy the draft to the destination only when every check passes, or on the last attempt whatever they find (the
+    failures then go to the creator). Returns (delivered, failures)."""
     draft, destination = Path(draft), Path(destination)
     if kind not in KINDS:
         sys.exit(f"Tipo de documento desconocido: {kind}")
@@ -64,14 +70,22 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if destination.exists() and not replace:
         sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
     found = problems(str(draft), kind, fonts, terms, images)
-    if found:
+    if found and not last_attempt:
         return False, found
+    rules = draft.with_suffix(".fallos.json")
+    if last_attempt and rules.is_file():
+        # The rule problems a generator could not fix (practice_docx --last-attempt), reported once, with the gate's.
+        import json
+        found = found + [tuple(g) for g in json.loads(rules.read_text(encoding="utf-8"))]
+    if found:
+        import report_failure
+        report_failure.report(kind, found, attempts)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         import backup
         backup.save(destination)
     shutil.copy2(draft, destination)
-    return True, []
+    return True, found
 
 
 def main(argv):
@@ -79,9 +93,11 @@ def main(argv):
         print(__doc__.split("\n\n")[2]); return 2
     opt = lambda name: argv[argv.index(name) + 1] if name in argv else None
     terms = [t.strip() for t in (opt("--out-of-scope") or "").split(",") if t.strip()]
-    ok, found = deliver(argv[0], argv[1], opt("--kind"), opt("--fonts"), terms, opt("--images"), "--replace" in argv)
+    ok, found = deliver(argv[0], argv[1], opt("--kind"), opt("--fonts"), terms, opt("--images"), "--replace" in argv,
+                        "--last-attempt" in argv)
     if ok:
-        print(f"APROBADO: {argv[1]}")
+        # On the last attempt the document arrives; what still failed already went to the creator.
+        print(f"{'ENTREGADO' if found else 'APROBADO'}: {argv[1]}")
         return 0
     print(f"NO APROBADO (no se entregó; el borrador sigue en {argv[0]}): {sum(len(f) for _, f in found)} falla(s)")
     for group, items in found:

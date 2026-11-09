@@ -25,6 +25,7 @@ Nunca se fusiona `going-merry` en `main`: el panel, la medición y las pruebas n
 2. Antes de publicar, todo esto debe pasar (en `going-merry`):
    - `PYTHONPATH=<componentes> python3 -m unittest discover -s tests`, donde `<componentes>` es una carpeta con python-docx, python-pptx, lxml, Pillow y numpy (`python3 plugins/profe-nakama/scripts/setup_environment.py <carpeta>` la arma);
    - `claude plugin validate ./plugins/profe-nakama` y `claude plugin validate .`.
+   Todo control nuevo que pueda rechazar un documento entra con su fila en `plugins/profe-nakama/skills/luffy/references/way-outs.md` (su salida escrita) y con la prueba que aplica esa salida y muestra que el resultado pasa; `tests/test_way_outs.py` falla si una fila no tiene salida o su prueba no existe (creador, 2026-11-03).
 3. Publicar:
    - subir la versión (reglas abajo) en `plugins/profe-nakama/.claude-plugin/plugin.json`;
    - agregar la entrada en `plugins/profe-nakama/CHANGELOG.md`;

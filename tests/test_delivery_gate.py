@@ -4,6 +4,8 @@ draft stays where it is. Generators never write into a material folder.
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
+import os
+os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
 import copy
 import json
 import os

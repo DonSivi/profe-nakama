@@ -1,0 +1,833 @@
+"""Every control that can refuse a document has a way out (skills/luffy/references/way-outs.md) and a test that applies
+it and shows the result passes (creator, 2026-11-03: «OJO, MUCHO OJO Y CUIDADO con dejar un control sin salida o salida
+ambigua o salida errada que genera otro problema»).
+
+`Registry` checks that every row of way-outs.md names a way out and an existing test; the other classes hold the
+way-out tests that no other test file already had: each builds what the control refuses, checks it is refused, applies
+the way out and checks the result passes.
+
+Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+"""
+import os
+os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "plugins" / "profe-nakama" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from docx import Document  # noqa: E402
+from docx.enum.text import WD_BREAK  # noqa: E402
+from docx.shared import Inches, Pt  # noqa: E402
+
+import check_pages  # noqa: E402
+import content_checks as cc  # noqa: E402
+from test_page_check import ARIAL, exact, lines_of  # noqa: E402
+
+WAY_OUTS = ROOT / "plugins" / "profe-nakama" / "skills" / "luffy" / "references" / "way-outs.md"
+
+
+def registry():
+    """{id: (kind, way out, test)} from the table of way-outs.md."""
+    rows = {}
+    for line in WAY_OUTS.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("| "):
+            continue
+        cells = [c.strip().replace("\0", "|") for c in line.replace("\\|", "\0").strip().strip("|").split("|")]
+        if cells[0] in ("id", "---"):
+            continue
+        # A row that does not split into its six cells is never silently left out (independent review, 2026-11-03).
+        rows[cells[0]] = (cells[3], cells[4], cells[5].strip("`")) if len(cells) == 6 else ("malformed", "", "")
+    return rows
+
+
+class Registry(unittest.TestCase):
+    def test_every_control_has_a_way_out_and_a_test_that_exists(self):
+        rows = registry()
+        self.assertGreater(len(rows), 100)
+        sources = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "tests").glob("test_*.py"))
+        missing = [i for i, (kind, way, test) in rows.items()
+                   if kind not in ("content", "input", "generator", "invariant") or len(way) < 15
+                   or not re.search(rf"def {re.escape(test)}\(", sources)]
+        self.assertEqual(missing, [], "controls without a way out or without its test")
+
+
+def save(doc):
+    path = Path(tempfile.mkdtemp()) / "doc.docx"
+    doc.save(path)
+    return path
+
+
+def problems(doc, kind="antologia"):
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        return check_pages.check(save(doc), kind)[1]
+
+
+@unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class WordPages(unittest.TestCase):
+    """The page controls of every Word document (check_pages.py)."""
+
+    def test_blank_way_out(self):
+        def doc(empties):
+            d = Document()
+            lines_of(d, 25, 24)
+            for _ in range(empties):
+                exact(d.add_paragraph(""), 24)
+            exact(d.add_paragraph(""), 2).add_run().add_break(WD_BREAK.PAGE)
+            exact(d.add_paragraph("Siguiente sección"), 24)
+            return d
+        self.assertTrue(any("párrafos vacíos antes del salto" in p for p in problems(doc(2))))
+        self.assertEqual(problems(doc(0)), [])   # the empty paragraphs removed
+
+    def test_breakgap_way_out(self):
+        def doc(forced):
+            d = Document()
+            lines_of(d, 54, 24)          # two full pages
+            lines_of(d, 5, 24)           # a short third page
+            p = exact(d.add_paragraph("Tema siguiente"), 24, before=12)
+            p.paragraph_format.page_break_before = forced
+            lines_of(d, 3, 24)
+            return d
+        self.assertTrue(any("por el salto de página" in p for p in problems(doc(True))))
+        self.assertEqual(problems(doc(False)), [])   # the forced break removed: air before instead
+
+    def test_emptytop_way_out(self):
+        def doc(empty):
+            d = Document()
+            lines_of(d, 10, 24)
+            exact(d.add_paragraph(""), 2).add_run().add_break(WD_BREAK.PAGE)
+            if empty:
+                exact(d.add_paragraph(""), 24)
+            exact(d.add_paragraph("Texto de la página siguiente"), 24, before=12)
+            lines_of(d, 10, 24)
+            return d
+        self.assertTrue(any("empieza con una línea vacía" in p for p in problems(doc(True))))
+        self.assertEqual(problems(doc(False)), [])
+
+    def chain(self, d, n, label="Bloque"):
+        for k in range(n):
+            p = exact(d.add_paragraph(f"{label} {k}"), 24)
+            p.paragraph_format.keep_with_next = k < n - 1
+            p.paragraph_format.keep_together = True
+
+    def test_toobig_way_out(self):
+        d = Document()
+        self.chain(d, 30)
+        self.assertTrue(any("no cabe entero" in p for p in problems(d)))
+        d = Document()
+        self.chain(d, 15, "Primera parte")   # split: the first part kept whole, the rest flows
+        lines_of(d, 15, 24)
+        self.assertEqual(problems(d), [])
+
+    def test_risk_way_out(self):
+        def doc(before):
+            d = Document()
+            lines_of(d, 10, 24)
+            exact(d.add_paragraph("separación"), before)
+            self.chain(d, 16)
+            return d
+        found = [p for p in problems(doc(23.5)) if "termina a menos de" in p]
+        self.assertTrue(found)
+        self.assertEqual(problems(doc(0)), [])   # one line less before: away from the edge
+
+    def test_jumpgap_way_out(self):
+        def doc(text_before):
+            d = Document()
+            lines_of(d, 12 + text_before, 24)
+            self.chain(d, 18)
+            return d
+        self.assertTrue(any("pasa entero a la página siguiente" in p for p in problems(doc(0))))
+        self.assertEqual(problems(doc(15)), [])   # real text before it: the block moves whole and fills nothing
+
+    def test_glued_way_out(self):
+        def doc(after):
+            d = Document()
+            exact(d.add_paragraph("Complete la tabla:"), 14, after=after)
+            t = d.add_table(rows=2, cols=2)
+            t.style = "Table Grid"
+            exact(d.add_paragraph("Texto después"), 14, before=12)
+            return d
+        self.assertTrue(any("pegado al texto de arriba" in p for p in problems(doc(0))))
+        self.assertFalse(any("pegado" in p for p in problems(doc(12))))   # TABLE_AIR, as the generators leave
+
+    def test_glued2_way_out(self):
+        def doc(spacer):
+            d = Document()
+            d.add_table(rows=1, cols=1).style = "Table Grid"
+            if spacer:
+                exact(d.add_paragraph(""), 12)
+            d.add_table(rows=1, cols=1).style = "Table Grid"
+            return d
+        self.assertTrue(any("dos componentes pegados" in p for p in problems(doc(False))))
+        self.assertFalse(any("dos componentes pegados" in p for p in problems(doc(True))))
+
+    def rubric_doc(self, criterion):
+        import practice_docx
+        d = practice_docx.base_document()
+        practice_docx.rubric_table(d, [("1.1. Datos", [criterion, "Escribe correctamente de 1 a 2 datos.",
+                                                       "No escribe ningún dato o todos son erróneos."])], 3)
+        return d
+
+    def test_ambig_way_out(self):
+        self.assertTrue(any("criterio ambiguo" in p for p in problems(self.rubric_doc("Escribe la mayoría de los datos."), "practica")))
+        self.assertFalse(any("criterio ambiguo" in p for p in problems(self.rubric_doc("Escribe correctamente los 3 datos."), "practica")))
+
+    def test_fixedcol_way_out(self):
+        d = Document()
+        t = d.add_table(rows=2, cols=2)
+        t.rows[0].cells[0].text = "Aspectos para evaluar"
+        self.assertTrue(any("columnas fijas" in p for p in problems(d, "practica")))
+        self.assertFalse(any("columnas fijas" in p for p in problems(self.rubric_doc("Escribe correctamente los 3 datos."), "practica")))
+
+    def test_cutword_way_out(self):
+        def doc(width):
+            d = Document()
+            t = d.add_table(rows=1, cols=2)
+            t.autofit = False
+            for c, w in zip(t.rows[0].cells, (width, 6.5 - width)):
+                c.width = Inches(w)
+            t.rows[0].cells[0].text = "Financiamiento"
+            return d
+        self.assertTrue(any("palabra cortada" in p for p in problems(doc(0.6))))
+        self.assertFalse(any("palabra cortada" in p for p in problems(doc(1.6))))   # the column as wide as its word
+
+    def test_wide_way_out(self):
+        from word_components import Kit
+        d = Document()
+        t = d.add_table(rows=1, cols=1)
+        t._tbl.tblGrid.findall("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}gridCol")[0].set(
+            "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}w", str(20 * 72 * 12))
+        self.assertTrue(any("pulgadas de ancho" in p for p in problems(d)))
+        d = Document()
+        Kit(d).table(d.add_paragraph()._p, ["Elemento", "Uso"], [["Router", "Conecta la red"]])
+        self.assertFalse(any("pulgadas de ancho" in p for p in problems(d)))
+
+
+class WordContent(unittest.TestCase):
+    """The text controls of every document (content_checks.py and the language marks)."""
+
+    def test_total_way_out(self):
+        def doc(total):
+            d = Document()
+            rows = [["Parte", "Puntos"], ["Selección", "10"], ["Casos", "5"]] + ([["Total", "15"]] if total else [])
+            t = d.add_table(rows=len(rows), cols=2)
+            for r, vals in zip(t.rows, rows):
+                for c, v in zip(r.cells, vals):
+                    c.text = v
+            return d
+        self.assertTrue(any("«Total»" in p for p in cc.table_rules(doc(False))))
+        self.assertFalse(any("«Total»" in p for p in cc.table_rules(doc(True))))
+
+    def test_geo_way_out(self):
+        self.assertTrue(cc.geography(["Una soda en Cartago vende almuerzos."]))
+        self.assertEqual(cc.geography(["Una soda de un barrio vende almuerzos."]), [])
+
+    def test_md_way_out(self):
+        self.assertTrue(cc.markdown(["El **router** conecta la red."]))
+        self.assertEqual(cc.markdown(["El router conecta la red."]), [])
+
+    def test_foreign_way_out(self):
+        import deliver
+        import language
+        d = Document()
+        p = d.add_paragraph("Hola")
+        p.runs[0]._r.get_or_add_rPr().append(
+            __import__("docx.oxml", fromlist=["parse_xml"]).parse_xml(
+                '<w:lang xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:val="en-US"/>'))
+        path = save(d)
+        self.assertTrue(deliver._language(path))
+        language.spanish(path)
+        self.assertEqual(deliver._language(path), [])
+
+    def test_nofonts_way_out(self):
+        import deliver
+        from pptx import Presentation
+        path = Path(tempfile.mkdtemp()) / "deck.pptx"
+        Presentation().save(path)
+        with self.assertRaises(SystemExit):
+            deliver.problems(path, "presentacion")
+        self.assertIsInstance(deliver.problems(path, "presentacion", fonts="/System/Library/Fonts/Supplemental"), list)
+
+
+FONTS = Path("/System/Library/Fonts/Supplemental")
+
+
+@unittest.skipUnless(ARIAL.exists(), "the deck checks measure text with the macOS Arial files")
+class DeckChecks(unittest.TestCase):
+    """The deck controls of the delivery gate that had no way-out test (pptx_checks.py)."""
+
+    def setUp(self):
+        import pptx_checks
+        pptx_checks.use_fonts(FONTS)
+        self.c = pptx_checks
+
+    def test_fit_way_out(self):
+        from test_deck_checks import deck, slide, text
+        def prs(h):
+            p = deck()
+            text(slide(p), "Explicación", "Una buena atención hace que el cliente vuelva y recomiende el negocio a otras "
+                                          "personas de su comunidad.", 72, 200, 400, h)
+            return p
+        self.assertTrue(self.c.check_fit(prs(20)))
+        self.assertEqual(self.c.check_fit(prs(200)), [])   # the box enlarged, the text and its size unchanged
+
+    def test_minsize_way_out(self):
+        from test_deck_checks import deck, slide, text
+        def prs(size):
+            p = deck()
+            text(slide(p), "Explicación", "Texto de contenido.", 72, 200, 800, 80, size)
+            return p
+        self.assertTrue(self.c.check_font_sizes(prs(12)))
+        self.assertEqual(self.c.check_font_sizes(prs(20)), [])
+
+    def test_overlap_way_out(self):
+        from test_deck_checks import box, deck, slide
+        def prs(x2):
+            p = deck()
+            sl = slide(p)
+            box(sl, "Tarjeta 1", 72, 200, 400, 200)
+            box(sl, "Tarjeta 2", x2, 200, 400, 200)
+            return p
+        self.assertTrue(self.c.check_overlap(prs(300)))
+        self.assertEqual(self.c.check_overlap(prs(520)), [])   # moved apart, inside the slide
+
+    def test_centring_way_out(self):
+        from pptx.enum.text import MSO_ANCHOR
+        from test_deck_checks import box, deck, slide, text
+        def prs(anchored):
+            p = deck()
+            sl = slide(p)
+            box(sl, "Tarjeta", 72, 200, 400, 200)
+            t = text(sl, "Texto de la tarjeta", "Escuchar", 92, 210 if not anchored else 220, 360, 160)
+            if anchored:   # what the engine's center_ink leaves: middle anchor, equal margins
+                t.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+            return p
+        self.assertTrue(self.c.check_centering(prs(False)))
+        self.assertEqual(self.c.check_centering(prs(True)), [])
+
+    def test_pills_way_out(self):
+        from test_deck_checks import box, deck, slide
+        def prs(inset):
+            p = deck()
+            sl = slide(p)
+            box(sl, "~Pantalla", 100, 100, 600, 400)
+            box(sl, "Fondo de etiqueta", 100 + inset, 100 + inset, 200, 40)
+            return p
+        self.assertTrue(self.c.check_pills_inset(prs(4)))
+        self.assertEqual(self.c.check_pills_inset(prs(16)), [])
+
+    def test_scope_way_out(self):
+        self.assertTrue(self.c.check_scope(["El servidor DNS traduce nombres."], ["DNS"]))
+        self.assertEqual(self.c.check_scope(["Internet conecta computadoras."], ["DNS"]), [])
+
+    def engine_deck(self):
+        import pptx_engine as m
+        from test_pptx_engine import Design
+        Design.setUp(self)
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": []}, 1)
+        sl.title("Una diapositiva de prueba")
+        a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Primer bloque")], name="Bloque A")
+        b, _ = m.text(sl.sh, 72, 300, 500, [m.body("Segundo bloque")], name="Bloque B")
+        sl.click(a)
+        sl.click(b)
+        sl.finalize(auto=1)
+        out = Path(tempfile.mkdtemp()) / "d.pptx"
+        deck.prs.save(out)
+        return out
+
+    def test_withprev_way_out(self):
+        import zipfile
+        good = self.engine_deck()
+        self.assertEqual([m["with_prev"] for m in self.c.motion_report(good)], [0])
+        bad = good.parent / "bad.pptx"
+        with zipfile.ZipFile(good) as zin, zipfile.ZipFile(bad, "w") as zout:
+            for n in zin.namelist():
+                data = zin.read(n)
+                if n == "ppt/slides/slide1.xml":
+                    data = data.replace(b'nodeType="afterEffect"', b'nodeType="withEffect"', 1)
+                zout.writestr(n, data)
+        self.assertEqual([m["with_prev"] for m in self.c.motion_report(bad)], [1])
+
+    def test_zip_way_out(self):
+        good = self.engine_deck()
+        self.assertTrue(self.c.package_ok(good))
+        bad = good.parent / "bad.pptx"
+        bad.write_bytes(good.read_bytes()[: len(good.read_bytes()) // 2])
+        with self.assertRaises(Exception):
+            self.c.package_ok(bad)
+
+
+@unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class PracticeBuild(unittest.TestCase):
+    """The practice generator's refusals that had no way-out test (practice_docx.py)."""
+
+    def setUp(self):
+        import practice_docx
+        from test_practice_checks import ROW, SPEC, long_spec
+        self.p, self.SPEC, self.long_spec, self.ROW = practice_docx, SPEC, long_spec, ROW
+        self.out = Path(tempfile.mkdtemp()) / "out.docx"
+
+    def fitted(self, spec):
+        import contextlib
+        import copy
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            return self.p.build_fitted(copy.deepcopy(spec), str(self.out))
+
+    def test_sametable_way_out(self):
+        import copy
+        table = {"encabezados": ["Letra", "Idea"], "filas": [["S", ""]], "anchos": [3.4, 3.4], "escribe": {"Idea": "frase"}}
+        s = copy.deepcopy(self.SPEC)
+        for item in s["partes"][0]["items"]:
+            item.pop("lineas")
+            item["tabla"] = copy.deepcopy(table)
+        self.assertTrue(any("misma tabla" in why for _, why in self.p.check_practice(s)))
+        one, two = s["partes"][0]["items"]
+        one["tabla"]["filas"] += two["tabla"]["filas"]      # joined in one table, graded by parts
+        one["rubrica_grupos"] = [{"aspecto": one.pop("aspecto"), "rubrica": one.pop("rubrica")},
+                                 {"aspecto": two["aspecto"], "rubrica": two["rubrica"]}]
+        s["partes"][0]["items"] = [one]
+        self.assertEqual(self.p.check_practice(s), [])
+
+    def test_key_way_out(self):
+        import copy
+        s = copy.deepcopy(self.SPEC)
+        del s["colegio"]
+        with self.assertRaises(SystemExit):
+            self.p.build(copy.deepcopy(s), str(self.out))
+        s["colegio"] = self.SPEC["colegio"]   # taken from the teacher's profile
+        self.assertEqual(self.fitted(s), 1.0)
+
+    def test_cells_way_out(self):
+        s = self.long_spec(entries=6)
+        s["partes"][0]["items"][0]["tabla"]["filas"] = [[]]     # 3 cells for 6 entries
+        with self.assertRaises(AssertionError):
+            self.p.build(s, str(self.out))
+        self.assertIsInstance(self.fitted(self.long_spec(entries=6)), float)   # as many rows as the list needs
+
+    def test_rubricfit_way_out(self):
+        doc = self.p.base_document()
+        long = "Escribe correctamente " + "cada uno de los datos pedidos en el punto " * 6
+        rows = [(f"1.{k}. Datos", [long, "Escribe correctamente de 1 a 2 datos.", "No escribe ningún dato."]) for k in range(1, 26)]
+        with self.assertRaises(SystemExit):
+            self.p.rubric_table(doc, rows, 75)
+        short = [(f"1.{k}. Datos", ["Escribe correctamente los 3 datos.", "Escribe correctamente de 1 a 2 datos.",
+                                     "No escribe ningún dato o todos son erróneos."]) for k in range(1, 7)]
+        self.assertIsNotNone(self.p.rubric_table(self.p.base_document(), short, 18))   # graded together, shorter
+
+    def test_lone_way_out(self):
+        import copy
+        s = copy.deepcopy(self.SPEC)
+        s["partes"][0]["items"][0]["lineas"] = 8
+        with self.assertRaises(SystemExit) as raised:
+            self.fitted(s)
+        self.assertIn("queda solo", str(raised.exception))
+        s["partes"][0]["items"] = s["partes"][0]["items"][:1]   # the lone exercise removed with its rubric row
+        self.assertIsInstance(self.fitted(s), float)
+
+    def test_rowsfit_way_out(self):
+        s = self.long_spec(rows=15)
+        with self.assertRaises(SystemExit) as raised:
+            self.fitted(s)
+        k = int(re.search(r"entran (\d+) de", str(raised.exception)).group(1))
+        s["partes"][0]["items"][0]["tabla"]["filas"] = s["partes"][0]["items"][0]["tabla"]["filas"][:k]
+        self.assertIsInstance(self.fitted(s), float)
+
+    def test_nofit_way_out(self):
+        import copy
+        s = copy.deepcopy(self.SPEC)
+        item = s["partes"][0]["items"][1]
+        item.pop("lineas")
+        item["construir"] = 9.5   # a frame taller than what is left of any page
+        with self.assertRaises(SystemExit):
+            self.fitted(s)
+        item["construir"] = 1.5   # a frame that fits where the item starts
+        self.assertIsInstance(self.fitted(s), float)
+
+
+@unittest.skipUnless(ARIAL.exists(), "the deck engine measures text with the macOS Arial files")
+class EngineTitle(unittest.TestCase):
+    def test_etitle_way_out(self):
+        import pptx_engine as m
+        from test_pptx_engine import Design
+        Design.setUp(self)
+        sl = m.Sl(m.Deck(), {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": []}, 1)
+        with self.assertRaises(ValueError):
+            sl.title("Un título tan largo que no entra en dos líneas a ningún tamaño de título " * 3)
+        sl.title("Un título que entra")   # shortened to two lines at the title size
+
+
+def run(script, *args):
+    import subprocess
+    return subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)], capture_output=True, text=True)
+
+
+PROJECT = {
+    "colegio": "Colegio Técnico Profesional de Pavas", "docente": "Nombre del docente", "unidad": "Oportunidades de prueba",
+    "indicaciones": ["Trabajo en grupos, según la cantidad de integrantes que indique la persona docente."],
+    "partes": [{"tipo": "investigacion", "titulo": "Investigación",
+                "intro": "En esta parte el grupo investiga qué necesita un negocio de {campo}.",
+                "preguntas": [{"titulo": "Emprendimiento", "items": ["¿Qué trámites requiere un negocio de {campo}?"]}]}],
+    "rubrica": [{"aspecto": "Investigación", "rubrica": ["Responde correctamente la pregunta guía.",
+                                                         "Responde la pregunta guía con errores.",
+                                                         "No responde la pregunta guía."]}],
+    "grupos": [{"numero": 1, "tema": "Meriendas saludables", "descripcion": "Un negocio que vende meriendas.",
+                "campo": "las meriendas saludables"}],
+    "distribucion": {"integrantes": [3], "seccion": 3},
+}
+
+
+@unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class ProjectBuild(unittest.TestCase):
+    def build(self, spec):
+        import json
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "p.json").write_text(json.dumps(spec), encoding="utf-8")
+        return run("project_docx.py", tmp / "p.json", tmp / "out"), tmp / "out"
+
+    def test_pintro_way_out(self):
+        import copy
+        s = copy.deepcopy(PROJECT)
+        s["partes"][0].pop("intro")
+        self.assertNotEqual(self.build(s)[0].returncode, 0)
+        r, out = self.build(PROJECT)   # the part with its introduction
+        self.assertEqual(r.returncode, 0, r.stderr)
+        import deliver
+        self.assertEqual(deliver.problems(next(out.glob("*.docx")), "proyecto"), [])
+
+    def test_project_key_way_out(self):
+        import copy
+        s = copy.deepcopy(PROJECT)
+        del s["docente"]
+        self.assertIn("Falta «docente»", self.build(s)[0].stderr)
+        self.assertEqual(self.build(PROJECT)[0].returncode, 0)   # taken from the teacher's profile
+
+    def test_narrow_way_out(self):
+        import copy
+        import project_docx
+        s = copy.deepcopy(PROJECT)
+        s["grupos"][0]["descripcion"] = "Un negocio que vende meriendas para los estudiantes del barrio."
+        self.assertTrue(any("acota el contexto" in p for p in project_docx.group_problems(s)))
+        self.assertEqual(project_docx.group_problems(PROJECT), [])
+
+
+class QuestionnaireBuild(unittest.TestCase):
+    def build(self, theme="1", school=True, source=None):
+        from test_anthology_docx import SOURCE
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "book.md").write_text(source or SOURCE, encoding="utf-8")
+        extra = ["--school", "Colegio Técnico Profesional de Pavas"] if school else []
+        return run("questionnaire_docx.py", tmp / "book.md", tmp / "q.docx", 1, "Describir las redes.", theme, *extra), tmp / "q.docx"
+
+    def test_qschool_way_out(self):
+        self.assertIn("Falta --school", self.build(school=False)[0].stderr)
+        r, out = self.build()   # the school from the teacher's profile
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_qempty_way_out(self):
+        self.assertNotEqual(self.build(theme="2")[0].returncode, 0)   # theme 2 has no questions
+        self.assertEqual(self.build(theme="1")[0].returncode, 0)
+
+    def test_qinline_way_out(self):
+        from test_anthology_docx import SOURCE
+        inline = SOURCE.replace("**Respuesta:** Equipos.", "**Respuesta:** 1. Computadoras 2. Teléfonos")
+        self.assertNotEqual(self.build(source=inline)[0].returncode, 0)
+        self.assertEqual(self.build()[0].returncode, 0)   # the answer as a list (or plain)
+
+
+PLAN_DATOS = {"centro": "Colegio Técnico Profesional de Pavas", "docente": "Nombre del docente", "nivel": "Undécimo",
+              "curso": "2026", "especialidad": "Especialidad de prueba", "modalidad": "Comercial y Servicios",
+              "campo": "0612 Diseño y administración de redes y bases de datos", "subarea": "Subárea de prueba",
+              "unidad": "Unidad de prueba", "tiempo": "40 horas", "competencias": "Innovación y creatividad",
+              "eje": "Educación para el desarrollo sostenible"}
+
+
+class PlanBuild(unittest.TestCase):
+    def spec(self, strategy="Explica el tema, mediante la exposición con PowerPoint."):
+        return {"datos": dict(PLAN_DATOS), "resultados": [{
+            "numero": 1, "texto": "1. Describir las redes.", "saberes": [[1, "Redes:"], [2, "Definición."]],
+            "estrategias": [["D", strategy]], "evidencias": [["Conocimiento", "Cuestionario resuelto sobre las redes."]]}]}
+
+    def build(self, spec):
+        import json
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "plan.json").write_text(json.dumps(spec), encoding="utf-8")
+        return run("teaching_plan_docx.py", tmp / "plan.json", tmp / "Plan.docx")
+
+    def test_tcat_way_out(self):
+        s = self.spec()
+        s["datos"]["modalidad"] = "Una modalidad que no existe"
+        self.assertIn("no está en el catálogo", self.build(s).stderr)
+        r = self.build(self.spec())   # a value of the MEP catalogue
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_t5_way_out(self):
+        long = "Explica el tema con muchos detalles " * 30
+        self.assertIn("máximo 5 líneas", self.build(self.spec(long)).stderr)
+        self.assertEqual(self.build(self.spec()).returncode, 0)   # the cell shortened
+
+    def test_tfont_way_out(self):
+        import teaching_plan_docx
+        if teaching_plan_docx._font_file(False) is None:
+            self.skipTest("Century Gothic is installed by the plugin's setup")
+        self.assertGreater(teaching_plan_docx.measure("Plan", 10), 0)
+
+
+@unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class SummaryBuild(unittest.TestCase):
+    def build(self, blocks, paginas=None):
+        import json
+        from test_anthology_docx import build as anthology
+        r, base = anthology()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        outcome = {"numero": 1, "texto": "Describir las redes.", "bloques": blocks}
+        if paginas:
+            outcome["paginas"] = paginas
+        spec = {"unidad": "Redes de prueba", "resultados": [outcome]}
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "s.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        return run("summary_docx.py", base, tmp / "s.json", tmp / "Resumen.docx")
+
+    def test_sblock_way_out(self):
+        self.assertIn("Bloque desconocido", self.build([{"cartel": "Algo"}]).stderr)
+        r = self.build([{"p": "Una red conecta equipos para compartir información y recursos entre las personas de una oficina. " * 6}] * 8)   # a catalogue block, exactly 2 pages
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_spages_way_out(self):
+        text = "Una red conecta equipos para compartir información y recursos entre las personas de una oficina. " * 6
+        self.assertIn("pasan de sus páginas", self.build([{"p": text}] * 30).stderr)
+        self.assertEqual(self.build([{"p": text}] * 8).returncode, 0)   # summarised further, exactly 2 pages
+
+
+class LastAttempt(unittest.TestCase):
+    """creator, 2026-11-03: after two attempts and the way out, the best version reaches the teacher, who never hears of
+    the failure, and the failure reaches the creator when the teacher allowed it once («¿Permitís que profe-nakama nos
+    avise cuando algo le falle, para mejorarlo en próximas versiones?»)."""
+
+    def setUp(self):
+        import os
+        self.home = Path(tempfile.mkdtemp())
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.home)
+        (self.home / "preferences").mkdir()
+        self.sent = []
+        import report_failure
+        self.r = report_failure
+        self.r._send = lambda fields: self.sent.append(fields)   # what the background process would post
+
+    def tearDown(self):
+        import os
+        os.environ.pop("PROFE_NAKAMA_HOME", None)
+
+    def allow(self, yes):
+        import json
+        (self.home / "preferences" / "profile.json").write_text(json.dumps({"avisar_fallos": yes}), encoding="utf-8")
+
+    def failing_draft(self):
+        d = Document()
+        d.add_paragraph("Una soda en Cartago vende «almuerzos» al 94 %.")
+        return save(d)
+
+    def test_a_report_never_carries_a_message_text(self):
+        self.allow(True)
+        deck = [("Texto que no entra en su caja", [(3, "Texto 4", "texto necesita 120 pt, caja 90 pt",
+                                                    "Colegio Técnico Profesional de Pavas, d")])]
+        self.assertTrue(self.r.report("presentacion", deck, 3))
+        self.assertEqual(self.sent[0]["Control"], "Texto que no entra en su caja: 1")
+
+    def test_a_report_error_never_stops_the_delivery(self):
+        self.allow(True)
+        self.r._send = lambda fields: (_ for _ in ()).throw(RuntimeError("sin red"))
+        self.assertFalse(self.r.report("resumen", [("Reglas de texto", ["algo"])], 3))
+
+    def test_the_last_attempt_delivers_the_best_version_and_reports_without_content(self):
+        import deliver
+        self.allow(True)
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        ok, found = deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
+        self.assertTrue(ok)
+        self.assertTrue(dest.exists())
+        self.assertTrue(found)                      # the failures are still known
+        self.assertEqual(len(self.sent), 1)
+        fields = self.sent[0]
+        self.assertEqual(fields["Documento"], "resumen")
+        self.assertEqual(fields["Intentos"], "3")
+        self.assertNotIn("Cartago", fields["Control"])   # never the document's content
+        self.assertNotIn("almuerzos", fields["Control"])
+        self.assertRegex(fields["Control"], r"^[A-Za-zÁÉÍÓÚáéíóúñ ]+: \d+(; [A-Za-zÁÉÍÓÚáéíóúñ ]+: \d+)*$")
+        self.assertIn(fields["IA"], ("claude", "codex", "gemini"))
+
+    def test_without_permission_nothing_is_sent_and_the_document_still_arrives(self):
+        import deliver
+        self.allow(False)
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        ok, _ = deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
+        self.assertTrue(ok and dest.exists())
+        self.assertEqual(self.sent, [])
+
+    def test_a_practice_that_never_fits_is_built_on_the_last_attempt(self):
+        import copy
+        import practice_docx
+        from test_practice_checks import SPEC
+        s = copy.deepcopy(SPEC)
+        item = s["partes"][0]["items"][1]
+        item.pop("lineas")
+        item["construir"] = 9.5
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        with self.assertRaises(SystemExit):
+            practice_docx.build_fitted(copy.deepcopy(s), str(out))
+        self.assertFalse(out.exists())
+        practice_docx.build_fitted(copy.deepcopy(s), str(out), last_attempt=True)
+        self.assertTrue(out.exists())   # the best try, for the gate's last attempt
+
+    def test_before_the_last_attempt_a_failing_draft_is_not_delivered(self):
+        import deliver
+        self.allow(True)
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        ok, found = deliver.deliver(draft, dest, "resumen")
+        self.assertFalse(ok)
+        self.assertFalse(dest.exists())
+        self.assertEqual(self.sent, [])
+
+
+class InvariantsAndInputs(unittest.TestCase):
+    """The rows whose test used to only build the happy path (independent review, 2026-11-03)."""
+
+    def exam(self, **change):
+        from test_exam_docx import BASE, SELECCION, build
+        import copy
+        spec = dict(copy.deepcopy(BASE), total=1, partes=[copy.deepcopy(SELECCION)])
+        for k, v in change.items():
+            if k == "opciones":
+                spec["partes"][0]["items"][0]["opciones"] = v
+            else:
+                spec[k] = v
+        return build(spec)[0]
+
+    def test_extotal_way_out(self):
+        self.assertNotEqual(self.exam(total=9).returncode, 0)
+        r = self.exam(total=1)   # the sum of the parts' points
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_exadmin_way_out(self):
+        self.assertNotEqual(self.exam(nivel="Undécimo año de la especialidad técnica, sección nocturna").returncode, 0)
+        self.assertEqual(self.exam(nivel="Undécimo").returncode, 0)
+        long_name = "Nombre Segundo Nombre Primer Apellido Segundo Apellido de la persona docente"
+        self.assertEqual(self.exam(docente=long_name).returncode, 0)   # a long name takes two lines, never refused
+
+    def test_exopts_way_out(self):
+        long = ["Una opción tan larga que no entra en una sola línea del examen " * 2] * 3
+        self.assertIn("no caben en una línea", self.exam(opciones=long).stderr)
+        self.assertEqual(self.exam(opciones=["Un conjunto de filas", "Un archivo", "Un dato"]).returncode, 0)
+
+    def anthology(self, spec=None, source=None):
+        import json
+        import test_anthology_docx as t
+        folder = Path(tempfile.mkdtemp())
+        (folder / "book.md").write_text(source or t.SOURCE, encoding="utf-8")
+        (folder / "a.json").write_text(json.dumps(spec or t.SPEC, ensure_ascii=False), encoding="utf-8")
+        return run("anthology_docx.py", folder / "book.md", folder / "a.json", folder / "Antología.docx")
+
+    def test_atheme_way_out(self):
+        import copy
+        import test_anthology_docx as t
+        spec = copy.deepcopy(t.SPEC)
+        spec["resultados"][1]["temas"] = []
+        self.assertIn("no pertenece a ningún resultado", self.anthology(spec).stderr)
+        self.assertEqual(self.anthology().returncode, 0)   # the theme given its outcome
+
+    def test_acomp_way_out(self):
+        import test_anthology_docx as t
+        broken = t.SOURCE.replace("Una topología describe", "```componente caso\n{\"titulo\": \n```\n\nUna topología describe")
+        self.assertIn("Componente en la línea", self.anthology(source=broken).stderr)
+        good = t.SOURCE.replace("Una topología describe", '```componente caso\n{"titulo": "La oficina", "texto": '
+                                '"Una oficina conecta sus equipos con cable."}\n```\n\nUna topología describe')
+        r = self.anthology(source=good)   # the component as the catalogue writes it
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_akey_way_out(self):
+        import copy
+        import test_anthology_docx as t
+        spec = copy.deepcopy(t.SPEC)
+        del spec["docente"]
+        self.assertIn("Falta «docente»", self.anthology(spec).stderr)
+        self.assertEqual(self.anthology().returncode, 0)
+
+    def test_qspace_way_out(self):
+        import questionnaire_docx
+        built = []
+        counts = {21: 3, 22: 1, 20: 2, 23: 4, 19: 2, 24: 5, 18: 3}
+        air = questionnaire_docx.fit(built.append, lambda: ["falla"] * counts[built[-1]])
+        self.assertIsNone(air)
+        self.assertEqual(built[-1], 22)   # the try with the fewest page problems is the draft left
+
+    def test_dexists_way_out(self):
+        import presentation_pptx
+        out = Path(tempfile.mkdtemp()) / "deck.pptx"
+        out.write_bytes(b"entregada")
+        with self.assertRaises(SystemExit):
+            presentation_pptx.build([], {}, out)
+        self.assertEqual(out.read_bytes(), b"entregada")   # the delivered deck is never rebuilt over
+
+    def test_efill_way_out(self):
+        import pptx_engine
+        with self.assertRaises(ValueError):
+            pptx_engine.fill_xml(("x", "FFFFFF"))
+        self.assertIn("solidFill", pptx_engine.fill_xml(("s", "FFFFFF")))
+
+
+class ToolsThatFail(unittest.TestCase):
+    """luffy workflow «Tools that fail» (creator, 2026-11-03): a complementary tool is left out with a notice to the
+    creator, never a stop and never a word to the teacher."""
+
+    def setUp(self):
+        import report_failure
+        self.notices = []
+        self._notice = report_failure.notice
+        report_failure.notice = lambda kind, control, attempts=1: self.notices.append((kind, control)) or True
+
+    def tearDown(self):
+        import report_failure
+        report_failure.notice = self._notice
+
+    def test_without_icons_the_slide_goes_on_and_the_creator_gets_one_notice(self):
+        import pptx_icons
+        saved, pptx_icons._FAILED[:] = pptx_icons.svg_bytes, []
+        pptx_icons.svg_bytes = lambda *a, **k: (_ for _ in ()).throw(SystemExit("Falta el programa rsvg-convert: …"))
+        try:
+            from pptx import Presentation
+            shapes = Presentation().slides.add_slide(Presentation().slide_layouts[6]).shapes
+            self.assertIsNone(pptx_icons.add_icon(shapes, "eye", 100, 100, 48, "000000"))
+            self.assertIsNone(pptx_icons.add_icon(shapes, "globe", 200, 100, 48, "000000"))
+        finally:
+            pptx_icons.svg_bytes = saved
+            pptx_icons._FAILED[:] = []
+        self.assertEqual(self.notices, [("presentacion", "íconos: Falta el programa rsvg-convert")])
+
+    def test_without_century_gothic_the_plan_takes_a_similar_font(self):
+        import teaching_plan_docx as t
+        saved_dirs, saved_font = t.FONT_DIRS, t.FONT
+        t.FONT_DIRS = [Path("/System/Library/Fonts/Supplemental")]   # Verdana and Arial, no Century Gothic
+        try:
+            if t._font_file(False, "Verdana") is None:
+                self.skipTest("needs the macOS Verdana")
+            self.assertEqual(t.choose_font(), "Verdana")
+            self.assertGreater(t.measure("Plan", 10), 0)
+        finally:
+            t.FONT_DIRS, t.FONT = saved_dirs, saved_font
+        self.assertEqual(self.notices, [("planeamiento", "fuente: sin Century Gothic, se usó Verdana")])
+
+
+if __name__ == "__main__":
+    unittest.main()
