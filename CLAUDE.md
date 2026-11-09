@@ -24,7 +24,8 @@ Nunca se fusiona `going-merry` en `main`: el panel, la medición y las pruebas n
 1. Cada cambio se trabaja en una rama `cambio/<tema-corto>` creada desde `going-merry`, y vuelve a `going-merry`.
 2. Antes de publicar, todo esto debe pasar (en `going-merry`):
    - `PYTHONPATH=<componentes> python3 -m unittest discover -s tests`, donde `<componentes>` es una carpeta con python-docx, python-pptx, lxml, Pillow y numpy (`python3 plugins/profe-nakama/scripts/setup_environment.py <carpeta>` la arma);
-   - `claude plugin validate ./plugins/profe-nakama` y `claude plugin validate .`.
+   - `claude plugin validate ./plugins/profe-nakama` y `claude plugin validate .`;
+   - `PYTHONPATH=<componentes> python3 tools/release_check.py` (sin argumentos: usa los materiales reales de esta computadora, el más reciente primero; si no hay ninguno, la copia anonimizada de `tests/fixtures/release-job/`); no usa IA ni gasta tokens (creador, 2026-11-08). Frena la publicación solo cuando un programa se rompe («FALLÓ»: un generador o un control que termina en un error de Python, o la limpieza de kuma que falla); un documento que las reglas de hoy rechazan se muestra como información («con reglas de hoy: …») y no frena, porque el plugin convive con material hecho con cualquier versión (creador, nota 104).
    Todo control nuevo que pueda rechazar un documento entra con su fila en `plugins/profe-nakama/skills/luffy/references/way-outs.md` (su salida escrita) y con la prueba que aplica esa salida y muestra que el resultado pasa; `tests/test_way_outs.py` falla si una fila no tiene salida o su prueba no existe (creador, 2026-11-03).
 3. Publicar:
    - subir la versión (reglas abajo) en `plugins/profe-nakama/.claude-plugin/plugin.json`;

@@ -1,0 +1,46 @@
+{
+  "unidad": "Oportunidades de negocios",
+  "colegio": "Nombre del colegio",
+  "docente": "Nombre del docente",
+  "escudo": null,
+  "portada_subtitulo": "Emprendimiento e innovación aplicada a la configuración y soporte a redes de comunicación y sistemas operativos\nUndécimo año",
+  "portada_docente": true,
+  "resultados": [
+    {
+      "numero": 1,
+      "texto": "Explicar las características esenciales e importancia del emprendimiento haciendo un uso productivo de las tecnologías.",
+      "temas": [
+        1
+      ]
+    },
+    {
+      "numero": 2,
+      "texto": "Examinar el mercado y su entorno, aplicando herramientas de recolección de información para la identificación de oportunidades de negocio, según las nuevas tendencias.",
+      "temas": [
+        2
+      ]
+    },
+    {
+      "numero": 3,
+      "texto": "Utilizar técnicas creativas que permitan la generación de ideas de negocio innovadoras, brindando soluciones a las necesidades detectadas en los clientes potenciales.",
+      "temas": [
+        3,
+        4
+      ]
+    },
+    {
+      "numero": 4,
+      "texto": "Proponer soluciones creativas e innovadoras a necesidades y oportunidades del mercado.",
+      "temas": [
+        5
+      ]
+    },
+    {
+      "numero": 5,
+      "texto": "Valorar el impacto social, económico y ambiental que generan las propuestas de proyectos de negocios sostenibles.",
+      "temas": [
+        6
+      ]
+    }
+  ]
+}

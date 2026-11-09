@@ -1,0 +1,173 @@
+{
+ "numero": 1,
+ "ra": 1,
+ "unidad": "Oportunidades de negocios",
+ "resultado": "Explicar las características esenciales e importancia del emprendimiento haciendo un uso productivo de las tecnologías.",
+ "colegio": "Nombre del colegio",
+ "docente": "Nombre del docente",
+ "escudo": null,
+ "titulo": "El servicio de reparación de computadoras",
+ "instrucciones": [],
+ "indicaciones": [
+  "Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará de forma formativa.",
+  "Trabajo individual: resuelva las tres partes en esta hoja con lápiz o lapicero.",
+  "Lea el caso antes de resolver las partes 2 y 3.",
+  "Lea con atención las indicaciones de cada parte antes de responder.",
+  "Material de apoyo: la antología de la unidad y los apuntes de clase."
+ ],
+ "partes": [
+  {
+   "titulo": "Parte 1 – Elementos del proyecto",
+   "caso": "Daniel terminó su especialidad técnica en soporte y quiere ofrecer en su comunidad un servicio de reparación y mantenimiento de computadoras. Antes de empezar, reunió los datos de la tabla: lo que notó en su comunidad, lo que respondieron las 30 familias y las 10 oficinas que consultó, los trámites que necesita y cómo pagará sus herramientas y su equipo.",
+   "items": [
+    {
+     "id": "1.1.",
+     "pregunta": "Lea el caso y escriba al lado de cada dato la letra del elemento del proyecto al que pertenece: J (Justificación), E (Estudio del mercado), T (Trámites) o F (Financiamiento).",
+     "tabla": {
+      "encabezados": [
+       "N.°",
+       "Dato del caso",
+       "Letra"
+      ],
+      "filas": [
+       [
+        "1",
+        "Las familias y oficinas esperan varios días por una revisión."
+       ],
+       [
+        "2",
+        "25 de las 40 consultadas pagarían ₡15 000."
+       ],
+       [
+        "3",
+        "Necesita la licencia municipal."
+       ],
+       [
+        "4",
+        "Usará ₡150 000 de sus ahorros."
+       ],
+       [
+        "5",
+        "32 de las 40 prefieren la revisión en su casa u oficina."
+       ]
+      ],
+      "anchos": [
+       0.45,
+       5.75,
+       0.7
+      ],
+      "alinear": "clc",
+      "escribe": {
+       "Letra": "letra"
+      }
+     },
+     "respuesta": "J (Justificación): 1. E (Estudio del mercado): 2 y 5. T (Trámites): 3. F (Financiamiento): 4.",
+     "aspecto": "Elementos del proyecto",
+     "rubrica": [
+      "Escribe la letra correcta en los 5 datos.",
+      "Escribe la letra correcta en 1 a 4 de los 5 datos.",
+      "No escribe ninguna letra o todas son erróneas."
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Parte 2 – Asocie",
+   "items": [
+    {
+     "id": "2.1.",
+     "pregunta": "Asocie cada concepto de la columna A con su descripción de la columna B. Escriba en el paréntesis el símbolo del concepto que corresponde.",
+     "correspondencia": [
+      [
+       "Emprendimiento",
+       "Iniciativa que organiza recursos para convertir una oportunidad en un proyecto que genera valor."
+      ],
+      [
+       "Espíritu emprendedor",
+       "Actitud de buscar oportunidades, proponer mejoras y actuar para concretarlas."
+      ],
+      [
+       "Cultura emprendedora",
+       "Forma de pensar de un grupo que valora la iniciativa y la creatividad."
+      ],
+      [
+       "Habilidad",
+       "Capacidad que se desarrolla con la práctica."
+      ],
+      [
+       "Responsabilidad",
+       "Obligación que se asume ante otras personas."
+      ]
+     ],
+     "aspecto": "Conceptos",
+     "rubrica": [
+      "Asocia correctamente los 5 conceptos.",
+      "Asocia correctamente de 1 a 4 de los 5 conceptos.",
+      "No asocia ningún concepto o todas las asociaciones son erróneas."
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Parte 3 – Análisis integral",
+   "items": [
+    {
+     "id": "3.1.",
+     "pregunta": "Daniel estima que en un mes atenderá 20 mantenimientos a ₡15 000 cada uno. Complete en la tabla el cálculo y el monto de los ingresos, del total de costos y de la diferencia.",
+     "tabla": {
+      "encabezados": [
+       "Concepto",
+       "Cálculo",
+       "Monto"
+      ],
+      "filas": [
+       [
+        "Ingresos por mantenimientos"
+       ],
+       [
+        "Transporte",
+        "Dato de Daniel",
+        "₡50 000"
+       ],
+       [
+        "Repuestos y materiales",
+        "Dato de Daniel",
+        "₡40 000"
+       ],
+       [
+        "Teléfono e internet",
+        "Dato de Daniel",
+        "₡10 000"
+       ],
+       [
+        "Cuota del préstamo",
+        "Dato de Daniel",
+        "₡30 000"
+       ],
+       [
+        "Total de costos"
+       ],
+       [
+        "Diferencia"
+       ]
+      ],
+      "anchos": [
+       2.4,
+       3.0,
+       1.5
+      ],
+      "alto_fila": 0.38,
+      "escribe": {}
+     },
+     "rubrica": [
+      "Calcula correctamente los 3 montos: ingresos, total de costos y diferencia.",
+      "Calcula correctamente 1 o 2 de los 3 montos.",
+      "No calcula ningún monto o todos son erróneos."
+     ],
+     "aspecto": "Cálculo de ingresos, costos y diferencia",
+     "respuesta": "Ingresos: 20 × ₡15 000 = ₡300 000. Total de costos: 50 000 + 40 000 + 10 000 + 30 000 = ₡130 000. Diferencia: 300 000 − 130 000 = ₡170 000."
+    }
+   ]
+  }
+ ]
+}

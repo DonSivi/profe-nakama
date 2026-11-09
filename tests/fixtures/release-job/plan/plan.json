@@ -1,0 +1,484 @@
+{
+ "datos": {
+  "centro": "Colegio Técnico Profesional de Pavas",
+  "docente": "Nombre del docente",
+  "nivel": "Undécimo",
+  "curso": "2026",
+  "especialidad": "Configuración y soporte a redes de comunicación y sistemas operativos",
+  "modalidad": "Comercial y Servicios",
+  "campo": "0612 Diseño y administración de redes y bases de datos",
+  "subarea": "Emprendimiento e innovación aplicada a la configuración y soporte a redes de comunicación y sistemas operativos",
+  "unidad": "Oportunidades de negocios",
+  "tiempo": "40 horas",
+  "competencias": "Innovación y creatividad",
+  "eje": "Educación para el desarrollo sostenible"
+ },
+ "resultados": [
+  {
+   "numero": 1,
+   "texto": "1. Explicar las características esenciales e importancia del emprendimiento haciendo un uso productivo de las tecnologías.",
+   "saberes": [
+    [
+     1,
+     "Emprendimiento:"
+    ],
+    [
+     2,
+     "Definición, características e importancia del fomento del espíritu emprendedor."
+    ],
+    [
+     2,
+     "Características de la cultura emprendedora."
+    ],
+    [
+     2,
+     "Habilidades y responsabilidades de un emprendedor."
+    ],
+    [
+     2,
+     "Importancia de ser emprendedor en su proyecto de vida."
+    ],
+    [
+     2,
+     "Elementos a tomar en cuenta al emprender un proyecto."
+    ],
+    [
+     3,
+     "Justificación del proyecto."
+    ],
+    [
+     3,
+     "Estudio del mercado."
+    ],
+    [
+     3,
+     "Trámites administrativos y legales."
+    ],
+    [
+     3,
+     "Fuentes de financiamiento."
+    ],
+    [
+     3,
+     "Análisis integral."
+    ],
+    [
+     2,
+     "Uso productivo de las tecnologías en los negocios."
+    ]
+   ],
+   "estrategias": [
+    [
+     "D",
+     "Explica el emprendimiento, sus elementos y el uso de la tecnología, mediante la exposición en PowerPoint."
+    ],
+    [
+     "E",
+     "Identifica habilidades y responsabilidades del emprendedor, mediante la técnica del pareo."
+    ],
+    [
+     "E",
+     "Clasifica los elementos de un proyecto en un caso, mediante la matriz de clasificación."
+    ],
+    [
+     "E",
+     "Calcula los ingresos, los costos y la diferencia de un caso, mediante el estudio de casos."
+    ],
+    [
+     "E",
+     "Describe las habilidades, trámites, financiamiento y tecnologías de un negocio, mediante el proyecto grupal."
+    ],
+    [
+     "E",
+     "Explica el uso productivo de las tecnologías en los negocios, mediante un cuestionario."
+    ]
+   ],
+   "evidencias": [
+    [
+     "Conocimiento",
+     "Práctica escrita «El servicio de reparación de computadoras» sobre el proyecto."
+    ],
+    [
+     "Producto",
+     "Documento escrito del proyecto grupal sobre el emprendimiento en su campo."
+    ],
+    [
+     "Producto",
+     "Presentación en PowerPoint del proyecto grupal sobre el emprendimiento en su campo."
+    ],
+    [
+     "Desempeño",
+     "Exposición oral del proyecto grupal sobre el emprendimiento en su campo."
+    ],
+    [
+     "Conocimiento",
+     "Cuestionario resuelto sobre el uso productivo de las tecnologías."
+    ]
+   ]
+  },
+  {
+   "numero": 2,
+   "texto": "2. Examinar el mercado y su entorno, aplicando herramientas de recolección de información para la identificación de oportunidades de negocio, según las nuevas tendencias.",
+   "saberes": [
+    [
+     1,
+     "Mercado"
+    ],
+    [
+     2,
+     "Concepto."
+    ],
+    [
+     2,
+     "Funcionamiento del mercado y tendencias innovadoras."
+    ],
+    [
+     2,
+     "Análisis del entorno."
+    ],
+    [
+     2,
+     "Oportunidades de negocios."
+    ],
+    [
+     2,
+     "Necesidades sociales."
+    ],
+    [
+     2,
+     "Problemáticas."
+    ],
+    [
+     2,
+     "Herramientas para detectar necesidades."
+    ],
+    [
+     2,
+     "Detección del mercado y clientes potenciales."
+    ],
+    [
+     2,
+     "El cliente como elemento clave."
+    ]
+   ],
+   "estrategias": [
+    [
+     "D",
+     "Explica el mercado, su entorno y sus clientes, mediante la exposición con PowerPoint."
+    ],
+    [
+     "E",
+     "Analiza una problemática y la herramienta para detectar su necesidad, mediante un cartel."
+    ],
+    [
+     "E",
+     "Identifica la oportunidad de negocio e interpreta sus clientes potenciales en el cartel."
+    ],
+    [
+     "E",
+     "Explica ante la clase la oportunidad de negocio detectada, mediante la técnica de la exposición oral del cartel."
+    ],
+    [
+     "E",
+     "Interpreta los resultados de una encuesta sobre clientes potenciales, mediante el estudio de casos."
+    ],
+    [
+     "E",
+     "Analiza el mercado y los clientes potenciales de un negocio con una encuesta, mediante el proyecto grupal."
+    ],
+    [
+     "E",
+     "Caracteriza el funcionamiento del mercado y sus tendencias, mediante un cuestionario."
+    ]
+   ],
+   "evidencias": [
+    [
+     "Producto",
+     "Cartel sobre una oportunidad de negocio detectada a partir de una problemática («Cartel de una oportunidad»)."
+    ],
+    [
+     "Desempeño",
+     "Exposición oral del cartel sobre la oportunidad de negocio detectada."
+    ],
+    [
+     "Conocimiento",
+     "Práctica escrita sobre la interpretación de una encuesta («Las clases de repaso»)."
+    ],
+    [
+     "Producto",
+     "Documento escrito del proyecto grupal sobre el mercado de su negocio."
+    ],
+    [
+     "Producto",
+     "Presentación en PowerPoint del proyecto grupal sobre el mercado de su negocio."
+    ],
+    [
+     "Desempeño",
+     "Exposición oral del proyecto grupal sobre el mercado de su negocio."
+    ],
+    [
+     "Conocimiento",
+     "Cuestionario resuelto sobre el funcionamiento del mercado y su dinámica."
+    ]
+   ]
+  },
+  {
+   "numero": 3,
+   "texto": "3. Utilizar técnicas creativas que permitan la generación de ideas de negocio innovadoras, brindando soluciones a las necesidades detectadas en los clientes potenciales.",
+   "saberes": [
+    [
+     1,
+     "Generación de ideas empresariales:"
+    ],
+    [
+     2,
+     "Concepto."
+    ],
+    [
+     2,
+     "Fuentes."
+    ],
+    [
+     2,
+     "Propósito."
+    ],
+    [
+     3,
+     "Necesidad de una idea."
+    ],
+    [
+     3,
+     "Respuesta a las necesidades del mercado."
+    ],
+    [
+     3,
+     "Cambios en la moda y los requisitos."
+    ],
+    [
+     3,
+     "Mantenerse a la cabeza de la competencia."
+    ],
+    [
+     3,
+     "Tecnología."
+    ],
+    [
+     1,
+     "Técnicas para generar ideas empresariales:"
+    ],
+    [
+     2,
+     "Características, utilidad y beneficios."
+    ],
+    [
+     2,
+     "Herramientas que apoyan el proceso de selección del mejor producto."
+    ],
+    [
+     2,
+     "Diseño de una idea de negocio innovadora"
+    ]
+   ],
+   "estrategias": [
+    [
+     "D",
+     "Explica la generación de ideas empresariales y sus técnicas, mediante la exposición con PowerPoint."
+    ],
+    [
+     "E",
+     "Aplica la técnica SCAMPER a un caso para generar ideas de negocio que resuelvan necesidades."
+    ],
+    [
+     "E",
+     "Aplica una técnica creativa y una herramienta de selección a ideas de negocio, mediante el proyecto grupal."
+    ],
+    [
+     "E",
+     "Determina fuentes de ideas y herramientas para seleccionarlas, mediante un cuestionario."
+    ]
+   ],
+   "evidencias": [
+    [
+     "Conocimiento",
+     "Práctica escrita sobre la técnica SCAMPER («La barbería»)."
+    ],
+    [
+     "Producto",
+     "Documento escrito del proyecto grupal sobre la generación de su idea."
+    ],
+    [
+     "Producto",
+     "Presentación en PowerPoint del proyecto grupal sobre la generación de su idea."
+    ],
+    [
+     "Desempeño",
+     "Exposición oral del proyecto grupal sobre la generación de su idea."
+    ],
+    [
+     "Conocimiento",
+     "Cuestionario resuelto sobre las fuentes y la selección de ideas."
+    ]
+   ]
+  },
+  {
+   "numero": 4,
+   "texto": "4. Proponer soluciones creativas e innovadoras a necesidades y oportunidades del mercado.",
+   "saberes": [
+    [
+     1,
+     "Creatividad e Innovación:"
+    ],
+    [
+     2,
+     "Concepto."
+    ],
+    [
+     2,
+     "Importancia."
+    ],
+    [
+     2,
+     "El proceso de la creatividad y la habilidad de pensar creativamente."
+    ],
+    [
+     2,
+     "Innovación y su proceso."
+    ],
+    [
+     2,
+     "Tipos de innovación y cómo diferenciarlos."
+    ]
+   ],
+   "estrategias": [
+    [
+     "D",
+     "Explica la creatividad, la innovación y sus tipos, mediante la exposición con PowerPoint."
+    ],
+    [
+     "E",
+     "Clasifica innovaciones por tipo y alcance, mediante la técnica de las cuatro esquinas."
+    ],
+    [
+     "E",
+     "Identifica una innovación de un negocio de su entorno cotidiano, explicando su tipo y si es incremental o radical, en un cierre individual escrito."
+    ],
+    [
+     "E",
+     "Formula una solución innovadora a una necesidad del colegio, mediante la técnica de la lluvia de ideas."
+    ],
+    [
+     "E",
+     "Identifica la creatividad y el tipo de innovación de su idea de negocio, mediante el proyecto grupal."
+    ],
+    [
+     "E",
+     "Identifica la importancia de la creatividad y la innovación, mediante un cuestionario."
+    ]
+   ],
+   "evidencias": [
+    [
+     "Desempeño",
+     "Participación en las rondas de las cuatro esquinas sobre los tipos de innovación («Cuatro esquinas»)."
+    ],
+    [
+     "Conocimiento",
+     "Cierre individual escrito sobre una innovación observada en un negocio del entorno."
+    ],
+    [
+     "Conocimiento",
+     "Práctica escrita sobre una propuesta de solución innovadora («La soda»)."
+    ],
+    [
+     "Producto",
+     "Documento escrito del proyecto grupal sobre la innovación de su idea."
+    ],
+    [
+     "Producto",
+     "Presentación en PowerPoint del proyecto grupal sobre la innovación de su idea."
+    ],
+    [
+     "Desempeño",
+     "Exposición oral del proyecto grupal sobre la innovación de su idea."
+    ],
+    [
+     "Conocimiento",
+     "Cuestionario resuelto sobre la importancia de la creatividad y la innovación."
+    ]
+   ]
+  },
+  {
+   "numero": 5,
+   "texto": "5. Valorar el impacto social, económico y ambiental que generan las propuestas de proyectos de negocios sostenibles.",
+   "saberes": [
+    [
+     1,
+     "Desarrollo sostenible:"
+    ],
+    [
+     2,
+     "Concepto."
+    ],
+    [
+     2,
+     "Importancia."
+    ],
+    [
+     2,
+     "Elementos:"
+    ],
+    [
+     3,
+     "Social."
+    ],
+    [
+     3,
+     "Económico."
+    ],
+    [
+     3,
+     "Ambiental."
+    ],
+    [
+     2,
+     "Emprendimientos sostenibles."
+    ]
+   ],
+   "estrategias": [
+    [
+     "D",
+     "Explica el desarrollo sostenible y sus elementos, mediante la exposición con PowerPoint."
+    ],
+    [
+     "E",
+     "Aplica las tres erres a un caso y describe el elemento sostenible que beneficia cada acción."
+    ],
+    [
+     "E",
+     "Organiza el ciclo de los materiales de un negocio, mediante el mapa cognitivo de ciclos."
+    ],
+    [
+     "E",
+     "Discrimina los riesgos para la salud de un negocio y las medidas que los reducen, mediante el estudio de casos."
+    ],
+    [
+     "E",
+     "Discrimina el impacto de los negocios en el ambiente, mediante un cuestionario."
+    ]
+   ],
+   "evidencias": [
+    [
+     "Conocimiento",
+     "Práctica escrita sobre las tres erres y el ciclo de los materiales («La pizzería»)."
+    ],
+    [
+     "Conocimiento",
+     "Práctica escrita sobre los riesgos para la salud de un negocio («El salón de belleza»)."
+    ],
+    [
+     "Conocimiento",
+     "Cuestionario resuelto sobre el impacto de los negocios en el ambiente."
+    ]
+   ]
+  }
+ ]
+}

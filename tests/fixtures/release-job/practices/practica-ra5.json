@@ -1,0 +1,132 @@
+{
+ "numero": 1,
+ "ra": 5,
+ "unidad": "Oportunidades de negocios",
+ "resultado": "Valorar el impacto social, económico y ambiental que generan las propuestas de proyectos de negocios sostenibles.",
+ "colegio": "Nombre del colegio",
+ "docente": "Nombre del docente",
+ "escudo": null,
+ "titulo": "La pizzería",
+ "instrucciones": [],
+ "indicaciones": [
+  "Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará de forma formativa.",
+  "Trabajo individual: lea con atención el caso y las indicaciones de cada parte, y resuelva las dos partes en esta hoja con lápiz o lapicero.",
+  "Material de apoyo: la antología de la unidad y los apuntes de clase."
+ ],
+ "partes": [
+  {
+   "titulo": "Parte 1 – Las tres erres",
+   "items": [
+    {
+     "id": "1.1.",
+     "pregunta": "Lea el caso y escriba una acción para la pizzería en cada una de las tres erres.",
+     "tabla": {
+      "encabezados": [
+       "Erre",
+       "Acción para la pizzería"
+      ],
+      "filas": [
+       [
+        "Reducir"
+       ],
+       [
+        "Reutilizar"
+       ],
+       [
+        "Reciclar"
+       ]
+      ],
+      "anchos": [
+       1.4,
+       5.5
+      ],
+      "alto_fila": 0.6,
+      "escribe": {
+       "Acción para la pizzería": "frase"
+      }
+     },
+     "respuesta": "Reducir: dar la bolsa plástica, los sobres de salsa y las servilletas solo cuando el cliente los pide. Reutilizar: usar la masa sobrante en buen estado para hacer palitos de ajo que se venden al día siguiente. Reciclar: separar las cajas limpias, las latas y las botellas para un centro de acopio, y entregar el aceite usado a un gestor autorizado. Otras acciones son válidas si cumplen su erre y se refieren a los datos del caso.",
+     "aspecto": "Acciones de las tres erres",
+     "rubrica": [
+      "Escribe correctamente las 3 acciones, una que cumple cada erre.",
+      "Escribe correctamente 1 o 2 de las 3 acciones.",
+      "No escribe ninguna acción o todas son erróneas."
+     ]
+    },
+    {
+     "id": "1.2.",
+     "pregunta": "Para cada una de sus tres acciones, escriba el elemento del desarrollo sostenible (social, económico o ambiental) que más beneficia y por qué.",
+     "lineas": 6,
+     "aspecto": "Elemento y razón de cada acción",
+     "rubrica": [
+      "Indica correctamente el elemento y una razón en las 3 acciones.",
+      "Indica correctamente el elemento y una razón en 1 o 2 de las 3 acciones.",
+      "No indica el elemento ni la razón de ninguna acción o todas son erróneas."
+     ],
+     "respuesta": "Reducir bolsas, sobres y servilletas: elemento ambiental, porque la pizzería genera menos residuos de plástico y papel con cada uno de sus pedidos (también se acepta económico, porque compra menos de esos materiales). Reutilizar la masa sobrante: elemento económico, porque obtiene ingresos nuevos de unos 3 kilos diarios de masa que ya había pagado y que hoy bota (también se acepta social si se propone donar la comida en buen estado a personas que la necesitan). Reciclar cajas, latas, botellas y aceite: elemento ambiental, porque esos materiales se transforman en lugar de llenar el relleno sanitario, y el aceite deja de contaminar el agua del desagüe. Otro elemento es válido si la razón lo explica con la acción."
+    }
+   ],
+   "caso": "Una pizzería vende unas 60 pizzas al día: unas 40 son para llevar o para entrega a domicilio en moto, y el resto se come en el local. Sus clientes son sobre todo familias y grupos de estudiantes que hacen sus pedidos por mensaje. Cada pizza para llevar sale en una caja de cartón que le cuesta ₡250, y cada pedido lleva además sobres de salsa, servilletas y una bolsa plástica. En la cocina usa unos 10 litros de aceite por semana para freír alitas y papas, y al cerrar le sobran unos 3 kilos de masa e ingredientes. En el local vende unas 40 bebidas al día en latas y botellas plásticas. Hoy todo se bota junto en las mismas bolsas que recoge el camión municipal, y el aceite usado se tira por el desagüe del fregadero. La dueña gasta cada mes ₡300 000 solo en cajas, y algunos clientes le han preguntado si la pizzería recicla."
+  },
+  {
+   "titulo": "Parte 2 – El ciclo de los materiales",
+   "items": [
+    {
+     "id": "2.1.",
+     "pregunta": "Con los datos del caso, complete el ciclo para que los materiales que bota la pizzería vuelvan a usarse; del recuadro 5 se vuelve al 1.",
+     "tabla": {
+      "encabezados": [
+       "Recuadro",
+       "Pregunta guía",
+       "Su respuesta"
+      ],
+      "filas": [
+       [
+        "1. Se separan",
+        "¿Cómo se separan los residuos?"
+       ],
+       [
+        "2. Se transforman",
+        "¿En qué se convierte cada uno?"
+       ],
+       [
+        "3. Se aprovechan",
+        "¿Quién los aprovecha?"
+       ],
+       [
+        "4. Se usan más",
+        "¿Qué se puede usar varias veces?"
+       ],
+       [
+        "5. Vuelven al ciclo",
+        "¿Cómo regresan a la pizzería?"
+       ]
+      ],
+      "anchos": [
+       1.75,
+       2.75,
+       2.4
+      ],
+      "alto_fila": 0.6,
+      "escribe": {
+       "Su respuesta": "frase"
+      }
+     },
+     "aspecto": "Ciclo de los materiales",
+     "rubrica": [
+      "Completa correctamente los 5 recuadros, en el orden del ciclo.",
+      "Completa correctamente de 1 a 4 de los 5 recuadros.",
+      "No completa ningún recuadro o todos son erróneos."
+     ],
+     "respuesta": [
+      "Se separan: la pizzería pone recipientes distintos para cartón limpio, latas y botellas, restos de comida y aceite usado, este último en un estañón cerrado, en lugar de botar todo junto y de tirar el aceite por el desagüe.",
+      "Se transforman: el cartón, las latas y las botellas se reciclan para hacer materiales nuevos; los restos de masa e ingredientes se convierten en abono; el aceite usado lo transforma un gestor autorizado.",
+      "Se aprovechan: el centro de acopio recibe el cartón, las latas y las botellas; el gestor autorizado recibe el aceite; una huerta o un vivero cercano usa el abono.",
+      "Se usan más tiempo: la pizzería guarda sus ingredientes en recipientes reutilizables y ofrece bebidas en envases retornables que se lavan y se vuelven a llenar.",
+      "Vuelven al ciclo: el cartón reciclado regresa como cajas nuevas que la pizzería compra, y el abono sirve para sembrar albahaca u orégano que vuelven a las pizzas; así el residuo de un día se convierte en materia prima de otro. Otra respuesta es válida si los materiales del caso vuelven a usarse y sigue el orden del ciclo."
+     ]
+    }
+   ]
+  }
+ ]
+}

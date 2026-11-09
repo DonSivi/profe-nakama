@@ -1,0 +1,275 @@
+{
+ "colegio": "Nombre del colegio",
+ "escudo": null,
+ "docente": "Nombre del docente",
+ "especialidad": "Configuración y soporte a redes de comunicación y sistemas operativos",
+ "subarea": "Emprendimiento e innovación aplicada a la configuración y soporte a redes de comunicación y sistemas operativos",
+ "nivel": "Undécimo",
+ "unidad": "Oportunidades de negocios",
+ "total": 30,
+ "paginas": 6,
+ "partes": [
+  {
+   "tipo": "seleccion",
+   "instrumento": "Selección de respuesta",
+   "instruccion": "Lea cada enunciado y marque con una X, dentro del paréntesis, la única opción correcta.",
+   "items": [
+    {
+     "ra": 1,
+     "pregunta": "Rasgo del emprendimiento por el que se invierte tiempo y dinero sin garantía de éxito:",
+     "opciones": [
+      "Exige organización.",
+      "Implica riesgo.",
+      "Genera valor."
+     ],
+     "correcta": 1
+    },
+    {
+     "ra": 1,
+     "pregunta": "Una joven que no encuentra empleo y empieza a vender empanadas para generar ingresos muestra un emprendimiento por:",
+     "opciones": [
+      "Necesidad.",
+      "Oportunidad.",
+      "Tradición."
+     ],
+     "correcta": 0
+    },
+    {
+     "ra": 1,
+     "pregunta": "Elemento de un proyecto que responde a la pregunta «¿Qué exige la ley para operar?»:",
+     "opciones": [
+      "Estudio del mercado.",
+      "Análisis integral.",
+      "Trámites administrativos y legales."
+     ],
+     "correcta": 2
+    },
+    {
+     "ra": 2,
+     "pregunta": "Si muchas personas buscan un producto y hay poco disponible, su precio tiende a:",
+     "opciones": [
+      "Bajar.",
+      "Subir.",
+      "Quedarse igual siempre."
+     ],
+     "correcta": 1
+    },
+    {
+     "ra": 2,
+     "pregunta": "El alza de la gasolina, que encarece los envíos, es un factor del macroentorno:",
+     "opciones": [
+      "Económico.",
+      "Tecnológico.",
+      "Social y cultural."
+     ],
+     "correcta": 0
+    },
+    {
+     "ra": 2,
+     "pregunta": "En la FODA de un taller de bicicletas, «poco manejo de redes sociales» es una:",
+     "opciones": [
+      "Oportunidad.",
+      "Amenaza.",
+      "Debilidad."
+     ],
+     "correcta": 2
+    },
+    {
+     "ra": 2,
+     "pregunta": "Dividir a los clientes por edad, ingreso u ocupación es un criterio de segmentación:",
+     "opciones": [
+      "Conductual.",
+      "Demográfico.",
+      "Psicográfico."
+     ],
+     "correcta": 1
+    },
+    {
+     "ra": 3,
+     "pregunta": "¿Cuál de las siguientes frases expresa una idea empresarial y no solo un deseo?",
+     "opciones": [
+      "Me gustaría tener un negocio propio algún día.",
+      "Quisiera ganar dinero vendiendo algo de comida.",
+      "Vender almuerzos saludables a estudiantes, con pedido diario."
+     ],
+     "correcta": 2
+    },
+    {
+     "ra": 3,
+     "pregunta": "Una estudiante escucha que en la parada del bus muchas personas se quejan de no tener dónde cargar el teléfono. La idea que surge de esa situación proviene de la fuente:",
+     "opciones": [
+      "Quejas y problemas.",
+      "Habilidades y pasatiempos.",
+      "Negocios existentes."
+     ],
+     "correcta": 0
+    },
+    {
+     "ra": 3,
+     "pregunta": "Como los productos y servicios tienen un ciclo de vida, un negocio necesita generar ideas en forma continua, por ejemplo, para:",
+     "opciones": [
+      "Renovar su oferta cuando bajan las ventas.",
+      "Mantener siempre los mismos productos.",
+      "Esperar a que el cliente pida algo nuevo."
+     ],
+     "correcta": 0
+    },
+    {
+     "ra": 3,
+     "pregunta": "En la técnica SCAMPER, la pregunta «¿Qué se puede unir?» corresponde a la acción:",
+     "opciones": [
+      "Sustituir.",
+      "Adaptar.",
+      "Combinar."
+     ],
+     "correcta": 2
+    },
+    {
+     "ra": 3,
+     "pregunta": "En los seis sombreros para pensar, el sombrero que analiza los riesgos y las dificultades de una idea es el:",
+     "opciones": [
+      "Negro.",
+      "Rojo.",
+      "Verde."
+     ],
+     "correcta": 0
+    },
+    {
+     "ra": 4,
+     "pregunta": "La diferencia principal entre la creatividad y la innovación consiste en que la innovación, a diferencia de la creatividad:",
+     "opciones": [
+      "Ocurre solo en el pensamiento.",
+      "Lleva las ideas a la práctica y alguien la adopta.",
+      "Se evalúa solo por su originalidad."
+     ],
+     "correcta": 1
+    },
+    {
+     "ra": 4,
+     "pregunta": "Una academia de inglés deja de cobrar por clase y empieza a cobrar una suscripción mensual. Según lo que cambia, es una innovación:",
+     "opciones": [
+      "De proceso.",
+      "Organizacional.",
+      "De comercialización."
+     ],
+     "correcta": 2
+    },
+    {
+     "ra": 4,
+     "pregunta": "Una pulpería que empieza a ofrecer su refresco natural más vendido también en una versión sin azúcar muestra una innovación:",
+     "opciones": [
+      "Incremental.",
+      "Radical.",
+      "Por invención."
+     ],
+     "correcta": 0
+    }
+   ]
+  },
+  {
+   "tipo": "correspondencia",
+   "instrumento": "Correspondencia",
+   "ra": 1,
+   "instruccion": "Escriba dentro de cada paréntesis la letra de la descripción (columna B) que corresponde a cada fuente de financiamiento (columna A). Cada letra se usa una sola vez.",
+   "columnas": [
+    "Columna A (fuentes)",
+    "",
+    "Columna B (descripciones)"
+   ],
+   "filas": [
+    [
+     "1. Ahorros propios",
+     "A) Aporte que se gana por concurso en un programa de apoyo."
+    ],
+    [
+     "2. Familiares y amistades",
+     "B) Dinero propio que no genera deudas ni intereses."
+    ],
+    [
+     "3. Préstamo de banco o cooperativa",
+     "C) Aportan dinero y contactos a cambio de parte del negocio."
+    ],
+    [
+     "4. Capital semilla",
+     "D) Monto mayor con plan de pagos, garantías e intereses."
+    ],
+    [
+     "5. Inversionistas",
+     "E) Trámites mínimos; conviene acordar montos por escrito."
+    ]
+   ],
+   "respuesta": "1. B; 2. E; 3. D; 4. A; 5. C."
+  },
+  {
+   "tipo": "identificacion",
+   "instrumento": "Identificación",
+   "ra": 4,
+   "instruccion": "La figura muestra, en orden, las cuatro etapas del proceso creativo según Graham Wallas, cada una con su descripción. Escriba en la tabla el nombre de la etapa que corresponde a cada número.",
+   "imagen": "exam/proceso-creativo.png",
+   "ancho": 4.2,
+   "respuestas": [
+    "Preparación",
+    "Incubación",
+    "Iluminación",
+    "Verificación"
+   ]
+  },
+  {
+   "tipo": "ejercicios",
+   "instrumento": "Resolución de ejercicios",
+   "instruccion": "Resuelva cada ejercicio en el espacio indicado. Escriba el procedimiento completo; cada ejercicio se califica con la rúbrica que lo acompaña.",
+   "items": [
+    {
+     "ra": 2,
+     "puntos": 3,
+     "lineas": 12,
+     "enunciado": "Una persona que maneja una buseta quiere ofrecer transporte a los estudiantes de un colegio al que asisten hijos de 500 familias. Encuestó a 60 de esas familias y 42 respondieron que contratarían el servicio. Calcule: a) el porcentaje de familias encuestadas que contratarían el servicio; b) el mercado potencial, es decir, cuántas de las 500 familias contratarían el servicio si se mantiene ese porcentaje.",
+     "criterio": "Cálculo del porcentaje y del mercado potencial (2 resultados)",
+     "niveles": [
+      [
+       "Logrado",
+       3,
+       "Escribe el procedimiento y obtiene correctamente los 2 resultados: 70% y 350 familias."
+      ],
+      [
+       "En proceso",
+       2,
+       "Obtiene 1 de los 2 resultados correctos, o ambos resultados correctos sin procedimiento."
+      ],
+      [
+       "No logrado",
+       0,
+       "No obtiene ningún resultado correcto."
+      ]
+     ],
+     "respuesta": "a) 42 ÷ 60 = 0,70, es decir, 70% de las familias encuestadas. b) 500 × 0,70 = 350 familias forman el mercado potencial. Si el porcentaje de a) está errado, b) se acepta cuando multiplica correctamente 500 por ese porcentaje (arrastre del error)."
+    },
+    {
+     "ra": 3,
+     "puntos": 3,
+     "lineas": 12,
+     "enunciado": "Un grupo de estudiantes debe escoger qué producto vender en la feria del colegio y usa una matriz de evaluación ponderada. Las calificaciones van de 1 a 5, donde 5 es la mejor; en el costo de los materiales, 5 significa que cuesta poco. Los pesos son: demanda entre estudiantes 40%, costo de los materiales 30%, facilidad de preparación 20% y ganancia por unidad 10%. Las calificaciones, en ese mismo orden, son: batidos de frutas 5, 3, 4 y 4; pulseras tejidas 3, 5, 3 y 2; stickers personalizados 4, 2, 3 y 5. Calcule el total ponderado de cada producto y escriba cuál producto debe escoger el grupo.",
+     "criterio": "Totales ponderados y elección (4 elementos: 3 totales y la elección)",
+     "niveles": [
+      [
+       "Logrado",
+       3,
+       "Escribe el procedimiento y obtiene correctamente los 4 elementos: 4,10, 3,50, 3,30 y la elección de los batidos de frutas."
+      ],
+      [
+       "En proceso",
+       2,
+       "Obtiene de 1 a 3 de los 4 elementos correctos, o todos los elementos correctos sin procedimiento."
+      ],
+      [
+       "No logrado",
+       0,
+       "No obtiene ningún elemento correcto."
+      ]
+     ],
+     "respuesta": "Batidos de frutas: 5 × 0,40 + 3 × 0,30 + 4 × 0,20 + 4 × 0,10 = 2,00 + 0,90 + 0,80 + 0,40 = 4,10. Pulseras tejidas: 3 × 0,40 + 5 × 0,30 + 3 × 0,20 + 2 × 0,10 = 1,20 + 1,50 + 0,60 + 0,20 = 3,50. Stickers personalizados: 4 × 0,40 + 2 × 0,30 + 3 × 0,20 + 5 × 0,10 = 1,60 + 0,60 + 0,60 + 0,50 = 3,30. El grupo debe escoger los batidos de frutas, porque tienen el total ponderado más alto. Si un total está errado, la elección se acepta cuando corresponde al total más alto que obtuvo el estudiante (arrastre del error)."
+    }
+   ]
+  }
+ ]
+}

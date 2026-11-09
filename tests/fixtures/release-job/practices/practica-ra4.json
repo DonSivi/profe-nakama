@@ -1,0 +1,170 @@
+{
+ "numero": 1,
+ "ra": 4,
+ "unidad": "Oportunidades de negocios",
+ "resultado": "Proponer soluciones creativas e innovadoras a necesidades y oportunidades del mercado.",
+ "colegio": "Nombre del colegio",
+ "docente": "Nombre del docente",
+ "escudo": null,
+ "titulo": "Cuatro esquinas",
+ "instrucciones": [],
+ "indicaciones": [
+  "Entregue esta hoja a la docente al terminar la práctica.",
+  "Práctica de toda la clase, dirigida por la docente: en las partes 1 y 2 se mueve por el aula y anota su elección; la Parte 3 es individual.",
+  "En las partes 1 y 2 se califica la participación: no se pierden puntos por elegir una esquina o un lado distinto al esperado."
+ ],
+ "partes": [
+  {
+   "titulo": "Parte 1 – Ronda de las cuatro esquinas",
+   "items": [
+    {
+     "id": "1.1.",
+     "pregunta": "Cada esquina del aula es un tipo de innovación: 1 producto o servicio, 2 proceso, 3 comercialización y 4 organizacional. Por cada situación que lee la docente, camine a una esquina y anote su número.",
+     "tabla": {
+      "encabezados": [
+       "N.°",
+       "Situación",
+       "Esquina elegida"
+      ],
+      "filas": [
+       [
+        "1",
+        "Una panadería vende pan sin gluten para personas celíacas."
+       ],
+       [
+        "2",
+        "Un taller mecánico ordena su trabajo y cambia llantas más rápido."
+       ],
+       [
+        "3",
+        "Una floristería vende un plan mensual: un ramo semanal a domicilio."
+       ],
+       [
+        "4",
+        "Una clínica dental crea dos turnos y una encargada de las citas."
+       ],
+       [
+        "5",
+        "Una lavandería recoge y entrega la ropa en la casa del cliente."
+       ],
+       [
+        "6",
+        "Una zapatería aparta zapatos con un pago por teléfono."
+       ],
+       [
+        "7",
+        "Una carnicería empaca la carne al vacío para que dure más."
+       ]
+      ],
+      "anchos": [
+       0.45,
+       4.85,
+       1.6
+      ],
+      "escribe": {
+       "Esquina elegida": "letra"
+      }
+     },
+     "aspecto": "Participación en la ronda de las cuatro esquinas",
+     "rubrica": [
+      "Participa correctamente en las 7 situaciones: camina a una esquina y anota su elección.",
+      "Participa correctamente en 1 a 6 de las 7 situaciones.",
+      "No participa en ninguna de las 7 situaciones."
+     ],
+     "respuesta": [
+      "1 (Producto o servicio): cambia lo que recibe el cliente, un pan nuevo.",
+      "2 (Proceso): cambia la forma de hacer el trabajo, que ahora es más rápida.",
+      "3 (Comercialización): cambia la forma de vender y cobrar, por un plan mensual; también se acepta producto o servicio, porque la entrega semanal a domicilio es un servicio nuevo para el cliente.",
+      "4 (Organizacional): cambia la forma de organizar el trabajo y las responsabilidades.",
+      "1 (Producto o servicio): el cliente recibe un servicio nuevo, la recogida y entrega a domicilio; también se acepta proceso, porque cambia la forma de entregar la ropa.",
+      "3 (Comercialización): cambia la forma de vender y cobrar.",
+      "1 (Producto o servicio): la carne que recibe el cliente dura más días; también se acepta proceso, porque cambia la forma de empacar."
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Parte 2 – Ronda de incremental o radical",
+   "items": [
+    {
+     "id": "2.1.",
+     "pregunta": "Un lado del aula es «incremental» y el otro es «radical». Por cada situación que lee la docente, camine a un lado y anote I si eligió incremental o R si eligió radical.",
+     "tabla": {
+      "encabezados": [
+       "N.°",
+       "Situación",
+       "Lado elegido"
+      ],
+      "filas": [
+       [
+        "1",
+        "Una soda agrega una versión vegetariana de su casado."
+       ],
+       [
+        "2",
+        "Una biblioteca presta libros electrónicos para leer en el teléfono."
+       ],
+       [
+        "3",
+        "Un supermercado cambia las bolsas plásticas por bolsas de tela."
+       ],
+       [
+        "4",
+        "Una empresa de transporte entrega paquetes con drones en zonas de difícil acceso."
+       ]
+      ],
+      "anchos": [
+       0.45,
+       4.85,
+       1.6
+      ],
+      "escribe": {
+       "Lado elegido": "letra"
+      }
+     },
+     "aspecto": "Participación en la ronda de incremental o radical",
+     "rubrica": [
+      "Participa correctamente en las 4 situaciones: camina a un lado y anota su elección.",
+      "Participa correctamente en 1 a 3 de las 4 situaciones.",
+      "No participa en ninguna de las 4 situaciones."
+     ],
+     "respuesta": [
+      "I (Incremental): es una mejora pequeña de un plato que ya existía.",
+      "R (Radical): cambia de forma profunda cómo se presta el servicio, porque el lector ya no necesita ir al local; también se acepta incremental, si se explica que la biblioteca sigue prestando libros y solo agrega una forma nueva de leerlos.",
+      "I (Incremental): es una mejora pequeña de algo que ya existía, la bolsa.",
+      "R (Radical): transforma la forma de entregar los paquetes y exige más inversión y tiempo."
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Parte 3 – Cierre individual",
+   "items": [
+    {
+     "id": "3.1.",
+     "pregunta": "Escriba una innovación que haya visto en un negocio, de qué tipo es según lo que cambió y por qué.",
+     "lineas": 4,
+     "aspecto": "Innovación y su tipo",
+     "rubrica": [
+      "Escribe correctamente los 3 elementos: una innovación de un negocio, su tipo y una razón que explique qué cambió.",
+      "Escribe correctamente 1 o 2 de los 3 elementos.",
+      "No escribe ninguno de los 3 elementos o todos son erróneos."
+     ],
+     "respuesta": "Modelo: una pizzería empezó a ofrecer pizzas con masa de coliflor. Es de producto o servicio, porque cambió lo que recibe el cliente: una pizza nueva. Criterios: la innovación debe ser un cambio real en un negocio; el tipo es correcto si responde a qué cambió (lo que recibe el cliente: producto o servicio; la forma de hacer o entregar: proceso; la forma de presentar, promocionar, distribuir o cobrar: comercialización; la forma de organizar el trabajo o las relaciones con otras organizaciones: organizacional), y la razón debe nombrar ese cambio."
+    },
+    {
+     "id": "3.2.",
+     "pregunta": "¿La innovación que escribió en 3.1 es incremental o radical? Explique por qué.",
+     "lineas": 3,
+     "aspecto": "Incremental o radical",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: si es incremental o radical y una razón que lo explique.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Modelo: es incremental, porque es una mejora pequeña de algo que ya existía, la pizza. Criterios: es incremental si mejora de forma pequeña y gradual algo que ya existía; es radical si cambia de forma profunda lo que existía o transforma un mercado. La razón debe explicar cuánto cambió."
+    }
+   ]
+  }
+ ]
+}

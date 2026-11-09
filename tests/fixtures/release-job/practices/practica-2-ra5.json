@@ -1,0 +1,95 @@
+{
+ "numero": 2,
+ "ra": 5,
+ "unidad": "Oportunidades de negocios",
+ "resultado": "Valorar el impacto social, económico y ambiental que generan las propuestas de proyectos de negocios sostenibles.",
+ "colegio": "Nombre del colegio",
+ "docente": "Nombre del docente",
+ "escudo": null,
+ "titulo": "El salón de belleza",
+ "encabezado": "Práctica 2 – RA5",
+ "instrucciones": [],
+ "indicaciones": [
+  "Entregue la actividad en la fecha y hora establecidas; si la entrega después, se revisará de forma formativa.",
+  "Trabajo individual.",
+  "Lea el caso antes de responder; responda en las líneas de cada punto.",
+  "Base sus respuestas en los datos del caso.",
+  "Material de apoyo: la antología de la unidad y los apuntes de clase."
+ ],
+ "caso": "Un salón de belleza de barrio atiende unas 25 personas al día con tres estilistas. Hace alisados con un producto de olor muy fuerte que irrita los ojos, pero el local tiene una sola ventana y la mantienen cerrada para no perder el frío del aire acondicionado. Las estilistas aplican tintes sin guantes porque dicen que les estorban: dos tienen las manos irritadas y una tose con frecuencia. La semana pasada, una clienta salió con el cuero cabelludo enrojecido después de un tinte; nadie le preguntó antes si tenía alergias. Al cerrar, los restos de tinte se echan al lavatorio y los envases a la basura común. Los vecinos se quejan del olor que sale del local.",
+ "partes": [
+  {
+   "titulo": "Parte 1 – Riesgos para la salud",
+   "items": [
+    {
+     "id": "1.1.",
+     "pregunta": "Según el caso, escriba dos riesgos para la salud de las estilistas y la causa de cada uno.",
+     "lineas": 2,
+     "aspecto": "Riesgos para quienes trabajan",
+     "rubrica": [
+      "Escribe correctamente los 2 riesgos con su causa, tomados del caso.",
+      "Escribe correctamente 1 de los 2 riesgos con su causa.",
+      "No escribe ningún riesgo o todos son erróneos porque no se relacionan con el caso."
+     ],
+     "respuesta": [
+      "Irritación de la piel de las manos, causada por aplicar tintes sin guantes.",
+      "Problemas respiratorios (la tos) e irritación de los ojos, causados por los vapores del alisado en un local cerrado y sin ventilación."
+     ]
+    },
+    {
+     "id": "1.2.",
+     "pregunta": "Según el caso, escriba un riesgo para la salud de la clientela y uno para la comunidad vecina.",
+     "lineas": 2,
+     "aspecto": "Riesgos para clientes y comunidad",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: un riesgo para la clientela y uno para la comunidad.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Clientela: reacciones alérgicas o irritación del cuero cabelludo por tintes aplicados sin preguntar por alergias; también respirar los vapores del alisado mientras esperan. Comunidad: los olores y vapores que salen del local, y los restos de tinte echados al lavatorio, que contaminan el agua (residuos peligrosos)."
+    }
+   ]
+  },
+  {
+   "titulo": "Parte 2 – Medidas para reducir los riesgos",
+   "items": [
+    {
+     "id": "2.1.",
+     "pregunta": "Proponga una medida concreta para proteger la salud de las estilistas y otra para proteger a la clientela.",
+     "lineas": 2,
+     "aspecto": "Medidas para trabajadores y clientes",
+     "rubrica": [
+      "Escribe correctamente las 2 medidas: una para las estilistas y una para la clientela, ambas posibles en el salón.",
+      "Escribe correctamente 1 de las 2 medidas.",
+      "No escribe ninguna medida o ambas son erróneas porque no reducen un riesgo del caso."
+     ],
+     "respuesta": "Estilistas: usar guantes y mascarilla (equipo de protección) y ventilar el local, abriendo la ventana o instalando un extractor mientras se hacen alisados. Clientela: preguntar por alergias y hacer una prueba del tinte en una pequeña zona de la piel antes de aplicarlo; también es válido cambiar a productos menos tóxicos o capacitar al personal en su uso seguro."
+    },
+    {
+     "id": "2.2.",
+     "pregunta": "Escriba qué debería hacer el salón con los restos de tinte y sus envases, y a quién protege esa medida.",
+     "lineas": 2,
+     "aspecto": "Manejo de residuos peligrosos",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: qué hacer con los residuos y a quién protege.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "No echarlos al lavatorio ni a la basura común: separarlos y entregarlos a un gestor autorizado de residuos, como pide la Ley para la Gestión Integral de Residuos, n.° 8839. Protege a la comunidad y al ambiente, porque evita que sustancias tóxicas lleguen al agua y al suelo."
+    },
+    {
+     "id": "2.3.",
+     "pregunta": "Explique una razón por la que cuidar la salud de las personas también le conviene al negocio.",
+     "lineas": 2,
+     "aspecto": "Conveniencia para el negocio",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: una razón y su efecto en el negocio.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Ejemplos válidos: evita multas u órdenes de cierre del Ministerio de Salud por los vertidos o las quejas de los vecinos; evita perder clientela, porque una mala experiencia como la de la clienta con el cuero cabelludo enrojecido se comparte en redes sociales en pocas horas; las estilistas sanas no se incapacitan y el salón puede seguir atendiendo."
+    }
+   ]
+  }
+ ]
+}

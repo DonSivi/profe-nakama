@@ -1,0 +1,175 @@
+{
+ "unidad": "Oportunidades de negocios",
+ "colegio": "Nombre del colegio",
+ "docente": "Nombre del docente",
+ "escudo": null,
+ "indicaciones": [
+  "Trabajo en grupos, según la cantidad de integrantes que indique la persona docente.",
+  "Lean con atención las indicaciones de cada parte antes de empezar."
+ ],
+ "partes": [
+  {
+   "tipo": "investigacion",
+   "titulo": "Investigación",
+   "intro": "En esta parte el grupo investiga qué se necesita para emprender un negocio de {campo}, cómo es su mercado y cómo convertir una necesidad real en una idea de negocio innovadora. Usen fuentes confiables e indíquenlas en el documento escrito y en la presentación en PowerPoint. Las respuestas a estas preguntas son el contenido del documento escrito de la Parte 2 y de la presentación de la Parte 3.",
+   "preguntas": [
+    {
+     "titulo": "Emprendimiento",
+     "items": [
+      "¿Qué características y habilidades necesita una persona emprendedora para iniciar un negocio de {campo}?",
+      "¿Qué trámites administrativos y legales y qué fuentes de financiamiento requeriría un negocio de {campo}?",
+      "¿Qué tecnologías podría usar de forma productiva un negocio de {campo}? Den al menos dos ejemplos."
+     ]
+    },
+    {
+     "titulo": "Mercado",
+     "items": [
+      "¿Quiénes son los clientes potenciales de un negocio de {campo} y qué necesidades suyas no están bien atendidas?",
+      "¿Qué fortalezas, oportunidades, debilidades y amenazas presenta un negocio de {campo}?",
+      "Apliquen una encuesta breve a 5 personas para detectar qué necesitan de un negocio de {campo}. ¿Qué encontraron? Incluyan las preguntas de la encuesta."
+     ]
+    },
+    {
+     "titulo": "Generación de ideas empresariales",
+     "items": [
+      "¿De qué fuentes pueden surgir ideas de negocio relacionadas con {campo}?"
+     ]
+    },
+    {
+     "titulo": "Técnicas para generar ideas empresariales",
+     "items": [
+      "Apliquen una técnica para generar ideas vista en clase y propongan al menos 3 ideas para un negocio de {campo}. ¿Cuál eligen y con qué herramienta de selección la eligieron?"
+     ]
+    },
+    {
+     "titulo": "Creatividad e Innovación",
+     "items": [
+      "¿Qué hace creativa la idea elegida y qué tipo de innovación representa?"
+     ]
+    }
+   ]
+  },
+  {
+   "tipo": "documento",
+   "titulo": "Documento escrito",
+   "intro": "En esta parte el grupo organiza en un documento escrito lo que investigó en la Parte 1 y presenta su idea de negocio. El documento reúne las respuestas a las nueve preguntas guía en tres secciones y es la base de la presentación de la Parte 3.",
+   "secciones": [
+    {
+     "titulo": "Estructura",
+     "texto": "El documento tiene una portada con el tema, el número del grupo y los nombres de los integrantes; las tres secciones que se describen abajo; una conclusión del grupo y la lista de las fuentes confiables consultadas."
+    },
+    {
+     "titulo": "Sección 1. El emprendimiento y el mercado",
+     "texto": "Respuestas a las preguntas guía 1 a 6, con los resultados de la encuesta."
+    },
+    {
+     "titulo": "Sección 2. La idea de negocio y cómo la generaron",
+     "texto": "Respuestas a las preguntas guía 7 y 8: las fuentes de ideas, la técnica aplicada, las ideas propuestas y la idea elegida."
+    },
+    {
+     "titulo": "Sección 3. La creatividad y la innovación de la propuesta",
+     "texto": "Respuesta a la pregunta guía 9."
+    }
+   ]
+  },
+  {
+   "tipo": "presentacion",
+   "titulo": "Presentación",
+   "intro": "En esta parte el grupo presenta a la clase su investigación y su idea de negocio. La presentación en PowerPoint es el apoyo visual; la exposición oral es el momento de demostrar que el grupo comprende su tema.",
+   "secciones": [
+    {
+     "titulo": "La presentación en PowerPoint",
+     "texto": "Debe tener una portada con el tema, el número del grupo y los nombres de los integrantes; las tres secciones del documento escrito y la idea de negocio elegida; poco texto por diapositiva, con imágenes relacionadas con el tema, y una diapositiva final con las fuentes consultadas."
+    },
+    {
+     "titulo": "La exposición",
+     "texto": "Todos los integrantes exponen una parte y la explican con sus propias palabras, sin leer las diapositivas. La exposición dura 10 minutos."
+    }
+   ]
+  }
+ ],
+ "rubrica": [
+  {
+   "aspecto": "Investigación",
+   "rubrica": [
+    "Responde correctamente las 9 preguntas guía, incluida la encuesta a 5 personas.",
+    "Responde correctamente entre 1 y 8 preguntas guía.",
+    "No responde ninguna pregunta o todas son incorrectas."
+   ]
+  },
+  {
+   "aspecto": "Documento escrito",
+   "rubrica": [
+    "Incluye correctamente los 4 elementos: portada, las 3 secciones, conclusión y lista de fuentes confiables.",
+    "Incluye correctamente de 1 a 3 de los 4 elementos.",
+    "No entrega el documento o no incluye correctamente ninguno de los 4 elementos."
+   ]
+  },
+  {
+   "aspecto": "Presentación en PowerPoint",
+   "rubrica": [
+    "Presenta correctamente los 4 elementos: las 3 secciones del documento, la idea elegida, poco texto con imágenes relacionadas y las fuentes.",
+    "Presenta correctamente de 1 a 3 de los 4 elementos.",
+    "No presenta PowerPoint o no presenta correctamente ninguno de los 4 elementos."
+   ]
+  },
+  {
+   "aspecto": "Exposición oral",
+   "rubrica": [
+    "Explican con sus propias palabras, sin leer las diapositivas, y respetan el tiempo asignado.",
+    "Cumplen solo una de las dos condiciones.",
+    "No cumplen ninguna de las dos."
+   ]
+  },
+  {
+   "aspecto": "Participación del grupo",
+   "rubrica": [
+    "Todos los integrantes exponen una parte.",
+    "Expone al menos un integrante, pero no todos.",
+    "Ningún integrante expone."
+   ]
+  }
+ ],
+ "grupos": [
+  {
+   "numero": 1,
+   "tema": "Meriendas saludables y económicas",
+   "campo": "meriendas saludables y económicas",
+   "descripcion": "Un negocio que prepara y vende meriendas saludables a bajo precio."
+  },
+  {
+   "numero": 2,
+   "tema": "Guardería diurna para perros",
+   "campo": "guardería diurna para perros",
+   "descripcion": "Un negocio que cuida perros durante el día en un local propio, con alimentación, paseo y juego."
+  },
+  {
+   "numero": 3,
+   "tema": "Estampado de camisetas personalizadas",
+   "campo": "estampado de camisetas personalizadas",
+   "descripcion": "Un negocio que diseña e imprime camisetas con los diseños, nombres o logotipos que se le piden."
+  },
+  {
+   "numero": 4,
+   "tema": "Lavado de autos a domicilio",
+   "campo": "lavado de autos a domicilio",
+   "descripcion": "Un negocio que lava y limpia por dentro los vehículos en el lugar donde están estacionados."
+  },
+  {
+   "numero": 5,
+   "tema": "Repostería por encargo",
+   "campo": "repostería por encargo",
+   "descripcion": "Un negocio que elabora queques y postres personalizados para cumpleaños y celebraciones, que se piden por redes sociales."
+  }
+ ],
+ "distribucion": {
+  "integrantes": [
+   3,
+   3,
+   3,
+   3,
+   4
+  ],
+  "seccion": 16
+ }
+}

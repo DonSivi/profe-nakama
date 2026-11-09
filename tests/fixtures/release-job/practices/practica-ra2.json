@@ -1,0 +1,191 @@
+{
+ "numero": 1,
+ "ra": 2,
+ "unidad": "Oportunidades de negocios",
+ "resultado": "Examinar el mercado y su entorno, aplicando herramientas de recolección de información para la identificación de oportunidades de negocio, según las nuevas tendencias.",
+ "colegio": "Nombre del colegio",
+ "docente": "Nombre del docente",
+ "escudo": null,
+ "titulo": "Cartel de una oportunidad",
+ "instrucciones": [],
+ "indicaciones": [
+  "Entregue el cartel en la fecha y hora establecidas; si lo entrega después, se revisará de forma formativa.",
+  "Trabajo en grupos de 2 integrantes; la docente asigna a cada grupo una de las problemáticas de la Parte 1.",
+  "Materiales por grupo: un pliego de cartulina o de papel periódico y marcadores.",
+  "Escriban en el cartel con letra grande, un recuadro para cada punto de la Parte 1.",
+  "Lea con atención las indicaciones de cada parte antes de responder.",
+  "Material de apoyo: la antología de la unidad y los apuntes de clase."
+ ],
+ "partes": [
+  {
+   "titulo": "Parte 1 – Elaboración del cartel",
+   "items": [
+    {
+     "id": "1.1.",
+     "pregunta": "Lean la problemática que la docente asignó a su grupo. Para cada recuadro de los puntos 1.2 a 1.6, escriban primero un borrador en las líneas y luego pásenlo al cartel.",
+     "lista": [
+      "Personas adultas mayores que no saben pedir citas ni pagar servicios en línea.",
+      "Estudiantes cuya conexión en casa se cae por las tardes y no pueden hacer tareas.",
+      "Oficinas cuyas computadoras se vuelven lentas porque nadie les da mantenimiento.",
+      "Familias que instalaron cámaras y no saben configurarlas para verlas en el teléfono.",
+      "Profesionales que guardan sus documentos sin respaldos y ya perdieron información.",
+      "Una asociación comunal con computadoras donadas que nadie revisa ni instala.",
+      "Negocios que quieren vender por internet y no saben recibir pagos digitales.",
+      "Comercios que anotan las ventas en cuadernos y no saben cuánto ganan cada mes."
+     ],
+     "lineas": 2,
+     "rubrica_grupos": [],
+     "respuesta": "Cada grupo trabaja una problemática. Lo que sigue es un modelo para la problemática 1; otras respuestas son válidas si cumplen lo pedido.",
+     "rotulo_lineas": "Escriban la problemática que se les asignó:"
+    },
+    {
+     "id": "1.2.",
+     "pregunta": "**Recuadro 1 – La problemática.** Describan la problemática respondiendo las cuatro preguntas: qué ocurre, a quién afecta, con qué frecuencia sucede y qué consecuencias tiene.",
+     "lineas": 3,
+     "aspecto": "Recuadro 1: la problemática",
+     "rubrica": [
+      "Responde correctamente las 4 preguntas: qué ocurre, a quién afecta, con qué frecuencia y qué consecuencias tiene.",
+      "Responde correctamente de 1 a 3 de las 4 preguntas.",
+      "No responde ninguna de las 4 preguntas o todas son erróneas."
+     ],
+     "respuesta": "Qué ocurre: no saben pedir citas ni pagar servicios en línea. A quién afecta: a personas adultas mayores. Frecuencia: varias veces al mes. Consecuencias: dependen de un familiar, pierden citas o pagan tarde."
+    },
+    {
+     "id": "1.3.",
+     "pregunta": "**Recuadro 2 – La necesidad.** Escriban la necesidad que hay detrás de la problemática y el nivel de la pirámide de Maslow al que pertenece.",
+     "lineas": 2,
+     "aspecto": "Recuadro 2: la necesidad",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: la necesidad y su nivel de la pirámide de Maslow.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Aprender a usar el teléfono para hacer trámites en línea; nivel 2, Seguridad (salud y pagos al día). Se acepta otro nivel si el grupo lo explica con la tabla de la antología."
+    },
+    {
+     "id": "1.4.",
+     "pregunta": "**Recuadro 3 – La herramienta.** Elijan una herramienta para detectar necesidades (observación, encuesta, entrevista, grupo focal o fuentes secundarias) y escriban por qué sirve para confirmar esta necesidad.",
+     "lineas": 2,
+     "aspecto": "Recuadro 3: la herramienta",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: una herramienta y por qué sirve para confirmar la necesidad.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Entrevista: permite conocer por qué no hacen los trámites y qué dificultades tienen. También vale la encuesta, para contar cuántas personas viven el problema."
+    },
+    {
+     "id": "1.5.",
+     "pregunta": "**Recuadro 4 – Los clientes potenciales.** Escriban quiénes serían sus clientes potenciales: quiénes tienen la necesidad, por qué podrían pagar la solución y cómo los alcanzarían.",
+     "lineas": 2,
+     "aspecto": "Recuadro 4: los clientes potenciales",
+     "rubrica": [
+      "Escribe correctamente los 3 elementos: quiénes tienen la necesidad, por qué podrían pagar y cómo los alcanzarían.",
+      "Escribe correctamente 1 o 2 de los 3 elementos.",
+      "No escribe ninguno de los 3 elementos o todos son erróneos."
+     ],
+     "respuesta": "Personas adultas mayores con la necesidad; pagarían una tarifa baja por sesión, o sus familiares; se alcanzan con avisos en la comunidad y mensajes a sus familiares."
+    },
+    {
+     "id": "1.6.",
+     "pregunta": "**Recuadro 5 – La oportunidad.** Escriban el servicio que proponen y dos criterios de la antología que muestran que es una oportunidad de negocio.",
+     "lineas": 2,
+     "aspecto": "Recuadro 5: la oportunidad",
+     "rubrica": [
+      "Escribe correctamente los 3 elementos: el servicio y dos criterios de una oportunidad de negocio.",
+      "Escribe correctamente 1 o 2 de los 3 elementos.",
+      "No escribe ninguno de los 3 elementos o todos son erróneos."
+     ],
+     "respuesta": "Sesiones cortas para enseñar a pedir citas y pagar servicios desde el teléfono. Criterios: existe una necesidad real; es el momento adecuado, porque cada vez más trámites son en línea. Valen también los otros cuatro criterios de la antología."
+    }
+   ]
+  },
+  {
+   "titulo": "Parte 2 – Presentación del cartel",
+   "items": [
+    {
+     "id": "2.1.",
+     "pregunta": "Presenten el cartel frente a la clase en un minuto como máximo. Expliquen los cinco recuadros; los 2 integrantes participan en la presentación.",
+     "rubrica_grupos": [
+      {
+       "aspecto": "Recuadros presentados",
+       "rubrica": [
+        "Explica correctamente los 5 recuadros del cartel.",
+        "Explica correctamente de 1 a 4 de los 5 recuadros.",
+        "No explica ningún recuadro o todas las explicaciones son erróneas."
+       ]
+      },
+      {
+       "aspecto": "Participación",
+       "rubrica": [
+        "Los 2 integrantes participan correctamente en la presentación.",
+        "Participa 1 de los 2 integrantes.",
+        "Ningún integrante presenta el cartel."
+       ]
+      }
+     ],
+     "respuesta": "Cada grupo explica sus cinco recuadros en un minuto, con la participación de sus 2 integrantes.",
+     "sin_escritura": true
+    }
+   ]
+  }
+ ],
+ "respuestas_por_problematica": [
+  {
+   "1. Problemática": "Qué: no hacen citas ni pagos en línea. A quién: adultas mayores. Frecuencia: varias veces al mes. Consecuencias: dependen de un familiar.",
+   "2. Necesidad": "Hacer trámites en línea con el teléfono. Nivel 2, Seguridad (salud y pagos al día).",
+   "3. Herramienta": "Entrevista: permite conocer por qué no hacen los trámites y qué les cuesta.",
+   "4. Clientes potenciales": "Adultas mayores; pagarían una tarifa baja, o sus familiares; avisos en la comunidad.",
+   "5. Oportunidad": "Sesiones para enseñar trámites en el teléfono. Criterios: necesidad real; momento adecuado (más trámites en línea)."
+  },
+  {
+   "1. Problemática": "Qué: la conexión se cae. A quién: estudiantes. Frecuencia: casi a diario, por las tardes. Consecuencias: no terminan tareas.",
+   "2. Necesidad": "Una conexión estable para estudiar. Nivel 5, Autorrealización (estudiar y alcanzar metas).",
+   "3. Herramienta": "Encuesta: permite contar cuántas familias tienen la falla y a qué horas.",
+   "4. Clientes potenciales": "Familias con estudiantes; pagarían porque las tareas dependen de la red; avisos y mensajería.",
+   "5. Oportunidad": "Mejorar la red de la casa. Criterios: necesidad real; se cuenta con los recursos (formación en redes)."
+  },
+  {
+   "1. Problemática": "Qué: computadoras lentas que fallan. A quién: oficinas. Frecuencia: cada vez más. Consecuencias: pierden tiempo y equipos.",
+   "2. Necesidad": "Mantener los equipos funcionando. Nivel 2, Seguridad (estabilidad del trabajo y del ingreso).",
+   "3. Herramienta": "Observación: muestra cómo usan los equipos y cuánto tiempo pierden.",
+   "4. Clientes potenciales": "Oficinas sin técnico; pagarían porque un equipo detenido para el trabajo; visitas y correo.",
+   "5. Oportunidad": "Mantenimiento preventivo mensual. Criterios: clientes que pagarían; algo distinto (prevenir)."
+  },
+  {
+   "1. Problemática": "Qué: no logran ver las cámaras en el teléfono. A quién: familias con cámaras. Frecuencia: cada vez que revisan su casa. Consecuencias: las cámaras no sirven.",
+   "2. Necesidad": "Vigilar y proteger la casa. Nivel 2, Seguridad.",
+   "3. Herramienta": "Entrevista: permite saber qué paso de la configuración no logran hacer.",
+   "4. Clientes potenciales": "Familias con cámaras sin configurar; pagarían porque ya invirtieron; tiendas de cámaras y redes sociales.",
+   "5. Oportunidad": "Configurar las cámaras y enseñar a verlas. Criterios: necesidad real; momento adecuado (hogares conectados)."
+  },
+  {
+   "1. Problemática": "Qué: no tienen respaldos. A quién: profesionales independientes. Frecuencia: riesgo diario; algunos ya perdieron datos. Consecuencias: pierden trabajos y facturas.",
+   "2. Necesidad": "Proteger su información de trabajo. Nivel 2, Seguridad.",
+   "3. Herramienta": "Encuesta: permite contar cuántos no tienen respaldos y cuántos perdieron datos.",
+   "4. Clientes potenciales": "Profesionales sin respaldos; pagarían porque perder datos les cuesta ingresos; redes sociales y recomendaciones.",
+   "5. Oportunidad": "Respaldo automático y recuperación. Criterios: clientes dispuestos a pagar; momento adecuado (protección de datos)."
+  },
+  {
+   "1. Problemática": "Qué: equipos donados sin revisar ni instalar. A quién: la asociación y la comunidad. Frecuencia: sin uso desde que llegaron. Consecuencias: no se aprovechan.",
+   "2. Necesidad": "Acceso de la comunidad a computadoras e internet. Nivel 3, Sociales o de afiliación.",
+   "3. Herramienta": "Observación: muestra el estado de los equipos y qué falta para instalarlos.",
+   "4. Clientes potenciales": "Asociaciones que reciben donaciones; pagarían con sus fondos o programas de apoyo; en sus reuniones.",
+   "5. Oportunidad": "Revisar e instalar equipos donados. Criterios: necesidad real; se cuenta con los recursos (formación técnica)."
+  },
+  {
+   "1. Problemática": "Qué: no saben recibir pagos digitales. A quién: negocios que venden en línea. Frecuencia: en cada venta en línea. Consecuencias: pierden ventas y clientes.",
+   "2. Necesidad": "Vender y cobrar por internet. Nivel 2, Seguridad (un ingreso seguro).",
+   "3. Herramienta": "Grupo focal: reúne a varios dueños para conversar sobre sus dificultades al vender en línea.",
+   "4. Clientes potenciales": "Negocios que quieren vender en línea; pagarían para vender más; visitas y redes sociales.",
+   "5. Oportunidad": "Configurar pagos digitales y un catálogo. Criterios: momento adecuado (comercio electrónico); clientes que pagarían."
+  },
+  {
+   "1. Problemática": "Qué: anotan ventas en cuadernos. A quién: dueños de comercios. Frecuencia: cada mes, al hacer cuentas. Consecuencias: deciden sin datos y pierden dinero.",
+   "2. Necesidad": "Controlar los ingresos y las ganancias. Nivel 2, Seguridad (un ingreso seguro).",
+   "3. Herramienta": "Entrevista: permite conocer cómo llevan las cuentas y qué información les falta.",
+   "4. Clientes potenciales": "Comercios que anotan en papel; pagarían para no perder dinero; visitándolos.",
+   "5. Oportunidad": "Hoja de cálculo para registrar ventas y enseñar a usarla. Criterios: necesidad real; algo distinto al cuaderno."
+  }
+ ]
+}

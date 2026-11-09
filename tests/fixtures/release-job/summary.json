@@ -1,0 +1,568 @@
+{
+ "unidad": "Oportunidades de negocios",
+ "resultados": [
+  {
+   "numero": 1,
+   "texto": "Explicar las características esenciales e importancia del emprendimiento haciendo un uso productivo de las tecnologías.",
+   "bloques": [
+    {
+     "h2": "1. Emprendimiento"
+    },
+    {
+     "p": "El **emprendimiento** es la iniciativa de una persona o un grupo que identifica una oportunidad o una necesidad y organiza recursos (conocimiento, tiempo, dinero, contactos y herramientas) para convertirla en un proyecto que genera valor para otras personas, asumiendo el riesgo de que el resultado no sea el esperado. Una idea que permanece en un cuaderno no es todavía un emprendimiento: lo es cuando alguien la pone a prueba con clientes reales, aprende de la respuesta y la ajusta."
+    },
+    {
+     "p": "Todo emprendimiento parte de una oportunidad, genera valor, implica riesgo, exige organización, busca innovar y aprende y se ajusta. Según su motivación, un **emprendimiento por necesidad** nace para generar ingresos cuando no se encuentra empleo o no alcanza; uno **por oportunidad** surge al detectar una necesidad del mercado; y uno **social** se propone resolver un problema de la comunidad. El **espíritu emprendedor** es la actitud que impulsa a buscar oportunidades, proponer mejoras y actuar para concretarlas; cuando se ejerce dentro de una organización existente se habla de **intraemprendimiento**. Fomentarlo es importante para la persona, porque desarrolla autonomía y confianza; para la economía, porque genera empleos y estimula la competencia; y para la sociedad, porque produce soluciones a problemas cotidianos."
+    },
+    {
+     "p": "La **cultura emprendedora** es la forma de pensar y actuar de un grupo que valora la iniciativa, la creatividad y la búsqueda de soluciones. Se reconoce por la iniciativa y la proactividad, la valoración de la creatividad, la tolerancia al riesgo y el aprendizaje del error, la colaboración, la perseverancia y la ética. No se hereda: la construyen la familia, los centros educativos, las empresas y el Estado."
+    },
+    {
+     "p": "Quien emprende necesita **habilidades**, capacidades que se desarrollan con práctica (creatividad, comunicación, liderazgo, toma de decisiones, planificación, perseverancia y manejo de las tecnologías digitales), y asume **responsabilidades** ante los clientes, las personas colaboradoras, el Estado, la comunidad y el ambiente, y el propio negocio. Algunas son obligaciones legales, como pagar impuestos o asegurar a quienes trabajan; otras son compromisos éticos, como informar con honestidad o tratar con confidencialidad los datos de los clientes, y ambas pesan en la reputación del negocio."
+    },
+    {
+     "p": "En el **proyecto de vida**, el plan que una persona construye para orientar su futuro, ser emprendedor es una actitud: buscar oportunidades, prepararse para aprovecharlas y responsabilizarse de las propias decisiones, se trabaje para una empresa o en un negocio propio. Esta actitud amplía las alternativas de trabajo, fortalece la capacidad de adaptación y favorece la independencia económica."
+    },
+    {
+     "p": "Antes de invertir tiempo y dinero conviene examinar cinco elementos que se relacionan entre sí:"
+    },
+    {
+     "table": {
+      "title": "Elementos a tomar en cuenta al emprender un proyecto",
+      "head": [
+       "Elemento",
+       "Pregunta",
+       "Qué revisa"
+      ],
+      "rows": [
+       [
+        "Justificación",
+        "¿Por qué y para quién?",
+        "El problema que atiende, a quién beneficia, qué lo hace diferente y por qué el equipo puede realizarlo, con hechos observables"
+       ],
+       [
+        "Estudio del mercado",
+        "¿Quién compraría y a qué precio?",
+        "Los clientes, la competencia y el precio, para confirmar que existe demanda antes de invertir"
+       ],
+       [
+        "Trámites administrativos y legales",
+        "¿Qué exige la ley para operar?",
+        "Los permisos e inscripciones ante instituciones públicas que formalizan el negocio"
+       ],
+       [
+        "Fuentes de financiamiento",
+        "¿De dónde sale el dinero?",
+        "Fuentes internas, como los ahorros propios, y externas, como préstamos, capital semilla o inversionistas"
+       ],
+       [
+        "Análisis integral",
+        "¿Es viable al unir todo?",
+        "Si el proyecto puede realizarse y sostenerse; lleva a seguir adelante, ajustarlo o descartarlo"
+       ]
+      ],
+      "fractions": [
+       0.27,
+       0.25,
+       0.48
+      ]
+     }
+    },
+    {
+     "p": "El uso de las tecnologías es **productivo** cuando ayuda a lograr un objetivo concreto del negocio: ahorrar tiempo, reducir errores, llegar a más clientes, tomar mejores decisiones o proteger la información. No lo es cuando se adopta una herramienta solo porque está de moda, cuando distrae del trabajo o cuando cuesta más de lo que aporta. Las tecnologías apoyan la comunicación, la presencia digital, las ventas y los pagos, la administración, la información en la nube y la seguridad, y ayudan a generar y probar ideas: observar, consultar, probar y ajustar. Por ejemplo, una panadería que pasó sus pedidos de un cuaderno a un formulario en línea dejó de perder encargos y supo qué productos se pedían más cada día."
+    },
+    {
+     "callout": [
+      "Idea clave",
+      "El criterio para adoptar una tecnología no es su novedad, sino el valor que aporta al negocio."
+     ]
+    }
+   ],
+   "fuente": {
+    "1": "4b979773404f"
+   }
+  },
+  {
+   "numero": 2,
+   "texto": "Examinar el mercado y su entorno, aplicando herramientas de recolección de información para la identificación de oportunidades de negocio, según las nuevas tendencias.",
+   "bloques": [
+    {
+     "h2": "2. Mercado"
+    },
+    {
+     "p": "El **mercado** es el conjunto de personas u organizaciones que tienen una necesidad y pueden pagar por satisfacerla (la **demanda**), junto con quienes ofrecen productos o servicios para atenderla (la **oferta**), en un espacio físico o digital donde se realiza el intercambio. Sus elementos son la demanda, la oferta, el producto o servicio, el precio y el espacio de intercambio. Según quién compra, puede ser **de consumo** o **empresarial**; según lo que se intercambia, de **bienes** o de **servicios**; según el alcance, local, nacional o internacional; y según el medio, presencial o digital."
+    },
+    {
+     "p": "El mercado funciona por la **ley de la oferta y la demanda**: cuando muchas personas buscan un producto y hay poco disponible, el precio tiende a subir; cuando sobra producto, tiende a bajar. También influyen la competencia, los gustos y hábitos, los ingresos y las regulaciones. Una **tendencia** es un cambio en la forma de comprar, vender o consumir que se mantiene durante años, como el comercio electrónico, los pagos digitales, los servicios por suscripción o el trabajo remoto; abre oportunidades a quien la detecta a tiempo."
+    },
+    {
+     "p": "El **entorno** es el conjunto de factores externos que influyen en el negocio. El **microentorno** reúne a los clientes, los competidores, los proveedores y los intermediarios; el **macroentorno**, los factores político y legal, económico, social y cultural, tecnológico y ambiental. La **matriz FODA** reúne las fortalezas y debilidades internas del proyecto con las oportunidades y amenazas externas del entorno."
+    },
+    {
+     "p": "Una **oportunidad de negocio** es una situación del mercado o del entorno que permite ofrecer un producto o servicio con posibilidades de ser comprado y de generar ganancias. La idea nace en la mente de quien emprende; la oportunidad existe afuera, en personas con una necesidad no resuelta que están dispuestas a pagar por una solución. Una **necesidad** es la sensación de carencia de algo importante para el bienestar, y el **deseo**, la forma concreta de satisfacerla. En la pirámide de Maslow, las **necesidades sociales** son las de pertenencia; en sentido amplio, también lo son las que comparte una comunidad, como la salud, la educación o el acceso a internet."
+    },
+    {
+     "p": "Una **problemática** es un conjunto de problemas relacionados que afectan a un grupo de personas, a una organización o a una comunidad. Conviene distinguir el **problema** de sus **síntomas**: «internet está lento» es un síntoma, y su causa puede ser un enrutador antiguo o un plan insuficiente. Una problemática bien descrita responde qué ocurre, a quién afecta, con qué frecuencia sucede y qué consecuencias tiene."
+    },
+    {
+     "p": "Para detectar necesidades se recolecta información **primaria**, obtenida directamente de las personas, o **secundaria**, ya reunida por otras personas o instituciones:"
+    },
+    {
+     "table": {
+      "title": "Herramientas para detectar necesidades",
+      "head": [
+       "Herramienta",
+       "Cómo se aplica",
+       "Ventaja"
+      ],
+      "rows": [
+       [
+        "Observación",
+        "Se mira cómo actúan las personas en una situación real",
+        "Muestra lo que hacen, no solo lo que dicen"
+       ],
+       [
+        "Encuesta",
+        "Cuestionario con preguntas cerradas a muchas personas",
+        "Reúne muchas respuestas rápido"
+       ],
+       [
+        "Entrevista",
+        "Conversación con una guía de preguntas abiertas",
+        "Permite conocer razones y detalles"
+       ],
+       [
+        "Grupo focal",
+        "Grupo pequeño que conversa guiado por una persona moderadora",
+        "Las ideas de unos estimulan las de otros"
+       ],
+       [
+        "Fuentes secundarias",
+        "Estadísticas, estudios, noticias y comentarios publicados",
+        "Es rápida y de bajo costo"
+       ]
+      ],
+      "fractions": [
+       0.22,
+       0.43,
+       0.35
+      ]
+     }
+    },
+    {
+     "p": "Las preguntas deben ser claras y breves, preguntar una sola cosa cada vez, no sugerir la respuesta y referirse a hechos concretos. Interpretar los resultados es pasar de los números a decisiones: si 26 de 40 comercios encuestados tienen fallas de red semanales (65%) y la mitad de ellos pagaría una cuota mensual, hay una necesidad dispuesta a convertirse en compra."
+    },
+    {
+     "p": "Para delimitar el mercado se distinguen el **mercado total**, el **mercado potencial** y el **mercado meta**, que se elige con la **segmentación** geográfica, demográfica, psicográfica o conductual. Un **cliente potencial** tiene la necesidad, puede pagar y es alcanzable, pero todavía no ha comprado."
+    },
+    {
+     "p": "El **cliente** es el elemento clave del mercado: sin clientes no hay ventas, y además indica qué necesita, evalúa la calidad de lo que recibe y atrae o aleja a otros compradores. Un negocio centrado en el cliente organiza sus decisiones alrededor de él, y su relación es un ciclo: atraer, atender, satisfacer, fidelizar y recomendar. Conservar a un cliente suele costar menos que conseguir uno nuevo: un comercio que paga ₡25 000 por mes de mantenimiento durante dos años aporta ₡600 000 al negocio."
+    }
+   ],
+   "fuente": {
+    "2": "ad45df438d04"
+   }
+  },
+  {
+   "numero": 3,
+   "texto": "Utilizar técnicas creativas que permitan la generación de ideas de negocio innovadoras, brindando soluciones a las necesidades detectadas en los clientes potenciales.",
+   "bloques": [
+    {
+     "h2": "3. Generación de ideas empresariales"
+    },
+    {
+     "p": "Una **idea empresarial** es la propuesta inicial de un producto o servicio que busca satisfacer una necesidad o resolver un problema de un grupo de clientes, y que puede convertirse en un negocio capaz de generar ingresos. A diferencia de un deseo, indica qué se ofrece, a quién y de qué manera se cobraría. Una buena idea es **clara**, **útil**, **realizable**, tiene un **elemento diferenciador** y es **rentable**. Sus **fuentes** son la experiencia propia, las habilidades y pasatiempos, las quejas y problemas, la observación del entorno, los negocios existentes, y los medios e internet."
+    },
+    {
+     "callout": [
+      "Idea clave",
+      "Se generan ideas empresariales para iniciar un negocio, responder a necesidades del mercado, adaptarse a los cambios de la moda y los requisitos, mantenerse delante de la competencia y aprovechar la tecnología."
+     ]
+    },
+    {
+     "h2": "4. Técnicas para generar ideas empresariales"
+    },
+    {
+     "p": "Las **técnicas para generar ideas** son procedimientos ordenados que estimulan el pensamiento y permiten que un grupo produzca muchas propuestas en poco tiempo. Cuatro técnicas muy utilizadas son las siguientes:"
+    },
+    {
+     "table": {
+      "head": [
+       "Técnica",
+       "Características",
+       "Utilidad"
+      ],
+      "rows": [
+       [
+        "Lluvia de ideas",
+        "Grupal, oral, sin críticas y con tiempo limitado",
+        "Producir muchas ideas al iniciar"
+       ],
+       [
+        "Mapa mental",
+        "Gráfica, con un tema central y ramas",
+        "Explorar todas las partes de un tema"
+       ],
+       [
+        "SCAMPER",
+        "Siete preguntas sobre algo que ya existe: sustituir, combinar, adaptar, modificar, poner otros usos, eliminar y reordenar",
+        "Mejorar o transformar un producto o servicio"
+       ],
+       [
+        "Seis sombreros para pensar",
+        "Seis puntos de vista, uno a la vez",
+        "Analizar una idea en grupo sin discusiones"
+       ]
+      ],
+      "fractions": [
+       0.24,
+       0.46,
+       0.3
+      ]
+     }
+    },
+    {
+     "p": "Para elegir la mejor idea se aplica un **filtro inicial** de preguntas de «sí» o «no», una **matriz de evaluación ponderada** (criterios con pesos que suman 100%, calificaciones de 1 a 5 que se multiplican por el peso y se suman), una **matriz de impacto y esfuerzo** para decidir por dónde empezar y una **prueba con clientes**. La matriz no decide por el equipo: ordena la información para que la decisión sea razonada y pueda explicarse."
+    },
+    {
+     "p": "Una idea de negocio es **innovadora** cuando aporta algo nuevo o mejor que los clientes valoran; no exige inventar algo jamás visto. Su diseño sigue una secuencia:"
+    },
+    {
+     "steps": {
+      "label": "Paso",
+      "items": [
+       [
+        "Definir el problema y el cliente",
+        [
+         [
+          "",
+          "¿Qué necesidad se atiende y quién la tiene?"
+         ]
+        ]
+       ],
+       [
+        "Describir la solución",
+        [
+         [
+          "",
+          "¿Qué producto o servicio se ofrece y cómo funciona?"
+         ]
+        ]
+       ],
+       [
+        "Definir la propuesta de valor",
+        [
+         [
+          "",
+          "¿Por qué el cliente lo preferirá frente a otras opciones?"
+         ]
+        ]
+       ],
+       [
+        "Establecer cómo se entregará y se cobrará",
+        [
+         [
+          "",
+          "¿Por qué medio llega al cliente y cuánto pagará?"
+         ]
+        ]
+       ],
+       [
+        "Identificar los recursos necesarios",
+        [
+         [
+          "",
+          "¿Qué conocimientos, equipos y dinero se requieren?"
+         ]
+        ]
+       ],
+       [
+        "Probar y ajustar",
+        [
+         [
+          "",
+          "¿Qué opinan los primeros clientes y qué debe mejorarse?"
+         ]
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "p": "La **propuesta de valor** es el corazón de la idea: expresa en una o dos frases el beneficio principal que recibe el cliente y lo que hace diferente a la propuesta. No describe lo que el negocio hace, sino lo que el cliente gana; por eso debe ser concreta y comprobable, no una frase general que cualquier competidor podría decir:"
+    },
+    {
+     "versus": [
+      [
+       "Propuesta débil",
+       [
+        "«Somos expertos en redes»",
+        "«Servicio de calidad»",
+        "«Precios bajos»"
+       ]
+      ],
+      [
+       "Propuesta clara",
+       [
+        "«Wifi estable en toda su casa o le devolvemos el dinero»",
+        "«Su computadora lista en 24 horas»",
+        "«Mantenimiento mensual por menos que una reparación»"
+       ]
+      ]
+     ]
+    }
+   ],
+   "fuente": {
+    "3": "38727543a8dc",
+    "4": "9b9faebeaae0"
+   }
+  },
+  {
+   "numero": 4,
+   "texto": "Proponer soluciones creativas e innovadoras a necesidades y oportunidades del mercado.",
+   "bloques": [
+    {
+     "h2": "5. Creatividad e Innovación"
+    },
+    {
+     "p": "La **creatividad** es la capacidad de producir ideas, soluciones o formas de hacer las cosas que son nuevas y, a la vez, útiles para resolver un problema o aprovechar una oportunidad. La **innovación** es la introducción en la práctica de un producto, un servicio, un proceso o una forma de organizar o vender que es nueva o significativamente mejorada, y que genera valor para quien la usa y para quien la ofrece. No debe confundirse con la **invención**: inventar es crear algo que no existía; innovar es lograr que una novedad llegue a usarse y aporte valor."
+    },
+    {
+     "versus": [
+      [
+       "Creatividad",
+       [
+        "Genera ideas nuevas y útiles",
+        "Ocurre en el pensamiento",
+        "Puede quedarse en una propuesta",
+        "Se evalúa por su originalidad"
+       ]
+      ],
+      [
+       "Innovación",
+       [
+        "Lleva las ideas a la práctica",
+        "Ocurre en el mercado o en el trabajo",
+        "Debe ser adoptada por alguien",
+        "Se evalúa por el valor que genera"
+       ]
+      ]
+     ]
+    },
+    {
+     "p": "Ambas son importantes en la vida cotidiana, en los negocios y en la sociedad, porque permiten adaptarse a un mundo que cambia; además, las empresas valoran a quienes proponen mejoras y encuentran soluciones ante imprevistos. Un restaurante que reorganizó su cocina y pasó de servir un plato en 25 minutos a servirlo en 15 redujo la espera en un 40%, sin comprar ninguna máquina nueva."
+    },
+    {
+     "p": "Según Graham Wallas, el **proceso creativo** tiene cuatro etapas: **preparación**, en la que se estudia el problema; **incubación**, en la que se deja de pensar en él de forma consciente; **iluminación**, cuando aparece la idea; y **verificación**, en la que se prueba y se ajusta. Así, la dueña de un salón de belleza que anotó durante semanas por qué se cancelaban citas tuvo después la idea de enviar recordatorios, la probó un mes y redujo a la mitad las horas vacías. Pensar creativamente es una habilidad que se ejercita con **fluidez**, **flexibilidad**, **originalidad** y **elaboración**; sus obstáculos son el miedo a equivocarse, la costumbre y la crítica inmediata, y se superan en un ambiente donde se pueda proponer sin temor."
+    },
+    {
+     "p": "La innovación es un proceso: identificar la necesidad, generar ideas, seleccionar una, desarrollar un **prototipo** (una versión inicial y económica hecha para aprender), probar y ajustar, e implementar y evaluar. Si la prueba falla, se regresa a un paso previo, y la evaluación suele revelar nuevas necesidades, por lo que el proceso funciona como un ciclo de mejora continua."
+    },
+    {
+     "p": "Según **qué cambia**, la innovación puede ser de cuatro tipos:"
+    },
+    {
+     "table": {
+      "title": "Tipos de innovación según lo que cambia",
+      "head": [
+       "Tipo",
+       "Qué cambia",
+       "Ejemplo"
+      ],
+      "rows": [
+       [
+        "De producto o servicio",
+        "Lo que se ofrece al cliente",
+        "Una heladería que lanza helados sin azúcar"
+       ],
+       [
+        "De proceso",
+        "La forma de producir o de entregar",
+        "Una lavandería que rastrea cada prenda con etiquetas"
+       ],
+       [
+        "De comercialización",
+        "La forma de presentar, promocionar, distribuir o cobrar",
+        "Una librería que vende por suscripción mensual"
+       ],
+       [
+        "Organizacional",
+        "La forma de organizar el trabajo o las relaciones con otras organizaciones",
+        "Una clínica veterinaria con turnos rotativos para emergencias"
+       ]
+      ],
+      "fractions": [
+       0.24,
+       0.4,
+       0.36
+      ]
+     }
+    },
+    {
+     "p": "Según **cuánto cambia**, la innovación es **incremental** cuando mejora poco a poco algo que ya existe, con bajo riesgo, o **radical** cuando crea algo muy distinto o transforma un mercado, como los pagos con el teléfono. Para diferenciarlas se pregunta qué cambió y cuánto cambió:"
+    },
+    {
+     "table": {
+      "head": [
+       "Situación",
+       "¿Qué cambió?",
+       "¿Cuánto cambió?"
+      ],
+      "rows": [
+       [
+        "Un taller de costura empieza a tomar las medidas de sus clientes por videollamada",
+        "Proceso",
+        "Incremental"
+       ],
+       [
+        "Una ferretería permite pagar en cuotas sin intereses",
+        "Comercialización",
+        "Incremental"
+       ],
+       [
+        "Una empresa de transporte crea un servicio de buses que el usuario solicita desde una aplicación, sin rutas fijas",
+        "Servicio",
+        "Radical"
+       ],
+       [
+        "Un hotel forma equipos que resuelven las quejas sin esperar la aprobación de la gerencia",
+        "Organizacional",
+        "Incremental"
+       ],
+       [
+        "Una marca de bebidas lanza un envase que se puede comer",
+        "Producto",
+        "Radical"
+       ]
+      ],
+      "fractions": [
+       0.56,
+       0.22,
+       0.22
+      ]
+     }
+    },
+    {
+     "p": "Diferenciar los tipos de innovación sirve para ampliar la mirada: un negocio no tiene que limitarse a inventar un producto nuevo. Puede mejorar cómo produce, cómo vende o cómo se organiza, y muchas veces esas innovaciones son más baratas y rápidas de aplicar."
+    }
+   ],
+   "fuente": {
+    "5": "6318ed69e40d"
+   }
+  },
+  {
+   "numero": 5,
+   "texto": "Valorar el impacto social, económico y ambiental que generan las propuestas de proyectos de negocios sostenibles.",
+   "bloques": [
+    {
+     "h2": "6. Desarrollo sostenible"
+    },
+    {
+     "p": "Según el informe «Nuestro futuro común» (1987), el **desarrollo sostenible** es el que satisface las necesidades del presente sin comprometer la capacidad de las futuras generaciones para satisfacer las propias. La definición contiene dos ideas clave: las **necesidades** de vivir dignamente hoy y los **límites** de los recursos naturales. No significa detener la producción, sino crecer de una manera que pueda mantenerse en el tiempo. En 2015, las Naciones Unidas aprobaron la **Agenda 2030**, con 17 Objetivos de Desarrollo Sostenible (ODS)."
+    },
+    {
+     "p": "Es importante para las personas, porque protege su salud y sus recursos futuros; para los negocios, porque reduce costos, mejora la reputación y abre mercados de clientes que prefieren productos responsables; y para el planeta, porque disminuye la contaminación. Se apoya en tres elementos que deben atenderse al mismo tiempo:"
+    },
+    {
+     "table": {
+      "title": "Elementos del desarrollo sostenible",
+      "head": [
+       "Elemento",
+       "Pregunta que plantea",
+       "Ejemplo de buena práctica"
+      ],
+      "rows": [
+       [
+        "Social",
+        "¿Cómo afecta el negocio a las personas: trabajadores, clientes y comunidad?",
+        "Una empresa de limpieza que paga salarios justos y capacita a su personal en el uso seguro de productos químicos"
+       ],
+       [
+        "Económico",
+        "¿Puede el negocio sostenerse en el tiempo y generar beneficios de forma justa?",
+        "Una cooperativa de café que vende directamente y reparte mejor las ganancias entre sus asociados"
+       ],
+       [
+        "Ambiental",
+        "¿Qué recursos usa, qué residuos genera y cómo reduce sus daños?",
+        "Una imprenta que usa tintas de base agua y recicla el papel sobrante"
+       ]
+      ],
+      "fractions": [
+       0.2,
+       0.38,
+       0.42
+      ]
+     }
+    },
+    {
+     "p": "El elemento **social** abarca el bienestar de quienes trabajan en el negocio, que tienen derecho a un salario justo, a la seguridad social y a un trabajo seguro; de los clientes, que merecen productos seguros e información honesta; y de la comunidad. Incluye la **inclusión**, que ofrece oportunidades a quienes suelen tener menos acceso al empleo, y el cuidado de la **salud** ante sustancias o condiciones peligrosas."
+    },
+    {
+     "p": "El elemento **económico** busca que el negocio sea viable y rentable a largo plazo y que su riqueza se distribuya de forma justa: comprar a proveedores cercanos, pagar precios justos, cumplir las obligaciones tributarias y crear empleos formales. Muchas prácticas ambientales ahorran dinero: una lavandería que cambió lavadoras de 60 litros por carga por otras de 40 ahorra 600 litros de agua al día con 30 cargas, y 15 600 litros en un mes de 26 días."
+    },
+    {
+     "p": "El elemento **ambiental** se ocupa de los recursos que el negocio consume y de los residuos y contaminantes que devuelve. Usar equipos eficientes, planificar rutas de reparto más cortas y apagar lo que no se usa reduce a la vez el gasto y el aporte al cambio climático. Una regla útil es la de las **tres erres**: reducir lo que se consume y se desecha, reutilizar materiales y objetos, y reciclar lo que ya no puede usarse. La Ley para la Gestión Integral de Residuos, n.° 8839, obliga a separar los residuos y entregarlos a gestores autorizados, en especial los peligrosos y los aparatos electrónicos."
+    },
+    {
+     "p": "Un **emprendimiento sostenible** busca, desde su diseño, generar beneficios económicos y a la vez un impacto positivo, o al menos menor, en las personas y en el ambiente: el **triple impacto**. No tiene que dedicarse a un tema ecológico; lo que lo hace sostenible es la manera en que toma sus decisiones. Muchos se inspiran en la **economía circular**, en la que los materiales vuelven a usarse el mayor tiempo posible, en lugar de extraer, producir, usar y tirar, como la cafetería que entrega su borra de café a un vivero para preparar abono."
+    },
+    {
+     "p": "Para **valorar el impacto** de una propuesta se listan sus actividades, se identifica el impacto de cada una, se ubica su elemento y se propone una acción que lo mitigue o lo mejore. Así lo hizo un grupo que planeaba un servicio de comidas para eventos:"
+    },
+    {
+     "table": {
+      "title": "Valoración del impacto: servicio de comidas para eventos",
+      "head": [
+       "Actividad",
+       "Impacto",
+       "Elemento",
+       "Acción propuesta"
+      ],
+      "rows": [
+       [
+        "Preparar los alimentos",
+        "Desperdicio de comida",
+        "Ambiental y económico",
+        "Calcular porciones según invitados confirmados y donar excedentes en buen estado"
+       ],
+       [
+        "Servir en el evento",
+        "Platos y vasos desechables",
+        "Ambiental",
+        "Alquilar vajilla reutilizable o usar recipientes compostables"
+       ],
+       [
+        "Comprar ingredientes",
+        "Dinero que sale de la comunidad",
+        "Económico y social",
+        "Comprar a productores cercanos con precios justos"
+       ],
+       [
+        "Contratar personal",
+        "Empleo temporal sin seguro",
+        "Social",
+        "Contratar con póliza de riesgos del trabajo y pago puntual"
+       ],
+       [
+        "Limpiar la cocina",
+        "Grasas en el desagüe",
+        "Ambiental",
+        "Instalar una trampa de grasa y entregar el aceite usado a un gestor"
+       ]
+      ],
+      "fractions": [
+       0.2,
+       0.22,
+       0.2,
+       0.38
+      ]
+     }
+    }
+   ],
+   "fuente": {
+    "6": "da5819ea4e09"
+   }
+  }
+ ]
+}

@@ -1,0 +1,99 @@
+{
+ "numero": 2,
+ "ra": 4,
+ "unidad": "Oportunidades de negocios",
+ "resultado": "Proponer soluciones creativas e innovadoras a necesidades y oportunidades del mercado.",
+ "colegio": "Nombre del colegio",
+ "docente": "Nombre del docente",
+ "escudo": null,
+ "titulo": "La soda",
+ "encabezado": "Práctica 2 – RA4",
+ "instrucciones": [],
+ "indicaciones": [
+  "Entregue la actividad en la fecha y hora establecidas; si la entrega después, se revisará de forma formativa.",
+  "Trabajo individual.",
+  "Lea el caso antes de responder; responda en las líneas de cada punto.",
+  "En la Parte 1 escriba todas las ideas que se le ocurran, sin descartar ninguna; en esta parte no hay ideas malas.",
+  "Material de apoyo: la antología de la unidad y los apuntes de clase."
+ ],
+ "caso": "En un colegio de 300 estudiantes, la soda atiende a casi todos durante el recreo de 20 minutos. Atienden dos personas con una sola caja. Cada estudiante pide en el mostrador, espera que le calculen el total y paga casi siempre en efectivo; muchas veces falta cambio. El menú está escrito en una pizarra pequeña que desde la fila no se lee bien, así que la mayoría decide qué pedir cuando ya llegó al mostrador. Una estudiante midió su espera durante una semana: en promedio pasó 12 minutos en la fila y le quedaron 8 minutos para comer. La persona encargada de la soda dice que siempre ha funcionado así y que no tiene tiempo para cambios.",
+ "partes": [
+  {
+   "titulo": "Parte 1 – Lluvia de ideas",
+   "items": [
+    {
+     "id": "1.1.",
+     "pregunta": "Escriba al menos seis ideas para que el recreo alcance para hacer fila y comer. Puede proponer soluciones nuevas o mejoras a lo que ya existe.",
+     "lineas": 3,
+     "aspecto": "Cantidad de ideas (fluidez)",
+     "rubrica": [
+      "Escribe correctamente 6 ideas o más, distintas entre sí y relacionadas con el problema de la fila.",
+      "Escribe correctamente de 1 a 5 ideas distintas y relacionadas con el problema de la fila.",
+      "No escribe ninguna idea o todas son erróneas porque no se relacionan con el problema de la fila."
+     ],
+     "respuesta": [
+      "Respuesta abierta; vale toda idea relacionada con la fila. Ejemplos: apartar el pedido en la mañana con un formulario en línea",
+      "poner el menú con precios en un cartel grande a la vista de la fila",
+      "vender combos con precio redondo para no dar cambio",
+      "aceptar pago por transferencia desde el celular",
+      "abrir una fila solo para bebidas y productos empacados",
+      "vender fichas prepagadas que se canjean en el recreo."
+     ]
+    },
+    {
+     "id": "1.2.",
+     "pregunta": "Escoja cuál de sus ideas es la más original y explique por qué es poco común.",
+     "lineas": 2,
+     "aspecto": "Idea original y su razón",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: la idea más original y por qué es poco común.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Ejemplo: las fichas prepagadas que se compran antes de clases y se canjean en el recreo. Es poco común porque en una soda de colegio lo usual es pedir y pagar en el mismo momento; esta idea separa el pago de la entrega. Es válida otra idea si la razón explica qué la diferencia de lo que se hace de costumbre."
+    }
+   ]
+  },
+  {
+   "titulo": "Parte 2 – Propuesta de solución",
+   "items": [
+    {
+     "id": "2.1.",
+     "pregunta": "Elija una de sus ideas y redacte una propuesta breve: qué se cambia, a quién beneficia y cómo se podría probar en pequeño antes de aplicarla a todo el colegio.",
+     "lineas": 3,
+     "aspecto": "Propuesta: qué, a quién y prueba",
+     "rubrica": [
+      "Escribe correctamente los 3 elementos: qué se cambia, a quién beneficia y cómo se probaría en pequeño.",
+      "Escribe correctamente 1 o 2 de los 3 elementos.",
+      "No escribe ninguno de los 3 elementos o todos son erróneos."
+     ],
+     "respuesta": "Qué se cambia: los estudiantes apartan su pedido antes de las 9 de la mañana con un formulario en línea y en el recreo solo lo retiran y pagan. A quién beneficia: a los estudiantes, que esperan menos y tienen más tiempo para comer, y a la soda, que sabe de antemano cuánto preparar. Prueba en pequeño: aplicarlo una semana solo con una sección y comparar el tiempo de espera con los 12 minutos que se miden ahora. Es válida otra propuesta con los tres elementos, por ejemplo el cartel grande de menú probado durante una semana."
+    },
+    {
+     "id": "2.2.",
+     "pregunta": "Clasifique su propuesta: escriba qué tipo de innovación es (producto o servicio, proceso, comercialización u organizacional) y si es incremental o radical.",
+     "lineas": 2,
+     "aspecto": "Tipo de innovación",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: el tipo de innovación y si es incremental o radical.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Apartar el pedido con un formulario es de proceso, porque cambia la forma de entregar, e incremental, porque mejora algo que ya existe. Otras válidas: combos, fichas prepagadas o pago por transferencia son de comercialización (cambian la forma de cobrar), igual que el cartel de menú (forma de presentar); una segunda fila atendida por otra persona es organizacional. Casi todas son incrementales."
+    },
+    {
+     "id": "2.3.",
+     "pregunta": "Según el caso, escriba un obstáculo que podría frenar su propuesta y una acción para superarlo.",
+     "lineas": 2,
+     "aspecto": "Obstáculo y acción",
+     "rubrica": [
+      "Escribe correctamente los 2 elementos: un obstáculo del caso y una acción que lo supera.",
+      "Escribe correctamente 1 de los 2 elementos.",
+      "No escribe ninguno de los 2 elementos o ambos son erróneos."
+     ],
+     "respuesta": "Obstáculo: la costumbre de hacer las cosas «como siempre» y la falta de tiempo de la persona encargada, que dice que la soda siempre ha funcionado así. Acción: proponerle una prueba pequeña de una semana, que no le quite tiempo, y mostrarle después cuántos minutos de espera se ahorraron. También es válido otro obstáculo, como el miedo a equivocarse, con una acción que lo atienda."
+    }
+   ]
+  }
+ ]
+}
