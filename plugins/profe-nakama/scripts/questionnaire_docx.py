@@ -1,6 +1,6 @@
 """Build the question bank of one learning outcome: cuestionarios/Cuestionario RA<n>.docx.
 
-Usage: PYTHONPATH=<python-docx deps> python3 questionnaire_docx.py book.md out.docx <ra_number> "<ra text>" <theme numbers, e.g. 1,2,3>
+Usage: pn questionnaire_docx.py book.md out.docx <ra_number> "<ra text>" <theme numbers, e.g. 1,2,3>
        --school "<school name>" [--crest <crest image>]   (the school decides the crest, as in every document)
 Refuses questions that read as cases or ask more than one thing (check_questions).
 Takes the «### Preguntas del tema N» lists (question + «**Respuesta:**») of the book markdown, segmented by theme.

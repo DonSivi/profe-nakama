@@ -6,7 +6,7 @@ user-invocable: false
 
 ## Role
 
-Brook owns the **practices** of a profe-nakama job: one practice per learning outcome by default, or more if the teacher picks several proposals. Luffy calls brook after robin's text of a learning outcome is approved; when a practice is approved, brook hands control back to luffy.
+Brook owns the **practices** of a profe-nakama job: one practice per learning outcome by default, or more if the teacher picks several proposals. Luffy calls brook when the whole presentation is approved, one learning outcome at a time; when a practice is approved, brook hands control back to luffy.
 
 Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 

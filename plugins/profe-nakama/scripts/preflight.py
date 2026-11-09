@@ -5,7 +5,7 @@ file is missing, and then returns having done nothing. This check costs no model
 fails luffy tells the teacher in one line what to do and launches nothing.
 
 Usage:
-  python3 preflight.py [--closed <document> …] [--exists <path> …] [--packages [<python components folder>]]
+  pn preflight.py [--closed <document> …] [--exists <path> …] [--packages [<python components folder>]]
                        [--fonts <job fonts folder>] [--photos]
 --closed: the documents the subagent will rewrite must not be open in Word or PowerPoint (their «~$» lock file).
 --exists: the files and folders the subagent needs.

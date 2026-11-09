@@ -1,6 +1,6 @@
 """Automatic part of chopper's diagnosis: runs every validator over a material folder and reports per document category.
 
-Usage: python3 diagnosis.py <material folder> [--fonts <deck fonts>] [--out-of-scope "DNS,IP"] [--json]
+Usage: pn diagnosis.py <material folder> [--fonts <deck fonts>] [--out-of-scope "DNS,IP"] [--json]
 
 Checks, per document:
 - paquete: the file has two parts with the same name (a broken package Word may repair or misread);

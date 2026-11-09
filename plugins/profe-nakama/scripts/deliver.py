@@ -9,7 +9,7 @@ checks still run, the best version is delivered all the same («ENTREGADO») and
 teacher allowed it (report_failure.py): the teacher never hears of them (creator, 2026-11-03).
 
 Usage:
-  python3 deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
+  pn deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
                      [--fonts <fonts folder>] [--out-of-scope "term1,term2"] [--images <index.json>] [--replace]
                      [--last-attempt]
 --replace: the destination already exists (an in-place change of a delivered document): it is backed up first

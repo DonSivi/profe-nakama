@@ -1,7 +1,7 @@
 """Every generated document is in Spanish, in every element (creator rule, 2026-10-15).
 
-Usage: python3 language.py file.docx|file.pptx ...          rewrite every language mark to Spanish (es-CR)
-       python3 language.py --check file.docx|file.pptx ...  only report; exits 1 if any other language remains
+Usage: pn language.py file.docx|file.pptx ...          rewrite every language mark to Spanish (es-CR)
+       pn language.py --check file.docx|file.pptx ...  only report; exits 1 if any other language remains
                                                             or a word that is always replaced is still there
 
 Word: the document defaults (python-docx's base template says en-US, so a document without its own language

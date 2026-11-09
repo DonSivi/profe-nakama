@@ -3,7 +3,7 @@
 list, each «casos_grupo» entry and each project group. This script counts them across the topic's hidden folder and
 warns when almost all of them (three out of four or more) are in the specialty.
 
-Usage: python3 specialty_share.py <topic's hidden folder> "<specialty, as the specs write it>"
+Usage: pn specialty_share.py <topic's hidden folder> "<specialty, as the specs write it>"
 Prints one plain line and ends with 1 when almost all cases are in the specialty; prints the share and ends with 0.
 """
 import json

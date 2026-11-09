@@ -1,6 +1,6 @@
 """Catalog of the Word visual components, with sample data, for the creator to approve.
 
-Usage: PYTHONPATH=<deps> python3 word_catalog.py base.docx out.docx figure.png
+Usage: pn word_catalog.py base.docx out.docx figure.png
 `base.docx` gives the book's page setup, header and styles (its body is discarded).
 """
 import sys

@@ -9,7 +9,7 @@ folder it compares the stamp (stamp.py) with the current version:
   checks silently (diagnosis.py) and speaks only if they find something;
 - otherwise nothing changed for these documents and luffy says nothing.
 
-Usage: python3 versions.py <material folder>     prints JSON {"reglas": [...], "controles": [...]} (paths relative)
+Usage: pn versions.py <material folder>     prints JSON {"reglas": [...], "controles": [...]} (paths relative)
 """
 import json
 import re

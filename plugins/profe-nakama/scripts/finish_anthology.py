@@ -12,7 +12,7 @@ skills/luffy/references/components.md). Generic for any unit; nothing here depen
 8. Table of contents page numbers estimated again, after every move.
 9. Page check (check_pages.py): its findings are returned for robin to fix in the writing.
 
-Usage (standalone): python3 finish_anthology.py <Antología.docx> [--move <deny.txt>]
+Usage (standalone): pn finish_anthology.py <Antología.docx> [--move <deny.txt>]
 """
 import contextlib
 import io

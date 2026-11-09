@@ -24,9 +24,9 @@ Format (UTF-8, «\\n» line ends; a copy saved with «\\r\\n» still reads):
   -----END PROFE-NAKAMA-----
 
 Usage:
-  python3 nakama.py save <material folder>     write «Nakama.txt» from the topic's hidden folder
-  python3 nakama.py save --hook                the Stop hook: reads {"cwd": …} from stdin; silent; never fails
-  python3 nakama.py restore <material folder>  rebuild the hidden folder from «Nakama.txt», with the same id
+  pn nakama.py save <material folder>     write «Nakama.txt» from the topic's hidden folder
+  pn nakama.py save --hook                the Stop hook: reads {"cwd": …} from stdin; silent; never fails
+  pn nakama.py restore <material folder>  rebuild the hidden folder from «Nakama.txt», with the same id
 Each command prints one JSON line with «status»:
   save: created, updated, kept (nothing changed: the file is not rewritten), newer («Nakama.txt» holds newer work
         from another computer: it is never overwritten; restore brings it in), unknown (no hidden folder here);

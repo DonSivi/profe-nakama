@@ -6,8 +6,8 @@ slide that changed although it was not one the teacher asked to fix (--allow, by
 undone or, if it is really needed, asked of the teacher before the deck is shown.
 
 Usage:
-  python3 fingerprints.py save <deck.pptx> <fingerprints.json>
-  python3 fingerprints.py check <deck.pptx> <fingerprints.json> [--allow 47,53]
+  pn fingerprints.py save <deck.pptx> <fingerprints.json>
+  pn fingerprints.py check <deck.pptx> <fingerprints.json> [--allow 47,53]
 check prints one plain line per approved slide that changed or disappeared and ends with 1; nothing and 0 otherwise.
 """
 import hashlib

@@ -1,7 +1,7 @@
 """Build the «Resumen» of the student book from a JSON spec (references/summary.md).
 
-Usage: PYTHONPATH=<deps> python3 summary_docx.py book.docx spec.json out.docx
-       python3 summary_docx.py --changes book.md spec.json   (which themes changed in the book since the summary)
+Usage: pn summary_docx.py book.docx spec.json out.docx
+       pn summary_docx.py --changes book.md spec.json   (which themes changed in the book since the summary)
 
 The finished book is the mould: its styles, institutional header, footer and page setup are kept and its body
 is replaced by the summary (no cover, no table of contents). Text always at 12 pt. Every learning outcome takes exactly PAGES

@@ -4,8 +4,8 @@ During the beta test a session invented an «Actividad RA2 - ….docx» that no 
 teacher a document is ready, it checks every new file against this catalog; a file outside it is not delivered.
 A different name, format or document that the teacher asks for goes to the teacher's preferences instead.
 
-Usage: python3 catalog.py <material folder> <new file> [<new file> …]
-       python3 catalog.py --extras <material folder> [<topic's hidden folder>]   files and folders no rule names
+Usage: pn catalog.py <material folder> <new file> [<new file> …]
+       pn catalog.py --extras <material folder> [<topic's hidden folder>]   files and folders no rule names
 Prints one plain line per file outside the catalog and ends with 1; prints nothing and ends with 0 otherwise.
 """
 import re

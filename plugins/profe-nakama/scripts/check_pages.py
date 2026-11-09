@@ -1,6 +1,6 @@
 """Check the page layout of a generated practice/project DOCX without opening Word.
 
-Usage: PYTHONPATH=<python-docx deps> python3 check_pages.py file.docx
+Usage: pn check_pages.py file.docx
 Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
 - A table is never split across pages: every table keeps its rows together (no component is ever cut).
 - A question or exercise statement is never split: a paragraph kept with the next one keeps its lines together.

@@ -13,8 +13,8 @@ positioned by their VISIBLE bounds (ink of the rendered glyph, stroke included),
 are truly centred in their disc.
 
 Command line:
-  python3 pptx_icons.py sets                          the sets, their styles and licences
-  python3 pptx_icons.py find <set> <style> <word>…    icon names containing any of the words (English names)
+  pn pptx_icons.py sets                          the sets, their styles and licences
+  pn pptx_icons.py find <set> <style> <word>…    icon names containing any of the words (English names)
 """
 import json
 import urllib.request

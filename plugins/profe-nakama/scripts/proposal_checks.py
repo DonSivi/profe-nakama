@@ -14,7 +14,7 @@ directions.json:
                     "datos": "..."}, "portada": ["<every text on the cover>"]}, ...],
    "rechazadas": [{"nombre": "...", "paleta": {...}}]}
 
-Usage: python3 proposal_checks.py <directions.json>   exit 1 when a check fails; prints «APROBADO» otherwise.
+Usage: pn proposal_checks.py <directions.json>   exit 1 when a check fails; prints «APROBADO» otherwise.
 """
 import json
 import sys

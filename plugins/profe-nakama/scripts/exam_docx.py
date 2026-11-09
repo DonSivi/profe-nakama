@@ -1,6 +1,6 @@
 """Build an exam DOCX from a JSON spec (skills/zoro/references/exam.md).
 
-Usage: PYTHONPATH=<python-docx deps> python3 exam_docx.py spec.json out.docx
+Usage: pn exam_docx.py spec.json out.docx
 Clean header (no institutional block), parts titled «I Parte. <Instrumento> (N pts)», a distribution page
 (instrument -> learning outcomes and points) and the solved answer sheet at the end.
 Part types: seleccion, correspondencia, identificacion, ejercicios, caso, ejecucion.

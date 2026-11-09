@@ -1,6 +1,6 @@
 """Air around every object of a Word document, in any order (creator audit, 2026-10-15).
 
-Usage: PYTHONPATH=<python-packages> python3 word_spacing.py file.docx ...     (in place)
+Usage: pn word_spacing.py file.docx ...     (in place)
        from word_spacing import aplicar_aire; apply_air(doc)    (before saving)
 
 An object is a body-level table (every component of the catalogue is a table) or a paragraph holding a

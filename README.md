@@ -143,7 +143,7 @@ No tiene que activar nada. **Una vez por día**, la primera vez que le escribe a
 - **Sí, actualizar (recomendado):** se actualiza solo y le pide que cierre Claude Code y lo vuelva a abrir en esa carpeta.
 - **Ahora no:** sigue trabajando con la versión que tiene, y se lo vuelve a preguntar al día siguiente.
 
-La revisión no gasta tokens ni muestra mensajes. Sin internet, no dice nada y lo intenta de nuevo en el siguiente mensaje. Así, usted decide cada actualización: Claude Code deja apagadas por seguridad las actualizaciones automáticas de catálogos que no son oficiales, como este, y no hace falta encenderlas.
+La revisión no muestra mensajes. Sin internet, no dice nada y lo intenta de nuevo en el siguiente mensaje. Así, usted decide cada actualización: Claude Code deja apagadas por seguridad las actualizaciones automáticas de catálogos que no son oficiales, como este, y no hace falta encenderlas.
 
 **A mano, cuando quiera:**
 

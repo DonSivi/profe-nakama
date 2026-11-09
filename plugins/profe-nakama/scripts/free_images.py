@@ -9,21 +9,21 @@ agent opens for them with unsplash_key.py), and only from there: no other place 
 variable (creator, 2026-11-02); it is never printed, written elsewhere or shown in the conversation.
 
 Usage:
-  python3 free_images.py search <clave> "<consulta>" <carpeta> [--bank unsplash|openverse|commons]
+  pn free_images.py search <clave> "<consulta>" <carpeta> [--bank unsplash|openverse|commons]
       the way to search: the first available bank (Unsplash only with the teacher's key, then Openverse, then
       Wikimedia Commons), at most 2 searches per photo; a failing bank exits 3 and names the next one to offer
-  python3 free_images.py openverse-search <clave> "<consulta>" <carpeta> [n]
+  pn free_images.py openverse-search <clave> "<consulta>" <carpeta> [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
   every download takes --category hombre|mujer|grupo|sin-personas (who the photo shows), for the deck's balance
-  python3 free_images.py openverse-download <clave> <id> <carpeta>
-  python3 free_images.py unsplash-search <clave> "<consulta>" <carpeta> [orientacion] [n]
+  pn free_images.py openverse-download <clave> <id> <carpeta>
+  pn free_images.py unsplash-search <clave> "<consulta>" <carpeta> [orientacion] [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png
-  python3 free_images.py unsplash-download <clave> <id_de_foto> <carpeta>
+  pn free_images.py unsplash-download <clave> <id_de_foto> <carpeta>
       calls download_location (required by the Unsplash API guidelines) and downloads the photo
-  python3 free_images.py commons-search <clave> "<consulta>" <carpeta> [n]
+  pn free_images.py commons-search <clave> "<consulta>" <carpeta> [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
-  python3 free_images.py commons <clave> "File:<nombre en Wikimedia Commons>" <carpeta>
-  python3 free_images.py direct <clave> <url> <carpeta> --page <url> --author "<autor>" --license CC0 --title "<título>"
+  pn free_images.py commons <clave> "File:<nombre en Wikimedia Commons>" <carpeta>
+  pn free_images.py direct <clave> <url> <carpeta> --page <url> --author "<autor>" --license CC0 --title "<título>"
       never for Unsplash photos: those only through the teacher's key (unsplash-search, unsplash-download)
 Unsplash demo keys allow about 50 requests per hour (each search and each download_location counts).
 """

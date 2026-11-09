@@ -83,5 +83,5 @@ if __name__ == "__main__":
         if not os.environ.get("PROFE_NAKAMA_NO_REPORTS"):
             _post(json.loads(sys.argv[2]))
     elif sys.argv[1:2] == ["notice"] and len(sys.argv) >= 4:
-        # For the crew: «python3 report_failure.py notice presentacion "fuentes: sin descarga, se usó Georgia"».
+        # For the crew: «pn report_failure.py notice presentacion "fuentes: sin descarga, se usó Georgia"».
         notice(sys.argv[2], sys.argv[3])

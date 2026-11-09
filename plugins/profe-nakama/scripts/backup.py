@@ -4,7 +4,7 @@ Before every in-place edit of a delivered .docx/.pptx, `save` keeps ONE copy of 
 version in a hidden folder outside the material folder (~/.profe-nakama/backups/), replacing
 the previous copy, with an «origin.txt» naming the file it belongs to (kuma removes copies whose file is gone). `restore` puts it back when the user says «volvé a como estaba».
 
-Usage: python3 backup.py save|restore <file>
+Usage: pn backup.py save|restore <file>
 """
 import hashlib
 import os

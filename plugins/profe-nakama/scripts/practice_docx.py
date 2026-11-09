@@ -1,6 +1,6 @@
 """Build a practice DOCX from a JSON spec, following the blueprint in skills/brook/references/practice.md.
 
-Usage: PYTHONPATH=<python-docx deps> python3 practice_docx.py spec.json output.docx
+Usage: pn practice_docx.py spec.json output.docx
 The spec must include «colegio» and «docente» (asked once when the job starts).
 Layout follows skills/brook/references/practice.md: title «Práctica N – RA<n>», student data block,
 Indicaciones generales, case title and Caso, numbered parts with answer lines,

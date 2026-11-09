@@ -11,9 +11,9 @@ marker «.profe-nakama» of earlier versions is still read, and replaced by «Na
 folder is «unlinked» and chopper diagnoses it from scratch.
 
 Usage:
-  python3 topic.py start <folder> "<topic title>"   link the folder to a new hidden topic folder (or find it again)
-  python3 topic.py find <folder>                      print the link as JSON; exit 2 when the folder is unlinked
-  python3 topic.py relink <folder> <topic id>         link an unlinked folder again to a known topic (the id that
+  pn topic.py start <folder> "<topic title>"   link the folder to a new hidden topic folder (or find it again)
+  pn topic.py find <folder>                      print the link as JSON; exit 2 when the folder is unlinked
+  pn topic.py relink <folder> <topic id>         link an unlinked folder again to a known topic (the id that
                                                       Engram remembers when «Nakama.txt» and the stamps are gone)
 Statuses: linked, restored (rebuilt from «Nakama.txt», the job of another computer or newer work done there; same id),
 relinked (recovered from the stamps or the id), unlinked (with «stamped»: whether any document carries a profe-nakama

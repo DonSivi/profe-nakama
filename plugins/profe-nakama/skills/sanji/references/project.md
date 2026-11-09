@@ -57,7 +57,6 @@ When the teacher asks for a project, ask one question, return it in «## Necesit
 - Levels, wording, unambiguous criteria and the one-page layout: [quality checks](../../luffy/references/quality-checks.md) gate 3, as in practices.
 - Designed by analysis so every row has a real middle level (see the practice blueprint's rubric-design rule).
 - One rubric for all groups.
-- Further rubric details: to be defined with the user while building the IdT project.
 
 ## IdT project (approved by the user, 2026-10-11 — reference example)
 
@@ -66,9 +65,3 @@ Decisions (user, 2026-10-11):
 - Components: research + oral presentation with PowerPoint. No written Word report and no hand-made item.
 - Independent topic per group.
 - 5 groups (four of 3 students and one of 4) → 5 project Word files.
-
-## Open points (being defined with the user)
-
-- Headings, order and fields of the project Word (beyond the shared header and the «Proyecto» title).
-- How a written work or hand-made product would be weighted when a project includes one.
-- Anything else not stated above: ask the user; do not invent it.

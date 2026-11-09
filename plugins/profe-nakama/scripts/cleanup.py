@@ -15,9 +15,9 @@ When the teacher asks for the cleaning, everything goes to the system Trash (--t
 and kuma reports how many files it removed and how much space it freed.
 
 Usage:
-  python3 cleanup.py review [--topic <hidden topic folder>] [--data <plugin data folder>] [--json]
-  python3 cleanup.py clean-safe [--trash] <hidden topic folder>
-  python3 cleanup.py remove [--trash] [--data <plugin data folder>] <path> [<path> …]   only paths the review offered
+  pn cleanup.py review [--topic <hidden topic folder>] [--data <plugin data folder>] [--json]
+  pn cleanup.py clean-safe [--trash] <hidden topic folder>
+  pn cleanup.py remove [--trash] [--data <plugin data folder>] <path> [<path> …]   only paths the review offered
 clean-safe and remove print one JSON line: {"files": <files removed>, "bytes": <space freed>, "trash": true|false}.
 """
 import json

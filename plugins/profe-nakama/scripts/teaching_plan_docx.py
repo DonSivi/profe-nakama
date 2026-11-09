@@ -1,6 +1,6 @@
 """Build the «Plan de práctica pedagógica» from a JSON spec (skills/franky/references/teaching-plan.md).
 
-Usage: PYTHONPATH=<python-docx deps> python3 teaching_plan_docx.py spec.json out.docx
+Usage: pn teaching_plan_docx.py spec.json out.docx
 Built from scratch, copying the MEP template's look: letter landscape, Century Gothic, an administrative
 table and the five-column plan table. Every strategy and evidence paragraph is measured with Century Gothic
 and the build stops if one exceeds MAX_LINES lines at its column width.

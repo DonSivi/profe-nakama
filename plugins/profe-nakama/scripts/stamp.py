@@ -8,9 +8,9 @@ document saved inside a material folder also records its topic id, «profe-nakam
 the page; chopper reads them to tell which documents were made with older rules.
 A document without them was made before the stamp existed, or outside the plugin: its version is unknown.
 
-Usage: python3 stamp.py <file.docx|file.pptx> <documento>     (e.g. antologia, resumen, cuestionario, practica,
+Usage: pn stamp.py <file.docx|file.pptx> <documento>     (e.g. antologia, resumen, cuestionario, practica,
                                                                proyecto, examen, planeamiento, presentacion)
-       python3 stamp.py --read <file> [<file> …]
+       pn stamp.py --read <file> [<file> …]
 Only the custom properties part, its relationship and its content type change; every other part keeps its bytes.
 """
 import json

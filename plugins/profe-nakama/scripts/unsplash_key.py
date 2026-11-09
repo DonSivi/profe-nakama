@@ -1,10 +1,10 @@
 """The teacher's optional Unsplash key, in a plain settings file the agent prepares and opens for them (creator,
 2026-10-10). The teacher never uses a terminal, commands, environment variables or the chat for it.
 
-    python3 unsplash_key.py prepare   create ~/.profe-nakama/preferences/configuracion.txt (if absent) with an
+    pn unsplash_key.py prepare   create ~/.profe-nakama/preferences/configuracion.txt (if absent) with an
                                          empty «UNSPLASH_KEY=» line, and open it in the computer's text editor
                                          (TextEdit on macOS, Notepad on Windows); the teacher pastes, saves, closes
-    python3 unsplash_key.py check    say, in plain words, whether a key is saved and whether Unsplash accepts it
+    pn unsplash_key.py check    say, in plain words, whether a key is saved and whether Unsplash accepts it
 
 The agent runs these commands; the teacher only sees the text editor. The key is never printed, logged or read by
 the agent's file tools: only free_images.py loads it, inside the HTTP request. Deleting the line or the file

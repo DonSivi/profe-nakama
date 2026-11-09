@@ -1,6 +1,6 @@
 """Institutional header with the two logos only (creator, 2026-10-16).
 
-Usage: python3 header_logos.py file.docx ...   (in place; documents made before 1.0.0)
+Usage: pn header_logos.py file.docx ...   (in place; documents made before 1.0.0)
 
 Removes the school/teacher text box («Rectángulo 3», DrawingML with its VML fallback) and aligns the MEP and
 government logo to the left margin and the school crest to the right margin, whatever the page orientation.

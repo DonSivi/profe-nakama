@@ -1,13 +1,13 @@
 Block: Exam — rules and parameters for the written exam («Examen», Word DOCX). Owned by zoro.
 
-# Exam («Examen») — being defined with the user
+# Exam («Examen»)
 
-- The exam is a Word document type that the user defines step by step with the AI; the agreed rules are below.
+- The exam is a Word document type; its rules are below.
 - It uses the practice's page setup but a clean header (see «Format» below).
 - Every rule in [shared-documents](../../luffy/references/shared-documents.md) applies.
-- Do not invent any other exam rule: when an exam is requested, ask the user, one question at a time, and record the agreed rules here.
+- Do not invent any other exam rule: decide only with the rules below and the fixed questions of «Before building».
 
-## Rules agreed so far (user, 2026-10-11)
+## Rules (user, 2026-10-11)
 
 - By default the exam covers ALL the learning outcomes and themes of the unit; the user may exclude an outcome they could not teach (ask, see «Before building»).
 - **Total points (creator, note 87), decided without asking** from the percentage the teacher gives («Before building»): at least as many points as the percentage and at most 35 (e.g. 30% → 30 to 35 points; 20% → 20 to 35), as the content warrants; when the percentage is above 35, at least the percentage (e.g. 40% → at least 40 points).

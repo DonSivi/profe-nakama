@@ -12,7 +12,7 @@ Convenciones de nombres del generador de presentaciones: una forma cuyo nombre e
 deliberada (se omite en solapes y centrado); «Título…» marca los títulos (tamaño mínimo 30 pt); «Fondo de etiqueta»
 y «~Pantalla…» marcan las píldoras sobre una pantalla.
 
-Uso: python3 pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-of-scope "DNS,IP,…"] [--images <index.json>]
+Uso: pn pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-of-scope "DNS,IP,…"] [--images <index.json>]
   --out-of-scope  términos que esta unidad NO enseña (de la matriz de cobertura); se buscan en las diapositivas.
   --images        el index.json de la carpeta de imágenes: como máximo 2 fotos seguidas de la misma categoría.
 Sale con 1 cuando encuentra problemas.

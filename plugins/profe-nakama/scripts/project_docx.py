@@ -1,6 +1,6 @@
 """Build one project DOCX per group from a JSON spec (skills/sanji/references/project.md).
 
-Usage: PYTHONPATH=<python-docx deps> python3 project_docx.py spec.json output_dir/
+Usage: pn project_docx.py spec.json output_dir/
 Every group gets the same document (instructions, guiding questions, rubric); only the topic
 changes. Guiding questions may use {campo}, replaced by each group's «campo» phrase.
 Same institutional header and page layout as the practices (scripts/header.py).

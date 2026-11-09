@@ -1,6 +1,6 @@
 """Text rules every profe-nakama document must meet, checked on a finished DOCX or PPTX without opening Office.
 
-Usage: PYTHONPATH=<python components> python3 content_checks.py <file.docx|file.pptx> ...
+Usage: pn content_checks.py <file.docx|file.pptx> ...
 Exit code 1 when a rule fails. Rules (creator's quality round, 2026-10-20, and earlier rules they enforce):
 - no geographic names (Costa Rican provinces, cantons, districts and towns, regions, well-known cities) in examples,
   titles or card headers (Q8);

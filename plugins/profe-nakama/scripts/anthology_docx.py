@@ -1,6 +1,6 @@
 """Build the Antología (the editable student book, version 1) from its Markdown source and the job spec.
 
-Usage: python3 anthology_docx.py <book.md> <anthology.json> <out.docx> [--replace] [--move <deny.txt>] [--no-finish]
+Usage: pn anthology_docx.py <book.md> <anthology.json> <out.docx> [--replace] [--move <deny.txt>] [--no-finish]
 After building, the finishing steps run (finish_anthology.py): air, sources, lead-ins, learning-outcome page
 breaks, table-of-contents numbers and the page check, whose findings robin fixes in the writing.
 The spec holds what is particular to each job (skills/robin/references/anthology.md):

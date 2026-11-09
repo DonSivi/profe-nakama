@@ -7,9 +7,9 @@ outcome is approved, `drop` removes the copy. Every other document is finished w
 documents are never duplicated just in case, and a document the teacher deletes is the teacher's call.
 
 Usage:
-  python3 approved.py save <topic folder> <material folder> <document>
-  python3 approved.py check [--restore] <topic folder> <material folder>
-  python3 approved.py drop <topic folder> <material folder> <document>
+  pn approved.py save <topic folder> <material folder> <document>
+  pn approved.py check [--restore] <topic folder> <material folder>
+  pn approved.py drop <topic folder> <material folder> <document>
 check prints one plain line per missing document (restored or not) and ends with 1 when one was missing.
 """
 import shutil
