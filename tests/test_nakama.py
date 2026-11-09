@@ -1,0 +1,259 @@
+"""Tests for scripts/nakama.py: «Nakama.txt», the one visible file that carries a job's progress with its folder.
+
+Creator, nota 92: «me la llevo en un USB, luego llego a la compu de mi casa … profe-nakama debería ser CAPAZ de seguir».
+Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PLUGIN = ROOT / "plugins" / "profe-nakama"
+SCRIPTS = PLUGIN / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from docx import Document  # noqa: E402
+
+import nakama  # noqa: E402
+import stamp  # noqa: E402
+import topic  # noqa: E402
+
+TITLE = "Internet de todo y seguridad de los datos"
+FIRST_LINE = "Este archivo guarda el avance de su material. No lo borre ni lo modifique."
+
+
+def touch(path, text="x"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="nakama-test-"))
+        self.work = self.tmp / "trabajo"          # the hidden folder of the work computer
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.work)
+        self.folder = self.tmp / "USB" / "Material IdT"
+        self.folder.mkdir(parents=True)
+
+    def tearDown(self):
+        os.environ.pop("PROFE_NAKAMA_HOME", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def job(self):
+        info = topic.start(self.folder, TITLE)
+        hidden = Path(info["hidden"])
+        touch(hidden / "tracker.md", "RA1 aprobado. Sigue: cuestionario del RA1.")
+        touch(hidden / "book.md", "# Tema 1\nTexto.")
+        touch(hidden / "manifest.md", "| tema | RA |")
+        touch(hidden / "preferences.md", "Sin preferencias.")
+        touch(hidden / "anthology.json", "{}")
+        touch(hidden / "practices" / "practica-ra1.json", "{}")
+        touch(hidden / "presentacion" / "guion-RA1.md", "Guion.")
+        touch(hidden / "images" / "index.json", "[]")
+        touch(hidden / "diagnoses" / "2026-11-08.md", "Revisión guardada.")
+        touch(hidden / "book-images" / "aula.png", "png")
+        for skipped in ("fonts/Inter.ttf", "images/foto.jpg", "icons/a.svg", "previews/s1.png", "candidates/c.png",
+                        "drafts/Antología.docx", "approved/antología/Antología.docx", "presentacion/__pycache__/d.pyc",
+                        "book.md.bak", "tmp.tmp"):
+            touch(hidden / skipped)
+        nakama.save(self.folder)
+        return info, hidden
+
+    def home_computer(self):
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.tmp / "casa")
+
+
+class SaveAndRestore(Base):
+    def test_start_writes_nakama_with_its_first_line_and_no_hidden_marker(self):
+        info, _ = self.job()
+        text = (self.folder / "Nakama.txt").read_text(encoding="utf-8")
+        self.assertEqual(text.splitlines()[0], FIRST_LINE)
+        self.assertEqual(text.splitlines()[1], "")
+        self.assertIn(info["id"], text)
+        self.assertFalse((self.folder / ".profe-nakama").exists())
+
+    def test_another_computer_resumes_the_same_job_with_its_files(self):
+        info, hidden = self.job()
+        self.home_computer()
+        found = topic.find(self.folder)
+        self.assertEqual((found["status"], found["id"], found["topic"]), ("restored", info["id"], TITLE))
+        new = Path(found["hidden"])
+        self.assertTrue(str(new).startswith(str(self.tmp / "casa")))
+        for name in ("tracker.md", "book.md", "manifest.md", "preferences.md", "anthology.json",
+                     "practices/practica-ra1.json", "presentacion/guion-RA1.md", "images/index.json",
+                     "diagnoses/2026-11-08.md", "book-images/aula.png"):
+            self.assertEqual((new / name).read_bytes(), (hidden / name).read_bytes(), name)
+        for name in ("fonts", "images/foto.jpg", "icons", "previews", "candidates", "drafts", "approved",
+                     "presentacion/__pycache__", "book.md.bak", "tmp.tmp"):
+            self.assertFalse((new / name).exists(), name)
+        record = json.loads((new / "topic.json").read_text(encoding="utf-8"))
+        self.assertEqual((record["id"], Path(record["folder"])), (info["id"], self.folder.resolve()))
+        self.assertEqual(topic.find(self.folder)["status"], "linked")   # found again: no second restore
+
+    def test_saving_twice_without_changes_does_not_rewrite_the_file(self):
+        self.job()
+        path = self.folder / "Nakama.txt"
+        before, mtime = path.read_bytes(), path.stat().st_mtime_ns
+        time.sleep(0.05)
+        self.assertEqual(nakama.save(self.folder)["status"], "kept")
+        topic.find(self.folder)
+        self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), (before, mtime))
+
+    def test_a_change_in_the_hidden_folder_updates_the_file(self):
+        _, hidden = self.job()
+        before = (self.folder / "Nakama.txt").read_bytes()
+        time.sleep(0.05)
+        touch(hidden / "tracker.md", "RA2 aprobado.")
+        self.assertEqual(nakama.save(self.folder)["status"], "updated")
+        self.assertNotEqual((self.folder / "Nakama.txt").read_bytes(), before)
+
+    def test_work_done_on_the_other_computer_comes_back_but_never_overwrites_newer_work(self):
+        info, hidden = self.job()
+        self.home_computer()
+        home_hidden = Path(topic.find(self.folder)["hidden"])
+        time.sleep(0.05)
+        touch(home_hidden / "tracker.md", "RA2 aprobado en la casa.")
+        nakama.save(self.folder)
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.work)       # back at work with the USB
+        self.assertEqual(nakama.save(self.folder)["status"], "newer")   # the older local folder never wins
+        found = topic.find(self.folder)
+        self.assertEqual((found["status"], found["id"]), ("restored", info["id"]))
+        self.assertEqual((hidden / "tracker.md").read_text(encoding="utf-8"), "RA2 aprobado en la casa.")
+        time.sleep(0.05)
+        touch(hidden / "tracker.md", "RA3 aprobado en el trabajo.")
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")   # the local folder is newer now
+        self.assertEqual((hidden / "tracker.md").read_text(encoding="utf-8"), "RA3 aprobado en el trabajo.")
+
+    def test_a_damaged_block_never_crashes_and_falls_back_to_the_stamps(self):
+        info, hidden = self.job()
+        doc = self.folder / "antología" / f"Antología {TITLE}.docx"
+        doc.parent.mkdir()
+        Document().save(doc)
+        stamp.apply(doc, "antologia")
+        path = self.folder / "Nakama.txt"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        lines[-3] = lines[-3][:10] + "editado por el docente" + lines[-3][10:]
+        path.write_text("\n".join(lines), encoding="utf-8")
+        self.assertEqual(nakama.restore(self.folder)["status"], "damaged")
+        self.assertEqual(nakama.main(["restore", str(self.folder)]), 1)
+        found = topic.find(self.folder)                         # same computer: the local folder still links
+        self.assertEqual((found["status"], found["id"]), ("linked", info["id"]))
+        self.assertEqual(nakama.restore(self.folder)["status"], "kept")   # and the block was written again
+
+    def test_a_damaged_block_on_another_computer_is_unlinked_without_crashing(self):
+        self.job()
+        path = self.folder / "Nakama.txt"
+        path.write_text(FIRST_LINE + "\n\nborrado\n", encoding="utf-8")
+        self.home_computer()
+        self.assertEqual(topic.find(self.folder)["status"], "unlinked")
+
+    def test_a_crlf_copy_still_restores(self):
+        info, _ = self.job()
+        path = self.folder / "Nakama.txt"
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        self.home_computer()
+        self.assertEqual(topic.find(self.folder)["id"], info["id"])
+
+    def test_a_block_can_never_write_outside_the_hidden_folder(self):
+        import base64, hashlib, io, zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("../afuera.txt", "x")
+            z.writestr("topic.json", json.dumps({"id": "abc", "topic": TITLE}))
+        data = buf.getvalue()
+        body = base64.b64encode(data).decode()
+        (self.folder / "Nakama.txt").write_text(
+            f"{FIRST_LINE}\n\n{nakama.BEGIN}\nformat: 1\nid: abc\ntopic: {TITLE}\nsaved: 2026-11-08T00:00:00.000000Z\n"
+            f"sha256: {hashlib.sha256(data).hexdigest()}\n\n{body}\n{nakama.END}\n", encoding="utf-8")
+        self.assertEqual(nakama.restore(self.folder)["status"], "damaged")
+        self.assertFalse((self.tmp / "trabajo" / "topics" / "afuera.txt").exists())
+
+    def test_a_deleted_file_is_recreated_and_find_says_so(self):
+        info, _ = self.job()
+        (self.folder / "Nakama.txt").unlink()
+        found = topic.find(self.folder)
+        self.assertEqual((found["status"], found["nakama"]), ("linked", "created"))
+        self.assertTrue((self.folder / "Nakama.txt").exists())
+        self.assertEqual(topic.find(self.folder)["nakama"], "kept")
+
+    def test_a_folder_of_unknown_documents_says_they_have_no_stamp(self):
+        doc = self.folder / "antología" / "Otra.docx"
+        doc.parent.mkdir()
+        Document().save(doc)
+        self.assertEqual(topic.find(self.folder), {"status": "unlinked", "folder": str(self.folder.resolve()),
+                                                   "stamped": False})
+
+    def test_stamps_whose_topic_this_computer_never_saw_keep_their_id_on_start(self):
+        # S6: without the hidden folder or «Nakama», the job is rebuilt from what the documents show.
+        info, _ = self.job()
+        doc = self.folder / "antología" / f"Antología {TITLE}.docx"
+        doc.parent.mkdir()
+        Document().save(doc)
+        stamp.apply(doc, "antologia")
+        (self.folder / "Nakama.txt").unlink()
+        self.home_computer()
+        found = topic.find(self.folder)
+        self.assertEqual((found["status"], found["stamped"]), ("unlinked", True))
+        self.assertEqual(topic.start(self.folder, TITLE)["id"], info["id"])
+
+
+class LegacyMarker(Base):
+    def test_a_legacy_marker_keeps_working_and_migrates_to_nakama(self):
+        info, hidden = self.job()
+        (self.folder / "Nakama.txt").unlink()
+        (self.folder / ".profe-nakama").write_text(json.dumps({"id": info["id"], "topic": TITLE}), encoding="utf-8")
+        found = topic.find(self.folder)
+        self.assertEqual((found["status"], found["id"]), ("linked", info["id"]))
+        self.assertFalse((self.folder / ".profe-nakama").exists())
+        self.assertEqual(nakama.header(self.folder)["id"], info["id"])
+
+
+class StopHook(Base):
+    """S6: «Si se borra y se sigue trabajando, debemos poder volver a crearlo en todo momento»."""
+
+    def hook_command(self):
+        hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]
+        return hooks["Stop"][0]["hooks"][0]["command"]
+
+    def run_hook(self, cwd, home):
+        data = self.tmp / "plugin-data"
+        bin_ = self.tmp / "bin"
+        bin_.mkdir(exist_ok=True)
+        if not (bin_ / "python3").exists():
+            (bin_ / "python3").symlink_to(sys.executable)
+        env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(PLUGIN), CLAUDE_PLUGIN_DATA=str(data), HOME=str(home),
+                   PROFE_NAKAMA_HOME=os.environ["PROFE_NAKAMA_HOME"],
+                   PATH=f"{bin_}{os.pathsep}/usr/bin{os.pathsep}/bin")
+        return subprocess.run(["/bin/bash", "-c", self.hook_command()], input=json.dumps({"cwd": str(cwd)}),
+                              capture_output=True, text=True, env=env, timeout=60)
+
+    def test_the_stop_hook_recreates_a_deleted_nakama_in_silence(self):
+        info, _ = self.job()
+        (self.folder / "Nakama.txt").unlink()
+        r = self.run_hook(self.folder / "antología" if (self.folder / "antología").exists() else self.folder,
+                          self.tmp / "home")
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+        self.assertEqual(nakama.header(self.folder)["id"], info["id"])
+
+    def test_the_stop_hook_does_nothing_outside_a_job(self):
+        other = self.tmp / "otra"
+        other.mkdir()
+        r = self.run_hook(other, self.tmp / "home")
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+        self.assertEqual(list(other.iterdir()), [])
+
+    def test_broken_hook_input_never_fails(self):
+        r = subprocess.run([sys.executable, str(SCRIPTS / "nakama.py"), "save", "--hook"], input="no es json",
+                           capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

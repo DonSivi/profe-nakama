@@ -53,6 +53,12 @@ class Extras(unittest.TestCase):
     def test_a_clean_job_has_no_extras(self):
         self.assertEqual(catalog.extras(self.material, self.hidden), [])
 
+    def test_nakama_is_never_an_extra(self):
+        # G2 (S11): «Nakama.txt» carries the job's progress; it is never offered to the Trash.
+        (self.material / "Nakama.txt").write_text("x", encoding="utf-8")
+        (self.material / "practicas" / "Nakama.txt").write_text("x", encoding="utf-8")
+        self.assertEqual(catalog.extras(self.material, self.hidden), [])
+
     def test_copies_and_improvised_folders_are_reported(self):
         (self.material / "practicas" / "RA1" / "Práctica 1 RA1 - La soda (copia).docx").write_bytes(b"x")
         (self.hidden / "respaldo").mkdir()

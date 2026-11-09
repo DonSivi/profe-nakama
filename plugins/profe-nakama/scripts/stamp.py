@@ -4,7 +4,7 @@ Every generated document records which profe-nakama version made it and which ki
 custom document properties (docProps/custom.xml): «profe-nakama-version» and «profe-nakama-documento», plus the AI
 that made it, «profe-nakama-ia» (claude, codex or gemini; platform.txt at the plugin root). A
 document saved inside a material folder also records its topic id, «profe-nakama-tema», read from the folder's
-hidden marker (topic.py), so chopper can relink a folder whose marker was lost. The teacher never sees them in
+«Nakama.txt» (topic.py), so chopper can relink a folder whose «Nakama.txt» was lost. The teacher never sees them in
 the page; chopper reads them to tell which documents were made with older rules.
 A document without them was made before the stamp existed, or outside the plugin: its version is unknown.
 
@@ -69,11 +69,12 @@ def read(path):
 
 def topic_id(path):
     """The topic id of the material folder holding the document (its own folder or an ancestor), or None."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import topic
     for folder in Path(path).resolve().parents:
-        try:
-            return json.loads((folder / ".profe-nakama").read_text(encoding="utf-8")).get("id")
-        except (OSError, ValueError):
-            continue
+        link = topic.read_marker(folder)      # «Nakama.txt», or the legacy hidden marker
+        if link:
+            return link.get("id")
     return None
 
 

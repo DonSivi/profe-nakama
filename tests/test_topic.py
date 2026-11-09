@@ -40,16 +40,16 @@ class TopicLink(unittest.TestCase):
         stamp.apply(path, kind)
         return path
 
-    def test_start_creates_the_hidden_folder_with_the_exact_title_and_a_marker(self):
+    def test_start_creates_the_hidden_folder_with_the_exact_title_and_nakama(self):
         info = topic.start(self.folder, TITLE)
         hidden = self.home / "topics" / TITLE
         self.assertEqual(Path(info["hidden"]), hidden)
         record = json.loads((hidden / "topic.json").read_text(encoding="utf-8"))
         self.assertEqual(record["topic"], TITLE)
         self.assertEqual(Path(record["folder"]), self.folder.resolve())
-        marker = json.loads((self.folder / topic.MARKER).read_text(encoding="utf-8"))
-        self.assertEqual(marker, {"id": record["id"], "topic": TITLE})
-        self.assertEqual(sorted(os.listdir(self.folder)), [".claude", topic.MARKER])   # only hidden links: no topic subfolder, no container
+        self.assertEqual(topic.read_marker(self.folder), {"id": record["id"], "topic": TITLE})
+        self.assertEqual(topic.LINK, "Nakama.txt")
+        self.assertEqual(sorted(os.listdir(self.folder)), [topic.LINK])   # only «Nakama.txt»: nothing hidden, no container
 
     def test_moved_or_renamed_folder_is_still_recognized(self):
         first = topic.start(self.folder, TITLE)
@@ -65,55 +65,64 @@ class TopicLink(unittest.TestCase):
     def test_lost_marker_is_recovered_from_the_document_stamps(self):
         first = topic.start(self.folder, TITLE)
         self.docx(self.folder)
-        (self.folder / topic.MARKER).unlink()
-        found = topic.find(self.folder)
-        self.assertEqual(found["status"], "relinked")
+        (self.folder / topic.LINK).unlink()
+        moved = self.tmp / "Movida"
+        self.folder.rename(moved)
+        found = topic.find(moved)
+        self.assertEqual((found["status"], found["nakama"]), ("relinked", "created"))
         self.assertEqual(found["hidden"], first["hidden"])
-        self.assertTrue((self.folder / topic.MARKER).exists())
+        self.assertTrue((moved / topic.LINK).exists())
+
+    def test_lost_nakama_in_the_folder_this_computer_knows_is_written_again(self):
+        # S6: «si el archivo falta y es un proyecto de profe-nakama debería crearlo de nuevo».
+        first = topic.start(self.folder, TITLE)
+        (self.folder / topic.LINK).unlink()
+        found = topic.find(self.folder)
+        self.assertEqual((found["status"], found["id"], found["nakama"]), ("linked", first["id"], "created"))
 
     def test_lost_marker_is_recovered_from_the_topic_id_engram_remembers(self):
         # creator, 2026-10-24: Engram complements the marker; with the remembered id the folder links again.
         first = topic.start(self.folder, TITLE)
-        (self.folder / topic.MARKER).unlink()
-        self.assertEqual(topic.find(self.folder)["status"], "unlinked")
-        found = topic.relink(self.folder, first["id"])
+        (self.folder / topic.LINK).unlink()
+        moved = self.tmp / "Movida"
+        self.folder.rename(moved)               # moved and without «Nakama.txt»: nothing links it by itself
+        self.assertEqual(topic.find(moved)["status"], "unlinked")
+        found = topic.relink(moved, first["id"])
         self.assertEqual(found["status"], "relinked")
         self.assertEqual(found["hidden"], first["hidden"])
-        self.assertEqual(topic.find(self.folder)["status"], "linked")
+        self.assertEqual(topic.find(moved)["status"], "linked")
 
     def test_relink_never_steals_a_topic_still_linked_elsewhere(self):
         first = topic.start(self.folder, TITLE)
         other = self.tmp / "Copia"
         other.mkdir()
         self.assertEqual(topic.relink(other, first["id"])["status"], "taken")
-        self.assertFalse((other / topic.MARKER).exists())
+        self.assertFalse((other / topic.LINK).exists())
 
     def test_relink_with_an_unknown_id_changes_nothing(self):
         self.assertEqual(topic.relink(self.folder, "no-such-id")["status"], "unknown")
-        self.assertFalse((self.folder / topic.MARKER).exists())
+        self.assertFalse((self.folder / topic.LINK).exists())
 
-    def test_linking_writes_the_hidden_claude_note_for_the_folder(self):
-        # creator, 2026-10-24: Claude Code reads .claude/CLAUDE.md by itself on every session in the folder.
+    def test_linking_writes_no_hidden_claude_note(self):
+        # creator, 2026-11-09 («si sacala»): no hidden folder in the teacher's folder; the session hook reads «Nakama.txt».
         topic.start(self.folder, TITLE)
-        note = (self.folder / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
-        self.assertIn(TITLE, note)
-        self.assertIn("profe-nakama:luffy", note)
-
-    def test_a_lost_claude_note_comes_back_when_the_folder_is_found(self):
-        topic.start(self.folder, TITLE)
-        shutil.rmtree(self.folder / ".claude")
         topic.find(self.folder)
-        self.assertIn(TITLE, (self.folder / ".claude" / "CLAUDE.md").read_text(encoding="utf-8"))
+        self.assertFalse((self.folder / ".claude").exists())
+
+    def test_an_old_claude_note_is_removed_when_the_folder_is_found(self):
+        old = self.folder / ".claude" / "CLAUDE.md"
+        old.parent.mkdir()
+        old.write_text(f"{topic.NOTE_START}\nThis folder is the profe-nakama job.\n{topic.NOTE_END}\n", encoding="utf-8")
+        topic.start(self.folder, TITLE)
+        self.assertFalse((self.folder / ".claude").exists())
 
     def test_the_teachers_own_claude_note_is_kept(self):
         own = self.folder / ".claude" / "CLAUDE.md"
         own.parent.mkdir()
-        own.write_text("Mis notas.\n", encoding="utf-8")
+        own.write_text(f"Mis notas.\n\n{topic.NOTE_START}\nprofe-nakama:luffy\n{topic.NOTE_END}\n", encoding="utf-8")
         topic.start(self.folder, TITLE)
         topic.find(self.folder)
-        note = own.read_text(encoding="utf-8")
-        self.assertTrue(note.startswith("Mis notas."))
-        self.assertEqual(note.count("profe-nakama:luffy"), 1)
+        self.assertEqual(own.read_text(encoding="utf-8"), "Mis notas.\n")
 
     def test_folder_without_marker_or_stamps_is_unlinked(self):
         self.assertEqual(topic.find(self.folder)["status"], "unlinked")

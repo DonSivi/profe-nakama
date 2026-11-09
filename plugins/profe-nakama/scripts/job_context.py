@@ -1,7 +1,8 @@
 """Session-start hook: tells Claude when the working folder already holds a profe-nakama job.
 
-The teacher names profe-nakama only to start a job. Once a folder carries the job's hidden marker («.profe-nakama»,
-written by topic.py), every later session opened in it, in one of its subfolders or in the folder that holds it,
+The teacher names profe-nakama only to start a job. Once a folder carries the job's «Nakama.txt» (with its block,
+written by nakama.py; a file of that name without the block is the teacher's) or the hidden marker «.profe-nakama» of
+earlier versions, every later session opened in it, in one of its subfolders or in the folder that holds it,
 continues with luffy without the name. Any other folder gets nothing, so the plugin stays off there.
 
 After a compaction (hook input «source»: «compact») it also gives back the job's tracker in full, so the state of the
@@ -14,12 +15,22 @@ import os
 import sys
 from pathlib import Path
 
-MARKER = ".profe-nakama"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nakama  # noqa: E402
+
+LINK, MARKER = nakama.NAME, nakama.LEGACY
 TRACKER = "tracker.md"
 MAX_TRACKER = 20000      # characters; the end of the tracker is the latest state
 
 
+def is_job(folder):
+    return bool(nakama.header(folder)) or (folder / MARKER).is_file()
+
+
 def title(folder):
+    head = nakama.header(folder)
+    if head:
+        return head["topic"]
     try:
         data = json.loads((folder / MARKER).read_text(encoding="utf-8"))
         return data.get("topic") or folder.name
@@ -33,8 +44,7 @@ def tracker(cwd):
     for folder in [cwd, *cwd.parents]:
         if folder == home:
             return None
-        if (folder / MARKER).is_file():
-            sys.path.insert(0, str(Path(__file__).resolve().parent))
+        if is_job(folder):
             import topic
             marker = topic.read_marker(folder) or {}
             hidden = topic.hidden_for(marker.get("id"))
@@ -49,15 +59,16 @@ def jobs(cwd):
     for folder in [cwd, *cwd.parents]:
         if folder == home:
             break
-        if (folder / MARKER).is_file():
+        if is_job(folder):
             return [title(folder)]
     found = []
     if cwd == home:   # a session in the home folder is not a job session, whatever lies below it
         return found
     for depth in ("*", "*/*"):
-        for marker in sorted(cwd.glob(f"{depth}/{MARKER}")):
-            if marker.is_file() and not any(p.startswith(".") for p in marker.parent.relative_to(cwd).parts):
-                found.append(title(marker.parent))
+        folders = sorted({m.parent for name in (LINK, MARKER) for m in cwd.glob(f"{depth}/{name}") if m.is_file()})
+        for folder in folders:
+            if is_job(folder) and not any(p.startswith(".") for p in folder.relative_to(cwd).parts):
+                found.append(title(folder))
     return [t for t in found if t]
 
 

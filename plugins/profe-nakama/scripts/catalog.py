@@ -50,18 +50,19 @@ HIDDEN_DIRS = {"practices", "project", "exam", "plan", "presentacion", "presenta
 DELIVERABLE_DIRS = {"antología", "resumen", "cuestionarios", "practicas", "presentaciones", "proyecto", "examen",
                     "planeamiento"}
 SYSTEM = {".DS_Store", "Thumbs.db", "desktop.ini"}
+NAKAMA = "Nakama.txt"   # carries the job's progress (nakama.py): never an extra, wherever it is (G2)
 # A copy the computer or a session made of a document: «… copia.docx», «… (copia).docx», «… (1).docx», «… copy.docx».
 COPY = re.compile(r"(?: \(\d+\)| \(?cop(?:ia|y)\)?(?: \d+)?)\.(?:docx|pptx)$", re.I)
 
 
 def extras(material, hidden=None):
     """Files and folders no rule names: inside the deliverable folders of the material folder, and at the top of the
-    topic's hidden folder. The teacher's own files beside the deliverable folders are left alone."""
+    topic's hidden folder. The teacher's own files beside the deliverable folders, and «Nakama.txt», are left alone."""
     material = Path(material).resolve()
     out = []
     for folder in sorted(p for p in material.iterdir() if p.is_dir() and nfc(p.name) in DELIVERABLE_DIRS):
         for f in sorted(folder.rglob("*")):
-            if f.is_file() and f.name not in SYSTEM and not f.name.startswith("~$") \
+            if f.is_file() and f.name not in SYSTEM and f.name != NAKAMA and not f.name.startswith("~$") \
                     and (COPY.search(f.name) or not any(p.fullmatch(nfc(f.relative_to(material).as_posix())) for p in CATALOG)):
                 out.append(f"«{f.relative_to(material).as_posix()}» no es un documento de profe-nakama")
     if hidden and Path(hidden).is_dir():

@@ -1,25 +1,30 @@
-"""The link between the teacher's material folder and the topic's hidden folder (creator, 2026-10-17).
+"""The link between the teacher's material folder and the topic's hidden folder (creator, 2026-10-17; «Nakama», notas 92-103).
 
 The teacher works in any folder they choose: the deliverable folders (antología/, cuestionarios/…) are created
 right there, with no topic folder or container around them. Everything else lives in the hidden folder
-~/.profe-nakama/topics/<exact topic title>/. The two are linked by a hidden marker file, «.profe-nakama», in the
-material folder, holding the topic id; every stamped document also carries that id (stamp.py). So a folder the
-teacher moved or renamed is still recognized by its marker, and a folder whose marker was lost is relinked from
-its documents' stamps. Without either, the folder is «unlinked» and chopper diagnoses it from scratch.
+~/.profe-nakama/topics/<exact topic title>/. The two are linked by one visible file, «Nakama.txt» (scripts/nakama.py),
+in the material folder: it holds the topic id and a copy of what the documents cannot give back, so the folder,
+copied to another computer, rebuilds its hidden folder there with the same id. Every stamped document also carries
+that id (stamp.py). So a folder the teacher moved, renamed or copied is still recognized by «Nakama.txt», and a folder
+whose «Nakama.txt» was lost is relinked from its documents' stamps (and «Nakama.txt» is written again). The hidden
+marker «.profe-nakama» of earlier versions is still read, and replaced by «Nakama.txt». Without any of them, the
+folder is «unlinked» and chopper diagnoses it from scratch.
 
 Usage:
   python3 topic.py start <folder> "<topic title>"   link the folder to a new hidden topic folder (or find it again)
   python3 topic.py find <folder>                      print the link as JSON; exit 2 when the folder is unlinked
   python3 topic.py relink <folder> <topic id>         link an unlinked folder again to a known topic (the id that
-                                                      Engram remembers when the marker and the stamps are gone)
-Statuses: linked, relinked (recovered from the stamps or the id), unlinked; «other» when the folder holds another
-topic; «invalid» for the home folder (start, relink); «unknown» for an id with no hidden folder and «taken» for a
-topic still linked to another folder (relink).
+                                                      Engram remembers when «Nakama.txt» and the stamps are gone)
+Statuses: linked, restored (rebuilt from «Nakama.txt», the job of another computer or newer work done there; same id),
+relinked (recovered from the stamps or the id), unlinked (with «stamped»: whether any document carries a profe-nakama
+stamp); «other» when the folder holds another topic; «invalid» for the home folder (start, relink); «unknown» for an
+id with no hidden folder and «taken» for a topic still linked to another folder (relink).
+A linked, restored or relinked answer also says what happened to «Nakama.txt» («nakama»): created (it was missing
+and was written again), updated, kept, or newer.
 """
 import json
 import os
 import re
-import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -27,7 +32,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-MARKER = ".profe-nakama"
+import nakama  # noqa: E402
+
+LINK = nakama.NAME            # «Nakama.txt»
+MARKER = nakama.LEGACY        # the hidden marker of earlier versions, still read
 RECORD = "topic.json"
 
 
@@ -59,11 +67,12 @@ def folder_name(title):
 
 
 def material_folder_of(path):
-    """The material folder (the one with the marker) that holds this path, or None; stops at the home folder."""
+    """The material folder (the one with «Nakama.txt» or the old marker) that holds this path, or None; stops at the
+    home folder."""
     here = Path(path).expanduser().resolve().parent
     stop = {Path.home().resolve(), Path(here.anchor)}
     while here not in stop:
-        if (here / MARKER).is_file():
+        if nakama.header(here) or (here / MARKER).is_file():
             return here
         here = here.parent
     return None
@@ -79,8 +88,13 @@ def refuse_material_output(path):
 
 
 def read_marker(folder):
+    """{'id', 'topic'} of the folder's link: «Nakama.txt», else the old hidden marker; None without either."""
+    head = nakama.header(folder)
+    if head:
+        return {"id": head["id"], "topic": head["topic"]}
     try:
-        return json.loads((Path(folder) / MARKER).read_text(encoding="utf-8"))
+        data = json.loads((Path(folder) / MARKER).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
     except (OSError, ValueError):
         return None
 
@@ -88,37 +102,34 @@ def read_marker(folder):
 NOTE_START, NOTE_END = "<!-- profe-nakama -->", "<!-- /profe-nakama -->"
 
 
-def write_note(folder, title):
-    """Keep the hidden .claude/CLAUDE.md that Claude Code reads by itself on every session in the folder.
-
-    Only the profe-nakama block is written or replaced; anything else in the file is the teacher's and stays.
-    """
+def remove_note(folder):
+    """Remove the hidden .claude/CLAUDE.md note older versions wrote (creator, 2026-11-09: «si sacala»; no hidden
+    files in the teacher's folder, the session hook already finds the job by «Nakama.txt»). Only the profe-nakama
+    block goes; anything else in the file is the teacher's and stays. The file and the .claude folder are removed only
+    when nothing else is left in them."""
     path = Path(folder) / ".claude" / "CLAUDE.md"
-    block = (f"{NOTE_START}\nThis folder is the profe-nakama job «{title}». For any request about this material "
-             "(continue, review, fix, update, clean up, a new document) use the profe-nakama:luffy skill; the "
-             f"teacher does not need to name profe-nakama here.\n{NOTE_END}\n")
     try:
-        old = path.read_text(encoding="utf-8") if path.exists() else ""
-        if NOTE_START in old and NOTE_END in old:
-            head, rest = old.split(NOTE_START, 1)
-            new = head + block + rest.split(NOTE_END, 1)[1].lstrip("\n")
-        else:
-            new = old + ("\n" if old and not old.endswith("\n") else "") + ("\n" if old else "") + block
-        if new != old:
-            path.parent.mkdir(exist_ok=True)
-            path.write_text(new, encoding="utf-8")
+        old = path.read_text(encoding="utf-8")
     except OSError:
-        pass   # the marker and the stamps still hold the link
+        return
+    if NOTE_START not in old or NOTE_END not in old:
+        return
+    head, rest = old.split(NOTE_START, 1)
+    new = (head.rstrip("\n") + "\n" + rest.split(NOTE_END, 1)[1].lstrip("\n")).strip("\n")
+    try:
+        if new:
+            path.write_text(new + "\n", encoding="utf-8")
+            return
+        path.unlink()
+        path.parent.rmdir()          # only when empty: anything else in .claude/ is the teacher's
+    except OSError:
+        pass
 
 
-def write_marker(folder, topic_id, title):
-    path = Path(folder) / MARKER
-    if os.name == "nt" and path.exists():
-        subprocess.run(["attrib", "-h", str(path)], capture_output=True)
-    path.write_text(json.dumps({"id": topic_id, "topic": title}, ensure_ascii=False), encoding="utf-8")
-    if os.name == "nt":   # a leading dot does not hide a file on Windows
-        subprocess.run(["attrib", "+h", str(path)], capture_output=True)
-    write_note(folder, title)
+def write_link(folder, hidden, title):
+    """Write «Nakama.txt» (and drop the old hidden marker and note); returns what happened to «Nakama.txt»."""
+    remove_note(folder)
+    return nakama.save(folder, hidden)["status"]
 
 
 def records():
@@ -144,43 +155,64 @@ def remember(hidden, folder):
 
 
 def still_linked(hidden):
-    """Whether the topic's recorded folder still exists and carries this topic's marker."""
+    """Whether the topic's recorded folder still exists and carries this topic's link."""
     record = json.loads((hidden / RECORD).read_text(encoding="utf-8"))
     marker = read_marker(record.get("folder", "")) if record.get("folder") else None
     return bool(marker and marker.get("id") == record.get("id"))
 
 
-def stamped_ids(folder):
-    """Topic ids found in the stamps of the folder's documents."""
+def stamps(folder):
+    """The profe-nakama stamps of the folder's documents."""
     import stamp
-    ids = []
+    out = []
     for path in sorted(Path(folder).rglob("*")):
         if path.suffix.lower() in {".docx", ".pptx"} and not path.name.startswith("~$"):
             try:
-                found = stamp.read(path)["tema"]
+                found = stamp.read(path)
             except Exception:
                 continue
-            if found and found not in ids:
-                ids.append(found)
+            if found.get("version"):
+                out.append(found)
+    return out
+
+
+def stamped_ids(folder, found=None):
+    """Topic ids found in the stamps of the folder's documents."""
+    ids = []
+    for found in (stamps(folder) if found is None else found):
+        if found["tema"] and found["tema"] not in ids:
+            ids.append(found["tema"])
     return ids
+
+
+def linked(status, hidden, folder):
+    record = remember(hidden, folder)
+    state = write_link(folder, hidden, record["topic"])
+    return {"status": status, "id": record["id"], "topic": record["topic"], "hidden": str(hidden), "nakama": state}
 
 
 def find(folder):
     folder = Path(folder)
-    marker = read_marker(folder)
+    if nakama.header(folder):
+        restored = nakama.restore(folder)   # another computer's job, or newer work done there; never older work
+        if restored["status"] in ("restored", "kept", "newer"):
+            return linked("restored" if restored["status"] == "restored" else "linked", Path(restored["hidden"]),
+                          folder)
+    marker = read_marker(folder)            # a damaged block still links by its id on this computer
     if marker:
         hidden = hidden_for(marker.get("id"))
         if hidden:
-            record = remember(hidden, folder)
-            write_note(folder, record["topic"])
-            return {"status": "linked", "id": record["id"], "topic": record["topic"], "hidden": str(hidden)}
-    for topic_id in stamped_ids(folder):
+            return linked("linked", hidden, folder)
+    here = folder.resolve()                 # S6: «Nakama.txt» deleted in the folder this computer knows: written again
+    known = next((d for d, r in records() if r.get("folder") and Path(r["folder"]) == here), None)
+    if known:
+        return linked("linked", known, folder)
+    found = stamps(folder)
+    for topic_id in stamped_ids(folder, found):
         hidden = hidden_for(topic_id)
         if hidden and not still_linked(hidden):   # a document copied from a live topic never steals its link
-            record = remember(hidden, folder)
-            write_marker(folder, record["id"], record["topic"])
-            return {"status": "relinked", "id": record["id"], "topic": record["topic"], "hidden": str(hidden)}
-    return {"status": "unlinked", "folder": str(folder.resolve())}
+            return linked("relinked", hidden, folder)
+    return {"status": "unlinked", "folder": str(folder.resolve()), "stamped": bool(found)}
 
 
 def start(folder, title):
@@ -198,11 +230,12 @@ def start(folder, title):
         n += 1
         hidden = topics() / f"{base} ({n})"
     hidden.mkdir(parents=True)
-    topic_id = uuid.uuid4().hex
+    # Documents whose topic this computer never saw keep their id (S6: rebuilt from what the documents show).
+    topic_id = next((i for i in stamped_ids(folder) if not hidden_for(i)), None) or uuid.uuid4().hex
     record = {"id": topic_id, "topic": title, "folder": str(folder.resolve())}
     (hidden / RECORD).write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    write_marker(folder, topic_id, title)
-    return {"status": "linked", "id": topic_id, "topic": title, "hidden": str(hidden)}
+    state = write_link(folder, hidden, title)
+    return {"status": "linked", "id": topic_id, "topic": title, "hidden": str(hidden), "nakama": state}
 
 
 def relink(folder, topic_id):
@@ -220,9 +253,7 @@ def relink(folder, topic_id):
         return {"status": "unknown", "id": topic_id}
     if still_linked(hidden):
         return {"status": "taken", "id": topic_id}
-    record = remember(hidden, folder)
-    write_marker(folder, record["id"], record["topic"])
-    return {"status": "relinked", "id": record["id"], "topic": record["topic"], "hidden": str(hidden)}
+    return linked("relinked", hidden, folder)
 
 
 def main(argv):

@@ -27,6 +27,15 @@ def mark(folder, title):
     (folder / ".profe-nakama").write_text(json.dumps({"id": "t1", "topic": title}), encoding="utf-8")
 
 
+def nakama(folder, title):
+    """A «Nakama.txt» as nakama.py writes it (only its header matters here)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Nakama.txt").write_text(
+        "Este archivo guarda el avance de su material. No lo borre ni lo modifique.\n\n"
+        f"-----BEGIN PROFE-NAKAMA-----\nformat: 1\nid: t2\ntopic: {title}\nsaved: 2026-11-08T00:00:00.000000Z\n"
+        "sha256: 00\n\nAAAA\n-----END PROFE-NAKAMA-----\n", encoding="utf-8")
+
+
 class JobContext(unittest.TestCase):
     # creator, 2026-10-24: the name is needed only to start; a folder that already holds a job needs no name.
     def setUp(self):
@@ -57,6 +66,15 @@ class JobContext(unittest.TestCase):
         text = self.context(self.base)
         self.assertIn("Redes", text)
         self.assertIn("Bases de datos", text)
+
+    def test_a_folder_with_nakama_is_recognized(self):
+        nakama(self.base / "Unidad 3", "Redes de computadoras")
+        self.assertIn("Redes de computadoras", self.context(self.base / "Unidad 3"))
+        self.assertIn("Redes de computadoras", self.context(self.base))
+
+    def test_a_nakama_file_of_the_teacher_without_the_block_is_not_a_job(self):
+        (self.base / "Nakama.txt").write_text("Mis apuntes sobre One Piece.", encoding="utf-8")
+        self.assertIsNone(self.context(self.base))
 
     def test_broken_input_never_fails_the_session(self):
         result = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True)
@@ -90,6 +108,13 @@ class AfterCompaction(unittest.TestCase):
 
     def test_a_new_session_gets_only_the_notice(self):
         self.assertNotIn("RA1 aprobado", self.context("startup"))
+
+    def test_the_tracker_comes_back_for_a_folder_with_nakama(self):
+        (self.material / ".profe-nakama").unlink()
+        record = self.home / "topics" / "Internet de todo" / "topic.json"
+        record.write_text(json.dumps({"id": "t2", "topic": "Internet de todo"}), encoding="utf-8")
+        nakama(self.material, "Internet de todo")
+        self.assertIn("RA1 aprobado", self.context("compact"))
 
 
 if __name__ == "__main__":

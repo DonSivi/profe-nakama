@@ -232,7 +232,7 @@ class LauncherFilesTest(unittest.TestCase):
         import json
         hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]
         commands = [h["command"] for event in hooks.values() for group in event for h in group["hooks"]]
-        self.assertEqual(len(commands), 3)   # session start, daily version check, plugin guard
+        self.assertEqual(len(commands), 4)   # session start, daily version check, plugin guard, «Nakama.txt» kept current
         for command in commands:
             self.assertTrue(command.startswith(
                 '. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" --if-ready "${CLAUDE_PLUGIN_DATA}" '), command)
