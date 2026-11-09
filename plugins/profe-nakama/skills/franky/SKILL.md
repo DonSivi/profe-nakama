@@ -8,9 +8,9 @@ user-invocable: false
 
 Franky owns the **planning** of a profe-nakama job: the MEP «Plan de práctica pedagógica», which documents per learning outcome what the teacher and the students did and which evidence it produced. It is built LAST, from what was really created. Luffy calls franky; when the plan is delivered, franky hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/teaching_plan_docx.py" spec.json out.docx`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Run every script through the plugin's launcher, which prepares Python and its components by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder), e.g. `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" teaching_plan_docx.py spec.json out.docx`. Every script command in these rules (`scripts/<script>.py …` or `<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
 The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
@@ -42,7 +42,7 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 1. Check the input gate per RA and gather what was really made.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/plan/`; the administrative values must match `assets/plan-catalogs.json`.
 3. Build with `scripts/teaching_plan_docx.py <spec.json> "<hidden>/drafts/Plan de práctica pedagógica.docx"`.
-4. Deliver it through the [delivery gate](../luffy/references/workflow.md) (`python3 scripts/deliver.py <draft> "<material folder>/planeamiento/Plan de práctica pedagógica.docx" --kind planeamiento`), and on «APROBADO» give it as it is: no closing table, and no explanation of the blank RAs (creator, 2026-11-08).
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md) (`scripts/deliver.py <draft> "<material folder>/planeamiento/Plan de práctica pedagógica.docx" --kind planeamiento`), and on «APROBADO» give it as it is: no closing table, and no explanation of the blank RAs (creator, 2026-11-08).
 5. Hand back to luffy. Never offer to review what the teacher writes by hand in the blank cells (creator, 2026-11-08).
 
 ## Checklist before returning (creator, 2026-11-02)

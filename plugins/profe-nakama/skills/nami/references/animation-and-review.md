@@ -56,7 +56,7 @@ Record structural/schema, content, static visual and playback statuses independe
 
 ### Visual QA is mandatory (user, 2026-10-12)
 
-- A deck is not delivered until every new or edited slide has been rendered to an image with the plugin's preview renderer and looked at, one by one, against the zero-tolerance checks in [slide design](slide-design.md). Automated checks alone are not enough, and neither is looking alone. Renderer: `python3 scripts/preview.py <deck.pptx> <out_dir> --fonts <job fonts folder> [--slides 12-20]`; it draws the slides from the PPTX geometry with the deck's real fonts, without opening any application. Visual QA = the plugin's preview renderer + the automated checks.
+- A deck is not delivered until every new or edited slide has been rendered to an image with the plugin's preview renderer and looked at, one by one, against the zero-tolerance checks in [slide design](slide-design.md). Automated checks alone are not enough, and neither is looking alone. Renderer: `scripts/preview.py <deck.pptx> <out_dir> --fonts <job fonts folder> [--slides 12-20]`; it draws the slides from the PPTX geometry with the deck's real fonts, without opening any application. Visual QA = the plugin's preview renderer + the automated checks.
 - Never open or automate PowerPoint (or Word, Keynote, LibreOffice, Quick Look), and never offer it or ask the user for permission to do it (creator, 2026-10-16).
 - **Never ask the teacher for a PDF or any technical help (creator, 2026-11-03):** fixes are made with the renderer and the deck checks: «si el usuari le pide corregir cosas, deberá corregirlas sin pedir PDF's ni nada de eso».
 - Report honestly what was looked at and what was not.

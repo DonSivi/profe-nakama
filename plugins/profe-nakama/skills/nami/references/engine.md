@@ -4,7 +4,7 @@ Block: Building the deck — read when the design is chosen and the first learni
 
 Every deck is a unique product (creator, 2026-10-16; spec S12): the plugin ships a generic engine, and each job composes its own slides for the design system the teacher chose. Never copy another job's design or slide builders; IdT is history, not a template.
 
-All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages"`.
+All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run each script, the job's deck script included, through the launcher: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script.py or its full path> …`.
 
 | Tool | What it does |
 | --- | --- |
@@ -47,7 +47,7 @@ Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentati
 1. **First outcome:** `build(slides, builders, "<hidden>/drafts/<Unit title>.pptx", families=[(typeface, regular file, bold file)…], fonts_dir=…, title_font=…, body_font=…, index_path=<images>/index.json, credits=<hidden>/presentacion/image-credits.md)`.
 2. **Before showing it:**
    - render every slide with `preview.py` into `<hidden>/previews/` and look at each one (kuma removes the previews after the approval);
-   - deliver through the [delivery gate](../../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/<Unit title>.pptx" "<material folder>/presentaciones/<Unit title>.pptx" --kind presentacion --fonts <fonts> --out-of-scope "<terms the unit does not teach>" --images <images>/index.json`. It runs every deck check (`pptx_checks.py`), the content and the language checks, and copies the deck only on «APROBADO»; the generators cannot write into the material folder;
+   - deliver through the [delivery gate](../../luffy/references/workflow.md): `scripts/deliver.py "<hidden>/drafts/<Unit title>.pptx" "<material folder>/presentaciones/<Unit title>.pptx" --kind presentacion --fonts <fonts> --out-of-scope "<terms the unit does not teach>" --images <images>/index.json`. It runs every deck check (`pptx_checks.py`), the content and the language checks, and copies the deck only on «APROBADO»; the generators cannot write into the material folder;
    - on «NO APROBADO», fix and rebuild the draft. **The checks are a gate, not advice (creator, 2026-10-26):** three attempts at most, the third with the way out of each failure and `--last-attempt` (luffy workflow «Delivery gate»); the teacher never hears of a failure.
 3. **Next outcomes:** the teacher may have edited the deck in PowerPoint (photos, quiz slides). Never rebuild it. Use `add(<teacher's deck>, "<hidden>/drafts/<Unit title>.pptx", <this outcome's slides>, builders)`. It keeps every existing slide byte for byte, adds only the new ones, and leaves the teacher's file untouched. Then the same gate with `--replace`: `deliver.py` backs up the teacher's file and replaces it only on «APROBADO».
 4. Keep the credits list in step with the images actually used.

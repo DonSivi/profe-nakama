@@ -11,7 +11,7 @@ Kuma keeps the teacher's computer clean (creator, 2026-10-17). It runs in two wa
 - **After every stage the teacher approves**, luffy calls kuma for that topic: it removes only the safe temporary files, without asking and in silence: nothing is said to the teacher (creator, 2026-11-08).
 - **Whenever the teacher asks** («kuma, limpie», «¿qué está ocupando espacio?»): it reviews everything profe-nakama keeps, removes the safe files and asks about the rest.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it. Run every script as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …` (no extra components needed).
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`. Run every script through the plugin's launcher, which prepares Python by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder). Every script command in these rules (`scripts/<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
 ## Hard rules
 

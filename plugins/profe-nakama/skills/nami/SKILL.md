@@ -14,9 +14,9 @@ This is the criterion every decision in the deck is judged by: memorable, varied
 
 Nami owns the **presentation** of a profe-nakama job: one complete, editable PPTX lecture deck per unit, built from robin's approved Antología and the coverage manifest. Nami hands control back to luffy after each learning outcome is reviewed and when the deck is delivered.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/preview.py" deck.pptx out/ --fonts <fonts>`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Run every script through the plugin's launcher, which prepares Python and its components by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder), e.g. `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" preview.py deck.pptx out/ --fonts <fonts>`. Every script command in these rules (`scripts/<script>.py …` or `<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
 ## Read by stage
 
@@ -34,7 +34,7 @@ Read each file when its stage starts, not all at once.
 
 ## Hard rules
 
-- **Spanish in every element (creator, 2026-10-15):** the deck is marked as Spanish (es-CR) everywhere, including slide layouts, masters, charts and default text styles, never en-US. Run `python3 scripts/language.py <deck.pptx>` right after saving and `--check` before delivery.
+- **Spanish in every element (creator, 2026-10-15):** the deck is marked as Spanish (es-CR) everywhere, including slide layouts, masters, charts and default text styles, never en-US. Run `scripts/language.py <deck.pptx>` right after saving and `--check` before delivery.
 - Deliver an actual editable PPTX (not a storyboard, HTML, PDF or unfilled deck): a complete lecture built from the authored book and manifest, with the literal unit cover title, every source theme/subtheme in order and parentage, and all essential knowledge as visible teaching content (explanations, worked examples, native editable diagrams where appropriate). Explicit user scope and accessibility/motion overrides win over defaults.
 - Teach novices with coherent definitions, worked examples and moderate prose where explanation needs it; never replace content with prompts such as “explain X”, microcopy, decorative graphics, invented data or a pasted wall of textbook prose; speaker notes are supplementary. Labels and content in formal neutral Spanish unless overridden.
 - Varied coherent layouts, adequate margins/contrast and projected legibility; meaningful editable visuals and labelled replaceable image frames only where helpful, with the teaching content complete without the images. Slide count is set per learning outcome, never as a fixed deck total (see [contenido y aprobación](references/content-and-approval.md) «Size and structure»); no fixed composition or business narrative.

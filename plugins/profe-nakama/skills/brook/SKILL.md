@@ -8,9 +8,9 @@ user-invocable: false
 
 Brook owns the **practices** of a profe-nakama job: one practice per learning outcome by default, or more if the teacher picks several proposals. Luffy calls brook after robin's text of a learning outcome is approved; when a practice is approved, brook hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/practice_docx.py" spec.json out.docx`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Run every script through the plugin's launcher, which prepares Python and its components by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder), e.g. `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" practice_docx.py spec.json out.docx`. Every script command in these rules (`scripts/<script>.py …` or `<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
 The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
@@ -46,7 +46,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 
 1. Propose three alternatives for the learning outcome, in step with its indicators, with the blueprint's fixed text, and stop. A rejection reason is for that round only.
 2. Write the chosen practice's spec (JSON) in the topic's hidden folder and build it with `scripts/practice_docx.py` into `<hidden>/drafts/`.
-3. Deliver it with `python3 scripts/deliver.py <draft> "<material folder>/practicas/<file name>" --kind practica`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix by content decisions, never by padding, and build again.
+3. Deliver it with `scripts/deliver.py <draft> "<material folder>/practicas/<file name>" --kind practica`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix by content decisions, never by padding, and build again.
 4. Check it against the blueprint element by element, then return it for approval and stop: luffy asks with its approval text (luffy [workflow](../luffy/references/workflow.md)), «<Documento> está listo: <nombre del archivo>, en la carpeta «<carpeta>». ¿Lo aprueba?» — «Aprobar» / «Pedir cambios».
 5. On approval, hand back to luffy.
 

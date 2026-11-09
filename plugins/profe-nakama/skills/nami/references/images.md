@@ -1,6 +1,6 @@
 # Images: the second stage
 
-The deck's photos come last, in their own stage, with a new subagent that reads only this file (creator, 2026-10-26: «son 2 etapas, la presentación 1, las imágenes 2»). Every script path is relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run with `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages"`.
+The deck's photos come last, in their own stage, with a new subagent that reads only this file (creator, 2026-10-26: «son 2 etapas, la presentación 1, las imágenes 2»). Every script path is relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run each one through the launcher: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …`.
 
 ## Two stages
 

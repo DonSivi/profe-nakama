@@ -8,9 +8,9 @@ user-invocable: false
 
 Chopper is the doctor of profe-nakama. It knows every rule of every skill (by reading them from their owners, never from copies), runs every validator, and checks which plugin version made each document. It diagnoses; it never fixes by itself: fixes go through luffy to the skill that owns each document.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Run every script through the plugin's launcher, which prepares Python and its components by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder). Every script command in these rules (`scripts/<script>.py …` or `<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
 ## The rules chopper reviews against
 

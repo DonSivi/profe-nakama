@@ -8,9 +8,9 @@ user-invocable: false
 
 Zoro owns the **exam** of a profe-nakama job, made only when the teacher asks for one. Luffy calls zoro; when the exam is delivered, zoro hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/exam_docx.py" spec.json out.docx`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Run every script through the plugin's launcher, which prepares Python and its components by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder), e.g. `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" exam_docx.py spec.json out.docx`. Every script command in these rules (`scripts/<script>.py …` or `<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
 The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
 
@@ -40,7 +40,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 1. Ask the questions of «Before building», one at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/exam/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`), with `porcentaje`, the teacher's percentage.
 3. Build with `scripts/exam_docx.py <spec.json> "<hidden>/drafts/Examen <Unit title>.docx"`.
-4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/examen/Examen <Unit title>.docx" --kind examen`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix and build again. Set the spec's `paginas` to the real exam page count.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `scripts/deliver.py <draft> "<material folder>/examen/Examen <Unit title>.docx" --kind examen`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix and build again. Set the spec's `paginas` to the real exam page count.
 5. Return it for approval and stop: luffy asks with its approval text alone, «Examen está listo: <nombre del archivo>, en la carpeta «<carpeta>». ¿Lo aprueba?» — «Aprobar» / «Pedir cambios» (exam rules «Delivery»); no extra text. On approval, hand back to luffy.
 
 ### Performance exam

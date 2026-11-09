@@ -51,7 +51,7 @@ The three must differ in palette, typography, shapes and layout logic, not only 
 
 ## Before showing the proposals: the checklist (creator, 2026-11-02)
 
-Record each direction in `<hidden>/presentacion/directions.json` (palette with roles as HEX, every text on its cover; the rejected directions of earlier rounds under `rechazadas`) and run `python3 scripts/proposal_checks.py <hidden>/presentacion/directions.json`. Show the proposals only when it prints «APROBADO». Then go through this list one by one, writing «sí» or what you fixed for each item, and never show the proposals with an item open:
+Record each direction in `<hidden>/presentacion/directions.json` (palette with roles as HEX, every text on its cover; the rejected directions of earlier rounds under `rechazadas`) and run `scripts/proposal_checks.py <hidden>/presentacion/directions.json`. Show the proposals only when it prints «APROBADO». Then go through this list one by one, writing «sí» or what you fixed for each item, and never show the proposals with an item open:
 1. The cover holds only the unit of study and the teacher's name.
 2. Cards and containers stand out from the background; text contrast works on a projector.
 3. People in photos follow [diseño de diapositivas](slide-design.md) (diverse, no visible tattoos, the region rule) and every image shows what the concept means.

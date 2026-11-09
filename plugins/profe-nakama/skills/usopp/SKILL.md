@@ -8,9 +8,9 @@ user-invocable: false
 
 Usopp owns the **questionnaires** of a profe-nakama job: ten end-of-theme questions with their answers for every theme, published as one `Cuestionario RA<n>.docx` per learning outcome. Luffy calls usopp when robin's text of a learning outcome is approved; when the questionnaire is delivered, usopp hands control back to luffy.
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it, e.g. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/questionnaire_docx.py" …`.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 
-Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy installs them in its start wizard): run every script as `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/<script>.py" …`.
+Run every script through the plugin's launcher, which prepares Python and its components by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder), e.g. `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" questionnaire_docx.py …`. Every script command in these rules (`scripts/<script>.py …` or `<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
 ## Read first
 
@@ -33,8 +33,8 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 
 1. For each theme of the approved learning outcome, write its ten questions with answers under «### Preguntas del tema N» in `book.md`, following [questions](references/questions.md).
 2. Build the questionnaire:
-   `python3 scripts/questionnaire_docx.py <book.md> "<hidden>/drafts/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --school "<school>" [--crest <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferences/profile.json`)
-3. Deliver through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/Cuestionario RA<n>.docx" "<material folder>/cuestionarios/Cuestionario RA<n>.docx" --kind cuestionario`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix and build again.
+   `scripts/questionnaire_docx.py <book.md> "<hidden>/drafts/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --school "<school>" [--crest <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferences/profile.json`)
+3. Deliver through the [delivery gate](../luffy/references/workflow.md): `scripts/deliver.py "<hidden>/drafts/Cuestionario RA<n>.docx" "<material folder>/cuestionarios/Cuestionario RA<n>.docx" --kind cuestionario`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix and build again.
 4. On «APROBADO», hand back to luffy.
 
 When robin changes a theme of the Antología after its questionnaire exists, review that theme's ten questions: keep the ones still answerable and change nothing without the teacher's approval. For the rest, return in «## Necesita al docente» the question (inventory U1), with every question that changes shown as «<actual> → <propuesta>»: «Se cambió «<tema>» en la Antología, y <n> preguntas del cuestionario ya no se pueden responder con el texto nuevo. Le propongo cambiarlas así: <actual → propuesta> ¿Las cambio?» — «Sí, cambiarlas» / «No, dejarlas como están».

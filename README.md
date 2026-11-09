@@ -39,8 +39,17 @@ Necesita:
 
 - **Una suscripción de pago de Claude** (Pro, Max, Team o Enterprise). Profe Nakama funciona solo en Claude Code, que no está incluido en el plan gratuito. Tampoco funciona en el chat de claude.ai: ahí no puede crear los documentos de Word ni las presentaciones en su computadora.
 - **Claude Code**, en la app de escritorio (pestaña **Code**), en VS Code o en la terminal.
-- **Python 3.9 o más reciente.** La primera vez que use Profe Nakama, le pide permiso para instalar unos componentes gratuitos (`python-docx`, `python-pptx`, `lxml`, `Pillow` y `numpy`) dentro de su propia carpeta, sin tocar el resto de la computadora.
 - **Microsoft Word y PowerPoint** para abrir los documentos.
+- **Conexión a internet la primera vez.** No hace falta instalar nada más a mano, ni siquiera Python: funciona igual en Mac y en Windows.
+
+### La primera vez
+
+La primera vez que use Profe Nakama, Luffy le pregunta: «Para crear los documentos, profe-nakama necesita instalar una sola vez unos componentes gratuitos, en su propia carpeta y sin tocar el resto de la computadora. ¿Los instalo?».
+
+- **Si dice que sí**, Profe Nakama descarga solo lo que necesita: [uv](https://docs.astral.sh/uv/) (una herramienta gratuita que instala Python), Python y los componentes que arman los documentos (`python-docx`, `python-pptx`, `lxml`, `Pillow` y `numpy`). Todo queda dentro de la carpeta de datos del plugin: no pide permisos de administrador, no cambia la configuración de la computadora y no toca otros programas. La descarga se comprueba antes de usarla, para asegurar que es la versión oficial. Puede tardar unos minutos y no muestra mensajes mientras tanto. Las siguientes veces ya no descarga nada.
+- **Si dice que no**, no se instala nada y no se pueden crear los documentos hasta que vuelva a ejecutar Profe Nakama y diga que sí.
+- **Si la red no permite la descarga** (por ejemplo, la red de un colegio que bloquea descargas), Profe Nakama usa el Python de la computadora si tiene uno reciente. Si no lo tiene, le dice: «No se pudo preparar profe-nakama en esta computadora, porque la red no permitió descargar lo que necesita. Conéctese a otra red y vuelva a ejecutar profe-nakama.».
+- **Si el plugin se daña** (le falta un archivo propio), Profe Nakama lo reinstala solo y le pide: «Se reparó profe-nakama. Por favor, cierre Claude Code y vuelva a abrirlo en esta carpeta para continuar.».
 
 ## Instalar
 
@@ -119,15 +128,12 @@ Para que Profe Nakama funcione bien y gaste menos, conviene trabajar con **Sonne
 
 ## Recibir las actualizaciones
 
-Cuando sale una versión nueva, la recibe de una de estas formas.
+No tiene que activar nada. **Una vez por día**, la primera vez que le escribe a Profe Nakama en la carpeta de un material, revisa si hay una versión nueva publicada (por fecha del calendario: si la última revisión fue el domingo, el lunes vuelve a revisar). Si la hay, antes de empezar cualquier trabajo le pregunta: «Hay una versión nueva de profe-nakama. ¿Desea actualizarla ahora?».
 
-**Automática (recomendada)**, se activa una sola vez:
+- **Sí, actualizar (recomendado):** se actualiza solo y le pide que cierre Claude Code y lo vuelva a abrir en esa carpeta.
+- **Ahora no:** sigue trabajando con la versión que tiene, y se lo vuelve a preguntar al día siguiente.
 
-1. En Claude Code, escriba `/plugin`.
-2. Vaya a la pestaña **Marketplaces** y elija **profe-nakama**.
-3. Elija **Enable auto-update**.
-
-Desde ahí, las versiones nuevas se descargan solas al abrir Claude Code. Para usarlas en la sesión que ya tiene abierta, escriba `/reload-plugins`, o simplemente abra una sesión nueva.
+La revisión no gasta tokens ni muestra mensajes. Sin internet, no dice nada y lo intenta de nuevo en el siguiente mensaje. Así, usted decide cada actualización: Claude Code deja apagadas por seguridad las actualizaciones automáticas de catálogos que no son oficiales, como este, y no hace falta encenderlas.
 
 **A mano, cuando quiera:**
 
@@ -176,7 +182,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 
 ### Límites para no gastar de más
 
-- **Una herramienta que falla:** **2 intentos** como máximo. Si es algo complementario (íconos, fotos), se sigue sin eso; si falta una fuente, se usa una parecida. Solo si no se pueden reinstalar los componentes del plugin, se le dice «Hay que volver a instalar profe-nakama».
+- **Una herramienta que falla:** **2 intentos** como máximo. Si es algo complementario (íconos, fotos), se sigue sin eso; si falta una fuente, se usa una parecida. Los componentes se rearman solos; los únicos mensajes sobre la instalación son los de [La primera vez](#la-primera-vez).
 - **Cada documento:** como máximo **3 intentos** para pasar la revisión de entrega; en el tercero se aplica la salida escrita de cada control y le llega la mejor versión.
 - **Un documento siempre se entrega.** Ningún control puede dejarlo sin su documento: al tercer intento llega igual. Y si un programa del plugin se cae al armarlo (un error nuestro), el integrante de la tripulación busca qué parte lo hace caer, la escribe de otra forma que el programa acepte (por ejemplo, una tabla como lista) y le entrega el documento.
 - **Aviso de fallos:** consulte [Avisos automáticos de fallos](#avisos-automáticos-de-fallos).
