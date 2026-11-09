@@ -19,11 +19,11 @@ Optional, used when they exist: the project, the review quizzes in the deck (Kah
 
 The questionnaire (`cuestionarios/Cuestionario RA<n>.docx`) is a wildcard for the teacher (creator, 2026-10-15): one day students answer it individually, another day it feeds a round table or a group activity. It is complementary, never the first option and not for every RA: cross each RA's achievement indicators with what its practices and project really cover, and add the questionnaire only where it covers an indicator they leave uncovered and that is answered with knowledge (or when there is doubt about what else to place). Then write one E/ paragraph aimed at that gap, with the indicator's verb and content («E/ Describe el impacto de una violación de seguridad, respondiendo el cuestionario en forma individual o grupal…»), and its evidence («Conocimiento: Cuestionario resuelto sobre <that content>»). Its questions also serve as a reference for the RA's content.
 
-**A complementary practice (creator, 2026-11-01):** everything should already be covered by the practices, the deck and the project, because brook proposes the practices in step with the indicators. When an indicator is still uncovered and asks to do something (create, interpret, analyse a case), franky proposes a complementary practice in its «## Resultado»: a «Práctica» of the catalog, with its name, folder and format, never an «Actividad» nor any other document. luffy offers it to the teacher, and it is built only if the teacher approves. Until then the plan never lists it.
+**A complementary practice (creator, 2026-11-01):** everything should already be covered by the practices, the deck and the project, because brook proposes the practices in step with the indicators. When an indicator is still uncovered and asks to do something (create, interpret, analyse a case), franky proposes a complementary practice: a «Práctica» of the catalog, with its name, folder and format, never an «Actividad» nor any other document. It returns it under «## Necesita al docente» with this exact question (creator, 2026-11-08), which luffy asks as it is: «El indicador «<indicador>» del RA <n> pide <crear / interpretar / analizar>, y eso no lo cubren las prácticas, el proyecto ni el cuestionario. ¿Desea que haga una práctica más para cubrirlo?» — «Sí, hacer la práctica» / «No». The practice is built only on «Sí, hacer la práctica». Until then the plan never lists it.
 
-An RA without B, C and D keeps columns 3 and 4 blank (only the «D/» and «E/» marks stay in column 3, for the teacher to write next to them). Never invent strategies or evidences for it. In the chat, in plain words, say for each blank RA why it is blank (nothing was made for it, no practice, nothing that shows how it was taught) and recommend how to cover it (e.g. a practice, a short video, a film or documentary with a guide of questions, a case study), and offer to make it. The same applies to a subtheme the materials did not cover inside a filled RA: list it in the chat with a recommendation.
+An RA without B, C and D keeps columns 3 and 4 blank (only the «D/» and «E/» marks stay in column 3, for the teacher to write next to them). Never invent strategies or evidences for it. On delivery, nothing is said about the blank RAs or the subthemes the materials did not cover: no explanation and no recommendation (creator, 2026-11-08).
 
-The user may leave the blank cells as they are, or fill them by hand in their own words. Offer to review what they write: check it against these rules and the MEP's (verb in third person + content + technique, verbs at or below the RA's level, coverage of the indicators, evidence type + name + topic, length) and point out, in plain words, what is unclear or does not follow them, with a corrected version.
+The teacher may leave the blank cells as they are, or fill them by hand in their own words. What the teacher writes by hand is never reviewed, and reviewing it is never offered (creator, 2026-11-08).
 
 ## Document format
 
@@ -60,13 +60,6 @@ The user may leave the blank cells as they are, or fill them by hand in their ow
 
 - «Tiempo estimado (horas)» stays blank in every RA row: the teacher fills it from the annual plan.
 - «Observaciones» stays blank.
-
-## Closing summary for the teacher (creator, 2026-10-15)
-
-When a plan is finished, show the teacher in the chat a short table, one row per RA, in plain words:
-- RA | Questionnaire? | Complementary practice? | Why: either «La práctica y el proyecto ya cubren todo», or the achievement indicator the questionnaire or the proposed practice covers because the practices leave it uncovered (quote the indicator).
-- RAs left blank: say why and recommend how to cover them (see «Input gate»).
-Purpose: the teacher knows, before each class, where the questionnaire is worth using to close those gaps.
 
 ## Generator
 

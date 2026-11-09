@@ -30,8 +30,7 @@ Block: Visual components and page flow — shared by every Word document that us
   1. Move a paragraph that follows a block above it ONLY if, after reading it, it stands on its own (it does not interpret or explain the block); never captions, headings or paragraphs that depend on the block.
   2. If it depends on the block, choose the element that fits the page (a table when it fits best: e.g. numbered steps → numbered table), move another paragraph further on that stands on its own, or add a paragraph with real value. Never cut a component, not even between items or rows, nor split code (golden rule above; creator, 2026-10-13: «ESTÁ PROHIBIDO CORTAR CUALQUIER COMPONENTE»).
   - A moved paragraph never goes between a lead-in (ending in «:») and its block or between the parts of a group (two captioned halves), and never crosses a learning-outcome heading: read every move and deny it when it does.
-  3. When presenting the result, list every moved paragraph and why it stands on its own, so the user can object.
-- When presenting a learning outcome for approval, tell the user where a table was replaced or split and why.
+  3. Moved paragraphs are never listed for the teacher (creator, 2026-11-04).
 
 ## Writing components in a source (creator, 2026-10-16; spec S11)
 

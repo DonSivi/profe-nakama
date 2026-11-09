@@ -14,7 +14,7 @@ The design proposal is mandatory before any PPTX is built. It decides the deck's
 
 ## Phase 1: three directions, four sheets each (creator, 2026-11-01)
 
-Publish THREE genuinely different design directions in Claude Design (Artifact tool: `quickstart` with `intent: "design"`, create the canvas, then publish). Never offer a single direction. One row per direction on the canvas, with a title note naming its concept. Each direction shows four sheets:
+Publish THREE genuinely different design directions as a page the teacher sees (see «Where the proposals are shown» below). Never offer a single direction. One row per direction, with a title note naming its concept. Each direction shows four sheets:
 
 1. **Portada.**
 2. **Título de sección.**
@@ -28,6 +28,16 @@ Publish THREE genuinely different design directions in Claude Design (Artifact t
    - at least 4 card types, tables, lists, quote, timeline, process, comparison, highlighted callout and chart, all mixed on the sheets with their subtitles («Cards», «Tablas»…) so they can be analysed;
    - motion criterion;
    - a «sí / no» of use.
+
+### Where the proposals are shown (creator, inventory N2)
+
+The AI comes from `${CLAUDE_PLUGIN_ROOT}/platform.txt`.
+
+- **On Claude (`claude`):** always Claude's own design tool first (Artifact tool: `quickstart` with `intent: "design"`, create the canvas, then publish); the teacher gets its link.
+- **If that tool fails, and always on Codex or Gemini (`codex`, `gemini`):** write the same sheets as one HTML file in the topic's hidden folder, `<hidden>/presentacion/propuestas.html`, and open it in the teacher's default browser. The HTML never embeds font files (sin incrustar letras). If the page does not open by itself, the teacher gets exactly: «No se pudo abrir la página con las propuestas. Por favor, abra el archivo «<ruta>» con doble clic.»
+- **Never a text description or a text storyboard** in place of the page, on any AI.
+
+The ten template slides of phase 2 are shown the same way.
 
 **Identical content across directions:** write the sheets' text, items and figures ONCE and reuse them verbatim in all three directions, so the user compares only the design. Only typography, color, composition and visual devices may change.
 
@@ -95,13 +105,25 @@ The user found slides where giant titles overflowed their panel or the slide edg
 
 ## Approval
 
-Phase 1: share the link, describe each direction in a few lines (its concept and the one-line reason for each decision), and STOP until the user chooses or mixes. Phase 2: share the ten template slides of the chosen direction and STOP again until the user approves them. If Claude Design is unavailable, say so and present the same sheets as a concise text storyboard, still waiting for approval.
+The teacher texts below are fixed (creator, inventory N1, N3): return them to luffy exactly, in «## Necesita al docente», with their options. `<enlace>` is the design tool's link, or the HTML file's path when the proposals are on that page.
+
+**Phase 1 (N1):** the design proposal is for the whole deck, so it opens with «Ahora es turno de la presentación.» (creator, 2026-11-08; the per-RA phrase «Ahora es turno de la presentación del RA <n>.» opens each outcome's count step), then:
+
+> «Le preparé tres propuestas de diseño para la presentación: <enlace>.»
+
+then one line per proposal (its concept and why it took its decisions), then the question «¿Cuál prefiere?» with the options «<Propuesta 1>» / «<Propuesta 2>» / «<Propuesta 3>» / «Ninguna me gusta», where each `<Propuesta n>` is that direction's name. STOP until the teacher answers. Proposals are never combined: the teacher picks one, or «Ninguna me gusta» (see «When the teacher rejects all three»).
+
+**Phase 2 (N3):** share the ten template slides of the chosen direction with:
+
+> «Estas son diez diapositivas de muestra con el diseño elegido: <enlace>. ¿Las aprueba?»
+
+with the options «Aprobar» / «Pedir cambios», and STOP until the teacher approves them. «Pedir cambios» follows the shared change cycle (luffy, inventory G3b); in it the teacher may ask to take something from another proposal, which is applied inside the chosen design system (one palette, one type pairing, one set of motifs) and shown again.
 
 ## Deriving the design system
 
 - Per-topic design system: derive each job's palette, type, motifs, layout vocabulary and motion character from the subject, by inspiration, never by disguise; never reuse a previous job's design, a generic default template, category-coded rainbow palettes or Office default fonts. Creativity at full strength.
 
-Derive a design system from this job's subject and audience, never from a previous job or a generic default template: subject-grounded motifs, layout vocabulary and motion character, plus a coherent 4–6-color palette with functional roles, purposeful type pairing/scale, alignment and generous negative space. Borrow subject-grounding and anti-template critique from the bundled `frontend-design` (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/frontend-design/SKILL.md`), but do not require web UI, CSS or frontend tooling. Typography must be distinctive, not the Office defaults: the user authorizes downloading free, embeddable fonts (e.g. SIL OFL from Google Fonts) and embedding them in the PPTX so it renders identically on any classroom computer; verify the embedding in PowerPoint and report it if unverified. Push creativity: bold, subject-grounded concepts over safe templates. Avoid reflexive navy/teal, repetitive microcards and unsupported branding/logos. Test projection legibility, contrast and grayscale meaning. Present three such systems in the Claude Design proposal (phase 1) and obtain the user's choice before building (above).
+Derive a design system from this job's subject and audience, never from a previous job or a generic default template: subject-grounded motifs, layout vocabulary and motion character, plus a coherent 4–6-color palette with functional roles, purposeful type pairing/scale, alignment and generous negative space. Borrow subject-grounding and anti-template critique from the bundled `frontend-design` (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/frontend-design/SKILL.md`), but do not require web UI, CSS or frontend tooling. Typography must be distinctive, not the Office defaults: the user authorizes downloading free, embeddable fonts (e.g. SIL OFL from Google Fonts) and embedding them in the PPTX so it renders identically on any classroom computer; verify the embedding in PowerPoint and report it if unverified. Push creativity: bold, subject-grounded concepts over safe templates. Avoid reflexive navy/teal, repetitive microcards and unsupported branding/logos. Test projection legibility, contrast and grayscale meaning. Present three such systems in the phase 1 proposal and obtain the teacher's choice before building (above).
 
 - Fonts must be legible first: test display fonts with "IoT", "IdT", "0 O o", "I l 1"; reject any face where letters can be confused (the user rejected Unbounded because its "o" in "IoT" was unreadable). Creative but legible.
 
@@ -109,6 +131,6 @@ Derive a design system from this job's subject and audience, never from a previo
 
 ### When the teacher rejects all three (creator, 2026-10-16)
 
-- If the teacher explicitly rejects the three directions, propose THREE NEW ones, published the same way with the same four phase-1 sheets. They must differ from each other and from the rejected ones (add the rejected ones to `rechazadas` in `directions.json`: `proposal_checks.py` fails a new direction that reuses their background or accent colour), and still be inspired by the subject and stay on its core (never a beach design for a space topic).
-- Before designing them, ask in plain words, once, what the teacher did not like (e.g. too dark, too playful, the fonts), so the new round does not repeat it.
-- The teacher may instead choose one direction and improve it with elements of another: build that hybrid as one coherent design system (one palette, one type pairing, one set of motifs) and show it again before building the deck.
+- When the teacher answers «Ninguna me gusta», first ask once (inventory N4), as a question that allows several answers plus the question tool's own free text: «¿Qué no le gustó de las tres propuestas?» with the options «Los colores» / «Las letras» / «El estilo» / «Nada me gustó». The new round avoids what the teacher named.
+- Then propose THREE NEW ones, shown again with the N1 text and options, published the same way with the same four phase-1 sheets. They must differ from each other and from the rejected ones (add the rejected ones to `rechazadas` in `directions.json`: `proposal_checks.py` fails a new direction that reuses their background or accent colour), and still be inspired by the subject and stay on its core (never a beach design for a space topic).
+- Proposals are never combined into a hybrid (creator, inventory N5 removed): taking an element from another proposal happens only through «Pedir cambios» on the ten template slides (N3).

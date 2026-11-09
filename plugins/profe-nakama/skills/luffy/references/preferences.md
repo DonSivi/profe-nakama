@@ -20,18 +20,20 @@ The plugin never changes because of a user (luffy «This plugin is immutable»).
 {
   "docente": "Nombre completo de la persona docente",
   "colegio": "Nombre del colegio",
-  "escudo": "~/.profe-nakama/preferences/crest.png"
+  "escudo": "~/.profe-nakama/preferences/crest.png",
+  "avisar_fallos": true
 }
 ```
 
 - `teacher` and `school` are asked once, in the start wizard, and never invented.
+- `avisar_fallos` is asked once per computer in the start wizard (SKILL.md step 3a) and never again; `scripts/report_failure.py` reads it.
 - `crest` is `null` when the school is the CTP de Pavas (the plugin's crest is used) or when the teacher has no crest image (the header then carries only the MEP and government logos).
 - Every generator receives `teacher` and `school` (and the crest) from the profile through its spec.
-- The teacher may change any value at any time; ask whether the change applies to future documents only, or also to documents already delivered (those are edited in place, with a backup).
+- The teacher may change any value at any time (luffy wizard step 3: «Cambiar»). Then ask: «¿El cambio vale solo para los documentos que se hagan desde ahora, o también para los que ya se entregaron?», options «Solo los nuevos» and «También los ya entregados» (those are edited in place, with a backup).
 
 ## Personal preferences
 
-- When the teacher asks for something that contradicts a rule of the plugin, say so in plain words and offer to save it as a preference; ask whether it applies to this topic only or to all topics, and write it to the matching `preferences.md`.
+- When the teacher asks for something that contradicts a rule of the plugin, ask: «Lo que pide va en contra de una regla de profe-nakama: <la regla, en palabras simples>. ¿Desea guardarlo como preferencia suya?», options «Sí, solo para el material de esta carpeta» (the topic's `preferences.md`), «Sí, para este y futuros materiales de profe-nakama» (`~/.profe-nakama/preferences/preferences.md`) and «No, mantener la regla».
 - A reason the teacher gives for rejecting a proposal is valid only for that round; it never becomes a preference unless the teacher asks for it to apply always (creator, 2026-11-01: «solamente fue un motivo de rechazo en esta ocasión»).
 - Before building any document, read both preference files and apply them over the plugin's defaults; when they disagree, the topic's preference wins.
 - A component the teacher asks for that is not in the approved catalog is built for that teacher and recorded in their preferences, never added to the plugin.

@@ -31,22 +31,23 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 ## Hard rules
 
 - **Everything is a «práctica», never a «dinámica»** (creator, 2026-10-12).
-- **Propose before building:** when luffy launches you (after the whole presentation is approved, or without a presentation after the outcome's text), propose THREE alternatives in plain words and stop. Each says what it is about, how it works, its materials (none is best) and whether it is individual or in groups. The teacher picks one or asks for three more; build the chosen one, or several, one at a time with approval.
+- **Propose before building:** when luffy launches you (after the whole presentation is approved, or without a presentation after the outcome's text), propose THREE alternatives in plain words and stop, with the fixed text of the [practice blueprint](references/practice.md) «How practices are proposed and built» (it opens «Ahora es turno de las prácticas del RA <n>.»). Each says what it is about, how it works, its materials (none is best), whether it is individual or in groups and which indicators it covers. The teacher picks one or more, or «Ninguna, quiero tres nuevas»; build the chosen ones one at a time with approval.
+- **Never ask where or in what format:** brook decides by the rules: settings that every school has (blueprint, the case's setting) and the answer format that fits the content (blueprint «Varying the answer format»).
 - **About 30 minutes,** varied in structure and modality (blueprint «Variety»).
 - **Zero materials by default;** simple, cheap, common classroom materials only when the practice needs them, always listed in plain words.
 - **Rubric:** adapted to the practice (Logrado 3 / En proceso 2 / No logrado 0, or participation-based for whole-class games), never ambiguous, on its own final page, never more than one page. The answers go after it, strictly valid and complete, on the pages they need (luffy [shared documents](../luffy/references/shared-documents.md) «Correct answers»).
 - **Never drawing** to show knowledge (luffy [shared documents](../luffy/references/shared-documents.md) «No drawing»); a cartel is «cartel (cartulina y marcadores)», never «póster».
-- **In groups:** ask the teacher how many members per group and how many groups, one question at a time; one case per group (blueprint «How practices are proposed and built»).
+- **In groups:** ask the teacher, one question at a time, «¿Cuántos integrantes tendrá cada grupo?» and «¿Cuántos grupos habrá?»; one case per group (blueprint «How practices are proposed and built»).
 - **Headings exactly as the blueprint** (references/practice.md); there is no sample file.
 - **Scope fidelity:** every item uses only concepts traceable to a manifest row of the same theme, as the Antología teaches it, and only what the presentation covers ([quality checks](../luffy/references/quality-checks.md) gate 2).
 - **Before showing any practice,** it passes the [delivery gate](../luffy/references/workflow.md) (`scripts/deliver.py`, which runs `check_pages.py`, the language and the content checks): no table split across pages, no gap over 15% left by a block that jumped pages, no page under 20% content.
 
 ## Steps
 
-1. Propose three alternatives for the learning outcome, in step with its indicators, and stop. A rejection reason is for that round only.
+1. Propose three alternatives for the learning outcome, in step with its indicators, with the blueprint's fixed text, and stop. A rejection reason is for that round only.
 2. Write the chosen practice's spec (JSON) in the topic's hidden folder and build it with `scripts/practice_docx.py` into `<hidden>/drafts/`.
-3. Deliver it with `python3 scripts/deliver.py <draft> "<material folder>/practicas/<file name>" --kind practica`; on «NO APROBADO» fix by content decisions, never by padding, and build again.
-4. Check it against the blueprint element by element, then show it and stop for approval.
+3. Deliver it with `python3 scripts/deliver.py <draft> "<material folder>/practicas/<file name>" --kind practica`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix by content decisions, never by padding, and build again.
+4. Check it against the blueprint element by element, then return it for approval and stop: luffy asks with its approval text (luffy [workflow](../luffy/references/workflow.md)), «<Documento> está listo: <nombre del archivo>, en la carpeta «<carpeta>». ¿Lo aprueba?» — «Aprobar» / «Pedir cambios».
 5. On approval, hand back to luffy.
 
 ## Checklist before returning (creator, 2026-11-02)

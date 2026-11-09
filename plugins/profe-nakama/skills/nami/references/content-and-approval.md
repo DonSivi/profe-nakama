@@ -12,22 +12,34 @@ Read the bounded source and, when present, the authored student book and coverag
 
 The deck is built incrementally, ONE LEARNING OUTCOME AT A TIME, like the book. Never build the whole deck at once: errors caught in the first outcome must not be repeated in the rest.
 
-1. After the design direction is chosen, propose the content of ONE learning outcome in the conversation (its themes, one at a time if long):
-   - one short paragraph of context: what the themes cover and why they matter for the students;
-   - then every slide: number, title, the actual text that will appear (full sentences), the visual idea and why it helps, and how elements appear (automatic or on click, and why).
-2. STOP and wait for approval or corrections of that content.
-3. Build ONLY that outcome's slides (theme title slides + content), run every check, and deliver them for the user to review in PowerPoint.
-4. STOP and wait for the user's review. Fix what they report and write each correction in the user's preferences for this job (outside the skill), so it is applied to the rest of this deck. The skill itself is never modified.
+The order for each outcome is fixed (creator, inventory N7, N6, N8): **count → script → build → photos**. The first proposal of each outcome opens with the shared entry phrase for a new outcome (luffy; «Ahora es turno de <documento> del RA <n>.», decided in note 85).
+
+1. **Count (N7):** after the design direction is chosen, analyse the outcome and count its content slides before writing the script, per «Size and structure» below. Outside the range approved without asking, STOP with the N7 question and wait.
+2. **Script (N6):** propose the content of ONE learning outcome in the conversation, theme by theme, in the fixed form of «2c» item 8:
+   - «El hilo»: one short paragraph of context, what the theme covers, why it matters for the students and how its slides follow one another;
+   - then the numbered slides: number, title, the actual text that will appear (full sentences), the visual idea and why it helps, and how elements appear (automatic or on click, and why);
+   - then exactly: «¿Aprueba el contenido de «<tema>»?» with the options «Aprobar» / «Pedir cambios».
+   STOP and wait for approval or corrections of that content.
+3. **Build:** build ONLY that outcome's slides (theme title slides + content), without photos (each planned photo stays a pending frame, [imágenes](images.md)), run every check, and deliver them for the teacher to review in PowerPoint with exactly (N8):
+
+   > «Las diapositivas del RA <n> están listas, todavía sin las fotos: <archivo>, en la carpeta «<carpeta>». ¿Las aprueba?»
+
+   with the options «Aprobar» / «Pedir cambios». STOP and wait. Fix what the teacher reports and write each correction in the teacher's preferences for this job (outside the skill), so it is applied to the rest of this deck. The skill itself is never modified.
+4. **Photos (N8):** once the outcome's slides are approved, ask exactly: «¿Comenzamos a agregar las fotos del RA <n>?» with the options «Sí, comenzar» / «Más tarde». The photos stage ([imágenes](images.md)) never starts without «Sí, comenzar». On «Más tarde» the teacher gets exactly: «Listo, el material quedó guardado. Cuando desee continuar, abra <IA> en esta carpeta y pídale seguir.» (`<IA>` is the AI named in `${CLAUDE_PLUGIN_ROOT}/platform.txt`); the outcome's photos stay pending.
 5. Only then move to the next learning outcome, carrying every correction forward from the first slide.
+
+**A change that needs a redesign (N9):** when a change the teacher asks for can only be made by redesigning a slide (rule «What the teacher praises stays fixed» in nami's SKILL.md), ask first, exactly: «Para hacer ese cambio habría que rediseñar la diapositiva <n>. ¿Desea que la rediseñe?» with the options «Sí, rediseñarla» / «No, solo el cambio mínimo».
 
 ## 2. Size and structure
 
 - **Slide ranges per learning outcome (user, 2026-10-12; replaces the old 50-slide deck cap).** No fixed total for the deck. Count only CONTENT slides (not the cover, theme title slides, closing, or user-added slides such as Kahoot):
-  - **Overloaded slides (creator, 2026-10-26):** in the storyboard, estimate each slide's load. When one goes past the cap ([diseño de diapositivas](slide-design.md), 80 words), first try a better synthesis and a better component; only when strictly necessary split it in two, coherently, supported by figures or images, without sacrificing the idea («CUANDO SEA ESTRICTAMENTE NECESARIO»). Going past the usual range is justified in the content proposal, slide by slide.
-  - Per learning outcome: between 10 and 20 content slides, flexible inside the range (do not stretch or squeeze content just to hit a number) (creator, 2026-10-13) Ideal: 10 to 14.
+  - **Overloaded slides (creator, 2026-10-26):** in the storyboard, estimate each slide's load. When one goes past the cap ([diseño de diapositivas](slide-design.md), 80 words), first try a better synthesis and a better component; only when strictly necessary split it in two, coherently, supported by figures or images, without sacrificing the idea («CUANDO SEA ESTRICTAMENTE NECESARIO»). Going past 16 content slides is justified theme by theme in the N7 question (below).
+  - **Per learning outcome (creator, inventory N7):** the count is made before the script (step 1 above), from the outcome's own content, flexible (do not stretch or squeeze content just to hit a number). **8 to 16 content slides are approved without asking.** Never mention a recommended or usual range to the teacher, in any text.
   - Per theme: between 4 and 6 content slides, so decks are complete but not overlong (creator, 2026-10-13).
-  - Alert: before building, if the analysis gives fewer than 10 or more than 20 content slides for a learning outcome, STOP: tell the user the number, explain why (e.g. 2 themes × 4 = 8; or 6 themes × 6 = 36) and wait for approval. The request gives the slides per theme that lead to the total AND, for each theme that needs more slides, why: what those extra slides teach and what would be lost if they were cut (or, below 10, why fewer slides are enough: e.g. more slides would only repeat the same idea and add redundancy). Never break a range silently.
-  - **Never copy another deck's size (creator, 2026-10-20):** the BETA deck had about 100 slides, every theme at exactly 6, apparently copied from an earlier deck. Count each outcome from its own content, aim for the ideal (10 to 14 per outcome), and above 14 explain why and wait for approval. «Las reglas no se rompen nunca y vos nunca asumas nada, siempre debes preguntarme si tienes duda.» `scripts/pptx_checks.py` reports content slides per theme and per outcome, and every theme at the same maximum.
+  - **17 or more (`x` ≥ 17):** STOP and ask exactly «El RA <n> quedó con <x> diapositivas de contenido, más de lo común, porque <razón por tema>. ¿Cuántas prefiere?» with the options «Aprobar (<x> diapositivas)» / «Prefiero menos (15 a min(17, x−1) diapositivas)» / «Prefiero menos (10 a 14 diapositivas)». `<razón por tema>` says, theme by theme, what the extra slides teach. The range in each option is written with its numbers computed: e.g. `x` = 20 gives «Prefiero menos (15 a 17 diapositivas)»; `x` = 17 gives «Prefiero menos (15 a 16 diapositivas)».
+  - **7 or fewer (`x` ≤ 7):** STOP and ask exactly «El RA <n> quedó con <x> diapositivas de contenido, menos de lo común, porque <razón por tema>. ¿Cuántas prefiere?» with the options «Aprobar (<x> diapositivas)» / «Prefiero más (max(7, x+1) a 9 diapositivas)» / «Prefiero más (10 a 14 diapositivas)», the range computed the same way (e.g. `x` = 5 gives «Prefiero más (7 a 9 diapositivas)»; `x` = 7 gives «Prefiero más (8 a 9 diapositivas)»). `<razón por tema>` says, theme by theme, why fewer slides are enough (e.g. more would only repeat the same idea).
+  - The approved count (the teacher's answer, or the 8 to 16 approved without asking) is recorded in the storyboard and the job tracker; the script is then written to that count. Never break it silently.
+  - **Never copy another deck's size (creator, 2026-10-20):** the BETA deck had about 100 slides, every theme at exactly 6, apparently copied from an earlier deck. Count each outcome from its own content. «Las reglas no se rompen nunca y vos nunca asumas nada, siempre debes preguntarme si tienes duda.» `scripts/pptx_checks.py` reports content slides per theme and per outcome, and every theme at the same maximum.
   - Choose the most important ideas; not every subtopic needs its own slide, but every essential point must be taught somewhere.
 - Each section starts from the core concepts and definitions (e.g. "¿Qué es Internet?", "¿Qué es el Internet de las cosas?") and then expands to the rest of the theme's knowledge. Definitions get their own clear slides.
 - No breadcrumbs. Never print "Tema N: … › subtema" or similar location labels on content slides; a presentation is not a website. Section title slides are the only orientation needed.
@@ -55,7 +67,7 @@ The user approved this way of building a theme ("mejoró muchísimo"); reuse it:
 5. **Close the theme with consequences:** value (what is gained vs what it costs), reach and limits (what still works locally if internet fails), and inclusion (who could be left out and how the design avoids it).
 6. **Each slide in the proposal lists:** plain title (often a question), the exact text (one or two short paragraphs, or 3–5 items), the image (free-licensed photo from Unsplash, Pexels or Wikimedia Commons with credit, or a replaceable frame), the visual idea, and the click order.
 7. **Never re-teach what a previous theme already explained.** Before proposing a theme, compare its slides with the approved ones; if an idea was already taught, bridge to it with one short sentence on the first content slide of the new theme (never on the section slide) instead of a repeated slide.
-8. **Proposal message format per theme:** a short "El hilo" paragraph describing the narrative, then the numbered slides, then one approval question.
+8. **Proposal message format per theme (fixed form, inventory N6):** a short «El hilo» paragraph describing the narrative, then the numbered slides, then exactly «¿Aprueba el contenido de «<tema>»?» with the options «Aprobar» / «Pedir cambios».
 
 ## 3. Human, pedagogical text
 

@@ -39,20 +39,20 @@ Python components live in `${CLAUDE_PLUGIN_DATA}/python-packages` (luffy install
 2. Write every theme of the outcome in the job's `book.md` (hidden folder) following [Antología](references/anthology.md); mark each component where it goes as a block (luffy [components](../luffy/references/components.md) «Writing components in a source»), chosen by how the content is best understood. Keep `anthology.json` (hidden folder) with the unit, the teacher's profile values, the cover and every learning outcome with its themes.
 3. Build: `PYTHONPATH="${CLAUDE_PLUGIN_DATA}/python-packages" python3 "${CLAUDE_PLUGIN_ROOT}/scripts/anthology_docx.py" <book.md> <anthology.json> "<hidden>/drafts/Antología <Unit title>.docx" --replace`. The build runs the finishing steps (air, sources, lead-ins, learning-outcome page breaks, table-of-contents numbers) and the page check, and stamps the file.
 4. Deliver through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py "<hidden>/drafts/Antología <Unit title>.docx" "<material folder>/antología/Antología <Unit title>.docx" --kind antologia` (add `--replace` from the second outcome on). It runs every check (page layout, names, places, Markdown marks, figure numbers, glossary, tables, language) and copies the file only on «APROBADO». If the page check reports a gap or a cut (a table that does not keep its rows together counts as a cut: move it whole by adding text before it), fix it in the writing itself (add a paragraph with real value, complete or condense the text, or choose another component) and build again; never filler. While the Antología is being built nothing depends on it, so rebuilding with `--replace` is fine.
-5. Show the outcome to the user and stop for approval.
+5. Stop for approval (inventory R1): return «## Necesita al docente» with the delivered file; luffy asks its delivery question (G3, luffy [workflow](../luffy/references/workflow.md)) exactly: «<Documento> está listo: <nombre del archivo>, en la carpeta «<carpeta>». ¿Lo aprueba?» — «Aprobar» / «Pedir cambios». Nothing else is said on delivery: no list of changes, moved paragraphs or replaced or split tables (creator, 2026-11-04).
 6. On approval, hand back to luffy: the outcome is ready for its questionnaire (usopp); its practices come after the presentation (luffy «Order of the work»).
 
 ### When every learning outcome is approved
 
-Hand back to luffy, which asks the user exactly: «¿Deseas generar el resumen de la Antología?».
+Hand back to luffy, which asks the teacher exactly (inventory S1): «¿Desea generar el resumen de la Antología?» — «Sí» / «No».
 
 ### Resumen
 
-Build it in one go following [resumen](references/summary.md) with `scripts/summary_docx.py` into `<hidden>/drafts/`, deliver it with `scripts/deliver.py … --kind resumen` (only «APROBADO» reaches the teacher), and give the closing message that rule file defines.
+Build it in one go following [resumen](references/summary.md) with `scripts/summary_docx.py` into `<hidden>/drafts/`, deliver it with `scripts/deliver.py … --kind resumen` (only «APROBADO» reaches the teacher) and hand back for luffy's delivery question (G3); nothing else is said on delivery: no offer of more pages, no page count (creator, 2026-11-04).
 
 ### Changes after delivery
 
-Once the whole Antología is delivered, edit a copy in `drafts/` and deliver it back with `deliver.py … --replace`, which backs up the teacher's file first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --move <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); list every moved paragraph for the teacher. When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md) and report to luffy which materials may need review.
+Once the whole Antología is delivered, edit a copy in `drafts/` and deliver it back with `deliver.py … --replace`, which backs up the teacher's file first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --move <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); moved paragraphs are never listed for the teacher (creator, 2026-11-04). When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md): return its question (inventory R2) in «## Necesita al docente».
 
 ## Checklist before returning (creator, 2026-11-02)
 

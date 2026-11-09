@@ -4,14 +4,14 @@ The deck's photos come last, in their own stage, with a new subagent that reads 
 
 ## Two stages
 
-1. **The deck, without searching for photos:** the storyboard plans each image (slide, what it shows and why, its category) and the build leaves a pending frame with that description (`D.pending`). Once the deck passes its gate, nami writes the handoff with `presentation_pptx.write_pending(deck, "<hidden>/presentacion/pending-images.json", pending)` and luffy tells the teacher «la presentación está lista, faltan las imágenes».
-2. **The images, in a new subagent** that receives only: the handoff file, the teacher's deck, the image folder and the job's deck script. Never the history of earlier rounds, never the rest of nami's rules.
+1. **The deck, without searching for photos:** the storyboard plans each image (slide, what it shows and why, its category) and the build leaves a pending frame (`pptx_engine.picture_slot`): profe-nakama's default image in the frame's own shape, with its animation step and the description as alternative text (`D.pending`); the teacher replaces it with «Cambiar imagen › Desde un archivo» and keeps the place, shape and animation (creator, 2026-11-04). Once the outcome's slides pass their gate, nami writes the handoff with `presentation_pptx.write_pending(deck, "<hidden>/presentacion/pending-images.json", pending)` and the teacher gets the N8 approval text ([contenido y aprobación](content-and-approval.md) step 3: «Las diapositivas del RA <n> están listas, todavía sin las fotos: …»).
+2. **The images, in a new subagent, only after the teacher's «Sí, comenzar»** to «¿Comenzamos a agregar las fotos del RA <n>?» (creator, inventory N8; [contenido y aprobación](content-and-approval.md) step 4): never before, never on «Más tarde». The subagent receives only: the handoff file, the teacher's deck, the image folder and the job's deck script. Never the history of earlier rounds, never the rest of nami's rules.
 
 ## Searching
 
 - **One search per image, with the tool:** `free_images.py search <key> "<what to look for>" <image folder>`. It uses the first available bank (Unsplash only with the teacher's key, then Openverse, then Wikimedia Commons) and saves a numbered contact sheet. Look at the sheet once and choose by number; download with the bank's command (`unsplash-download`, `openverse-download`, or `commons` with the chosen file name) and its category: `--category hombre|mujer|grupo|sin-personas` (who the photo shows). Never open candidates one by one, never search outside `free_images.py`.
 - **At most 2 searches per image** (the tool refuses a third). With nothing suitable after that, the frame stays pending with its description.
-- **A failing bank stops the work:** the search exits 3 and names the next bank. Return «## Necesita al docente» saying which bank failed and offering the next one; never retry it nor switch banks in silence. When every bank fails, the frames stay pending and the teacher is told.
+- **A failing bank:** the search exits 3 and names the next bank: search that one, without telling the teacher; when every bank fails, the frame keeps its default image and the creator gets a notice (luffy workflow «Tools that fail»).
 - **Unsplash only with the teacher's key** (creator, 2026-10-26), never by direct link: the tool refuses unsplash.com links.
 
 ## Choosing

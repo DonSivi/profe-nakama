@@ -4,7 +4,7 @@ Block: Known failures — mistakes that already reached the creator. Read before
 
 ## Workflow and cost
 - Bundling work the user did not ask for into a fix (e.g. building a renderer and 7 new checks while fixing 10 reported slide defects). Do what was asked. Propose extra work separately, with its cost, and let the user decide.
-- Starting a heavy task without warning. Users are non-technical teachers: never talk about tokens, agents or tools. In plain words, say the task is big and will take a while, and offer a simpler option or splitting it into smaller steps; ask before starting.
+- Starting a heavy task without warning. Users are non-technical teachers: never talk about tokens, agents or tools. Ask before starting, with luffy's fixed text: «Esto es un trabajo grande y va a tardar bastante. ¿Cómo desea hacerlo?», options «Todo de una vez», «Por partes, revisando cada una» and «Mejor no hacerlo».
 - Growing a running task's scope with mid-task messages.
 - Leaving temporary or draft files in the user's folders. Only final, stable deliverables live there; once a temporary draft is consolidated, the user keeps ONE file with its original name.
 - Fixing: change what the user reported plus what that fix strictly needs. Search the rest of the material for similar cases only when the user asks for it. When building new material, every rule applies everywhere from the start.

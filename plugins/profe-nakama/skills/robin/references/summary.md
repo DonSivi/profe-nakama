@@ -9,7 +9,7 @@ A short version of the finished book: only the most important ideas of each lear
 - Portrait, like the book; no cover and no table of contents. The same institutional header as the practices and the book's footer: the finished book is the mould (`scripts/summary_docx.py` keeps its styles, header, footer and page setup and replaces its body).
 - **Text always at 12 pt** (Arial, justified, the book's styles). Never 11 pt or mixed sizes unless the creator says so (creator, 2026-10-15).
 - Per learning outcome (each on a new page): the «Resultado de aprendizaje» banner (`Kit.outcome_box`, label without number, the literal RA text in bold inside; creator, 2026-10-15), then each of its themes with the book's numbered title («1. Internet de todo», Heading 2). The banner is its own component, deliberately distinct from the «Idea clave» callout (darker grey, thicker bar, dark label, bold text) so the RA is never mistaken for a key idea.
-- **At most 2 pages per learning outcome by default.** If an RA takes more, summarise further: the generator stops instead of shrinking the font. The teacher may ask for more pages for a particular RA, or a fuller summary of one or several of its themes (spec key `paginas` per RA, e.g. 3 or 4); then that RA is expanded with more of the Antología's content, never filler (creator, 2026-10-15).
+- **Exactly 2 pages per learning outcome, always (creator, 2026-11-04), so the summary always has an even number of pages.** If an RA takes more, summarise further: the generator stops instead of shrinking the font. If it takes less, add more of the Antología's content (never filler): the generator stops too. Never offer more pages and never ask the teacher about the page count. Only when the teacher's preferences ([preferences](../../luffy/references/preferences.md)) give an RA another number, reached through luffy's rule-conflict question (G4) when the teacher demands it, does that RA take that number (spec key `paginas`); then whether the total is even no longer matters (creator, 2026-11-04).
 - Learning outcomes without book text are not in the summary (it summarises the book).
 
 ## Content
@@ -20,21 +20,20 @@ A short version of the finished book: only the most important ideas of each lear
 
 ## Keeping it in step with the book
 
-The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `python3 scripts/summary_docx.py --changes <book.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten. Report to the user, in plain words, which parts of the summary were updated and why.
+The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `python3 scripts/summary_docx.py --changes <book.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten and delivered again through luffy's delivery question (G3), with nothing else said (creator, 2026-11-04).
 
 ## Workflow
 
-The summary is generated only once the whole Antología is approved (every learning outcome). When the Antología is finished, luffy offers it; on yes, build the complete summary (every learning outcome with Antología text) in one go, check it and deliver it (creator, 2026-10-15; the RA-by-RA review was only to settle the style). Output: `resumen/Resumen <Unit title>.docx`.
+The summary is generated only once the whole Antología is approved (every learning outcome). When the Antología is finished, luffy asks exactly (inventory S1): «¿Desea generar el resumen de la Antología?» — «Sí» / «No»; on «Sí», build the complete summary (every learning outcome with Antología text) in one go, check it and deliver it (creator, 2026-10-15; the RA-by-RA review was only to settle the style). Output: `resumen/Resumen <Unit title>.docx`.
 
-## Closing message (creator, 2026-10-15)
+## Delivery (creator, 2026-11-04)
 
-- When the summary is delivered, always tell the teacher, in plain words: «Si querés que añada más páginas a un RA en el resumen, me decís» (e.g. 3 or 4 pages for one RA, or more detail on one or several of its themes).
-- If the summary ends on an odd page (e.g. 13), one side of the last sheet is wasted when printing double-sided: say so and propose concretely where to expand to fill that page. The proposal may combine themes from different RAs (e.g. «ampliar el tema 7 del RA3 con las técnicas de ataque y el tema 15 del RA6 con los controles de acceso»), choosing by **what would add most to the student's learning** (creator, 2026-10-15): content central to the RA's achievement indicators, concepts that the practices, the exam or later themes rely on, and ideas the summary only names but students need explained, rather than secondary details or extra examples. Say briefly what would be added to each and why it helps the student. Then ask the teacher to choose: accept the proposal, or decide themselves which RAs or themes to expand (creator, 2026-10-15). The generator warns when the total is odd.
+The summary is delivered and the teacher approves it or asks for changes (luffy's delivery question, G3); nothing else is said: no offer of more pages, no note about odd pages, no proposal to expand.
 
-## Expanding at the teacher's request (creator, 2026-10-15)
+## Expanding at a teacher's preference (creator, 2026-10-15; 2026-11-04)
 
-- Even when the teacher names the RA or theme to expand, fill it only with relevant content from the Antología that adds to the student's learning; never fill just to reach a page count.
-- The summary cannot hold more than the Antología says. If the requested expansion exceeds what the Antología has on that theme (e.g. a theme that takes 2 pages in the Antología and a request for 4 pages of summary), say so plainly and offer the choice:
+- Only a teacher's preference expands an RA (see «Format»); it is never offered. Fill it only with relevant content from the Antología that adds to the student's learning; never fill just to reach a page count.
+- The summary cannot hold more than the Antología says. If the preferred expansion exceeds what the Antología has on that theme (e.g. a theme that takes 2 pages in the Antología and a preference for 4 pages of summary), say so plainly and offer the choice:
   1. an analysed alternative (another theme or RA where expanding adds more), or
   2. expanding the Antología on that theme first (with the teacher's approval, following the book rules), and then the summary.
 - Expanding the Antología, and what it means for the materials already made: [Antología](anthology.md) «Expanding the Antología after other materials exist».

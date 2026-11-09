@@ -34,7 +34,7 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 - **Every RA and all its essential knowledge,** copied literally from the programme, even what the job left out.
 - **Strategies:** verb in third person + content + didactic technique; D/ first (usually the exposition with the unit's PowerPoint), then one E/ per real student activity. Verbs at or below the RA's taxonomic level; together they cover all the achievement indicators.
 - **Evidences:** type in bold (Conocimiento, Desempeño, Producto) + name + topic; never the exam, never the word «prueba».
-- **The questionnaire is a wildcard:** add it only where it covers an indicator the practices and the project leave uncovered and that is answered with knowledge; an uncovered indicator that asks to do something gets a proposed complementary «Práctica» instead ([teaching plan](references/teaching-plan.md)).
+- **The questionnaire is a wildcard:** add it only where it covers an indicator the practices and the project leave uncovered and that is answered with knowledge; an uncovered indicator that asks to do something gets a proposed complementary «Práctica» instead ([teaching plan](references/teaching-plan.md)), asked with this exact question under «## Necesita al docente»: «El indicador «<indicador>» del RA <n> pide <crear / interpretar / analizar>, y eso no lo cubren las prácticas, el proyecto ni el cuestionario. ¿Desea que haga una práctica más para cubrirlo?» — «Sí, hacer la práctica» / «No».
 - **At most 5 lines** per strategy or evidence paragraph; the generator measures it.
 
 ## Steps
@@ -42,15 +42,14 @@ The spec's `datos.centro`, `datos.teacher` and `datos.crest` come from the teach
 1. Check the input gate per RA and gather what was really made.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/plan/`; the administrative values must match `assets/plan-catalogs.json`.
 3. Build with `scripts/teaching_plan_docx.py <spec.json> "<hidden>/drafts/Plan de práctica pedagógica.docx"`.
-4. Deliver it through the [delivery gate](../luffy/references/workflow.md) (`python3 scripts/deliver.py <draft> "<material folder>/planeamiento/Plan de práctica pedagógica.docx" --kind planeamiento`), and on «APROBADO» give it with the closing summary for the teacher: one row per RA saying whether to use the questionnaire or a complementary practice, and why; for each blank RA, why it is blank and how to cover it.
-5. Offer to review anything the teacher writes by hand in the blank cells, then hand back to luffy.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md) (`python3 scripts/deliver.py <draft> "<material folder>/planeamiento/Plan de práctica pedagógica.docx" --kind planeamiento`), and on «APROBADO» give it as it is: no closing table, and no explanation of the blank RAs (creator, 2026-11-08).
+5. Hand back to luffy. Never offer to review what the teacher writes by hand in the blank cells (creator, 2026-11-08).
 
 ## Checklist before returning (creator, 2026-11-02)
 
 The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
 1. The plan names only the materials really made, with their real titles.
-2. Each blank RA says why it is blank and how to cover it.
-3. Administrative values match the catalogue; nothing invented.
+2. Administrative values match the catalogue; nothing invented.
 
 ## Output
 

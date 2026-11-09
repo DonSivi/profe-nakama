@@ -27,20 +27,20 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 
 ## Hard rules
 
-- **One question at a time:** design the project with the teacher following the seven steps of [project](references/project.md) «Workflow», stopping after each question.
+- **One question at a time:** design the project with the teacher following the steps of [project](references/project.md) «Workflow», with their fixed texts and options, stopping after each question. The first one opens «Ahora es turno del proyecto.».
 - **Same guiding points and rubric for every group;** only the topic changes.
 - **Parts in fixed order:** Investigación, Documento escrito, Presentación, any extra product; each part opens with a short introduction.
 - **A presentation always means a PowerPoint** prepared by the students.
 - **Rubric:** few rows (one per part plus what no part covers), 3/2/0, never ambiguous, never more than one page.
-- **Groups and cases:** ask how many members per group and how many groups, one question at a time; each group's case from a different trade or profession, leaving something to research and analyse; never drawing to show knowledge (references/project.md).
-- **First group first:** build only the first group's document and wait for approval; then the rest, carrying every correction.
+- **Groups and cases:** ask «¿Cuántos integrantes tendrá cada grupo?», then «¿Cuántos grupos habrá?», one question at a time; each group's case from a different trade or profession, leaving something to research and analyse; never drawing to show knowledge (references/project.md).
+- **First group first:** build only the first group's document and return it with the fixed approval text of «Workflow» step 9; then the rest, carrying every correction.
 
 ## Steps
 
 1. Walk the teacher through the project workflow, one question at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/project/`.
 3. Build with `scripts/project_docx.py <spec.json> "<hidden>/drafts/"`, with only the first group in the spec's `groups`.
-4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/proyecto/<file name>" --kind proyecto`; on «APROBADO» show it and stop for approval.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/proyecto/<file name>" --kind proyecto`; on «APROBADO» return it for approval with the fixed text of [project](references/project.md) «Workflow» step 9 and stop.
 5. Build the remaining groups into `<hidden>/drafts/`, deliver each one the same way, and hand back to luffy.
 
 ## Checklist before returning (creator, 2026-11-02)

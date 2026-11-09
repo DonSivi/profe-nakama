@@ -26,8 +26,8 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 ## Hard rules
 
 - **Written exam by default.** Raise a performance exam («examen de ejecución») only when it is extremely clear that the content is mastered by doing it in specific software, or when the teacher asks for it (exam rules «Written or performance exam»).
-- **Ask before building, one question at a time:** exam type (only when a performance exam is a real candidate), then coverage, difficulty, total points and distribution, and instruments (exam rules «Before building»).
-- **25 to 35 points,** spread as evenly as possible among the learning outcomes; explain where leftover points go.
+- **Ask before building, one question at a time, with the fixed texts of the exam rules:** exam type (only when a performance exam is a real candidate; it opens «Ahora es turno del examen.»), programs (performance exam only), then coverage, one difficulty for the whole exam, and the percentage of the grade (exam rules «Written or performance exam» and «Before building»). Total points, distribution and instruments are never asked.
+- **Points from the percentage:** at least the percentage and at most 35; when the percentage is above 35, at least the percentage. Spread as evenly as possible among the learning outcomes; leftover points go where the content most deserves them.
 - **Two blocks:** block 1 (quick to grade) holds most of the points, and multiple choice carries 10 to 15; block 2 (reading and analysis) always exists but stays smaller.
 - **Instruments by content analysis,** never by taste, never just to fill; no written production.
 - **Unambiguous answers:** no question admits two different correct answers; rubrics and checklists never use vague words. The answer sheet is strictly valid and complete, with no page limit (luffy [shared documents](../luffy/references/shared-documents.md) «Correct answers»).
@@ -38,17 +38,17 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 ### Written exam
 
 1. Ask the questions of «Before building», one at a time.
-2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/exam/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`).
+2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/exam/` (part types: `seleccion`, `correspondencia`, `identificacion`, `ejercicios`, `caso`), with `porcentaje`, the teacher's percentage.
 3. Build with `scripts/exam_docx.py <spec.json> "<hidden>/drafts/Examen <Unit title>.docx"`.
-4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/examen/Examen <Unit title>.docx" --kind examen`; on «NO APROBADO» fix and build again. Set the spec's `paginas` to the real exam page count.
-5. Show the exam with the coverage per instrument and the points per learning outcome, stop for approval, then hand back to luffy.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `python3 scripts/deliver.py <draft> "<material folder>/examen/Examen <Unit title>.docx" --kind examen`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix and build again. Set the spec's `paginas` to the real exam page count.
+5. Return it for approval and stop: luffy asks with its approval text alone, «Examen está listo: <nombre del archivo>, en la carpeta «<carpeta>». ¿Lo aprueba?» — «Aprobar» / «Pedir cambios» (exam rules «Delivery»); no extra text. On approval, hand back to luffy.
 
 ### Performance exam
 
 Follow the «Written or performance exam» block of [exam](references/exam.md):
 
-1. Ask, one question at a time, whether the teacher already knows which tools to use; if not, propose suitable tools, free ones first, saying what each needs (installation, account, files to hand out).
-2. Agree on coverage: only the learning outcomes that are clear performance candidates may be in the exam; the others may be covered by the project, practices or class work.
+1. Ask «¿Ya sabe qué programas usar?» and, after «No», propose free programs, saying what each needs (installation, account, files to hand out), with the fixed texts of the exam rules «Written or performance exam».
+2. Then the questions of «Before building»: coverage (only the learning outcomes that are clear performance candidates may be in the exam; the others may be covered by the project, practices or class work), difficulty and percentage.
 3. Write the spec with `"modalidad": "ejecucion"`; the full exam header, opening texts and parts stay. The general instructions switch to a performance list, which is provisional until the creator's real examples arrive. A spec key `instrucciones_generales` (list) replaces them when the teacher wants other wording.
 4. Each performance part has `"tipo": "ejecucion"` with:
    - `instrumento` (e.g. «Ejecución en Cisco Packet Tracer»), `ra` and `instruction`;
@@ -64,7 +64,7 @@ Follow the «Written or performance exam» block of [exam](references/exam.md):
 
 The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
 1. Every item has one valid answer: no ambiguity in selection or matching.
-2. Coverage and points per learning outcome match what was agreed with the teacher.
+2. Coverage matches the teacher's answer; the total points follow the percentage (at least the percentage, at most 35 unless the percentage is above 35) and are spread as evenly as possible among the learning outcomes.
 3. Cases and exercises are whole and solvable with what the unit taught.
 
 ## Output
