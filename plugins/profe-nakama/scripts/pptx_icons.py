@@ -85,7 +85,7 @@ def _fetch(url):
                 return r.read()
         except Exception as exc:     # noqa: BLE001 — any network failure ends the same way
             err = exc
-    sys.exit(f"No se pudo descargar {url} ({err}): avisale al docente.")
+    sys.exit(f"No se pudo descargar {url} ({err}).")
 
 
 def _home(name):
@@ -168,11 +168,24 @@ def visible_bounds(svg):
     return _BOUNDS[svg]
 
 
+_FAILED = []   # why icons could not be drawn in this build (reported once)
+
+
 def add_icon(shapes, name, cx, cy, size, color, fills=None, alt=None, px=9525):
     """Adds the icon so that the centre of its VISIBLE bounds sits on (cx, cy); `size` is the 24-unit grid in design px.
-    Returns the picture shape (named «Ícono: <name>»)."""
-    svg = svg_bytes(name, color, fills)
-    x0, y0, x1, y1 = visible_bounds(svg)
+    Returns the picture shape (named «Ícono: <name>»), or None when icons cannot be drawn (no rsvg-convert, no set, no
+    network): icons are complementary, so the slide goes on without it and the creator gets a notice, never the
+    teacher (creator, 2026-11-03: «si por algun motivo NO EXISTE un pack de iconos o no se pudo bajar o algo falló,
+    NO SE USAN íconos y ya está … pero si debería enviar un log a nuestro google form»)."""
+    try:
+        svg = svg_bytes(name, color, fills)
+        x0, y0, x1, y1 = visible_bounds(svg)
+    except (SystemExit, OSError, ValueError) as exc:
+        if not _FAILED:
+            _FAILED.append(str(exc))
+            import report_failure
+            report_failure.notice("presentacion", "íconos: " + str(exc).split(":")[0][:120])
+        return None
     k = size / 24.0
     left = cx - (x0 + x1) / 2 * k
     top = cy - (y0 + y1) / 2 * k

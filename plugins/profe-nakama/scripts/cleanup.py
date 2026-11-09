@@ -141,12 +141,24 @@ def delete(path, to_trash=False):
         path.unlink()
 
 
+def sent(path, to_trash):
+    """Delete one item; False when the Trash refused it. A refused item stays where it was and is never deleted for
+    good: the next cleaning offers it again (creator, 2026-11-08, K4)."""
+    try:
+        delete(path, to_trash)
+    except trash.TrashError:
+        return False
+    return True
+
+
 def clean_safe(topic_dir, to_trash=False):
-    """Remove the temporary files of one topic; returns {"files", "bytes", "trash"}."""
-    items = safe_items(topic_dir)
-    result = {"files": sum(count(i["path"]) for i in items), "bytes": sum(i["size"] for i in items), "trash": to_trash}
-    for i in items:
-        delete(i["path"], to_trash)
+    """Remove the temporary files of one topic; returns {"files", "bytes", "trash"} of what really went."""
+    result = {"files": 0, "bytes": 0, "trash": to_trash}
+    for i in safe_items(topic_dir):
+        files = count(i["path"])
+        if sent(i["path"], to_trash):
+            result["files"] += files
+            result["bytes"] += i["size"]
     return result
 
 
@@ -157,9 +169,12 @@ def remove(paths, data_dir=None, to_trash=False):
     missing = [str(p) for p in wanted if p not in offered]
     if missing:
         raise NotOffered(", ".join(missing))
-    result = {"files": sum(count(p) for p in wanted), "bytes": sum(size(p) for p in wanted), "trash": to_trash}
+    result = {"files": 0, "bytes": 0, "trash": to_trash}
     for p in wanted:
-        delete(p, to_trash)
+        files, space = count(p), size(p)
+        if sent(p, to_trash):
+            result["files"] += files
+            result["bytes"] += space
     return result
 
 
@@ -183,7 +198,7 @@ def main(argv):
     if len(argv) == 2 and argv[0] == "clean-safe":
         try:
             print(json.dumps(clean_safe(argv[1], use_trash)))
-        except (NotOffered, trash.TrashError) as e:
+        except NotOffered as e:
             print(f"No se borró nada: {e}")
             return 3
         return 0
@@ -194,9 +209,6 @@ def main(argv):
         except NotOffered as e:
             print(f"No se borró nada: kuma no ofreció {e}")
             return 3
-        except trash.TrashError as e:
-            print(f"La papelera no aceptó {e}; eso quedó sin borrar")
-            return 5
         return 0
     print(__doc__.split("\n\n")[3])
     return 64

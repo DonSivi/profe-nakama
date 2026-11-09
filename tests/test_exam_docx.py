@@ -110,6 +110,22 @@ class WrittenExamUnchanged(unittest.TestCase):
         self.assertIn("5- En caso de utilizar corrector, tachones o lápiz pierde el derecho a reclamos.", text)
 
 
+class ExamPercentage(unittest.TestCase):
+    """Z5 (creator, note 87): the teacher says what percentage of the grade the exam is worth."""
+
+    def test_the_percentage_the_teacher_chose_is_printed(self):
+        result, out = build(dict(BASE, total=1, porcentaje=30, partes=[SELECCION]))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = paragraphs(out)
+        self.assertIn("Valor porcentual: 30%", text)
+        self.assertNotIn("Valor porcentual: 25%", text)
+
+    def test_a_spec_from_an_older_version_keeps_its_25_percent(self):
+        result, out = build(dict(BASE, total=1, partes=[SELECCION]))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Valor porcentual: 25%", paragraphs(out))
+
+
 class IdentificationPart(unittest.TestCase):
     def test_the_figure_has_air_below_the_instructions(self):
         from PIL import Image

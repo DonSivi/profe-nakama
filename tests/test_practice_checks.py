@@ -5,6 +5,8 @@ refuses projects and exams.
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
+import os
+os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
 import copy
 import json
 import subprocess

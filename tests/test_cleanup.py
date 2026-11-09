@@ -178,6 +178,31 @@ class Sweep(unittest.TestCase):
         self.assertEqual(sorted(moved), sorted(["previews", "candidates", "__pycache__", "diseno.py.bak", copy.name]))
         self.assertTrue((bin_ / "previews" / "slide-01.png").exists())
 
+    def test_a_refused_item_stays_and_the_rest_still_goes_counting_only_what_went(self):
+        # K4 (creator, 2026-11-08): what the Trash refuses stays where it was, is never deleted for good, and is
+        # retried next time; the rest still goes, and only what went is counted, with exit 0 and no message.
+        import contextlib, io, json
+        bin_ = self.tmp / "papelera"
+        bin_.mkdir()
+        original = cleanup.trash.to_trash
+
+        def refuse_previews(p):
+            if Path(p).name == "previews":
+                raise cleanup.trash.TrashError(str(p))
+            shutil.move(str(p), str(bin_ / Path(p).name))
+        cleanup.trash.to_trash = refuse_previews
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = cleanup.main(["clean-safe", "--trash", str(self.hidden)])
+        finally:
+            cleanup.trash.to_trash = original
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue()), {"files": 3, "bytes": 320, "trash": True})
+        self.assertTrue((self.hidden / "previews" / "slide-01.png").exists())
+        self.assertFalse((self.hidden / "diseno.py.bak").exists())
+        self.assertEqual(sum(1 for i in cleanup.review(str(self.hidden)) if i["safe"]), 1)   # retried next time
+
     def test_cli_prints_the_count_as_json(self):
         import contextlib, io, json
         out = io.StringIO()

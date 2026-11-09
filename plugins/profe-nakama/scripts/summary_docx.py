@@ -4,9 +4,10 @@ Usage: PYTHONPATH=<deps> python3 summary_docx.py book.docx spec.json out.docx
        python3 summary_docx.py --changes book.md spec.json   (which themes changed in the book since the summary)
 
 The finished book is the mould: its styles, institutional header, footer and page setup are kept and its body
-is replaced by the summary (no cover, no table of contents). Text always at 12 pt: when a learning outcome
-does not fit in MAX_PAGES pages, the build stops and the text must be summarised further (never a smaller
-font). Components come from the approved catalogue (word_components.Kit).
+is replaced by the summary (no cover, no table of contents). Text always at 12 pt. Every learning outcome takes exactly PAGES
+pages (or the number a teacher's preference sets, spec key «paginas»): over, the build stops and the text must
+be summarised further (never a smaller font); under, it stops and more of the Antología's content is added
+(never filler). Components come from the approved catalogue (word_components.Kit).
 """
 import contextlib
 import hashlib
@@ -15,7 +16,7 @@ import json
 import re
 import sys
 
-MAX_PAGES = 2
+PAGES = 2   # exactly 2 pages per learning outcome, always (creator, 2026-11-08)
 SIZE = 12   # always 12 pt; the creator alone may decide on 11 (2026-10-15)
 
 
@@ -163,14 +164,16 @@ if __name__ == "__main__":
     spanish(out)
     apply(out, "resumen")   # plugin version and document kind (spec S6)
     pages, problems = pages_per_outcome(out, [r["numero"] for r in spec["resultados"]])
-    # Per-RA budget: 2 pages by default; the teacher may ask for more for one RA (spec «paginas»).
-    budget = {r["numero"]: r.get("paginas", MAX_PAGES) for r in spec["resultados"]}
-    over = {n: p for n, p in pages.items() if p > budget.get(n, MAX_PAGES)}
+    # Exactly 2 pages per RA; another number only from the teacher's preferences (spec «paginas»), never offered.
+    budget = {r["numero"]: r.get("paginas", PAGES) for r in spec["resultados"]}
+    over = {n: p for n, p in pages.items() if p > budget.get(n, PAGES)}
+    under = {n: p for n, p in pages.items() if p < budget.get(n, PAGES)}
     print(f"Páginas por RA: {pages}; total: {sum(pages.values())}")
     if over:
-        sys.exit(f"Estos RA pasan de sus páginas: {over} (máximo {budget}). Hay que resumir más (la letra no se achica).")
-    if sum(pages.values()) % 2:
-        print("AVISO: el resumen termina en página impar; proponer al docente ampliar un RA o un tema para no desperdiciar una cara al imprimir.")
+        sys.exit(f"Estos RA pasan de sus páginas: {over} (deben ser {budget}). Hay que resumir más (la letra no se achica).")
+    if under:
+        sys.exit(f"Estos RA no llenan sus páginas: {under} (deben ser {budget}). Hay que agregar más contenido de la "
+                 "Antología (nunca relleno).")
     for p in problems:
         print("FALLA", p)
     print(out)

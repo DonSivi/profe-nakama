@@ -109,10 +109,30 @@ def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     apply(out, "cuestionario")   # plugin version and document kind (spec S6)
 
 
+AIRS = (21, 22, 20, 23, 19, 24, 18)
+
+
+def fit(build_at, problems):
+    """Build with the first air between 18 and 24 pt that lays out cleanly and return it; when none does, leave the try
+    with the fewest page problems built, for the delivery gate's last attempt, and return None."""
+    import contextlib
+    import io
+    best = None
+    for air in AIRS:
+        build_at(air)
+        with contextlib.redirect_stdout(io.StringIO()):
+            found = problems()
+        if not found:
+            return air
+        if best is None or len(found) < best[0]:
+            best = (len(found), air)
+    build_at(best[1])
+    return None
+
+
 if __name__ == "__main__":
     # Wide air before each question: 21 pt by default; when that leaves a gap or a near-empty last page, the
     # nearest value between 18 and 24 pt that lays out cleanly (visually the same; creator, 2026-10-14).
-    import contextlib, io
     from check_pages import check
     argv = sys.argv[1:]
     opts = {}
@@ -120,12 +140,6 @@ if __name__ == "__main__":
         if flag in argv:
             k = argv.index(flag); opts[flag[2:]] = argv[k + 1]; del argv[k:k + 2]
     args = argv[0:4] + [[int(x) for x in argv[4].split(",")]]
-    for air in (21, 22, 20, 23, 19, 24, 18):
-        build(*args, air=air, **opts)
-        with contextlib.redirect_stdout(io.StringIO()):
-            _, problems = check(sys.argv[2])
-        if not problems:
-            break
-    else:
+    if not fit(lambda air: build(*args, air=air, **opts), lambda: check(sys.argv[2])[1]):
         sys.exit("El cuestionario no queda limpio con ningún espacio entre 18 y 24 pt: revise el contenido.")
     print(sys.argv[2])

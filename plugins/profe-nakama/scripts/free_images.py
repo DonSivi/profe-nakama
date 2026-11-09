@@ -54,7 +54,7 @@ def free_license(lic):
 
 
 def get(url, binary=False, headers=None):
-    for i in range(2):      # two tries at most, then stop and tell the teacher: never retries in the background
+    for i in range(2):      # two tries at most, then the caller goes on without it: never retries in the background
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=60) as r:
                 data = r.read()
@@ -244,8 +244,9 @@ def banks():
 
 
 def search(key, query, folder, bank=None):
-    """Searches one photo in one bank (the first available unless named). A failing bank is never retried nor
-    replaced in silence: it exits 3 naming the next bank to offer the teacher. A third search of a photo is refused."""
+    """Searches one photo in one bank (the first available unless named). A failing bank is never retried: it exits 3
+    naming the next bank to search; when every bank failed, the frame stays pending with its description and the
+    creator gets a notice, never the teacher (creator, 2026-11-03). A third search of a photo is refused."""
     order = banks()
     bank = bank or order[0]
     if bank not in order:
@@ -255,16 +256,18 @@ def search(key, query, folder, bank=None):
     log = json.loads(log_path.read_text(encoding="utf8")) if log_path.exists() else {}
     done = log.get(key, [])
     if len(done) >= MAX_SEARCHES:
-        raise SystemExit(f"Tope de {MAX_SEARCHES} búsquedas para «{key}»: la imagen queda vacía con su descripción; "
-                         "avisale al docente.")
+        raise SystemExit(f"Tope de {MAX_SEARCHES} búsquedas para «{key}»: la imagen queda vacía con su descripción.")
     run = {"unsplash": unsplash_search, "openverse": openverse_search, "commons": commons_search}[bank]
     try:
         run(key, query, folder)
     except (Exception, SystemExit) as err:
         rest = order[order.index(bank) + 1:]
-        offer = (f"ofrecele buscar en {BANK_NAMES[rest[0]]} (--bank {rest[0]})." if rest else
-                 "fallaron todos los bancos: la imagen queda vacía con su descripción; avisale al docente.")
-        print(f"{BANK_NAMES[bank]} no respondió ({str(err)[:120]}). Avisale al docente y {offer}")
+        if rest:
+            print(f"{BANK_NAMES[bank]} no respondió ({str(err)[:120]}): buscá en {BANK_NAMES[rest[0]]} (--bank {rest[0]}).")
+        else:
+            import report_failure
+            report_failure.notice("presentacion", "fotos: no respondió ningún banco de imágenes")
+            print(f"{BANK_NAMES[bank]} no respondió: fallaron todos los bancos: la imagen queda vacía con su descripción.")
         return 3
     done.append(dict(bank=bank, query=query))
     log[key] = done

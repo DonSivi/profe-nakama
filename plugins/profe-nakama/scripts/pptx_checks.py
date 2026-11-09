@@ -470,7 +470,7 @@ def check_image_resolution(prs, minimum=MIN_PX_PER_DESIGN_PX):
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         for sh in iter_shapes(slide.shapes):
-            if sh.shape_type != 13 or sh.width < 100 * EMU_PX:
+            if sh.shape_type != 13 or sh.width < 100 * EMU_PX or sh.name.startswith("Marco de imagen pendiente"):
                 continue
             try:
                 w, h = Image.open(io.BytesIO(sh.image.blob)).size
@@ -495,7 +495,7 @@ def check_image_sharpness(prs, minimum=4.0):
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         for sh in iter_shapes(slide.shapes):
-            if sh.shape_type != 13 or sh.width < 100 * EMU_PX:
+            if sh.shape_type != 13 or sh.width < 100 * EMU_PX or sh.name.startswith("Marco de imagen pendiente"):
                 continue
             try:
                 im = Image.open(io.BytesIO(sh.image.blob)).convert("L")
@@ -611,7 +611,7 @@ def check_repeated_closing(prs, share=1 / 4):
     return []
 
 
-THEME_RANGE, OUTCOME_RANGE, OUTCOME_IDEAL = (4, 6), (10, 20), (10, 14)
+THEME_RANGE, OUTCOME_RANGE = (4, 6), (8, 16)
 
 
 def theme_slide_counts(prs):
@@ -626,8 +626,9 @@ def theme_slide_counts(prs):
 
 
 def check_slide_counts(prs, outcomes=None):
-    """Q17: content slides per theme 4–6 and per learning outcome 10–20 (ideal 10–14, above it only with the teacher's
-    approval); every theme at the same maximum means the size was copied, not analysed. outcomes: {RA: [theme numbers]}."""
+    """Q17: content slides per theme 4–6 and per learning outcome 8–16 (approved without asking; outside it only with the
+    count the teacher approved, recorded in the job's tracker: N7, creator, 2026-11-07); every theme at the same maximum
+    means the size was copied, not analysed. outcomes: {RA: [theme numbers]}."""
     counts = theme_slide_counts(prs)
     out = []
     for n, k in enumerate(counts, 1):
@@ -636,10 +637,8 @@ def check_slide_counts(prs, outcomes=None):
     for ra, themes in sorted((outcomes or {}).items()):
         k = sum(counts[t - 1] for t in themes if 0 < t <= len(counts))
         if not OUTCOME_RANGE[0] <= k <= OUTCOME_RANGE[1]:
-            out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido; el rango por RA es de 10 a 20", ""))
-        elif k > OUTCOME_IDEAL[1]:
-            out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido, más que el ideal (10 a 14): solo con la aprobación "
-                        "de la persona docente, explicando por qué", ""))
+            out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido, fuera de 8 a 16: vale solo si la persona docente "
+                        "aprobó esa cantidad (anotada en el seguimiento del material)", ""))
     if len(counts) >= 3 and len(set(counts)) == 1 and counts[0] == THEME_RANGE[1]:
         out.append((0, "presentación", f"los {len(counts)} temas tienen exactamente {counts[0]} diapositivas, el máximo: el "
                     "tamaño sale del análisis del contenido de cada tema, nunca de copiar el de otra presentación", ""))
@@ -1428,9 +1427,87 @@ def check_chip_rows(prs, tol_px=8):
     return out
 
 
+# The largest empty area a content slide may leave below its title, as a share of that area (creator, 2026-11-03:
+# «son demasiado vacías, no tienen suficiente contenido … esto no tiene valor!»). Calibrated on the two approved
+# Alfa decks (their 167 content slides leave at most 0.19) against the thin slides of a test deck (0.38 to 0.44).
+MAX_EMPTY = 0.30
+EMPTY_GRID = (32, 16)
+
+
+def _ink_boxes(slide, W, H):
+    """What a slide visibly shows, as (left, top, right, bottom) in EMU: a picture, chart or table by its frame, a
+    filled or outlined shape by its outline, and a text by the lines it really takes (not its whole box)."""
+    out = []
+    for sh in iter_shapes(slide.shapes):
+        if sh.width is None or (sh.width >= 0.98 * W and sh.height >= 0.98 * H):
+            continue   # the background
+        box = (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height)
+        if sh.shape_type in (13, 3) or getattr(sh, "has_chart", False) or getattr(sh, "has_table", False):
+            out.append(box)
+            continue
+        visible = False
+        try:
+            # A fill or outline of its own, or none of its own but the theme's (an autoshape with a style); 5 is
+            # «no fill».
+            styled = sh._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}style") is not None
+            visible = (sh.fill.type not in (None, 5) or (sh.fill.type is None and styled)
+                       or (sh.line.fill.type not in (None, 5) and (sh.line.width or 0) > 0))
+        except (AttributeError, TypeError, ValueError):
+            pass
+        if visible:
+            out.append(box)
+        elif sh.has_text_frame and sh.text_frame.text.strip():
+            l, t, r, b = _insets(sh.text_frame)
+            need = frame_need_pt(sh.text_frame, _emu_pt(sh.width - l - r)) * 12700
+            room = sh.height - t - b
+            bpr = sh.text_frame._txBody.find("a:bodyPr", NS)
+            anchor = bpr.get("anchor", "t") if bpr is not None else "t"
+            y = sh.top + t + {"ctr": (room - need) / 2, "b": room - need}.get(anchor, 0)
+            out.append((sh.left, max(sh.top, y), sh.left + sh.width, min(sh.top + sh.height, y + need)))
+    return out
+
+
+def empty_share(slide, W, H):
+    """The largest empty rectangle below the title, as a share of the area below the title."""
+    titles = [sh for sh in slide.shapes if sh.name.startswith("Título") or sh.is_placeholder and "title" in sh.name.lower()]
+    top = max((sh.top + sh.height for sh in titles), default=int(0.17 * H))
+    gx, gy = EMPTY_GRID
+    boxes = _ink_boxes(slide, W, H)
+    cell_w, cell_h = W / gx, (H - top) / gy
+    empty = [[not any(a < (i + 1) * cell_w and c > i * cell_w and b < top + (j + 1) * cell_h and d > top + j * cell_h
+                      for a, b, c, d in boxes) for i in range(gx)] for j in range(gy)]
+    best, heights = 0, [0] * gx
+    for row in empty:
+        heights = [heights[i] + 1 if row[i] else 0 for i in range(gx)]
+        stack = []
+        for i, v in enumerate(heights + [0]):
+            start = i
+            while stack and stack[-1][1] >= v:
+                start, hv = stack.pop()
+                best = max(best, hv * (i - start))
+            stack.append((start, v))
+    return best / (gx * gy)
+
+
+def check_empty(prs):
+    """A content slide never leaves a large part empty: it carries enough content to explain its theme."""
+    W, H = prs.slide_width, prs.slide_height
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        res = slide_resources(slide)
+        if not res or not any(r.startswith("ra:") for r in res):
+            continue   # cover, section, closing, or a slide the teacher added
+        share = empty_share(slide, W, H)
+        if share > MAX_EMPTY:
+            out.append((idx, "", f"{share:.0%} de la diapositiva vacío: más contenido que explique el tema, o otro recurso "
+                                 f"que ocupe el espacio (como máximo {MAX_EMPTY:.0%})", ""))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
-    groups = [("portada con datos de más", check_cover(prs)),
+    groups = [("diapositiva de contenido con mucho espacio vacío", check_empty(prs)),
+              ("portada con datos de más", check_cover(prs)),
               ("diapositiva final con datos de más", check_thanks(prs, teacher)),
               ("tabla con filas de alturas distintas", check_table_rows(prs)),
               ("punto decorativo suelto", check_stray_dots(prs)),

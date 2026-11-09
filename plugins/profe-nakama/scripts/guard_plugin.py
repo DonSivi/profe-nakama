@@ -88,7 +88,7 @@ def decision(data):
         "hookEventName": "PreToolUse", "permissionDecision": "deny",
         "permissionDecisionReason": "Los archivos de profe-nakama no se modifican desde un trabajo: son iguales para "
                                     "todos los docentes. Hacé el documento con las herramientas tal como están; si "
-                                    "una herramienta falla, detenete y avisale al docente."}}
+                                    "una herramienta falla, seguí luffy workflow «Tools that fail»."}}
 
 
 def main():

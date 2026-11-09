@@ -2,6 +2,8 @@
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
+import os
+os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
 import io
 import sys
 import unittest
@@ -194,7 +196,10 @@ class SlideCounts(unittest.TestCase):
 
     def test_per_theme_and_per_outcome_ranges(self):
         self.assertTrue(c.check_slide_counts(self.build([3, 5])))                       # theme 1 below 4
-        self.assertTrue(c.check_slide_counts(self.build([5, 5, 5]), {1: [1, 2, 3]}))      # 15 > ideal 14: ask first
+        self.assertEqual(c.check_slide_counts(self.build([5, 5, 5]), {1: [1, 2, 3]}), [])  # 8 to 16: no question (N7)
+        self.assertEqual(c.check_slide_counts(self.build([4, 4]), {1: [1, 2]}), [])        # 8: still inside
+        self.assertTrue(c.check_slide_counts(self.build([6, 6, 5]), {1: [1, 2, 3]}))       # 17: only if approved
+        self.assertTrue(c.check_slide_counts(self.build([4]), {1: [1]}))                   # 4: only if approved
         self.assertEqual(c.check_slide_counts(self.build([5, 6]), {1: [1, 2]}), [])
 
     def test_every_theme_at_the_maximum_is_reported(self):
@@ -427,6 +432,43 @@ class TypeAndGeometry(unittest.TestCase):
     def test_hand_drawn_uneven_cycle_arrows_are_reported(self):
         prs, _ = self.cycle(engine=False)
         self.assertTrue(any("distinto largo" in f[2] or "separación" in f[2] for f in c.check_cycle_arrows(prs)))
+
+
+class EmptySlides(unittest.TestCase):
+    """creator, 2026-11-03: «son demasiado vacías, no tienen suficiente contenido … esto no tiene valor!»."""
+
+    def setUp(self):
+        c.use_fonts(FONTS)
+
+    def content(self, prs, resources="ra:1; tarjetas:banda"):
+        sl = slide(prs)
+        sl._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}cSld").set("name", "recursos: " + resources)
+        text(sl, "Título", "Pasos para atender una queja", 72, 44, 1136, 50, 34)
+        return sl
+
+    def test_a_content_slide_with_half_of_it_empty_is_reported(self):
+        prs = deck()
+        sl = self.content(prs)
+        text(sl, "Introducción", "Una queja bien atendida puede convertir a un cliente molesto en uno fiel.", 72, 110, 1136, 40)
+        for i in range(4):
+            box(sl, f"Paso {i + 1}", 72 + i * 289, 180, 269, 160)
+        self.assertEqual([f[0] for f in c.check_empty(prs)], [1])
+
+    def test_a_full_slide_and_a_slide_without_content_resources_pass(self):
+        prs = deck()
+        sl = self.content(prs)
+        for i in range(4):
+            box(sl, f"Paso {i + 1}", 72 + i * 289, 120, 269, 560)
+        cover = slide(prs)   # a cover or a section declares no learning outcome
+        text(cover, "Título de la unidad", "Servicio al cliente", 76, 190, 620, 80, 64)
+        self.assertEqual(c.check_empty(prs), [])
+
+    def test_a_short_text_in_a_tall_box_counts_only_its_lines(self):
+        prs = deck()
+        sl = self.content(prs, "ra:1; imagen")
+        text(sl, "Explicación", "Dos líneas de texto.", 72, 110, 700, 560)
+        picture(sl, 840, 130, 368, 542)
+        self.assertEqual([f[0] for f in c.check_empty(prs)], [1])
 
 
 class SectionNumber(unittest.TestCase):

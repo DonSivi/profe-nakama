@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from lxml import etree
+from xml.sax.saxutils import escape
 from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -575,18 +576,107 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
 PENDING = "Marco de imagen pendiente: "
 
 
-def pending_frame(sl, parent, key, x, y, w, h, desc):
-    """Neutral labelled replaceable frame «Imagen sugerida: …» (no suitable free image). A design may draw its own
-    by setting D.pending_frame with this same signature."""
-    g = group(parent, f"{PENDING}{key}")
-    gs = g.shapes
-    box(gs, x, y, w, h, "round", r=20, fill=D.photo_frame, shadow="card", name="Marco de foto")
-    box(gs, x + 16, y + 16, w - 32, h - 32, "round", r=14, fill=None, line=(D.accent, 3, "dash"), name="Borde de marco reemplazable")
-    paras = [P(R(f"Imagen sugerida: {desc}", 18, D.body_bold_font, True, D.light), "c", pitch=26)]
-    th = measure(paras, w - 64)
-    text(gs, x + 32, y + (h - th) / 2, w - 64, paras, h=th + 4, name="Texto marco pendiente")
+LOGOS = Path(__file__).resolve().parent.parent / "assets" / "logos"
+FILLER_TEXT = ("Dé clic derecho sobre esta imagen", "y elija «Cambiar imagen › Desde un archivo»")
+
+
+def _base_color(spec):
+    """The main colour of a background spec (a colour, a gradient or a rendered background): its first hex colour."""
+    if isinstance(spec, str):
+        return spec if re.fullmatch(r"[0-9A-Fa-f]{6}", spec) else None
+    for part in spec or ():
+        if isinstance(part, (list, tuple, str)):
+            hit = _base_color(part)
+            if hit:
+                return hit
+    return None
+
+
+def is_dark(spec):
+    hex_ = _base_color(spec) or "FFFFFF"
+    r, g, b = (int(hex_[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
+
+
+def filler_image(w, h, dark_slide):
+    """The default image of a frame whose photo is missing (creator, 2026-11-04): «Papel» (light, dark apple) on a dark
+    slide and «Tinta» (dark, light apple) on a light one, so it stands out; profe-nakama's apple and name and the hint to
+    change it. Drawn at the frame's own proportions, twice its size, the content centred."""
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = int(w * 2), int(h * 2)
+    ground, ink, soft, mark = (("#fbfbf9", "#141414", "#4f4f4c", "profe-nakama-mark-dark.png") if dark_slide else
+                               ("#141414", "#fbfbf9", "#cfcfcb", "profe-nakama-mark-light.png"))
+    im = Image.new("RGB", (W, H), ground)
+    d = ImageDraw.Draw(im)
+    unit = min(W, H * 1.2)
+    side = int(unit * 0.22)
+    logo = Image.open(LOGOS / mark).convert("RGBA").resize((side, side))
+
+    def font(size, bold):
+        for name in (("Arial Bold.ttf", "arialbd.ttf") if bold else ("Arial.ttf", "arial.ttf")):
+            for folder in ("/System/Library/Fonts/Supplemental", "/Library/Fonts", "C:/Windows/Fonts"):
+                try:
+                    return ImageFont.truetype(str(Path(folder) / name), size)
+                except OSError:
+                    continue
+        return ImageFont.load_default()
+    # The hint at a size that reads well (creator, 2026-11-04: «el texto de las instrucciones si es muy pequeño»), in
+    # as many lines as the frame's width needs.
+    name_f, hint_f = font(int(unit * 0.065), True), font(int(unit * 0.05), False)
+    # The menu's names stay whole on one line: «Cambiar imagen ›» and «Desde un archivo».
+    words = FILLER_TEXT[0].split() + "y elija".split() + ["«Cambiar\u00a0imagen\u00a0›", "Desde\u00a0un\u00a0archivo»"]
+    lines = [""]
+    for word in words:
+        trial = f"{lines[-1]} {word}".strip()
+        if lines[-1] and d.textlength(trial, font=hint_f) > W * 0.8:
+            lines.append(word)
+        else:
+            lines[-1] = trial
+    gap = int(unit * 0.035)
+    pitch = int(hint_f.size * 1.35)
+    block = side + gap + name_f.size + gap + pitch * len(lines)
+    y = (H - block) // 2
+    im.paste(logo, ((W - side) // 2, y), logo)
+    y += side + gap
+    d.text(((W - d.textlength("profe-nakama", font=name_f)) / 2, y), "profe-nakama", font=name_f, fill=ink)
+    y += name_f.size + gap
+    for line in lines:
+        d.text(((W - d.textlength(line, font=hint_f)) / 2, y), line, font=hint_f, fill=soft)
+        y += pitch
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    buf.seek(0)
+    return buf
+
+
+def picture_slot(sl, key, x, y, w, h, desc, geom="roundRect", adj=None, line=None):
+    """A picture where an image is missing: the default image (filler_image), in the design's outline, with its own
+    animation step like any element (creator, 2026-11-03/04: «que al cargar la imagen tenga la forma de la figura
+    donde debe ir incrustada y con las animaciones y orden establecido»). The teacher changes it with «Cambiar imagen ›
+    Desde un archivo»: PowerPoint keeps its place, size, outline and animation. `geom` is a preset outline
+    («roundRect», «round2SameRect» for an arch…); `line` the design's frame, if it has one (never a frame of its own);
+    `desc` goes in its alternative text."""
+    pic = sl.s.shapes.add_picture(filler_image(w, h, is_dark(D.background)), E(x), E(y), E(w), E(h))
+    pic.name = f"{PENDING}{key}"
+    pic._element.nvPicPr.cNvPr.set("descr", desc)
+    prst = pic._element.spPr.find(qn("a:prstGeom"))
+    prst.set("prst", geom)
+    av = prst.find(qn("a:avLst"))
+    if av is None:
+        av = etree.SubElement(prst, qn("a:avLst"))
+    for n, v in (adj or {}).items():
+        etree.SubElement(av, qn("a:gd"), name=n, fmla=f"val {v}")
+    if line:
+        pic._element.spPr.append(etree.fromstring(line_xml(line)))
     sl.deck.images.append((sl.n, key, "pendiente"))
-    return g
+    return pic
+
+
+def pending_frame(sl, parent, key, x, y, w, h, desc):
+    """Neutral pending frame: the default image in a rounded outline (picture_slot). A design may draw its own
+    by setting D.pending_frame with this same signature; it builds the clickable part with picture_slot and may add
+    decoration around it."""
+    return picture_slot(sl, key, x, y, w, h, desc)
 
 
 # ------------------------------------------------------------------ slide scaffolding
@@ -681,7 +771,8 @@ class Sl:
                 flat.extend(o)
             elif o is not None:
                 flat.append(o)
-        self.steps.append(dict(kind=kind, shapes=flat, after=after))
+        if flat:   # an icon that could not be drawn (None) leaves no empty step
+            self.steps.append(dict(kind=kind, shapes=flat, after=after))
 
     def then(self, *objs, kind=None):
         """An explanatory step that appears automatically after the element it explains."""

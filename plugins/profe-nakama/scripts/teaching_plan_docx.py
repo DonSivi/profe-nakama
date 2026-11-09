@@ -23,6 +23,11 @@ from page_footer import page_bar
 from language import spanish
 from stamp import apply
 
+# Century Gothic as in the MEP template; without it, a similar font the computer has (creator, 2026-11-03: «si no la
+# encuentra que use Arial o Verdana o lo que encuentre … que sean similares, que no vayan a romper demasiado con
+# nuestras reglas o controles»). Verdana is as wide as Century Gothic, so the 5-line limit still holds.
+FONT_CHOICES = [("Century Gothic", "Century Gothic.ttf", "Century Gothic Bold.ttf"),
+                ("Verdana", "Verdana.ttf", "Verdana Bold.ttf"), ("Arial", "Arial.ttf", "Arial Bold.ttf")]
 FONT = "Century Gothic"
 DARK = "1F3864"
 MAX_LINES = 5
@@ -32,7 +37,7 @@ LABEL = 12   # labels and table headings
 BODY = 10    # every cell of the plan rows
 CELL_PAD = 5.4   # Word's default left/right cell margin, points
 FONT_DIRS = [Path("/Applications/Microsoft Word.app/Contents/Resources/DFonts"), Path("/Library/Fonts"),
-             Path.home() / "Library/Fonts"]
+             Path.home() / "Library/Fonts", Path("/System/Library/Fonts/Supplemental"), Path("C:/Windows/Fonts")]
 
 
 CATALOGS = json.loads((Path(__file__).resolve().parent.parent / "assets" / "plan-catalogs.json").read_text(encoding="utf-8"))
@@ -73,22 +78,35 @@ def combo(p, name, value, size):
     p._p.append(sdt)
 
 
-def _font_file(bold):
-    name = "Century Gothic Bold.ttf" if bold else "Century Gothic.ttf"
-    return next((d / name for d in FONT_DIRS if (d / name).exists()), None)
+def _font_file(bold, family=None):
+    names = next(c for c in FONT_CHOICES if c[0] == (family or FONT))
+    return next((d / names[2 if bold else 1] for d in FONT_DIRS if (d / names[2 if bold else 1]).exists()), None)
+
+
+def choose_font():
+    """The first font of FONT_CHOICES the computer has; a notice to the creator when it is not Century Gothic."""
+    global FONT
+    for family, _, _ in FONT_CHOICES:
+        if _font_file(False, family) is not None:
+            if family != FONT_CHOICES[0][0]:
+                import report_failure
+                report_failure.notice("planeamiento", f"fuente: sin Century Gothic, se usó {family}")
+            FONT = family
+            return family
+    return None
 
 
 _fonts = {}
 
 
 def measure(text, size, bold=False):
-    """Width of text in points with Century Gothic, at 100x for hinting accuracy."""
+    """Width of text in points with the plan's font (FONT), at 100x for hinting accuracy."""
     from PIL import ImageFont
-    key = (size, bold)
+    key = (FONT, size, bold)
     if key not in _fonts:
         path = _font_file(bold)
         if path is None:
-            sys.exit("No se encontró la fuente Century Gothic para medir las líneas.")
+            sys.exit(f"No se encontró la fuente {FONT} para medir las líneas.")
         _fonts[key] = ImageFont.truetype(str(path), size * 100)
     return _fonts[key].getlength(text) / 100
 
@@ -274,6 +292,7 @@ def plan_table(doc, spec, width):
 
 
 def build(spec, out):
+    choose_font()
     doc = Document()
     normal = doc.styles["Normal"]
     normal.font.name = FONT

@@ -474,7 +474,8 @@ def bg_image(slide):
     blip = slide._element.find(P + "cSld/" + P + "bg/" + P + "bgPr/" + A + "blipFill/" + A + "blip")
     if blip is None:
         return None
-    return Image.open(io.BytesIO(slide.part.related_part(blip.get(RNS + "embed")).blob)).convert("RGB")
+    im = blip_image(slide, blip)
+    return im.convert("RGB") if im is not None else None
 
 
 def bg_color_at(slide, x, y):
@@ -830,13 +831,30 @@ def draw_text(cv, el, box):
             d.text(((x + rx) * cv.k, (y + ln["baseline"]) * cv.k), t, font=fnt, fill=hex_rgb(color) + (255,), anchor="ls")
 
 
+SVG_BLIP = "{http://schemas.microsoft.com/office/drawing/2016/SVG/main}svgBlip"
+
+
+def blip_image(slide, blip, px=512):
+    """The picture of a blip: its raster copy, or, when the deck keeps only the SVG (PowerPoint for Mac drops the PNG
+    copy of an icon when it saves; Beta 2026-11-03), the SVG drawn at `px`. None when it has neither."""
+    rid = blip.get(RNS + "embed")
+    if rid:
+        return Image.open(io.BytesIO(slide.part.related_part(rid).blob))
+    svg = blip.find(".//" + SVG_BLIP)
+    if svg is None or not svg.get(RNS + "embed"):
+        return None
+    from pptx_icons import render_png
+    return Image.open(io.BytesIO(render_png(slide.part.related_part(svg.get(RNS + "embed")).blob, px)))
+
+
 def draw_picture(cv, slide, el, box):
     blip = el.find(P + "blipFill/" + A + "blip")
     if blip is None:
         return
-    rid = blip.get(RNS + "embed")
-    part = slide.part.related_part(rid)
-    im = Image.open(io.BytesIO(part.blob)).convert("RGBA")
+    im = blip_image(slide, blip, max(64, int(max(box[2], box[3]) * cv.k)))
+    if im is None:
+        return
+    im = im.convert("RGBA")
     src = el.find(P + "blipFill/" + A + "srcRect")
     if src is not None:
         iw, ih = im.size

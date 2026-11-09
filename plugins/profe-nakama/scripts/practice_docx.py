@@ -668,14 +668,14 @@ def student_block(doc, unit, total):
 AIRS = (1.0, 0.9, 1.1, 0.85, 1.15, 0.8, 1.2, 0.75, 1.25, 0.7, 1.3)
 
 
-def build(spec, out, air=1.0):
+def build(spec, out, air=1.0, last_attempt=False):
     def a(points, floor=0):
         return max(floor, round(points * air, 1))
     for key in ("colegio", "docente"):
         if not spec.get(key):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
     bad = check_practice(spec)
-    if bad:
+    if bad and not last_attempt:
         sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
     doc = base_document()
     set_crest(doc.sections[0].header, spec["colegio"], spec.get("escudo"))
@@ -824,22 +824,29 @@ def lone_exercise(fills, starts):
     return items[0] if len(items) == 1 and not others else None
 
 
-def build_fitted(spec, out):
+def build_fitted(spec, out, last_attempt=False):
     """Build the practice so its pages pass check_pages, changing only the layout, never the content: first the air
     (AIRS), with the room to write in table rows. No table or list is ever split nor continued (Beta 2026-11-02:
     «JAMÁS una continuación de tabla así. es aberrante, NUNCA hagas eso!»). A try with one exercise alone on a last
-    page under LONE_FILL does not pass either. When nothing passes, nothing is saved and brook is told how to fix it.
-    Returns the air."""
+    page under LONE_FILL does not pass either. When nothing passes, nothing is saved and brook is told how to fix it;
+    on the last attempt (luffy workflow «Delivery gate») the try with the fewest problems is saved instead and the rule
+    problems go to the creator (report_failure.py). Returns the air."""
     import contextlib, io
     import check_pages
     check = check_pages.check
     best = lone = None
+    side = Path(out).with_suffix(".fallos.json")
+    side.unlink(missing_ok=True)
+    if last_attempt and check_practice(spec):
+        # Reported once, by the delivery gate's last attempt, together with what the gate finds.
+        side.write_text(json.dumps([["Reglas de la práctica", [f"{w}: {why}" for w, why in check_practice(spec)]]],
+                                   ensure_ascii=False), encoding="utf-8")
     # Every try shuffles the matching columns the same way, so the document saved is the one the check passed.
     shuffle = random.getstate()
 
     for air in AIRS:
         random.setstate(shuffle)
-        build(json.loads(json.dumps(spec)), out, air)
+        build(json.loads(json.dumps(spec)), out, air, last_attempt)
         with contextlib.redirect_stdout(io.StringIO()):
             fills, problems = check(out, "practica")
         alone = lone_exercise(fills, check_pages.POS)
@@ -847,11 +854,18 @@ def build_fitted(spec, out):
         # A lone exercise on a last page that is also too empty: the fix is the same, remove it.
         if alone and not [q for q in problems if not q.startswith(f"página {last}: solo")]:
             lone = lone or alone
+            if best is None:
+                best = (len(problems) + 1, problems, air)   # still a try the last attempt can deliver
             continue
         if not problems:
             return air
         if best is None or len(problems) < best[0]:
-            best = (len(problems), problems)
+            best = (len(problems), problems, air)
+    if last_attempt:
+        # The third attempt: the best try reaches the delivery gate, which delivers it and reports what still fails.
+        random.setstate(shuffle)
+        build(json.loads(json.dumps(spec)), out, best[2], True)
+        return best[2]
     if lone:
         # Beta 2026-11-02: «noto que en varias prácticas queda un solo ejercicio en una hoja desperdiciada, si eso va
         # a pasar prefiero que se suprima ese ejercicio, es un desperdicio total».
@@ -890,5 +904,5 @@ def build_fitted(spec, out):
 
 if __name__ == "__main__":
     with open(sys.argv[1], encoding="utf-8") as fh:
-        build_fitted(json.load(fh), sys.argv[2])
+        build_fitted(json.load(fh), sys.argv[2], "--last-attempt" in sys.argv)
     print(sys.argv[2])

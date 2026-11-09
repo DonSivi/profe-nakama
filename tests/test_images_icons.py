@@ -2,6 +2,8 @@
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
+import os
+os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
 import io
 import json
 import shutil
@@ -219,7 +221,7 @@ class Search(unittest.TestCase):
         with unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(il.search("plaza", "plaza", self.folder), 3)
         self.assertIn("Openverse no respondió", out.getvalue())
-        self.assertIn("ofrecele buscar en Wikimedia Commons (--bank commons)", out.getvalue())
+        self.assertIn("buscá en Wikimedia Commons (--bank commons)", out.getvalue())   # the next bank, never the teacher
         self.assertEqual(self.calls, [])
 
     def test_when_the_last_bank_fails_the_image_stays_empty(self):

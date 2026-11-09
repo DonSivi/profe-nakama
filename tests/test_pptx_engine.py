@@ -2,6 +2,8 @@
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
+import os
+os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
 import sys
 import tempfile
 import unittest
@@ -268,6 +270,52 @@ class Centring(unittest.TestCase):
         m.align_marker(dot, tb)
         self.assertEqual(m.chk.check_marker_alignment(self.deck.prs), [])
 
+
+class PictureSlot(unittest.TestCase):
+    """creator, 2026-11-03/04: a frame left for a missing image is a default image «con las animaciones y orden
+    establecido», in the frame's shape, changed with «Cambiar imagen › Desde un archivo»; «"papel" para diapositivas
+    oscuras, y "tinta" para diapositivas claras»."""
+
+    def setUp(self):
+        Design.setUp(self)
+        m.D.images = Path(tempfile.mkdtemp())   # no image files: every photo is a pending frame
+
+    def build(self, background):
+        from pptx import Presentation
+        m.use_design(background=background)
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": ["imagen"]}, 1)
+        sl.title("Una diapositiva con foto")
+        a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Primer bloque")], name="Bloque A")
+        frame = m.photo(sl, sl.sh, "oficina", 700, 160, 400, 480)
+        sl.click(a)
+        sl.click(frame)
+        sl.finalize(auto=1)
+        out = Path(tempfile.mkdtemp()) / "d.pptx"
+        deck.prs.save(out)
+        slide = Presentation(out).slides[0]
+        pic = next(s for s in slide.shapes if s.name.startswith(m.PENDING))
+        return out, pic
+
+    def test_a_missing_image_is_a_default_picture_with_its_animation_and_shape(self):
+        import io
+        from PIL import Image
+        out, pic = self.build("FBF7F2")
+        self.assertEqual(pic.shape_type, 13)                                      # a picture: «Cambiar imagen»
+        xml = zipfile.ZipFile(out).read("ppt/slides/slide1.xml").decode()
+        clicks = xml.split('nodeType="clickEffect"')
+        self.assertTrue(any(f'spid="{pic.shape_id}"' in c for c in clicks[1:]))   # its own step, after the text
+        self.assertEqual(pic._element.spPr.find(m.qn("a:prstGeom")).get("prst"), "roundRect")
+        im = Image.open(io.BytesIO(pic.image.blob)).convert("RGB")
+        self.assertLess(sum(im.getpixel((2, 2))), 3 * 60)                         # «Tinta» on a light slide
+        self.assertAlmostEqual(im.width / im.height, 400 / 480, places=2)         # drawn for its own frame
+
+    def test_on_a_dark_slide_the_default_picture_is_light(self):
+        import io
+        from PIL import Image
+        _, pic = self.build("141414")
+        im = Image.open(io.BytesIO(pic.image.blob)).convert("RGB")
+        self.assertGreater(sum(im.getpixel((2, 2))), 3 * 200)                    # «Papel» on a dark slide
 
 if __name__ == "__main__":
     unittest.main()
