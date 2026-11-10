@@ -29,8 +29,8 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 
 1. Run `scripts/cleanup.py review --data "${CLAUDE_PLUGIN_DATA}" --json`.
 2. Without asking, send every item to the Trash: first `clean-safe --trash "<topic_dir>"`, once per distinct `topic_dir` of the items (the script refuses any other folder); then every item without a `topic_dir` (backups of documents that no longer exist, topics whose material folder is not found, the copies of a topic with no changes for more than 30 days, leftovers of older versions) with `scripts/cleanup.py remove --trash --data "${CLAUDE_PLUGIN_DATA}" <path> …`. A topic whose folder is not found here is rebuilt from its «Nakama.txt» whenever that folder is opened again, on this or any computer.
-3. Report with this exact message, adding up the `files` and `bytes` of what really went to the Trash (what the Trash refused is not counted nor mentioned): «Listo, se enviaron <N> archivos a la Papelera y se liberaron <tamaño>. Si necesita recuperar algo, lo encuentra ahí.» (creator, 2026-11-08). When nothing was sent: «No había archivos para limpiar.»
+3. Report with this exact message, adding up the `files` and `bytes` of what really went to the Trash (what the Trash refused is not counted nor mentioned): «Listo, se enviaron <N> archivos a la Papelera y se liberaron <tamaño>. Si necesita recuperar algo, lo encuentra ahí.» (creator, 2026-11-08). When nothing was sent: «No había archivos para limpiar: su carpeta ya está en orden.»
 
 ## Output
 
-After an approved stage: nothing; the cleanup runs in silence (creator, 2026-11-08). When the teacher asked: «Listo, se enviaron <N> archivos a la Papelera y se liberaron <tamaño>. Si necesita recuperar algo, lo encuentra ahí.», or «No había archivos para limpiar.».
+After an approved stage: nothing; the cleanup runs in silence (creator, 2026-11-08). When the teacher asked: «Listo, se enviaron <N> archivos a la Papelera y se liberaron <tamaño>. Si necesita recuperar algo, lo encuentra ahí.», or «No había archivos para limpiar: su carpeta ya está en orden.».
