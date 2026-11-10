@@ -52,7 +52,7 @@ Build it in one go following [resumen](references/summary.md) with `scripts/summ
 
 ### Changes after delivery
 
-Once the whole Antología is delivered, edit a copy in `drafts/` and deliver it back with `deliver.py … --replace`, which backs up the teacher's file first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --move <deny.txt>` may float standalone paragraphs (book rule «Existing or already finished documents», step 1); moved paragraphs are never listed for the teacher (creator, 2026-11-04). When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md): return its question (inventory R2) in «## Necesita al docente».
+Once the whole Antología is delivered, edit a copy in `drafts/` and deliver it back with `deliver.py … --replace`, which backs up the teacher's file first (workflow section 4b); never rebuild it. For gaps in a finished document, `scripts/finish_anthology.py <file> --move <deny.txt> --delivered <the Antología as the teacher has it>` may float standalone paragraphs (`--delivered` keeps every paragraph the teacher wrote or edited untouched, nota 106.3) (book rule «Existing or already finished documents», step 1); moved paragraphs are never listed for the teacher (creator, 2026-11-04). When the Antología grows after other materials exist, follow «Expanding the Antología after other materials exist» in [Antología](references/anthology.md): return its question (inventory R2) in «## Necesita al docente».
 
 ## Checklist before returning (creator, 2026-11-02)
 

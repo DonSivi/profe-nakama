@@ -206,6 +206,36 @@ class SlideCounts(unittest.TestCase):
         self.assertTrue(c.check_slide_counts(self.build([6, 6, 6, 6])))
 
 
+@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "the gate measures with the macOS Arial files")
+class TeacherSlides(unittest.TestCase):
+    """Nota 106.3: the gate on a change in place counts only the plugin's slides in its deck-wide checks."""
+
+    def test_a_slide_the_teacher_added_does_not_count_in_the_gate_deck_wide_checks(self):
+        import shutil
+        import tempfile
+        import ownership
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = tmp / "d.pptx"
+        SlideCounts.build(None, [6, 5]).save(path)   # themes of 6 and 5 content slides: inside 4 to 6
+        plugin = set(ownership.units(path))
+        prs = Presentation(str(path))
+        for n in range(2):   # the teacher adds two quiz slides to theme 1: 8 content slides
+            text(slide(prs), "Título", f"Kahoot {n + 1}", 72, 44, 1136, 66, 34)
+            ids = prs.slides._sldIdLst
+            ids.insert(8, ids[-1])
+        prs.slides[2].shapes[0].text_frame.text = "Contenido corregido"   # this fix changes a slide of theme 1
+        prs.save(path)
+        changed = set(ownership.units(path)) - plugin - {ownership.slide_hash(prs.slides[k]) for k in (8, 9)}
+        self.assertEqual(len(changed), 1)
+
+        def theme_1(own):
+            report = dict(c.deck_report(path, FONTS, scope=changed, own=own))
+            return [pr for pr in report["Cantidad de diapositivas"] if pr[1] == "tema 1"]
+        self.assertEqual(theme_1(plugin | changed), [])
+        self.assertTrue(theme_1(set(ownership.units(path))))   # had the plugin made them, theme 1 would be too long
+
+
 @unittest.skipUnless((FONTS / "Arial.ttf").exists(), "the glyph check measures with the macOS Arial files")
 def words(n):
     return " ".join(f"palabra{i}" for i in range(n))

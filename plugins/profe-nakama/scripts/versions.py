@@ -4,10 +4,12 @@ One version number for the whole project. The first two numbers (the rules level
 AI; the third one also with a change for one AI only. Each version of the CHANGELOG says whom it is for in its heading:
 «## 1.0.2 (claude)», «(codex)», «(gemini)», or «(profe-nakama)» when it is for all. For each document of the material
 folder it compares the stamp (stamp.py) with the current version:
-- reglas: another rules level, or no stamp: luffy offers chopper's review;
+- reglas: another rules level: luffy offers chopper's review;
 - controles: the same rules level, with a later third number meant for this AI or for all: luffy runs the automatic
   checks silently (diagnosis.py) and speaks only if they find something;
 - otherwise nothing changed for these documents and luffy says nothing.
+A document without the stamp is the teacher's (or made outside the plugin): it is never offered for review (creator,
+nota 106.3: what the teacher did is approved as it is).
 
 Usage: pn versions.py <material folder>     prints JSON {"reglas": [...], "controles": [...]} (paths relative)
 """
@@ -38,8 +40,8 @@ def scopes(changelog):
 
 
 def what_changed(made, current, platform, changelog):
-    """«reglas», «controles» or None for a document made with version `made`."""
-    if made == current:
+    """«reglas», «controles» or None for a document made with version `made` (None: no stamp, the teacher's)."""
+    if made is None or made == current:
         return None
     old, new = numbers(made), numbers(current)
     if old is None or new is None or old[:2] != new[:2]:

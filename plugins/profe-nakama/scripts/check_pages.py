@@ -13,6 +13,7 @@ Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
 Short-answer questions are independent paragraphs: they may continue on the next page.
 The layout is an estimate built on docx_pages (Arial metrics, wrap, spacing, keep-with-next);
 it is a guard, not a substitute for the user's look in Word.
+check(path, kind, scope=<unit hashes>) keeps only the findings about those units (deliver.py --replace, diagnosis.py).
 """
 import os
 import sys
@@ -167,7 +168,38 @@ STARTS = []  # (page, y, first XML element) where each free paragraph or block s
 JUMPS = []   # first XML element of each block that jumped leaving a gap (filled by check)
 
 
-def check(path, document=None):
+def _page_units(doc, pages):
+    """{page: hashes of the units (ownership.py) on it}, from where each paragraph or block starts (STARTS): an element
+    runs from its start page until the next element starts (on that page too when the next one does not open it)."""
+    import ownership
+    flat = [b._p if getattr(b, "_p", None) is not None else b._tbl for b in blocks(doc)]
+    pos = {el: i for i, el in enumerate(flat)}
+    first = {}
+    for page, y, el in STARTS:
+        if el in pos and pos[el] not in first:
+            first[pos[el]] = (page, y)
+    starts = sorted((i, page, y) for i, (page, y) in first.items())
+    out = {}
+
+    def put(elements, a, b):
+        hashes = {ownership.paragraph_hash(q) for el in elements for q in el.iter(qn("w:p"))} - {None}
+        for n in range(a, max(a, b) + 1):
+            out.setdefault(n, set()).update(hashes)
+    if starts:
+        put(flat[:starts[0][0]], 1, 1)
+    for k, (i, page, _) in enumerate(starts):
+        if k + 1 < len(starts):
+            j, nxt_page, nxt_y = starts[k + 1]
+            put(flat[i:j], page, nxt_page - 1 if nxt_y == 0 else nxt_page)
+        else:
+            put(flat[i:], page, pages)
+    return out
+
+
+def check(path, document=None, scope=None):
+    """(fills, problems) of the estimated layout. scope: the unit hashes (ownership.py) whose findings count: a page
+    finding only when its page holds one of them, a finding about a paragraph or a table only when it is or holds one
+    of them (what the teacher did is never checked, nota 106.3); None checks the whole document."""
     global LAST_DOC
     JUMPS.clear(); POS.clear(); STARTS.clear()
     doc = LAST_DOC = Document(str(path))
@@ -175,6 +207,11 @@ def check(path, document=None):
     width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700
     height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 12700
     fills, sections, problems, y = [], [], [], 0.0
+    where = []   # (pages, elements) each problem is about, for `scope`
+
+    def flag(pages, els, message):
+        problems.append(message)
+        where.append((set(pages), [e for e in els if e is not None]))
     blank_tail = 0.0   # space at the end of what is on the page that looks blank (space after + leading)
     section, after_break = "práctica", False
     keep_top_space = False   # «page break before»: Word keeps that paragraph's space before at the top (2026-10-20)
@@ -190,9 +227,9 @@ def check(path, document=None):
             # A page break after a full page: the empty paragraphs before it (and the paragraph that carries the
             # break) spill onto a new page, which stays blank (creator, 2026-10-20: groups 4, 5 and 7 of the project).
             if not page_text and (y > 0 or fills):
-                problems.append(f"página {len(fills) + 1}: página en blanco antes de «{u[2] or 'la sección siguiente'}»")
+                flag({len(fills) + 1}, (), f"página {len(fills) + 1}: página en blanco antes de «{u[2] or 'la sección siguiente'}»")
             elif empty_from is not None and empty_from / height > BLANK_RISK:
-                problems.append(f"página {len(fills) + 1}: hay párrafos vacíos antes del salto de página y la página está casi llena "
+                flag({len(fills) + 1}, (), f"página {len(fills) + 1}: hay párrafos vacíos antes del salto de página y la página está casi llena "
                                 f"({empty_from / height:.0%}): Word puede pasarlos a otra página y dejar una página en blanco antes de "
                                 f"«{u[2] or 'la sección siguiente'}»")
         if u[0] == "break":
@@ -205,7 +242,7 @@ def check(path, document=None):
                 limit = 0.25 if u[2].lower().startswith("resultado de aprendizaje") else MAX_GAP
                 if not free and gap > limit:
                     JUMPS.append(None)
-                    problems.append(f"página {len(fills) + 1}: hueco de {gap:.0%} por el salto de página antes de «{u[2]}»")
+                    flag({len(fills) + 1}, (), f"página {len(fills) + 1}: hueco de {gap:.0%} por el salto de página antes de «{u[2]}»")
             new_page(); after_break = True
             keep_top_space = u[1] == "before"
             continue
@@ -226,7 +263,7 @@ def check(path, document=None):
             # An invisible carrier paragraph (exact height of 2 pt or less, e.g. the one that holds a page
             # break before a component) is not a visible empty line.
             if not u[2].strip() and y == 0 and fills and sum(u[1]) > 2.5:
-                problems.append(f"página {len(fills) + 1}: empieza con una línea vacía")
+                flag({len(fills) + 1}, (), f"página {len(fills) + 1}: empieza con una línea vacía")
             sb = u[3] if len(u) > 3 else 0.0
             kind = u[4] if len(u) > 4 else "par"
             hs = list(u[1]); k = 0; dropped = False
@@ -299,7 +336,7 @@ def check(path, document=None):
         else:
             _, h, label, has_table = u[:4]
             if h > height:
-                problems.append(f"«{label}»: el bloque mide {h / height:.0%} de una página; no cabe entero")
+                flag({len(fills) + 1}, (u[4] if len(u) > 4 else None,), f"«{label}»: el bloque mide {h / height:.0%} de una página; no cabe entero")
             first_el = u[4] if len(u) > 4 else None
             leads = first_el is not None and first_el.tag == qn("w:p") and \
                 "".join(t.text or "" for t in first_el.iter(qn("w:t"))).rstrip().endswith(":")
@@ -309,7 +346,7 @@ def check(path, document=None):
                 # Safety margin (creator, 2026-10-20): Word on Mac, Word on Windows and other programs draw text a
                 # fraction of a point apart, so no block that cannot split may end within RISK_PT of the page end.
                 JUMPS.append(u[4] if len(u) > 4 else None)
-                problems.append(f"página {len(fills) + 1}: «{label}» termina a menos de {RISK_PT} pt del final de la página "
+                flag({len(fills) + 1}, (u[4] if len(u) > 4 else None,), f"página {len(fills) + 1}: «{label}» termina a menos de {RISK_PT} pt del final de la página "
                                 f"({height - y - h:+.0f} pt); en otra computadora puede pasar entero a la siguiente y dejar un hueco "
                                 f"de {(height - y) / height:.0%}: hay que alejarlo del borde (una línea más o menos antes)")
             tail = u[6] if len(u) > 6 else 0.0
@@ -320,7 +357,7 @@ def check(path, document=None):
                 limit = limit_here   # an outcome may start a page with < 25% left; a lead-in block up to 16%
                 if gap > limit:
                     JUMPS.append(u[4] if len(u) > 4 else None)
-                    problems.append(f"página {len(fills) + 1}: hueco de {gap:.0%} porque «{label}» pasa entero a la página siguiente")
+                    flag({len(fills) + 1}, (u[4] if len(u) > 4 else None,), f"página {len(fills) + 1}: hueco de {gap:.0%} porque «{label}» pasa entero a la página siguiente")
                 new_page()
             if y == 0 and len(u) > 5 and not top_kept:
                 h -= u[5]
@@ -352,15 +389,15 @@ def check(path, document=None):
         if prev is not None and prev.tag == qn("w:p") and _txt(prev) and prev.find(".//" + qn("w:drawing")) is None \
                 and not _breaks(prev, False) and not _breaks(el, True):
             if pt(resolve(_P(prev, doc), "space_after")) < 8:
-                problems.append(f"objeto pegado al texto de arriba: «{_txt(prev)[:50]}»")
+                flag((), (el, prev), f"objeto pegado al texto de arriba: «{_txt(prev)[:50]}»")
         if nxt is not None and nxt.tag == qn("w:p") and _txt(nxt) and nxt.find(".//" + qn("w:drawing")) is None \
                 and not _breaks(nxt, True) and not _breaks(el, False):
             if pt(resolve(_P(nxt, doc), "space_before")) < 8 and not _txt(nxt).startswith("Figura"):
-                problems.append(f"objeto pegado al texto de abajo: «{_txt(nxt)[:50]}»")
+                flag((), (el, nxt), f"objeto pegado al texto de abajo: «{_txt(nxt)[:50]}»")
         # Two objects one after the other (any component order) need a spacer paragraph between them
         # (creator audit, 2026-10-15): without it they look glued and Word may merge two tables.
         if nxt is not None and (nxt.tag == qn("w:tbl") or (nxt.tag == qn("w:p") and nxt.find(".//" + qn("w:drawing")) is not None)):
-            problems.append(f"dos componentes pegados, sin aire entre ellos: «{_txt(el)[:40]}» y «{_txt(nxt)[:40]}»")
+            flag((), (el, nxt), f"dos componentes pegados, sin aire entre ellos: «{_txt(el)[:40]}» y «{_txt(nxt)[:40]}»")
     # No word may be cut by characters inside a table cell (the column must fit its longest word).
     # Each word is measured with its real size and weight, and the cell's real side padding.
     import docx_pages as _pd
@@ -374,11 +411,11 @@ def check(path, document=None):
                 for cell in row.cells[1:4]:
                     m = vague.search(cell.text)
                     if m:
-                        problems.append(f"criterio ambiguo en la rúbrica («{m.group(0)}»): «{cell.text[:60]}»")
+                        flag((), (tbl._tbl,), f"criterio ambiguo en la rúbrica («{m.group(0)}»): «{cell.text[:60]}»")
     for tbl in doc.tables:
         # A rubric must use fixed columns: otherwise Word redistributes them and it can spill onto a second page.
         if tbl.rows and tbl.rows[0].cells[0].text.startswith("Aspectos para evaluar") and _pd.is_autofit(tbl):
-            problems.append("la rúbrica no tiene columnas fijas: Word puede reacomodarla y pasarla a otra página")
+            flag((), (tbl._tbl,), "la rúbrica no tiene columnas fijas: Word puede reacomodarla y pasarla a otra página")
         if _pd.is_autofit(tbl):
             continue   # Word widens the column itself: nothing is cut (the heights already use those widths)
         mar = tbl._tbl.tblPr.find(qn("w:tblCellMar"))
@@ -395,14 +432,14 @@ def check(path, document=None):
                         f = _pd.font(_pd.run_size(cp, run), _pd.run_bold(cp, run))
                         for w in run.text.split():
                             if f.getlength(w) / _pd.SCALE > usable:
-                                problems.append(f"palabra cortada en una celda: «{w}»")
+                                flag((), (tbl._tbl,), f"palabra cortada en una celda: «{w}»")
     # No question or exercise is ever cut (creator, 2026-11-02): a statement kept with what follows must also keep its
     # own lines together, or Word splits it inside when it does not fit.
     for par in doc.paragraphs:
         pf = par.paragraph_format
         if pf.keep_with_next and not pf.keep_together and par.text.strip() \
                 and len(paragraph_lines(par, width)) > 1:
-            problems.append(f"el enunciado «{par.text.strip()[:40]}» puede quedar partido entre dos páginas "
+            flag((), (par._p,), f"el enunciado «{par.text.strip()[:40]}» puede quedar partido entre dos páginas "
                             "(debe pasar entero a la página siguiente)")
     # No component is ever cut (creator's golden rule, 2026-10-20): a table whose rows do not keep together may be split
     # by Word between pages whatever the estimate says (the Antología's plain tables on pages 24/25 and 28/29).
@@ -411,21 +448,26 @@ def check(path, document=None):
         wide = sum(int(g.get(qn("w:w"))) for g in grid.findall(qn("w:gridCol"))) / 20 if grid is not None else 0
         if wide > width + 1:
             # creator, 2026-10-20: tables written 37 in wide made Word stop laying out the rest of the Antología.
-            problems.append(f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» mide {wide / 72:.1f} pulgadas de ancho y el texto "
+            flag((), (tbl._tbl,), f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» mide {wide / 72:.1f} pulgadas de ancho y el texto "
                             f"{width / 72:.1f}: Word puede dejar de armar las páginas siguientes")
         if splittable(tbl):
-            problems.append(f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» no mantiene sus filas juntas: Word puede cortarla "
+            flag((), (tbl._tbl,), f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» no mantiene sus filas juntas: Word puede cortarla "
                             "entre dos páginas (debe pasar entera a la página siguiente)")
     fills.append(y); sections.append(section)
     for n, (f, sec_name) in enumerate(zip(fills, sections), 1):
         share = f / height
         # A book (Antología, summary) is built one outcome at a time: its contents page is short until the end.
         if sec_name == "práctica" and document not in BOOKS and share < MIN_FILL:
-            problems.append(f"página {n}: solo {share:.0%} de contenido")
+            flag({n}, (), f"página {n}: solo {share:.0%} de contenido")
     for name in ("rúbrica", "distribución"):   # the answers take the pages they need (creator, 2026-10-25)
         pages = sections.count(name)
         if pages > 1:
-            problems.append(f"la sección de {name} ocupa {pages} páginas; debe caber en una")
+            flag({k for k, s in enumerate(sections, 1) if s == name}, (), f"la sección de {name} ocupa {pages} páginas; debe caber en una")
+    if scope is not None:
+        import ownership
+        on_page = _page_units(doc, len(fills))
+        problems = [m for m, (pages, els) in zip(problems, where)
+                    if any(on_page.get(n, set()) & scope for n in pages) or any(ownership.holds(e, scope) for e in els)]
     return [(f / height, s) for f, s in zip(fills, sections)], problems
 
 

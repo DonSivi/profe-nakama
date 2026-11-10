@@ -16,6 +16,10 @@ Uso: pn pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-
   --out-of-scope  términos que esta unidad NO enseña (de la matriz de cobertura); se buscan en las diapositivas.
   --images        el index.json de la carpeta de imágenes: como máximo 2 fotos seguidas de la misma categoría.
 Sale con 1 cuando encuentra problemas.
+
+deck_report(…, scope, own) (deliver.py --replace, diagnosis.py; nota 106.3, lo que hizo la persona docente no se
+revisa): las comprobaciones miran solo las diapositivas del plugin (`own` y `scope`, huellas de ownership.py) y cuentan
+solo los hallazgos de las diapositivas de `scope`, con su número en la presentación entera.
 """
 import json
 import re
@@ -1644,8 +1648,66 @@ def fonts_report(path):
         return dict(parts=len(parts), families=fams, embed_flag='embedTrueTypeFonts="1"' in pres)
 
 
-def deck_report(deck, fonts, terms=(), images=None):
-    """Every deck check as (title, problems), in the order the report prints them."""
+DECK_WIDE = {"cantidad de diapositivas", "ra sin imagen o sin fondo invertido"}
+
+
+def keep_slides(prs, numbers):
+    """Leave in `prs` (in memory, never saved) only the slides whose number (from 1) is in `numbers`; returns those
+    numbers in order, so the findings of the remaining slides can be renumbered as in the whole deck."""
+    ids = prs.slides._sldIdLst
+    kept = []
+    for n, sid in enumerate(list(ids), 1):
+        if n in numbers:
+            kept.append(n)
+        else:
+            ids.remove(sid)
+    return kept
+
+
+def _deck_wide_slides(prs, finding, outcomes):
+    """Positions (from 1, in `prs`) of the slides a deck-wide finding is about: a theme's, an outcome's, or all."""
+    themes, current, ras = [], None, []
+    for slide in prs.slides:
+        if _is_section(slide):
+            current = (current or 0) + 1
+        themes.append(current)
+        res = slide_resources(slide) or []
+        ras.append(next((r.split(":", 1)[1] for r in res if r.startswith("ra:")), None))
+    label = str(finding[1])
+    m = re.fullmatch(r"tema (\d+)", label)
+    if m:
+        return {k for k, t in enumerate(themes, 1) if t == int(m.group(1))}
+    m = re.fullmatch(r"RA(\S+)", label)
+    if m:
+        wanted = set((outcomes or {}).get(int(m.group(1)), [])) if m.group(1).isdigit() and outcomes else set()
+        return {k for k, (t, ra) in enumerate(zip(themes, ras), 1) if ra == m.group(1) or t in wanted}
+    return set(range(1, len(themes) + 1))
+
+
+def renumber(groups, prs, kept, flag=None, outcomes=None):
+    """The findings of the slides keep_slides left, with their number in the whole deck; with `flag` (deck numbers),
+    only the findings about those slides. A deck-wide finding counts when one of its slides is flagged."""
+    out = []
+    for title, problems in groups:
+        found = []
+        for pr in problems:
+            if title.lower() in DECK_WIDE:
+                slides = {kept[k - 1] for k in _deck_wide_slides(prs, pr, outcomes)}
+                if flag is None or slides & flag:
+                    found.append(pr)
+            elif isinstance(pr, tuple) and isinstance(pr[0], int) and 0 < pr[0] <= len(kept):
+                if flag is None or kept[pr[0] - 1] in flag:
+                    found.append((kept[pr[0] - 1],) + pr[1:])
+            elif flag is None:
+                found.append(pr)
+        out.append((title, found))
+    return out
+
+
+def deck_report(deck, fonts, terms=(), images=None, scope=None, own=None):
+    """Every deck check as (title, problems), in the order the report prints them. scope: the slide hashes
+    (ownership.py) whose findings count; own: the other slides of the plugin the deck-wide checks also count (None for
+    both: every slide)."""
     from pptx import Presentation
     use_fonts(fonts)
     try:
@@ -1654,6 +1716,14 @@ def deck_report(deck, fonts, terms=(), images=None):
         # A damaged package is a finding of the gate (row zip), never a traceback: nothing else can be read in it.
         return [("Paquete que no está como lo escribe Office", [str(exc)])]
     prs = Presentation(deck)
+    part_number = {s.part.partname.lstrip("/"): n for n, s in enumerate(prs.slides, 1)}
+    kept = flag = None
+    if scope is not None or own is not None:
+        import ownership
+        hashes = [ownership.slide_hash(s) for s in prs.slides]
+        mine = set(scope or ()) | set(own or ())
+        flag = {n for n, h in enumerate(hashes, 1) if scope is None or h in scope}
+        kept = keep_slides(prs, {n for n, h in enumerate(hashes, 1) if h in mine})
     report = [("Texto que no entra en su caja", check_fit(prs)), ("Tamaño de letra menor al mínimo", check_font_sizes(prs)),
               ("Formas encimadas o fuera de la diapositiva", check_overlap(prs)), ("Contenido no centrado en su contenedor", check_centering(prs)),
               ("Etiquetas fuera del borde de la pantalla", check_pills_inset(prs)),
@@ -1663,8 +1733,13 @@ def deck_report(deck, fonts, terms=(), images=None):
         index = json.loads(Path(images).read_text(encoding="utf8"))
         report.append(("Fotos de la misma categoría seguidas", check_photo_balance(prs, index)))
     motion = motion_report(deck)
-    report.append(("Elementos que entran «con anterior»", [(i, m["slide"], f'{m["with_prev"]} nodo(s)', "")
-                                                         for i, m in enumerate(motion, 1) if m["with_prev"]]))
+    if kept is None:
+        report.append(("Elementos que entran «con anterior»", [(i, m["slide"], f'{m["with_prev"]} nodo(s)', "")
+                                                             for i, m in enumerate(motion, 1) if m["with_prev"]]))
+        return report
+    report = renumber(report, prs, kept, flag)
+    report.append(("Elementos que entran «con anterior»", [(part_number[m["slide"]], m["slide"], f'{m["with_prev"]} nodo(s)', "")
+                                                         for m in motion if m["with_prev"] and part_number.get(m["slide"]) in flag]))
     return report
 
 

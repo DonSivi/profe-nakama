@@ -12,7 +12,15 @@ skills/luffy/references/components.md). Generic for any unit; nothing here depen
 8. Table of contents page numbers estimated again, after every move.
 9. Page check (check_pages.py): its findings are returned for robin to fix in the writing.
 
-Usage (standalone): pn finish_anthology.py <Antología.docx> [--move <deny.txt>]
+Usage (standalone): pn finish_anthology.py <Antología.docx> [--move <deny.txt>] [--delivered <file>]
+
+Nothing rewrites the teacher's text (creator, nota 106.3). Run on a copy of a delivered Antología, every step leaves the
+teacher's paragraphs as they are (ownership.py: the paragraphs outside the plugin's record): no glossary of theirs is
+removed, no source of theirs is rewritten, no lead-in of theirs is split, none of their paragraphs is floated, and
+their headings and table-of-contents entries keep their format and numbers. --delivered names the Antología as the
+teacher has it, before the change, so the paragraphs this change added are told apart from the teacher's; without it,
+every paragraph outside the copy's own record is left as it is. A fresh build (anthology_docx.py) has no record: every
+step runs on all of it.
 """
 import contextlib
 import io
@@ -33,6 +41,7 @@ from docx.text.paragraph import Paragraph  # noqa: E402
 from word_spacing import apply_air  # noqa: E402
 from docx_pages import estimate, paragraph_lines  # noqa: E402
 import check_pages as rp  # noqa: E402
+import ownership  # noqa: E402
 
 URL = re.compile(r"https?://[^\s,;]+[^\s,;.)]")
 BACKREF = ("anterior", "la tabla", "la figura", "el cuadro", "estas tarjetas", "los pasos anteriores", "el pseudocódigo")
@@ -46,29 +55,37 @@ def is_object(el):
     return el.tag == qn("w:tbl") or (el.tag == qn("w:p") and el.find(".//" + qn("w:drawing")) is not None)
 
 
-def headings(doc):
+def mine(el, protect):
+    """Whether the paragraph element may be changed: it is not one of the teacher's (`protect`, unit hashes)."""
+    return ownership.paragraph_hash(el) not in protect
+
+
+def headings(doc, protect=frozenset()):
     for p in doc.paragraphs:
+        if not mine(p._p, protect):
+            continue
         if p.style.name == "Heading 2":
             p.paragraph_format.page_break_before = False; p.paragraph_format.space_before = Pt(24)
         elif p.style.name == "Heading 3":
             p.paragraph_format.space_before = max(p.paragraph_format.space_before or Pt(0), Pt(14))
 
 
-def drop_glossary(doc):
+def drop_glossary(doc, protect=frozenset()):
     body = doc.element.body
     els = list(body.iterchildren()); start = end = None
     for i, el in enumerate(els):
         if el.tag == qn("w:p"):
             tx = ptext(el).strip()
-            if tx == "Glosario" and start is None:
+            if tx == "Glosario" and start is None and mine(el, protect):
                 start = i
             elif tx == "Fuentes" and start is not None:
                 end = i; break
     if start is not None:
         for el in els[start:end]:
-            body.remove(el)
+            if not ownership.holds(el, protect):
+                body.remove(el)
     for el in list(body.iter(qn("w:p"))):   # its table-of-contents entry, if any
-        if ptext(el).startswith("Glosario") and el.getparent() is not body:
+        if ptext(el).startswith("Glosario") and el.getparent() is not body and mine(el, protect):
             el.getparent().remove(el)
 
 
@@ -79,15 +96,16 @@ def _link(par, url, label):
     rr.append(rpr); t = OxmlElement("w:t"); t.text = label; rr.append(t); h.append(rr); par._p.append(h)
 
 
-def sources(doc):
+def sources(doc, protect=frozenset()):
     ps = doc.paragraphs
     k = next((i for i, p in enumerate(ps) if p.text == "Fuentes"), None)
     if k is None:
         return
-    ps[k].paragraph_format.page_break_before = True
+    if mine(ps[k]._p, protect):
+        ps[k].paragraph_format.page_break_before = True
     after = (doc.styles["Normal"].paragraph_format.space_after or Pt(8)).pt
     for p in ps[k + 1:]:
-        if not p.text.strip():
+        if not p.text.strip() or not mine(p._p, protect):
             continue
         p.paragraph_format.space_after = Pt(max(4, after - 2))   # a compact list keeps the last page from being near empty
         urls = list(dict.fromkeys(URL.findall(p.text)))
@@ -114,7 +132,7 @@ def _split_tail(par, n):
     return out
 
 
-def lead_ins(doc):
+def lead_ins(doc, protect=frozenset()):
     """Only a paragraph ending in «:» introduces an object. Word moves a whole keep-with-next paragraph, so a long
     one keeps only its last sentence attached: that sentence becomes its own short paragraph."""
     width = (doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin) / 12700
@@ -123,7 +141,7 @@ def lead_ins(doc):
         if not is_object(el):
             continue
         prev = el.getprevious()
-        if prev is None or prev.tag != qn("w:p"):
+        if prev is None or prev.tag != qn("w:p") or not mine(prev, protect):
             continue
         pp = Paragraph(prev, doc); t = pp.text.rstrip()
         if not t.endswith(":"):
@@ -144,7 +162,7 @@ def lead_ins(doc):
     return heads
 
 
-def float_paragraphs(path, deny):
+def float_paragraphs(path, deny, protect=frozenset()):
     """Step 1 of the method for existing documents: move a standalone paragraph that follows a jumping block to
     just before it. Never a heading, a caption, a dependent paragraph or one in the deny list."""
     moved = []
@@ -176,7 +194,8 @@ def float_paragraphs(path, deny):
                 if nxt is None or nxt.tag != qn("w:p"):
                     break
                 par = Paragraph(nxt, doc); t = ptext(nxt).strip()
-                if not t or par.style.name.startswith(("Heading", "Title")) or par.paragraph_format.keep_with_next:
+                if not t or par.style.name.startswith(("Heading", "Title")) or par.paragraph_format.keep_with_next \
+                        or not mine(nxt, protect):
                     break
                 if any(b in t.lower()[:80] for b in BACKREF) or any(t.startswith(d) for d in deny if d):
                     nxt = nxt.getnext(); continue
@@ -217,11 +236,12 @@ def short_heads(path, heads):
     return travelled
 
 
-def outcome_breaks(path):
+def outcome_breaks(path, protect=frozenset()):
     """Learning-outcome page breaks, decided last and one by one with the page model calibrated against Word
     (check_pages): a new page only when less than 25 % of the page is left above the heading."""
     doc = Document(path)
     ras = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"][1:]
+    ras = [t for t in ras if ownership.digest(" ".join(t.split())) not in protect]
     decisions = []
     for text in ras:
         doc = Document(path)
@@ -245,12 +265,12 @@ def outcome_breaks(path):
     return decisions
 
 
-def toc_numbers(path):
+def toc_numbers(path, protect=frozenset()):
     """Fill each table-of-contents entry with its estimated page (the run right after the tab)."""
     doc = Document(path)
     entries = []
     for p in doc.element.body.iter(qn("w:p")):
-        if p.getparent().tag != qn("w:sdtContent"):
+        if p.getparent().tag != qn("w:sdtContent") or not mine(p, protect):
             continue
         link = p.find(qn("w:hyperlink"))
         runs = p.findall(qn("w:r"))
@@ -270,15 +290,17 @@ def toc_numbers(path):
     doc.save(path)
 
 
-def finish(path, move=False, deny=()):
+def finish(path, move=False, deny=(), protect=frozenset()):
+    """Every finishing step; `protect`: the teacher's paragraphs (unit hashes, ownership.protected), left as they are."""
     path = str(path)
     doc = Document(path)
-    headings(doc); drop_glossary(doc); sources(doc); heads = lead_ins(doc); apply_air(doc)
+    headings(doc, protect); drop_glossary(doc, protect); sources(doc, protect); heads = lead_ins(doc, protect)
+    apply_air(doc)
     doc.save(path)
-    moved = float_paragraphs(path, deny) if move else []
-    decisions = outcome_breaks(path)
+    moved = float_paragraphs(path, deny, protect) if move else []
+    decisions = outcome_breaks(path, protect)
     short_heads(path, heads)
-    toc_numbers(path)
+    toc_numbers(path, protect)
     with contextlib.redirect_stdout(io.StringIO()):
         _, problems = rp.check(path, "antologia")
     return {"movidos": moved, "resultados": decisions, "problemas": problems}
@@ -300,4 +322,5 @@ if __name__ == "__main__":
     if "--move" in args:
         k = args.index("--move")
         deny = [l.strip() for l in open(args[k + 1], encoding="utf-8")] if k + 1 < len(args) else []
-    print(report(finish(args[0], move="--move" in args, deny=deny)))
+    delivered = args[args.index("--delivered") + 1] if "--delivered" in args and args.index("--delivered") + 1 < len(args) else None
+    print(report(finish(args[0], move="--move" in args, deny=deny, protect=ownership.protected(args[0], delivered))))

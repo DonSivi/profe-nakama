@@ -1,6 +1,6 @@
 """Every generated document is in Spanish, in every element (creator rule, 2026-10-15).
 
-Usage: pn language.py file.docx|file.pptx ...          rewrite every language mark to Spanish (es-CR)
+Usage: pn language.py file.docx|file.pptx ... [--delivered <file>]   rewrite every language mark to Spanish (es-CR)
        pn language.py --check file.docx|file.pptx ...  only report; exits 1 if any other language remains
                                                             or a word that is always replaced is still there
 
@@ -10,6 +10,15 @@ default text styles of slides, layouts, masters, charts and the presentation. On
 touched; nothing else in the file changes, except the classroom vocabulary of Costa Rica (creator, 2026-11-01):
 «póster» is always replaced by «cartel» in the text, and words that may be a regionalism of another country but are
 also ordinary words («monos», also the animal) are only reported («REVISAR»), never replaced.
+
+Nothing rewrites the teacher's text (creator, nota 106.3): in a copy of a delivered document, the paragraphs and slides
+the teacher wrote or edited (ownership.py: the units outside the plugin's record) keep every byte. --delivered names
+the document as the teacher has it, before the change, so the units this change added are told apart from the
+teacher's; without it, every unit outside the copy's own record is left as it is. A fresh build has no record: all of
+it is rewritten.
+The checks (foreign, to_replace) take an optional set of unit hashes: only those units count, and the marks of the
+document defaults, styles, layouts and masters are left out (the delivery gate on a change in place, chopper on a
+document with a record).
 """
 import re
 import shutil
@@ -46,8 +55,49 @@ def _texts(data):
     return [m.group(2).decode("utf-8", "replace") for m in _TEXT.finditer(data)]
 
 
-def _matches(path, rx):
+def _scoped_nodes(path, scope):
+    """Every XML element inside the units (ownership.py) whose hash is in `scope`, each once."""
+    import ownership
+    seen = set()
+    if Path(path).suffix.lower() == ".pptx":
+        from pptx import Presentation
+        for slide in Presentation(str(path)).slides:
+            if ownership.slide_hash(slide) in scope:
+                seen.update(slide._element.iter())
+        return seen
+    from lxml import etree
+    with zipfile.ZipFile(path) as z:
+        root = etree.fromstring(z.read("word/document.xml"))
+    for p in root.iter(ownership.W + "p"):
+        if ownership.paragraph_hash(p) in scope:
+            seen.update(p.iter())
+    return seen
+
+
+_LANG_ATTRS = {"lang": ("val", "eastAsia", "bidi"), "rPr": ("lang", "altLang"), "endParaRPr": ("lang", "altLang"),
+               "defRPr": ("lang", "altLang")}
+_WNS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_ANS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def _lang_values(el):
+    """The language attribute values of a w:lang, a:rPr, a:endParaRPr or a:defRPr element."""
+    if el.tag == _WNS + "lang":
+        return [el.get(_WNS + a) for a in _LANG_ATTRS["lang"] if el.get(_WNS + a) is not None]
+    local = el.tag.rsplit("}", 1)[-1]
+    if el.tag.startswith(_ANS) and local in ("rPr", "endParaRPr", "defRPr"):
+        return [el.get(a) for a in _LANG_ATTRS[local] if el.get(a) is not None]
+    return []
+
+
+def _matches(path, rx, scope=None):
     out = {}
+    if scope is not None:
+        for el in _scoped_nodes(path, scope):
+            if el.tag in (_WNS + "t", _ANS + "t"):
+                for m in rx.finditer(el.text or ""):
+                    out[m.group(1).lower()] = out.get(m.group(1).lower(), 0) + 1
+        return out
     with zipfile.ZipFile(path) as z:
         for name in z.namelist():
             if name.endswith(".xml"):
@@ -57,9 +107,10 @@ def _matches(path, rx):
     return out
 
 
-def to_replace(path):
-    """{word: count} of words that are always replaced and are still in the text (e.g. «póster»)."""
-    return _matches(path, REPLACE)
+def to_replace(path, scope=None):
+    """{word: count} of words that are always replaced and are still in the text (e.g. «póster»); with `scope`, only
+    in those units."""
+    return _matches(path, REPLACE, scope)
 
 
 def to_review(path):
@@ -89,9 +140,16 @@ def _fix(name, data):
     return data
 
 
-def foreign(path):
-    """{language: count} of every non-Spanish language mark in the file."""
+def foreign(path, scope=None):
+    """{language: count} of every non-Spanish language mark in the file; with `scope`, only the marks inside those
+    units."""
     out = {}
+    if scope is not None:
+        for el in _scoped_nodes(path, scope):
+            for v in _lang_values(el):
+                if not v.lower().startswith("es"):
+                    out[v] = out.get(v, 0) + 1
+        return out
     with zipfile.ZipFile(path) as z:
         for name in z.namelist():
             if not name.endswith(".xml"):
@@ -108,26 +166,68 @@ def foreign(path):
     return out
 
 
-def spanish(path):
-    """Rewrite every language mark of a .docx/.pptx in place to Spanish."""
+def _keep_parts(path, keep):
+    """(part names left untouched, {part name: rewritten bytes}) for the teacher's units `keep` (hashes): a deck keeps
+    each of the teacher's slides whole; a Word document is rewritten element by element outside them."""
+    import ownership
+    if Path(path).suffix.lower() == ".pptx":
+        from pptx import Presentation
+        return {s.part.partname.lstrip("/") for s in Presentation(str(path)).slides
+                if ownership.slide_hash(s) in keep}, {}
+    from lxml import etree
+    with zipfile.ZipFile(path) as z:
+        root = etree.fromstring(z.read("word/document.xml"))
+    skip = set()
+    for p in root.iter(ownership.W + "p"):
+        if ownership.paragraph_hash(p) in keep:
+            skip.update(p.iter())
+    for el in root.iter():
+        if el in skip:
+            continue
+        if el.tag == _WNS + "lang":
+            for a in _LANG_ATTRS["lang"]:
+                if el.get(_WNS + a) is not None:
+                    el.set(_WNS + a, LANG)
+        elif el.tag in (_WNS + "t", _ANS + "t") and el.text:
+            el.text = REPLACE.sub(_cartel, el.text)
+        elif el.tag.startswith(_ANS) and el.tag.rsplit("}", 1)[-1] in ("rPr", "endParaRPr", "defRPr"):
+            for a in ("lang", "altLang"):
+                if el.get(a) is not None:
+                    el.set(a, LANG)
+    return set(), {"word/document.xml": etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)}
+
+
+def spanish(path, delivered=None):
+    """Rewrite every language mark of a .docx/.pptx in place to Spanish, except inside the teacher's units
+    (ownership.protected; `delivered`: the document as the teacher has it, before the change)."""
+    import ownership
     path = Path(path)
+    keep = ownership.protected(path, delivered)
+    untouched, rewritten = _keep_parts(path, keep) if keep else (set(), {})
     with tempfile.NamedTemporaryFile(delete=False, suffix=path.suffix, dir=path.parent) as tmp:
         tmp_path = Path(tmp.name)
     with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp_path, "w") as dst:
         for item in src.infolist():
-            dst.writestr(item, _fix(item.filename, src.read(item.filename)))
+            data = src.read(item.filename)
+            if item.filename in untouched:
+                dst.writestr(item, data)
+            elif item.filename in rewritten:
+                dst.writestr(item, rewritten[item.filename])
+            else:
+                dst.writestr(item, _fix(item.filename, data))
     shutil.copymode(str(path), str(tmp_path))   # keep the file's original permissions
     shutil.move(str(tmp_path), str(path))
-    return foreign(path)
+    return foreign(path, set(ownership.units(path)) - keep) if keep else foreign(path)
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     check = "--check" in args
-    files = [a for a in args if a != "--check"]
+    delivered = args[args.index("--delivered") + 1] if "--delivered" in args and args.index("--delivered") + 1 < len(args) else None
+    files = [a for a in args if a not in ("--check", "--delivered", delivered)]
     bad = False
     for f in files:
-        left = foreign(f) if check else spanish(f)
+        left = foreign(f) if check else spanish(f, delivered)
         words = to_replace(f) if check else {}
         if left:
             bad = True

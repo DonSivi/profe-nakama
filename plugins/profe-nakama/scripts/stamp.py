@@ -12,6 +12,7 @@ Usage: pn stamp.py <file.docx|file.pptx> <documento>     (e.g. antologia, resume
                                                                proyecto, examen, planeamiento, presentacion)
        pn stamp.py --read <file> [<file> …]
 Only the custom properties part, its relationship and its content type change; every other part keeps its bytes.
+The same part also holds the record of what the plugin made (ownership.py), written by deliver.py with write().
 """
 import json
 import re
@@ -62,8 +63,7 @@ def _custom_xml(props):
 
 def read(path):
     """{'version': …, 'documento': …, 'tema': …}; None when the document carries no stamp."""
-    with zipfile.ZipFile(path) as z:
-        props = _props(z.read(CUSTOM).decode("utf-8")) if CUSTOM in z.namelist() else {}
+    props = properties(path)
     return {key: props.get(name) for key, name in KEYS.items()}
 
 
@@ -78,18 +78,21 @@ def topic_id(path):
     return None
 
 
-def apply(path, document_kind):
-    """Write (or update) the stamp, keeping any other custom property the document already has."""
+def properties(path):
+    """{name: value} of every string custom property of the document (the stamp and anything else written there)."""
+    with zipfile.ZipFile(path) as z:
+        return _props(z.read(CUSTOM).decode("utf-8")) if CUSTOM in z.namelist() else {}
+
+
+def write(path, values, drop=lambda name: False):
+    """Set the custom properties in `values`, remove those whose name `drop` accepts, and keep every other one."""
     path = Path(path)
     with zipfile.ZipFile(path) as z:
         infos = z.infolist()
         data = {i.filename: z.read(i.filename) for i in infos}
     props = _props(data[CUSTOM].decode("utf-8")) if CUSTOM in data else {}
-    props[KEYS["version"]] = plugin_version()
-    props[KEYS["documento"]] = document_kind
-    props[KEYS["ia"]] = platform()
-    if topic_id(path):
-        props[KEYS["tema"]] = topic_id(path)
+    props = {name: value for name, value in props.items() if not drop(name)}
+    props.update(values)
     new_custom = _custom_xml(props).encode("utf-8")
 
     types = data["[Content_Types].xml"].decode("utf-8")
@@ -113,6 +116,14 @@ def apply(path, document_kind):
         shutil.move(str(tmp), str(path))
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def apply(path, document_kind):
+    """Write (or update) the stamp, keeping any other custom property the document already has."""
+    values = {KEYS["version"]: plugin_version(), KEYS["documento"]: document_kind, KEYS["ia"]: platform()}
+    if topic_id(path):
+        values[KEYS["tema"]] = topic_id(path)
+    write(path, values)
 
 
 def main(argv):

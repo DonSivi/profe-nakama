@@ -132,5 +132,39 @@ class Finishing(unittest.TestCase):
         self.assertTrue(ra2.paragraph_format.page_break_before)   # the base breaks every outcome; finishing decides
 
 
+
+class TeacherParagraphs(unittest.TestCase):
+    """Nota 106.3: run on a copy of a delivered Antología, the finishing steps leave the teacher's paragraphs alone."""
+
+    def make(self, record):
+        import shutil
+        sys.path.insert(0, str(SCRIPTS))
+        import ownership
+        path = Path(tempfile.mkdtemp()) / "Antología.docx"
+        self.addCleanup(shutil.rmtree, path.parent, True)
+        doc = Document()
+        doc.add_paragraph(LONG)
+        doc.save(str(path))
+        if record:
+            ownership.write_record(path, ownership.units(path))   # delivered: the plugin's text
+        doc = Document(str(path))
+        doc.add_paragraph("Glosario", style="Heading 1")   # the teacher's own section
+        doc.add_paragraph("Red: conjunto de equipos conectados.")
+        doc.add_paragraph("Fuentes", style="Heading 1")
+        doc.save(str(path))
+        return path
+
+    def run_finish(self, path):
+        r = subprocess.run([sys.executable, str(SCRIPTS / "finish_anthology.py"), str(path)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return [p.text for p in Document(str(path)).paragraphs]
+
+    def test_the_teachers_glossary_is_not_removed(self):
+        self.assertIn("Red: conjunto de equipos conectados.", self.run_finish(self.make(record=True)))
+
+    def test_a_fresh_build_still_loses_its_glossary(self):
+        self.assertNotIn("Glosario", self.run_finish(self.make(record=False)))
+
+
 if __name__ == "__main__":
     unittest.main()

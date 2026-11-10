@@ -15,6 +15,9 @@ Exit code 1 when a rule fails. Rules (creator's quality round, 2026-10-20, and e
   no «X no es Y» slogan titles; percentages written «94%», never «94 %»; no glossary section (creator, 2026-10-20);
 - exam: a case part worth more than 5 points is reported (2 to 5 unless one very complex case).
 Judgement rules (whether an image fits, whether a name sounds human beyond these patterns) stay with chopper.
+check(path, scope) takes an optional set of unit hashes (ownership.py): only those paragraphs or slides are read; a
+table counts when it holds one of them, the figure numbering when one of them is a caption, and the file name is
+left out (what the teacher did is never checked, nota 106.3).
 """
 import re
 import sys
@@ -274,9 +277,11 @@ def _tables(table, out):
             out.append(f"la columna «{_short(head[k], 30)}» tiene datos cortos (números, letras, «Sí»/«No») y no está centrada")
 
 
-def table_rules(doc):
+def table_rules(doc, scope=None):
+    import ownership
     out = []
-    for t in doc.tables:
+    tables = [t for t in doc.tables if scope is None or ownership.holds(t._tbl, scope)]
+    for t in tables:
         rows = list(t.rows)
         if not rows:
             continue
@@ -286,7 +291,9 @@ def table_rules(doc):
         _tables(t, out)
     from docx.oxml.ns import qn
     # creator, 2026-11-02: «en todos los documentos te pido alineacion vertical al centro»
-    loose = [tc for tc in doc.element.body.iter(qn("w:tc"))
+    cells = (doc.element.body.iter(qn("w:tc")) if scope is None else
+             (tc for t in tables for tc in t._tbl.iter(qn("w:tc"))))
+    loose = [tc for tc in cells
              if (tc.find(qn("w:tcPr") + "/" + qn("w:vAlign")) is None
                  or tc.find(qn("w:tcPr") + "/" + qn("w:vAlign")).get(qn("w:val")) != "center")]
     if loose:
@@ -296,9 +303,10 @@ def table_rules(doc):
 
 
 # ---------------------------------------------------------------- reading documents
-def _docx_items(doc):
+def _docx_items(doc, scope=None):
     """Every paragraph of the body (cells included) as (text, is_title). A title is a heading, or a short bold
-    centred line (practice, case and exam titles), or the title of a «CASO» box."""
+    centred line (practice, case and exam titles), or the title of a «CASO» box. With `scope`, only those units."""
+    import ownership
     from docx.oxml.ns import qn
     from docx.text.paragraph import Paragraph
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -310,6 +318,8 @@ def _docx_items(doc):
             continue
         if t.strip() == "Fuentes":
             break   # sources list publishers and cities: not teaching text
+        if scope is not None and ownership.paragraph_hash(el) not in scope:
+            continue
         runs = [r for r in p.runs if r.text.strip()]
         bold = bool(runs) and all(r.bold for r in runs)
         heading = (p.style is not None and p.style.name.lower().startswith(("heading", "title", "título")))
@@ -325,7 +335,9 @@ CASE_TITLE_SKIP = re.compile(r"^(Práctica|Proyecto|Examen|Rúbrica|Respuestas|H
                              r"Fuentes|Resultado de aprendizaje|Parte|Colegio|Liceo|Grupo \d+$|[IVXL]+ Parte|\d+\.)")
 
 
-def check(path):
+def check(path, scope=None):
+    """Every text rule that fails; with `scope` (unit hashes), only in those units."""
+    import ownership
     path = Path(path)
     out = []
     if path.suffix == ".pptx":
@@ -333,6 +345,8 @@ def check(path):
         prs = Presentation(str(path))
         texts, titles = [], []
         for sl in prs.slides:
+            if scope is not None and ownership.slide_hash(sl) not in scope:
+                continue
             for sh in _pptx_shapes(sl.shapes):
                 if sh.has_text_frame and sh.text_frame.text.strip():
                     texts.append(sh.text_frame.text)
@@ -343,22 +357,25 @@ def check(path):
     else:
         from docx import Document
         doc = Document(str(path))
-        items = _docx_items(doc)
+        items = _docx_items(doc, scope)
         texts = [t for t, _ in items]
         titles = [t for t, k in items if k is True]
         book = any(p.style is not None and p.style.name.lower().startswith("heading") for p in doc.paragraphs)
         cases = [t for t, k in items if k == "case"]
         if not book:   # in the Antología and the summary, bold centred lines are card titles; cases are the «CASO» boxes
             cases += [t for t in titles if not CASE_TITLE_SKIP.match(t.strip())]
-        name = title_from_filename(path)
+        name = title_from_filename(path) if scope is None else None
         if name:
             cases.append(name)
         out += slogan_titles(titles)
         out += case_names(dict.fromkeys(cases))
-        out += figure_numbers(texts)
+        if scope is None:
+            out += figure_numbers(texts)
+        elif any(re.match(r"\s*Figura (\d+)[.:]", t) for t in texts):   # a caption of these units: the whole numbering
+            out += figure_numbers([t for t, _ in _docx_items(doc)])
         out += glossary(texts)
         out += exam_cases(texts)
-        out += table_rules(doc)
+        out += table_rules(doc, scope)
         name and texts.append(name)
     out += geography(texts)
     out += percent_space(texts)

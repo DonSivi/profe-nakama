@@ -17,6 +17,7 @@ from docx import Document  # noqa: E402
 
 import language  # noqa: E402
 import diagnosis  # noqa: E402
+import ownership  # noqa: E402
 import stamp  # noqa: E402
 
 UNIT = "Redes de prueba"
@@ -68,11 +69,44 @@ class Diagnosis(unittest.TestCase):
     def test_clean_document_has_no_findings(self):
         self.assertEqual(findings(self.report, "cuestionarios", "Cuestionario RA1.docx"), [])
 
-    def test_wrong_file_name_is_a_finding(self):
-        self.assertIn("nombre", findings(self.report, "cuestionarios", "cuestionario-ra2.docx"))
+    def test_a_document_the_teacher_renamed_is_not_flagged(self):
+        # Nota 106.3: the plugin delivers only catalog names (catalog.py), so another name is the teacher's doing.
+        self.assertNotIn("nombre", findings(self.report, "cuestionarios", "cuestionario-ra2.docx"))
 
-    def test_unstamped_document_has_unknown_version(self):
-        self.assertIn("version", findings(self.report, "examen", f"Examen {UNIT}.docx"))
+    def test_teacher_files_and_folders_in_the_material_are_not_listed(self):
+        (self.job / "examen" / "mis notas.txt").write_text("notas del docente", encoding="utf-8")
+        (self.job / "fotos del paseo").mkdir()
+        report, _ = diagnose(self.job)
+        listed = " ".join(h["detalle"] for h in report.get("fuera_de_lugar", []))
+        self.assertNotIn("mis notas.txt", listed)
+        self.assertNotIn("fotos del paseo", listed)
+
+    def test_an_unstamped_document_is_the_teachers_and_gets_no_finding(self):
+        # Nota 106.3: what the teacher did is approved, never reviewed; this one would fail the name and the text rules.
+        path = doc(self.job / "examen" / "examen del docente.docx")
+        d = Document(str(path)); d.add_paragraph("Tome el **póster** de San José."); d.save(str(path))
+        report, _ = diagnose(self.job)
+        self.assertEqual(findings(report, "examen", "examen del docente.docx"), [])
+        cat = next(c for c in report["categorias"] if c["categoria"] == "examen")
+        entry = next(x for x in cat["documentos"] if Path(x["archivo"]).name == "examen del docente.docx")
+        self.assertTrue(entry["del_docente"])
+
+    def test_with_a_record_only_the_plugins_paragraphs_are_reviewed(self):
+        path = self.job / "cuestionarios" / "Cuestionario RA1.docx"
+        ownership.write_record(path, ownership.units(path))   # delivered: every paragraph is the plugin's
+        d = Document(str(path)); d.add_paragraph("Tome el **póster** de San José."); d.save(str(path))   # the teacher
+        report, _ = diagnose(self.job)
+        self.assertEqual(findings(report, "cuestionarios", "Cuestionario RA1.docx"), [])
+        ownership.write_record(path, ownership.units(path))   # the same paragraph, made by the plugin
+        report, _ = diagnose(self.job)
+        self.assertIn("contenido", findings(report, "cuestionarios", "Cuestionario RA1.docx"))
+
+    def test_a_stamped_document_without_a_record_is_reviewed_whole(self):
+        path = self.job / "cuestionarios" / "Cuestionario RA1.docx"
+        d = Document(str(path)); d.add_paragraph("Tome el **póster** de San José."); d.save(str(path))
+        self.assertIsNone(ownership.read_record(path))
+        report, _ = diagnose(self.job)
+        self.assertIn("contenido", findings(report, "cuestionarios", "Cuestionario RA1.docx"))
 
     def test_document_not_marked_spanish_is_a_finding(self):
         self.assertIn("idioma", findings(self.report, "planeamiento", "Plan de práctica pedagógica.docx"))
@@ -92,10 +126,11 @@ class Diagnosis(unittest.TestCase):
         report, _ = diagnose(self.job)
         self.assertIn("version", findings(report, "cuestionarios", "Cuestionario RA1.docx"))
 
-    def test_document_stamped_for_another_category_is_a_finding(self):
+    def test_a_document_the_teacher_moved_to_another_folder_is_not_flagged(self):
+        # Nota 106.3: the plugin delivers each document in its own folder, so another folder is the teacher's doing.
         doc(self.job / "proyecto" / "Proyecto Grupo 1 - Redes.docx", kind="antologia")
         report, _ = diagnose(self.job)
-        self.assertIn("tipo", findings(report, "proyecto", "Proyecto Grupo 1 - Redes.docx"))
+        self.assertNotIn("tipo", findings(report, "proyecto", "Proyecto Grupo 1 - Redes.docx"))
 
     def test_broken_package_with_duplicate_parts_is_a_finding(self):
         import zipfile, shutil
@@ -110,11 +145,12 @@ class Diagnosis(unittest.TestCase):
         report, _ = diagnose(self.job)
         self.assertIn("paquete", findings(report, "cuestionarios", "Cuestionario RA1.docx"))
 
-    def test_folder_name_with_capitals_is_a_finding(self):
+    def test_a_folder_the_teacher_renamed_is_not_flagged(self):
+        # Nota 106.3: the plugin creates its folders in lowercase, so «Practicas» is the teacher's doing.
         doc(self.job / "Practicas" / "RA1" / "Práctica 1 RA1 - El taller.docx", kind="practica")
         report, _ = diagnose(self.job)
         cat = next(c for c in report["categorias"] if c["categoria"] == "practicas")
-        self.assertTrue(any(h["tipo"] == "carpeta" for h in cat["hallazgos"]))
+        self.assertFalse(any(h["tipo"] == "carpeta" for h in cat["hallazgos"]))
 
     def test_text_rules_are_part_of_the_diagnosis(self):
         # Quality round (creator, 2026-10-20): AI-pattern case names and geographic names reach chopper's report.
@@ -131,8 +167,35 @@ class Diagnosis(unittest.TestCase):
         path = self.job / "presentaciones" / f"{UNIT}.pptx"
         path.parent.mkdir(parents=True, exist_ok=True)
         prs.save(path)
+        stamp.apply(path, "presentacion")
         report, _ = diagnose(self.job)
         self.assertIn("presentacion", findings(report, "presentaciones", f"{UNIT}.pptx"))
+
+    def test_a_slide_the_teacher_added_does_not_count_in_the_deck_wide_rules(self):
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_deck_checks import SlideCounts
+        path = self.job / "presentaciones" / f"{UNIT}.pptx"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        SlideCounts.build(None, [6, 5]).save(path)   # themes of 6 and 5 content slides: inside 4 to 6
+        stamp.apply(path, "presentacion")
+        ownership.write_record(path, ownership.units(path))
+        from pptx import Presentation
+        from test_deck_checks import text, slide
+        prs = Presentation(str(path))
+        for n in range(2):   # the teacher adds two quiz slides to theme 1: 8 content slides
+            text(slide(prs), "Título", f"Kahoot {n + 1}", 72, 44, 1136, 66, 34)
+            ids = prs.slides._sldIdLst
+            ids.insert(8, ids[-1])
+        prs.save(path)
+        report, _ = diagnose(self.job)
+        counts = [h for h in next(x for x in next(c for c in report["categorias"] if c["categoria"] == "presentaciones")
+                                  ["documentos"])["hallazgos"] if "diapositivas de contenido" in h["detalle"]]
+        self.assertEqual(counts, [])
+        ownership.write_record(path, ownership.units(path))   # had the plugin made them, theme 1 would be too long
+        report, _ = diagnose(self.job)
+        counts = [h for h in next(x for x in next(c for c in report["categorias"] if c["categoria"] == "presentaciones")
+                                  ["documentos"])["hallazgos"] if "diapositivas de contenido" in h["detalle"]]
+        self.assertTrue(counts)
 
     def test_exit_code_signals_findings(self):
         self.assertEqual(self.code, 1)

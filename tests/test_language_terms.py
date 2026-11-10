@@ -67,5 +67,39 @@ class Monos(unittest.TestCase):
         self.assertEqual(language.to_review(make("Dibujos hechos a mano.")), {})
 
 
+
+class TeacherText(unittest.TestCase):
+    """Nota 106.3: nothing rewrites the teacher's text in a copy of a delivered document."""
+
+    def test_the_teachers_paragraph_keeps_its_words_and_marks(self):
+        import shutil
+        import ownership
+        delivered = make("Texto del plugin.")
+        self.addCleanup(shutil.rmtree, delivered.parent, True)
+        ownership.write_record(delivered, ownership.units(delivered))   # delivered: the plugin's paragraph
+        doc = Document(str(delivered))
+        run = doc.add_paragraph().add_run("Mi póster favorito.")   # the teacher, in an English Word
+        lang = run._r.get_or_add_rPr().makeelement("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}lang")
+        lang.set("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val", "en-US")
+        run._r.get_or_add_rPr().append(lang)
+        doc.save(str(delivered))
+        draft = delivered.parent / "arreglo.docx"
+        shutil.copy2(delivered, draft)
+        doc = Document(str(draft))
+        doc.add_paragraph("Un póster nuevo del arreglo.")   # this change
+        doc.save(str(draft))
+        language.spanish(draft, delivered)
+        texts = [p.text for p in Document(str(draft)).paragraphs]
+        self.assertIn("Mi póster favorito.", texts)
+        self.assertIn("Un cartel nuevo del arreglo.", texts)
+        self.assertIn("en-US", language.foreign(draft))
+        self.assertEqual(language.to_replace(draft, {ownership.digest("Un cartel nuevo del arreglo.")}), {})
+
+    def test_a_fresh_build_is_rewritten_whole(self):
+        path = make("Un póster.")
+        language.spanish(path)
+        self.assertEqual([p.text for p in Document(str(path)).paragraphs], ["Un cartel."])
+
+
 if __name__ == "__main__":
     unittest.main()

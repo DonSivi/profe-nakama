@@ -4,10 +4,8 @@ Usage: pn diagnosis.py <material folder> [--fonts <deck fonts>] [--out-of-scope 
 
 Checks, per document:
 - paquete: the file has two parts with the same name (a broken package Word may repair or misread);
-- version: the plugin version stamp (stamp.py) is missing («versión desconocida») or older than the current one;
-- tipo: the stamp says another kind of document than the folder it is in;
+- version: the plugin version stamp (stamp.py) is older than the current one;
 - idioma: some element is not marked as Spanish (language.py);
-- nombre: the file name does not follow the naming rules of its category;
 - paginas: the page checks of written documents fail (check_pages.py; not for the plan, whose rows may split);
 - contenido: the text rules fail (content_checks.py: geographic names, AI-pattern case names, rubric levels and wording,
   centred short columns and «Total» rows, Markdown marks, figure numbering, «X no es Y» titles, «94%», glossary);
@@ -15,6 +13,11 @@ Checks, per document:
   rows, stray dots, image and card heights, low-resolution images, text larger than the title, a repeated closing bar,
   slides per theme and per learning outcome) always run; text fit, sizes, overlaps, centring and the section number's
   glyph need --fonts, the job's fonts folder. The learning outcome of each theme is read from the job's Antología.
+What the teacher did is approved, never reviewed (creator, nota 106.3): a document without the profe-nakama stamp is
+the teacher's and gets no finding at all (listed with «del_docente» in --json); in a stamped document with a record of
+the units the plugin made (ownership.py, written by deliver.py), only those paragraphs or slides are reviewed, and the
+deck-wide rules count only those slides; a stamped document without a record (made before it existed) is reviewed
+whole.
 Per category: «carpeta» when the folder name is not the lower-case name the rules use.
 Out of place: folders that are not deliverable folders, files no rule names inside them, and anything at the top of the
 topic's hidden folder that no rule names (catalog.extras; creator, 2026-10-25).
@@ -33,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import language  # noqa: E402
+import ownership  # noqa: E402
 import stamp  # noqa: E402
 
 # Job order (luffy «Order of the work»): category -> (folder name, file pattern given the unit title).
@@ -62,7 +66,17 @@ def version_tuple(v):
     return {"alfa": (-2,), "beta": (-1,)}.get((v or "").lower()) or tuple(int(x) for x in re.findall(r"\d+", v or ""))
 
 
+def teachers(path):
+    """Whether the document is the teacher's own: it carries no profe-nakama stamp."""
+    try:
+        return not stamp.read(path)["version"]
+    except Exception:   # not a package the stamp can be read from: nothing the plugin made
+        return True
+
+
 def document_findings(path, category, unit, opts):
+    if teachers(path):
+        return []   # the teacher's document: approved as it is, never reviewed (nota 106.3)
     out = []
     import zipfile
     names = zipfile.ZipFile(path).namelist()
@@ -70,34 +84,29 @@ def document_findings(path, category, unit, opts):
     if repeated:
         out.append({"tipo": "paquete", "detalle": "el archivo tiene partes repetidas: " + ", ".join(repeated)})
     seal = stamp.read(path)
-    if seal["documento"] and seal["documento"] != STAMP_KIND[category]:
-        out.append({"tipo": "tipo", "detalle": f"está sellado como «{seal['documento']}» pero está en la carpeta de {category}"})
+    scope = ownership.read_record(path)   # None: made before the record, reviewed whole
+    # A document in another category's folder was moved by the teacher (the plugin delivers each in its own): never
+    # flagged (nota 106.3).
     current = stamp.plugin_version()
-    if not seal["version"]:
-        out.append({"tipo": "version", "detalle": "versión desconocida (hecho antes del sello o fuera del plugin)"})
-    elif version_tuple(seal["version"]) < version_tuple(current):
+    if version_tuple(seal["version"]) < version_tuple(current):
         out.append({"tipo": "version", "detalle": f"hecho con la versión {seal['version']}; la actual es {current}"})
-    bad = language.foreign(path)
+    bad = language.foreign(path, scope)
     if bad:
         out.append({"tipo": "idioma", "detalle": "elementos no marcados en español: " + ", ".join(f"{k} ({v})" for k, v in bad.items())})
-    name_rx = dict(CATEGORIES)[category](unit)
-    m = re.fullmatch(name_rx, path.name)
-    if not m:
-        out.append({"tipo": "nombre", "detalle": f"el nombre no sigue la regla de {category}"})
-    elif category == "practicas" and path.parent.name != f"RA{m.group(1)}":
-        out.append({"tipo": "nombre", "detalle": f"la práctica es del RA{m.group(1)} pero está en la carpeta {path.parent.name}"})
+    # No name finding (nota 106.3): the plugin delivers only catalog names (catalog.py), so another name is the
+    # teacher's doing, and what the teacher did is never reviewed.
     if path.suffix == ".docx" and category not in NO_PAGE_CHECK:
         import check_pages
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                _, problems = check_pages.check(path, {"antología": "antologia"}.get(category, category))
+                _, problems = check_pages.check(path, {"antología": "antologia"}.get(category, category), scope=scope)
             for p in problems:
                 out.append({"tipo": "paginas", "detalle": p})
         except Exception as exc:   # a document the checker cannot read is itself a finding
             out.append({"tipo": "paginas", "detalle": f"no se pudo revisar la paginación: {exc}"})
     try:
         import content_checks
-        for p in content_checks.check(path):
+        for p in content_checks.check(path, scope):
             out.append({"tipo": "contenido", "detalle": p})
     except Exception as exc:
         out.append({"tipo": "contenido", "detalle": f"no se pudo revisar el texto: {exc}"})
@@ -105,6 +114,10 @@ def document_findings(path, category, unit, opts):
         import pptx_checks
         from pptx import Presentation
         prs = Presentation(str(path))
+        kept = list(range(1, len(prs.slides) + 1))
+        if scope is not None:   # only the plugin's slides, numbered as in the whole deck
+            kept = pptx_checks.keep_slides(prs, {n for n, s in enumerate(prs.slides, 1)
+                                                 if ownership.slide_hash(s) in scope})
         groups = []
         if opts.get("fonts"):
             pptx_checks.use_fonts(opts["fonts"])
@@ -116,6 +129,7 @@ def document_findings(path, category, unit, opts):
                       ("términos fuera del alcance de la unidad",
                        pptx_checks.check_scope(pptx_checks.slide_texts(prs), opts.get("out_of_scope", [])))]
         groups += pptx_checks.quality_round(prs, opts.get("outcomes"), fonts=bool(opts.get("fonts")))
+        groups = pptx_checks.renumber(groups, prs, kept, outcomes=opts.get("outcomes"))
         for title, problems in groups:
             for pr in problems:
                 out.append({"tipo": "presentacion", "detalle": f"{title}: diapositiva " + " | ".join(str(x) for x in pr[:4] if x != "" and not isinstance(x, tuple))})
@@ -155,35 +169,37 @@ def diagnose(job, opts):
     known = {plain(name): name for name, _ in CATEGORIES}
     report = {"trabajo": str(job), "unidad": unit, "version_actual": stamp.plugin_version(), "categorias": []}
     found = {}
-    extra = []
     for entry in sorted(job.iterdir()):
         if entry.name.startswith("."):
             continue
         cat = known.get(plain(entry.name)) if entry.is_dir() else None
         if cat is None:
-            extra.append(entry.name)
-            continue
+            continue                # the teacher's own folders and files: never listed (nota 106.3)
         found[cat] = entry
     for cat, _ in CATEGORIES:
         if cat not in found:
             continue
         folder = found[cat]
         cat_findings = []
-        if folder.name != cat:
-            cat_findings.append({"tipo": "carpeta", "detalle": f"la carpeta se llama «{folder.name}»; la regla es «{cat}» (en minúscula)"})
+        # A folder name other than the rule's is the teacher's doing (the plugin creates them): never flagged (nota 106.3).
         docs = []
         for path in sorted(folder.rglob("*")):
             if path.is_file() and path.suffix in (".docx", ".pptx") and not path.name.startswith("~$"):
-                seal = stamp.read(path)
-                docs.append({"archivo": str(path.relative_to(job)), "version": seal["version"], "documento": seal["documento"],
-                             "hallazgos": document_findings(path, cat, unit, opts)})
+                seal = stamp.read(path) if not teachers(path) else {"version": None, "documento": None}
+                entry = {"archivo": str(path.relative_to(job)), "version": seal["version"], "documento": seal["documento"],
+                         "hallazgos": document_findings(path, cat, unit, opts)}
+                if teachers(path):
+                    entry["del_docente"] = True
+                docs.append(entry)
         report["categorias"].append({"categoria": cat, "hallazgos": cat_findings, "documentos": docs})
-    out_of_place = [{"tipo": "carpeta", "detalle": f"«{e}» no es una carpeta de entregables del trabajo"} for e in extra]
+    # Folders and files of the teacher in the material folder are never listed (nota 106.3); only what profe-nakama
+    # left in the topic's hidden folder is.
+    out_of_place = []
     import catalog
     import topic
     marker = topic.read_marker(job)
     hidden = topic.hidden_for(marker.get("id")) if marker else None
-    out_of_place += [{"tipo": "archivo", "detalle": d} for d in catalog.extras(job, hidden)]
+    out_of_place += [{"tipo": "archivo", "detalle": d} for d in catalog.extras(job, hidden, material_files=False)]
     if out_of_place:
         report["fuera_de_lugar"] = out_of_place
     return report

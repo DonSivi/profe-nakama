@@ -55,12 +55,14 @@ NAKAMA = "Nakama.txt"   # carries the job's progress (nakama.py): never an extra
 COPY = re.compile(r"(?: \(\d+\)| \(?cop(?:ia|y)\)?(?: \d+)?)\.(?:docx|pptx)$", re.I)
 
 
-def extras(material, hidden=None):
-    """Files and folders no rule names: inside the deliverable folders of the material folder, and at the top of the
+def extras(material, hidden=None, material_files=True):
+    """Files and folders no rule names: inside the deliverable folders of the material folder (unless
+    `material_files` is False: chopper's diagnosis never lists the teacher's files, nota 106.3), and at the top of the
     topic's hidden folder. The teacher's own files beside the deliverable folders, and «Nakama.txt», are left alone."""
     material = Path(material).resolve()
     out = []
-    for folder in sorted(p for p in material.iterdir() if p.is_dir() and nfc(p.name) in DELIVERABLE_DIRS):
+    folders = sorted(p for p in material.iterdir() if p.is_dir() and nfc(p.name) in DELIVERABLE_DIRS) if material_files else []
+    for folder in folders:
         for f in sorted(folder.rglob("*")):
             if f.is_file() and f.name not in SYSTEM and f.name != NAKAMA and not f.name.startswith("~$") \
                     and (COPY.search(f.name) or not any(p.fullmatch(nfc(f.relative_to(material).as_posix())) for p in CATALOG)):

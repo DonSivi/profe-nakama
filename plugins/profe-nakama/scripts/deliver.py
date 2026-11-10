@@ -14,6 +14,14 @@ Usage:
                      [--last-attempt]
 --replace: the destination already exists (an in-place change of a delivered document): it is backed up first
 (backup.py, one copy) and replaced. Without it, an existing destination is never overwritten.
+
+What the teacher did is approved, never checked (creator, nota 106.3). On --replace the checks look only at the units
+(paragraphs of a Word document, slides of a deck; ownership.py) this change made, those not in the destination right
+before it: a finding about any other unit (approved before, or the teacher's) is dropped and never blocks. A page
+finding counts only when its page holds a unit this change made; the deck-wide checks (slides per theme, variety…)
+count only the plugin's slides. On a first delivery the whole document is checked. Every delivered document records
+the units the plugin made in its custom properties («profe-nakama-registro», next to the stamp), so the next change
+and chopper's diagnosis know which units are the teacher's.
 """
 import contextlib
 import io
@@ -28,33 +36,35 @@ PAGED = {"antologia", "resumen", "cuestionario", "practica", "proyecto", "examen
 KINDS = PAGED | {"planeamiento", "presentacion"}
 
 
-def _language(path):
+def _language(path, scope=None):
     import language
     out = []
-    left = language.foreign(path)
+    left = language.foreign(path, scope)
     if left:
         out.append(f"idiomas que no son español: {left}")
-    words = language.to_replace(path)
+    words = language.to_replace(path, scope)
     if words:
         out.append(f"palabras que se reemplazan («póster» → «cartel»): {words}")
     return out
 
 
-def problems(draft, kind, fonts=None, terms=(), images=None):
-    """Every failing check as (group, [findings]); an empty list means the document may be delivered."""
+def problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None):
+    """Every failing check as (group, [findings]); an empty list means the document may be delivered.
+    scope: the unit hashes whose findings count (None: the whole document); own: the slides the deck-wide checks
+    count (None: every slide)."""
     import content_checks
-    groups = [("Reglas de texto", content_checks.check(draft)), ("Idioma", _language(draft))]
+    groups = [("Reglas de texto", content_checks.check(draft, scope)), ("Idioma", _language(draft, scope))]
     if kind in PAGED:
         import check_pages
         with contextlib.redirect_stdout(io.StringIO()):
-            _, pages = check_pages.check(draft, kind)
+            _, pages = check_pages.check(draft, kind, scope=scope)
         groups.append(("Páginas", pages))
     if kind == "presentacion":
         import pptx_checks
         if not fonts:
             # way-out: nofonts
             sys.exit("Falta --fonts: la presentación se controla con sus fuentes reales.")
-        groups += pptx_checks.deck_report(draft, fonts, terms, images)
+        groups += pptx_checks.deck_report(draft, fonts, terms, images, scope=scope, own=own)
     return [(g, [str(x) if not isinstance(x, tuple) else " | ".join(str(v) for v in x if v != "") for x in found])
             for g, found in groups if found]
 
@@ -73,7 +83,13 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if destination.exists() and not replace:
         # way-out: exists
         sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
-    found = problems(str(draft), kind, fonts, terms, images)
+    import ownership
+    # The plugin's units after this change, and the ones it made (None on a first delivery: everything is checked).
+    # A draft whose units cannot be read (a damaged package) is checked whole: the checks report what is wrong with it.
+    readable = ownership.readable(draft)
+    record, changed = (ownership.after_fix(destination, draft) if replace and readable else
+                       (set(ownership.units(draft)) if readable else set(), None))
+    found = problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record)
     if found and not last_attempt:
         return False, found
     rules = draft.with_suffix(".fallos.json")
@@ -89,12 +105,14 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
         import backup
         backup.save(destination)
     shutil.copy2(draft, destination)
+    if readable:
+        ownership.write_record(destination, record)
     return True, found
 
 
 def main(argv):
     if len(argv) < 2 or "--kind" not in argv:
-        print(__doc__.split("\n\n")[2]); return 2
+        print(next(b for b in __doc__.split("\n\n") if b.startswith("Usage:"))); return 2
     opt = lambda name: argv[argv.index(name) + 1] if name in argv else None
     terms = [t.strip() for t in (opt("--out-of-scope") or "").split(",") if t.strip()]
     ok, found = deliver(argv[0], argv[1], opt("--kind"), opt("--fonts"), terms, opt("--images"), "--replace" in argv,

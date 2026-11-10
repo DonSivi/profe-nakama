@@ -58,8 +58,9 @@ class Scopes(unittest.TestCase):
         self.assertIsNone(versions.what_changed("1.0.2", "1.0.3", "claude", CHANGELOG))
         self.assertIsNone(versions.what_changed("1.0.3", "1.0.3", "claude", CHANGELOG))
 
-    def test_an_unknown_version_offers_the_review(self):
-        self.assertEqual(versions.what_changed(None, "1.0.3", "claude", CHANGELOG), "reglas")
+    def test_an_unstamped_document_is_never_offered_for_review(self):
+        # Nota 106.3: a document without the stamp is the teacher's: approved as it is.
+        self.assertIsNone(versions.what_changed(None, "1.0.3", "claude", CHANGELOG))
 
 
 class ResumeCheck(unittest.TestCase):
@@ -82,6 +83,12 @@ class ResumeCheck(unittest.TestCase):
         self.assertEqual(found, {"reglas": ["examen/Examen Tema.docx"], "controles": []})
         same = versions.check(self.material, current=stamp.plugin_version(), platform="claude", changelog=CHANGELOG)
         self.assertEqual(same, {"reglas": [], "controles": []})
+
+    def test_the_teachers_own_document_is_left_out(self):
+        stamp.apply(self.doc, "examen")
+        Document().save(str(self.material / "examen" / "Mi examen.docx"))   # no stamp
+        found = versions.check(self.material, current="1.1.0", platform="claude", changelog=CHANGELOG)
+        self.assertEqual(found, {"reglas": ["examen/Examen Tema.docx"], "controles": []})
 
 
 if __name__ == "__main__":

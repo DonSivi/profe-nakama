@@ -4,7 +4,9 @@ During the beta test a crew subagent edited one of the plugin's generators to ge
 the same for every teacher and only its creator changes it, from its repository. This hook refuses any Write or Edit
 whose file lies inside the plugin folder, and any terminal command that writes there (redirections, tee, cp, mv, rm,
 sed -i, patch, a script that opens a plugin file to write…; creator, 2026-11-02), unless the session works in the
-plugin's own repository (the creator's). Running the plugin's scripts and reading its files stay allowed.
+plugin's own repository (the creator's). Running the plugin's scripts and reading its files stay allowed, also in a
+command that writes a file elsewhere: naming the plugin only to run its programs is not writing into it (creator,
+nota 125).
 
 Reads the hook input (JSON with «tool_input» and «cwd») from stdin; prints the refusal and never fails otherwise.
 """
@@ -34,6 +36,12 @@ WRITE_CODE = re.compile(r"open\([^)]*['\"][wax]b?\+?['\"]|\.write_(?:text|bytes)
                         r"os\.(?:remove|unlink|rename|replace)\(|\.unlink\(")
 
 
+def _runs(root):
+    """Calls that only run a plugin program: the launcher, or python3 on one of its scripts (creator, nota 125)."""
+    root = re.escape(str(root))
+    return re.compile(root + r"/scripts/launcher/pn\.cmd|python3?\s+[\"']?" + root + r"/scripts/[\w.-]+\.py")
+
+
 def _expand(command):
     for var in ("${CLAUDE_PLUGIN_ROOT}", "$CLAUDE_PLUGIN_ROOT"):
         command = command.replace(var, str(ROOT))
@@ -45,8 +53,9 @@ def writes_inside(command, cwd):
     command = _expand(command)
     here = Path(cwd or ".")
     at = lambda arg: inside(arg if os.path.isabs(arg) else here / arg, ROOT)
-    if str(ROOT) in command and WRITE_CODE.search(command):
-        return True               # a script that writes into a plugin file (python -c, a heredoc)
+    if WRITE_CODE.search(command) and str(ROOT) in _runs(ROOT).sub("", command):
+        return True               # a script that writes into a plugin file (python -c, a heredoc); naming the plugin
+                                  # only to run its programs is not writing into it (creator, nota 125)
     for part in re.split(r"&&|\|\||;|\||\n", command):
         try:
             words = shlex.split(part)

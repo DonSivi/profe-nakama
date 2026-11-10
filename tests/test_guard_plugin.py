@@ -55,6 +55,19 @@ class GuardPluginCommands(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertFalse(self.denied(command))
 
+    def test_calling_a_plugin_program_and_writing_elsewhere_is_allowed(self):
+        # Creator, nota 125: naming the plugin folder to run its programs is not writing into it; only a write whose
+        # target is inside the plugin is refused.
+        launcher = '. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}"'
+        for command in (launcher + " stamp.py drafts/a.docx antologia && python3 - <<'EOF'\n"
+                        "from pathlib import Path\nPath('drafts/notas.txt').write_text('x')\nEOF",
+                        "python3 - <<'EOF'\ntexto = 'Ejecute ' + '" + launcher.replace("'", "\\'") + " deliver.py'\n"
+                        "open('drafts/reglas.md', 'w').write(texto)\nEOF",
+                        f"python3 {GENERATOR} spec.json drafts/a.docx && python3 -c \"open('drafts/b.txt', 'w').write('x')\""):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command))
+        self.assertTrue(self.denied(launcher + f" stamp.py a.docx && python3 -c \"open('{GENERATOR}', 'w').write('x')\""))
+
     def test_the_creator_in_the_repository_can_run_anything(self):
         self.assertFalse(self.denied(f"sed -i '' 's/a/b/' {GENERATOR}", cwd=str(guard_plugin.REPO)))
 

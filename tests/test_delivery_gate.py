@@ -25,6 +25,9 @@ from docx import Document  # noqa: E402
 
 from test_practice_checks import SPEC  # noqa: E402
 
+import ownership  # noqa: E402
+import stamp  # noqa: E402
+
 
 def run(script, *args, home=None):
     env = dict(os.environ, PROFE_NAKAMA_HOME=str(home)) if home else None
@@ -87,7 +90,10 @@ class Gate(unittest.TestCase):
         dest.write_bytes(b"entregado")
         r = run("deliver.py", draft, dest, "--kind", "practica", "--replace", home=self.tmp / "home")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(dest.read_bytes(), draft.read_bytes())
+        # The delivered file is the draft plus its record of the plugin's units (nota 106.3).
+        self.assertEqual([p.text for p in Document(str(dest)).paragraphs],
+                         [p.text for p in Document(str(draft)).paragraphs])
+        self.assertEqual(ownership.read_record(dest), set(ownership.units(draft)))
         backups = list((self.tmp / "home" / "backups").rglob(draft.name))
         self.assertEqual([b.read_bytes() for b in backups], [b"entregado"])
 
@@ -102,6 +108,93 @@ class Gate(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("No se escribe directo en la carpeta del material", r.stderr)
         self.assertFalse(out.exists())
+
+
+def edit(path, index, text):
+    """Change the text of one paragraph (a single-run paragraph keeps its format), as Word would save it."""
+    doc = Document(str(path))
+    runs = doc.paragraphs[index].runs
+    runs[0].text = text
+    for r in runs[1:]:
+        r.text = ""
+    doc.save(str(path))
+
+
+TEACHER, FIXED = 7, 8   # «• Trabaje de forma individual.» and «• Lea con atención las indicaciones…» of the practice
+
+
+class TeacherEdits(unittest.TestCase):
+    """Creator, nota 106.3: «Lo que haga el docente se da por aprobado, no se revisa ni se alerta de errores de nada,
+    no nos hacemos cargo de sus ajustes y/o cambios.»"""
+    setUp, tearDown, practice = Gate.setUp, Gate.tearDown, Gate.practice
+
+    def delivered(self):
+        draft = self.practice()
+        dest = self.material / "practicas" / draft.name
+        r = run("deliver.py", draft, dest, "--kind", "practica", home=self.tmp / "home")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        edit(dest, TEACHER, "•\xa0Trabaje con su **póster** de clase.")   # the teacher, in Word
+        fix = self.drafts / "arreglo.docx"
+        shutil.copy2(dest, fix)
+        return dest, fix
+
+    def replace(self, dest, fix):
+        return run("deliver.py", fix, dest, "--kind", "practica", "--replace", home=self.tmp / "home")
+
+    def test_the_first_delivery_records_every_unit(self):
+        draft = self.practice()
+        dest = self.material / "practicas" / draft.name
+        self.assertEqual(run("deliver.py", draft, dest, "--kind", "practica", home=self.tmp / "home").returncode, 0)
+        self.assertEqual(ownership.read_record(dest), set(ownership.units(draft)))
+
+    def test_a_teacher_edited_paragraph_with_a_forbidden_word_does_not_block_replace(self):
+        dest, fix = self.delivered()
+        edit(fix, FIXED, "•\xa0Lea con cuidado las indicaciones de cada parte antes de responder.")
+        r = self.replace(dest, fix)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.strip(), f"APROBADO: {dest}")
+        self.assertEqual(Document(str(dest)).paragraphs[TEACHER].text, "•\xa0Trabaje con su **póster** de clase.")
+
+    def test_a_paragraph_the_fix_changed_with_that_word_blocks(self):
+        dest, fix = self.delivered()
+        before = dest.read_bytes()
+        edit(fix, FIXED, "•\xa0Lea con atención las indicaciones del **póster** antes de responder.")
+        r = self.replace(dest, fix)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("póster", r.stdout)
+        self.assertEqual(dest.read_bytes(), before)
+
+    def test_the_record_after_replace_excludes_the_teachers_paragraph_and_includes_the_fixed_one(self):
+        dest, fix = self.delivered()
+        edit(fix, FIXED, "•\xa0Lea con cuidado las indicaciones de cada parte antes de responder.")
+        self.assertEqual(self.replace(dest, fix).returncode, 0)
+        record = ownership.read_record(dest)
+        self.assertIn(ownership.digest("• Lea con cuidado las indicaciones de cada parte antes de responder."), record)
+        self.assertNotIn(ownership.digest("• Trabaje con su **póster** de clase."), record)
+        self.assertIn(ownership.digest("Indicaciones generales"), record)   # approved before, still the plugin's
+        self.assertEqual(record, set(ownership.units(dest)) - {ownership.digest("• Trabaje con su **póster** de clase.")})
+
+    def test_a_stamped_document_without_a_record_counts_as_the_plugins(self):
+        draft = self.practice()
+        dest = self.material / "practicas" / draft.name
+        shutil.copy2(draft, dest)   # delivered before the record existed: stamped, no record
+        self.assertIsNone(ownership.read_record(dest))
+        self.assertTrue(stamp.read(dest)["version"])
+        fix = self.drafts / "arreglo.docx"
+        shutil.copy2(dest, fix)
+        edit(fix, FIXED, "•\xa0Lea con cuidado las indicaciones de cada parte antes de responder.")
+        self.assertEqual(self.replace(dest, fix).returncode, 0)
+        self.assertEqual(ownership.read_record(dest), set(ownership.units(fix)))
+
+    def test_a_long_record_is_split_into_properties_office_keeps(self):
+        draft = self.practice()
+        hashes = {ownership.digest(str(n)) for n in range(100)}
+        ownership.write_record(draft, hashes)
+        props = stamp.properties(draft)
+        self.assertTrue(all(len(v) <= 255 for k, v in props.items() if k.startswith(ownership.RECORD)))
+        self.assertEqual(ownership.read_record(draft), hashes)
+        ownership.write_record(draft, set(list(hashes)[:3]))   # a shorter record leaves no old part behind
+        self.assertEqual(ownership.read_record(draft), set(list(hashes)[:3]))
 
 
 if __name__ == "__main__":
