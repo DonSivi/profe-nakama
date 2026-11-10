@@ -128,7 +128,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | akey | Antología spec without «key» | Antología | input | Give the spec its «key». | `test_akey_way_out` |
 | aexists | Antología already exists | Antología | input | Deliver with `--replace`. | `test_replace_backs_up_the_delivered_document_first` |
 | tcat | plan value outside the catalogue | plan | content | Use a value from `assets/plan-catalogs.json`. | `test_tcat_way_out` |
-| tfont | plan without Century Gothic | plan | input | Install the plugin's fonts (setup) and rebuild. | `test_tfont_way_out` |
+| tfont | plan without Century Gothic | plan | generator | `teaching_plan_docx.py` uses Century Gothic, else Verdana, else Arial, by itself, and sends a notice (workflow «Tools that fail»); rebuild. Never install a font by hand. | `test_tfont_way_out` |
 | t5 | plan cell over 5 lines | plan | content | Shorten the cell to 5 lines. | `test_t5_way_out` |
 | efield | unknown design field | deck | content | Use the engine's design fields (engine.md). | `test_runs_take_the_design_defaults` |
 | einvf | inverted design without «background» | deck | content | Give `inverted` at least `background` and the text colours. | `test_an_inverted_slide_takes_the_inverted_background_and_text_colours` |

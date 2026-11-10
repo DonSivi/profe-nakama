@@ -109,6 +109,18 @@ class AfterCompaction(unittest.TestCase):
     def test_a_new_session_gets_only_the_notice(self):
         self.assertNotIn("RA1 aprobado", self.context("startup"))
 
+    def test_a_material_without_antologia_creates_nothing(self):
+        """Nota 128: once the teacher went on without an Antología, profe-nakama creates nothing in that folder: it stays
+        off unless named, and a request to create gets the one fixed answer."""
+        tracker = self.home / "topics" / "Internet de todo" / "tracker.md"
+        tracker.write_text("Inicio del material.\n- no-anthology: 2026-11-10\n", encoding="utf-8")
+        for source in ("startup", "compact"):
+            text = self.context(source)
+            self.assertIn("«No es posible crear documentos con profe-nakama sin una Antología que cubra sus temas.»", text)
+            self.assertIn("Do not use profe-nakama for requests that do not name it", text)
+        tracker.write_text("RA1 aprobado.\n", encoding="utf-8")
+        self.assertNotIn("No es posible", self.context("startup"))   # a material with its Antología: as always
+
     def test_the_tracker_comes_back_for_a_folder_with_nakama(self):
         (self.material / ".profe-nakama").unlink()
         record = self.home / "topics" / "Internet de todo" / "topic.json"

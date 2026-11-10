@@ -32,6 +32,7 @@ Nunca se fusiona `going-merry` en `main`: el panel, la medición y las pruebas n
    - agregar la entrada en `plugins/profe-nakama/CHANGELOG.md`;
    - medir la versión nueva (ver «Benchmarks» abajo);
    - escribir en `benchmarks/versions.json` el párrafo de la versión: siempre cuatro líneas, que empiezan «Esta versión…», en tono serio y formal, sin nombrar el plugin ni referencias a One Piece. Habla solo de lo que esa versión aporta, mejora, optimiza o revoluciona, sin repetir lo que ya hacían las anteriores ni decir lo que falta o lo que trae la próxima. El panel lo muestra bajo «Versión X.Y.Z» y en la línea de tiempo de «Versiones», la más reciente primero;
+   - si cambió lo que manda el aviso de fallos (una IA nueva, como Grok; un documento nuevo; un campo o un valor nuevo), actualizar las descripciones de `DESCRIPTIONS` en `plugins/profe-nakama/scripts/report_failure.py` y decirle al creador qué descripción cambiar en su formulario de Google, que Claude no puede editar (creador, 2026-11-10);
    - confirmar todo eso en `going-merry`;
    - pasar a `main` **solo** los archivos de su lista (`git switch main`, `git checkout going-merry -- .claude-plugin plugins/profe-nakama README.md LICENSE .gitignore`, borrar en `main` lo que se haya borrado en el plugin) y confirmar con el mensaje de la versión;
    - comprobar que `main` no tiene nada más que su lista (`git ls-tree --name-only main`);

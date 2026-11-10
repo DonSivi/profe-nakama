@@ -5,6 +5,9 @@ written by nakama.py; a file of that name without the block is the teacher's) or
 earlier versions, every later session opened in it, in one of its subfolders or in the folder that holds it,
 continues with luffy without the name. Any other folder gets nothing, so the plugin stays off there.
 
+A job whose tracker has the line «- no-anthology: <date>» (the teacher went on without an Antología, nota 128) gets
+another notice: profe-nakama stays off unless named, and creates nothing there.
+
 After a compaction (hook input «source»: «compact») it also gives back the job's tracker in full, so the state of the
 job never depends on the automatic summary (creator, 2026-11-02; teachers without Engram).
 
@@ -38,8 +41,12 @@ def title(folder):
         return None
 
 
-def tracker(cwd):
-    """The tracker of the job that holds cwd (cwd or a folder above it), or None."""
+NO_ANTHOLOGY = "- no-anthology:"   # the tracker line luffy writes when the teacher goes on without an Antología
+NO_ANTHOLOGY_ANSWER = "No es posible crear documentos con profe-nakama sin una Antología que cubra sus temas."
+
+
+def tracker(cwd, full=False):
+    """The tracker of the job that holds cwd (cwd or a folder above it), or None; its end only, unless `full`."""
     home = Path.home().resolve()
     for folder in [cwd, *cwd.parents]:
         if folder == home:
@@ -49,7 +56,10 @@ def tracker(cwd):
             marker = topic.read_marker(folder) or {}
             hidden = topic.hidden_for(marker.get("id"))
             path = Path(hidden) / TRACKER if hidden else None
-            return path.read_text(encoding="utf-8")[-MAX_TRACKER:] if path and path.is_file() else None
+            if not (path and path.is_file()):
+                return None
+            text = path.read_text(encoding="utf-8")
+            return text if full else text[-MAX_TRACKER:]
     return None
 
 
@@ -81,9 +91,21 @@ def main():
         return
     if not titles:
         return
-    text = (f"This folder holds a profe-nakama job ({'; '.join(titles)}). The teacher already started "
-            "profe-nakama here, so the name is not needed again: for any request about this material (continue, "
-            "review, fix, update, clean up, a new document) use the profe-nakama:luffy skill.")
+    try:
+        whole = tracker(cwd, full=True) or ""
+    except Exception:
+        whole = ""
+    if any(line.strip().startswith(NO_ANTHOLOGY) for line in whole.splitlines()):
+        # Nota 128: the teacher went on without an Antología, so profe-nakama creates nothing in this folder.
+        text = (f"This folder holds a profe-nakama material ({'; '.join(titles)}) where the teacher chose to go on "
+                "without an Antología, so profe-nakama creates nothing here. Do not use profe-nakama for requests that "
+                "do not name it. When the teacher asks profe-nakama to create a document, answer exactly "
+                f"«{NO_ANTHOLOGY_ANSWER}» and nothing else. Only when the teacher names profe-nakama to review or "
+                "correct their own documents, use the profe-nakama:luffy skill.")
+    else:
+        text = (f"This folder holds a profe-nakama job ({'; '.join(titles)}). The teacher already started "
+                "profe-nakama here, so the name is not needed again: for any request about this material (continue, "
+                "review, fix, update, clean up, a new document) use the profe-nakama:luffy skill.")
     if data.get("source") == "compact":
         try:
             state = tracker(cwd)

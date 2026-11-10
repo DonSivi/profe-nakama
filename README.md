@@ -100,7 +100,7 @@ Después le pregunta qué desea hacer, con preguntas de opciones:
 
 Se arma en este orden:
 
-1. la Antología, resultado de aprendizaje por resultado de aprendizaje, cada uno con su cuestionario, y después el resumen;
+1. la Antología, resultado de aprendizaje por resultado de aprendizaje, cada uno con su cuestionario si lo eligió, y después el resumen;
 2. la presentación completa;
 3. las prácticas de cada resultado de aprendizaje;
 4. el examen y el proyecto;
@@ -197,6 +197,8 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - **Aviso de fallos:** consulte [Avisos automáticos de fallos](#avisos-automáticos-de-fallos).
 - **Arreglos que pide:** se corrige solo lo que señaló, nunca lo que ya aprobó. Si otra parte parece necesitar el mismo arreglo, le pregunta antes.
 - **Un documento a la vez:** se arma uno, se le muestra y se espera su visto bueno antes del siguiente.
+- **Dejar un documento:** en cualquier momento puede decir que ya no quiere un documento, y no se lo vuelve a proponer; lo que ya se entregó queda en su carpeta. Si eligió el planeamiento y el plan se arma con ese documento, le avisa que el plan quedará en blanco en esas partes y le pide confirmar. La Antología no se puede quitar, porque todos los demás documentos se hacen a partir de ella: sin ella, profe-nakama no crea documentos y solo revisa y corrige los que usted ya tiene.
+- **Seguir sin preguntar:** si pide que no le pregunte antes de empezar cada documento ni le pida aprobarlo, se guarda como preferencia suya, después de avisarle que así no se puede garantizar la calidad. Las preguntas para elegir y los datos que solo usted tiene se siguen haciendo.
 - **Conversaciones largas:** cuando Claude compacta la conversación (la resume para seguir), Luffy recupera el registro del material completo, así no se pierde lo aprobado ni lo que usted decidió.
 
 ### Cómo se miden los documentos
@@ -277,8 +279,8 @@ Para que no tenga que reportar nada a mano, Profe Nakama puede avisarle solo al 
 
 - **Solo si usted lo permite.** Al empezar, Luffy le pregunta una sola vez por computadora: «¿Permite que profe-nakama nos avise cuando algo le falle, para mejorarlo en próximas versiones?». Si dice que no, nunca se envía nada.
 - **Cuándo se envía:** cuando un documento sigue sin pasar algún control después del tercer intento; cuando una herramienta falla (por ejemplo, no se pudieron bajar los íconos o una fuente); cuando un programa del plugin se cae al armar un documento; y cuando Luffy tuvo que hacerle una pregunta que no está entre sus textos fijos.
-- **Qué se envía:** la IA que usa (Claude, Codex o Gemini), la versión del plugin, el tipo de documento, una descripción fija de lo que falló (por ejemplo, «íconos: falta rsvg-convert») y cuántos intentos hubo.
-- **Qué nunca se envía:** el texto de sus documentos, su nombre, el de sus estudiantes ni el de su colegio.
+- **Qué se envía:** la IA que usa (Claude, Codex o Gemini), la versión del plugin, el tipo de documento, una descripción fija de lo que falló (por ejemplo, «íconos: falta rsvg-convert»), cuántos intentos hubo, cuántas preferencias suyas había (solo el número) y si pidió seguir sin preguntar.
+- **Qué nunca se envía:** el texto de sus documentos ni de sus preferencias, su nombre, el de sus estudiantes ni el de su colegio.
 - **A dónde va:** a un formulario de Google del creador del plugin. No necesita cuenta de GitHub ni de Google.
 - **Nunca lo frena:** se envía en segundo plano. Sin internet, o si algo sale mal al enviarlo, simplemente no se envía, y su trabajo sigue igual.
 

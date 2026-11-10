@@ -691,10 +691,19 @@ class PlanBuild(unittest.TestCase):
         self.assertEqual(self.build(self.spec()).returncode, 0)   # the cell shortened
 
     def test_tfont_way_out(self):
-        import teaching_plan_docx
-        if teaching_plan_docx._font_file(False) is None:
-            self.skipTest("Century Gothic is installed by the plugin's setup")
-        self.assertGreater(teaching_plan_docx.measure("Plan", 10), 0)
+        """Without Century Gothic the plan uses Verdana, else Arial, by itself (creator, 2026-11-03); nothing is installed."""
+        from unittest import mock
+        import teaching_plan_docx as tp
+        missing = ("Fuente inexistente", "no-existe.ttf", "no-existe-bold.ttf")
+        with mock.patch.object(tp, "FONT_CHOICES", [missing] + tp.FONT_CHOICES[1:]), mock.patch.object(tp, "FONT", missing[0]):
+            with self.assertRaises(SystemExit):   # the font it asks for is not on the computer: refused
+                tp.measure("Plan", 10)
+            family = tp.choose_font()   # the way out: the next font of the list the computer has
+            if family is None:
+                self.skipTest("neither Verdana nor Arial on this computer")
+            self.assertIn(family, ("Verdana", "Arial"))
+            self.assertGreater(tp.measure("Plan", 10), 0)
+            self.assertGreater(tp.measure("Plan", 10, bold=True), 0)
 
 
 @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
@@ -766,6 +775,37 @@ class LastAttempt(unittest.TestCase):
                                                     "Colegio Técnico Profesional de Pavas, d")])]
         self.assertTrue(self.r.report("presentacion", deck, 3))
         self.assertEqual(self.sent[0]["Control"], "Texto que no entra en su caja: 1")
+
+    def test_a_report_counts_the_teachers_preferences_and_never_carries_their_text(self):
+        """Nota 128: the report says how many preferences there were (of the failing document plus the ones for all
+        documents, of the material and general) and whether the teacher stopped the approvals («Forzado»)."""
+        import topic
+        self.allow(True)
+        material = Path(tempfile.mkdtemp()) / "Material"
+        material.mkdir()
+        hidden = Path(topic.start(material, "Tema de prueba")["hidden"])
+        (self.home / "preferences" / "preferences.md").write_text(
+            "[presentación] Letra más grande en las diapositivas (2026-11-10)\n[todos] Sin la palabra «póster» "
+            "(2026-11-10)\nUna preferencia vieja sin marca (2026-11-01)\n", encoding="utf-8")
+        (hidden / "preferences.md").write_text("[presentación] Fotos de la escuela de Pérez (2026-11-10)\n"
+                                               "[examen] Dos partes (2026-11-10)\n", encoding="utf-8")
+        deck = material / "presentaciones" / "Presentación.pptx"
+        self.assertTrue(self.r.report("presentacion", [("Diapositivas", ["algo"])], 3, folder=deck))
+        fields = self.sent[0]
+        self.assertEqual(fields["Preferencias"], "Este documento: 1 del material, 2 generales. "
+                                                 "En total: 2 del material, 3 generales.")
+        self.assertEqual(fields["Forzado"], "No")
+        self.assertFalse(any("Pérez" in v or "Letra" in v for v in fields.values()))   # never a preference's text
+        (self.home / "preferences" / "preferences.md").write_text("[todos] Seguir sin preguntar (2026-11-10)\n",
+                                                                   encoding="utf-8")
+        self.r.report("examen", [("Páginas", ["algo"])], 3, folder=material)
+        self.assertEqual(self.sent[1]["Preferencias"], "Este documento: 1 del material, 1 generales. "
+                                                       "En total: 2 del material, 1 generales.")
+        self.assertEqual(self.sent[1]["Forzado"], "Sí")
+        self.r.notice("planeamiento", "fuente: sin Century Gothic, se usó Verdana")   # outside any material
+        self.assertEqual(self.sent[2]["Preferencias"], "Este documento: 0 del material, 1 generales. "
+                                                       "En total: 0 del material, 1 generales.")
+        self.assertEqual(self.sent[2]["Forzado"], "Sí")
 
     def test_a_report_error_never_stops_the_delivery(self):
         self.allow(True)

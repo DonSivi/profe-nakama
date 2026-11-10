@@ -99,7 +99,7 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
         found = found + [tuple(g) for g in json.loads(rules.read_text(encoding="utf-8"))]
     if found:
         import report_failure
-        report_failure.report(kind, found, attempts)
+        report_failure.report(kind, found, attempts, folder=destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         import backup
