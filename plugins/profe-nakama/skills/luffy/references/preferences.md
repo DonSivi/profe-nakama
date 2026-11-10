@@ -29,7 +29,7 @@ The plugin never changes because of a user (luffy «This plugin is immutable»).
 - `avisar_fallos` is asked once per computer in the start wizard (SKILL.md step 3a) and never again; `scripts/report_failure.py` reads it.
 - `crest` is `null` when the school is the CTP de Pavas (the plugin's crest is used) or when the teacher has no crest image (the header then carries only the MEP and government logos).
 - Every generator receives `teacher` and `school` (and the crest) from the profile through its spec.
-- The teacher may change any value at any time (luffy wizard step 3: «Cambiar»). Then ask: «¿El cambio vale solo para los documentos que se hagan desde ahora, o también para los que ya se entregaron?», options «Solo los nuevos» and «También los ya entregados» (those are edited in place, with a backup).
+- The teacher may change any value at any time (luffy wizard step 3: «Cambiar»). When the material already has delivered documents, ask: «¿El cambio vale solo para los documentos que se hagan desde ahora, o también para los que ya se entregaron?», options «Solo los nuevos» and «También los ya entregados» (those are edited in place, with a backup).
 
 ## Personal preferences
 

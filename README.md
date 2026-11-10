@@ -137,7 +137,7 @@ Para que Profe Nakama funcione bien y gaste menos, conviene trabajar con **Sonne
 
 ## Recibir las actualizaciones
 
-No tiene que activar nada. **Una vez por día**, la primera vez que le escribe a Profe Nakama en la carpeta de un material, revisa si hay una versión nueva publicada (por fecha del calendario: si la última revisión fue el domingo, el lunes vuelve a revisar). Si la hay, antes de empezar cualquier trabajo le pregunta: «Hay una versión nueva de profe-nakama. ¿Desea actualizarla ahora?».
+No tiene que activar nada. **Una vez por día**, la primera vez que le escribe a Profe Nakama en la carpeta de un material, revisa si hay una versión nueva publicada (por fecha del calendario: si la última revisión fue el domingo, el lunes vuelve a revisar). Si la hay, le pregunta: «Hay una versión nueva de profe-nakama. ¿Desea actualizarla ahora?». Nunca a mitad de un documento: si está haciendo, revisando o corrigiendo uno, se lo pregunta justo después de que lo apruebe.
 
 - **Sí, actualizar (recomendado):** se actualiza solo y le pide que cierre Claude Code y lo vuelva a abrir en esa carpeta.
 - **Ahora no:** sigue trabajando con la versión que tiene, y se lo vuelve a preguntar al día siguiente.
@@ -204,8 +204,25 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 ### Cómo se miden los documentos
 
 **Presentación**
-- De **4 a 6 diapositivas de contenido** por tema.
-- Por resultado de aprendizaje, de **8 a 16 diapositivas de contenido** se aceptan sin preguntarle. Si salen **17 o más**, o **7 o menos**, Luffy le dice cuántas son y por qué, y usted elige entre aprobar esa cantidad o pedir menos (o más). Una diapositiva se divide en dos solo cuando hace falta de verdad.
+- Solo se cuentan las diapositivas de contenido: no la portada, las de título de tema ni la de agradecimiento.
+- **Por tema:** al menos **2**. Un tema puede llevar muchas más que otro, siempre que la suma de los temas no pase el máximo de su resultado de aprendizaje.
+- **Por resultado de aprendizaje**, según cuántos temas tiene:
+
+  | Temas | Sin preguntarle | Con su aprobación, menos: desde | Con su aprobación, más: hasta |
+  | --- | --- | --- | --- |
+  | 1 | 8 a 16 | 4 | 20 |
+  | 2 | 8 a 16 | 4 | 20 |
+  | 3 | 8 a 18 | 6 | 22 |
+  | 4 | 8 a 22 | 8 | 26 |
+  | 5 | 10 a 26 | 10 | 30 |
+  | 6 | 12 a 30 | 12 | 34 |
+  | 7 | 14 a 34 | 14 | 38 |
+  | 8 | 16 a 38 | 16 | 42 |
+
+  Si salen más o menos, Luffy le dice cuántas son y por qué, y usted elige entre aprobar esa cantidad o pedir menos (o más). Antes de preguntarle por más, primero se condensa.
+- **Toda la presentación:** se busca quedar en **100** o menos. Puede llegar a **110** solo si hay contenido de calidad que no se debe quitar, y nunca pasa de 110.
+- **Antes del primer resultado de aprendizaje** se reparte el total entre todos, según qué tan central es cada tema para lo que el estudiante debe saber hacer en su especialidad, para no tener que recortar al final los que faltan.
+- Una diapositiva se divide en dos solo cuando hace falta de verdad.
 - Primero se aprueba la cantidad, después el contenido, y después se arman las diapositivas.
 - **Dos aprobaciones por resultado de aprendizaje:** primero las diapositivas **sin fotos**; cuando las aprueba, le pregunta si comienza a agregar las fotos. Las fotos nunca empiezan sin su visto bueno.
 - **80 palabras** como máximo por diapositiva, sin contar el título.
@@ -255,7 +272,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 ### Controles automáticos
 
 - **Antes de empezar cada paso:** se comprueba que el documento a cambiar no esté abierto en Word o PowerPoint, que estén los archivos necesarios, los componentes, las fuentes de la presentación y, si hay fotos, que el banco de fotos responda. Solo dos cosas se le piden a usted: que guarde y cierre un archivo abierto, o que arrastre a la conversación un archivo que falta. Lo demás (componentes, fuentes, fotos) se resuelve solo.
-- **Si falta un documento ya aprobado** (la Antología o la presentación a medio aprobar), le pregunta antes de volver a ponerlo en su carpeta.
+- **Si falta un documento a medio aprobar** (la Antología o la presentación), se vuelve a poner en su carpeta la copia de lo ya aprobado, sin rehacer nada.
 - **Antes de entregarle un documento:** pasa por todos los controles de su tipo. Solo llega a su carpeta si sale **«APROBADO»**; si no, se queda en borradores y se corrige. Ningún control se puede saltar.
 - **Lo que usted hace no se revisa:** los documentos que usted preparó sin Profe Nakama, lo que usted cambió o agregó en un documento entregado, y sus propios archivos y carpetas se dan por aprobados: ningún control los revisa, ningún aviso los menciona y nada los cambia. Cada documento entregado guarda internamente qué partes hizo Profe Nakama, para distinguirlas de las suyas. Solo si usted lo pide (por ejemplo, «revíseme la rúbrica»), se revisa un documento suyo y se le dan recomendaciones; nada se cambia si usted no lo confirma.
 - **Archivos de más:** en la carpeta oculta y en la del plugin, lo que ninguna regla pide se limpia sin preguntar. En su carpeta del material no se toca nada suyo.

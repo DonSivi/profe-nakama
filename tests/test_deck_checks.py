@@ -195,12 +195,29 @@ class SlideCounts(unittest.TestCase):
         return prs
 
     def test_per_theme_and_per_outcome_ranges(self):
-        self.assertTrue(c.check_slide_counts(self.build([3, 5])))                       # theme 1 below 4
+        self.assertTrue(c.check_slide_counts(self.build([1, 5])))                       # theme 1 below 2 (nota 127)
+        self.assertEqual(c.check_slide_counts(self.build([3, 5]), {1: [1, 2]}), [])        # 3: no per-theme range any more
+        self.assertEqual(c.check_slide_counts(self.build([10, 3, 3]), {1: [1, 2, 3]}), [])  # a wide theme takes more
+        self.assertTrue(c.check_slide_counts(self.build([15, 2, 2]), {1: [1, 2, 3]}))      # 19 with 3 themes: only if approved
         self.assertEqual(c.check_slide_counts(self.build([5, 5, 5]), {1: [1, 2, 3]}), [])  # 8 to 16: no question (N7)
         self.assertEqual(c.check_slide_counts(self.build([4, 4]), {1: [1, 2]}), [])        # 8: still inside
-        self.assertTrue(c.check_slide_counts(self.build([6, 6, 5]), {1: [1, 2, 3]}))       # 17: only if approved
+        self.assertTrue(c.check_slide_counts(self.build([9, 8]), {1: [1, 2]}))             # 17 with 2 themes: only if approved
+        self.assertEqual(c.check_slide_counts(self.build([6, 6, 5]), {1: [1, 2, 3]}), [])  # 17 with 3 themes: inside 8 to 18
         self.assertTrue(c.check_slide_counts(self.build([4]), {1: [1]}))                   # 4: only if approved
         self.assertEqual(c.check_slide_counts(self.build([5, 6]), {1: [1, 2]}), [])
+
+    def test_the_outcome_range_follows_how_many_themes_it_has(self):
+        """Nota 127, the table: 3 themes pass up to 18 without asking, 6 themes up to 30, and the unit aims at 100."""
+        self.assertEqual(c.check_slide_counts(self.build([12, 3, 3]), {1: [1, 2, 3]}), [])        # 18 with 3 themes
+        self.assertTrue(c.check_slide_counts(self.build([13, 3, 3]), {1: [1, 2, 3]}))             # 19: only if approved
+        self.assertEqual(c.check_slide_counts(self.build([5] * 6), {1: [1, 2, 3, 4, 5, 6]}), [])  # 30 with 6 themes
+        self.assertTrue(c.check_slide_counts(self.build([10] * 4), {1: [1, 2, 3, 4]}))            # 40 with 4 themes
+        twelve = {ra: [ra] for ra in range(1, 9)}                                                  # 8 outcomes of 1 theme
+        self.assertEqual(c.check_slide_counts(self.build([12] * 8), twelve), [])                   # 96: inside the aim
+        found = c.check_slide_counts(self.build([14] * 8), twelve)                                 # 112: past 110
+        self.assertTrue(any("110" in f[2] for f in found), found)
+        found = c.check_slide_counts(self.build([13] * 8), twelve)                                 # 104: only if justified
+        self.assertTrue(any("100" in f[2] for f in found), found)
 
     def test_every_theme_at_the_maximum_is_reported(self):
         self.assertTrue(c.check_slide_counts(self.build([6, 6, 6, 6])))
@@ -217,23 +234,22 @@ class TeacherSlides(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         path = tmp / "d.pptx"
-        SlideCounts.build(None, [6, 5]).save(path)   # themes of 6 and 5 content slides: inside 4 to 6
+        SlideCounts.build(None, [5, 6, 6]).save(path)   # themes of 5, 6 and 6 content slides
         plugin = set(ownership.units(path))
         prs = Presentation(str(path))
-        for n in range(2):   # the teacher adds two quiz slides to theme 1: 8 content slides
-            text(slide(prs), "Título", f"Kahoot {n + 1}", 72, 44, 1136, 66, 34)
-            ids = prs.slides._sldIdLst
-            ids.insert(8, ids[-1])
+        text(slide(prs), "Título", "Kahoot 1", 72, 44, 1136, 66, 34)   # the teacher adds a quiz slide to theme 1: 6, 6, 6
+        ids = prs.slides._sldIdLst
+        ids.insert(7, ids[-1])
         prs.slides[2].shapes[0].text_frame.text = "Contenido corregido"   # this fix changes a slide of theme 1
         prs.save(path)
-        changed = set(ownership.units(path)) - plugin - {ownership.slide_hash(prs.slides[k]) for k in (8, 9)}
+        changed = set(ownership.units(path)) - plugin - {ownership.slide_hash(prs.slides[7])}
         self.assertEqual(len(changed), 1)
 
-        def theme_1(own):
+        def copied(own):
             report = dict(c.deck_report(path, FONTS, scope=changed, own=own))
-            return [pr for pr in report["Cantidad de diapositivas"] if pr[1] == "tema 1"]
-        self.assertEqual(theme_1(plugin | changed), [])
-        self.assertTrue(theme_1(set(ownership.units(path))))   # had the plugin made them, theme 1 would be too long
+            return [pr for pr in report["Cantidad de diapositivas"] if pr[1] == "presentación"]
+        self.assertEqual(copied(plugin | changed), [])
+        self.assertTrue(copied(set(ownership.units(path))))   # had the plugin made it, every theme would be at 6: copied
 
 
 @unittest.skipUnless((FONTS / "Arial.ttf").exists(), "the glyph check measures with the macOS Arial files")

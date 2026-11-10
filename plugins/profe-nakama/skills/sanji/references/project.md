@@ -6,7 +6,7 @@ Defined by the user on 2026-10-11. Also apply every rule in [shared-documents](.
 
 ## What a project is
 
-- A «Proyecto» is a larger practice that requires research and group work: groups of at least 2 and at most 3 students.
+- A «Proyecto» is a larger practice that requires research and group work, in the groups the teacher gives («Groups» below; creator, nota 127).
 - Group sizes are what the teacher answers when asked («Groups» below); 2–3 students is the usual size (IdT: 5 groups — four of 3 students and one of 4).
 - It is based on one or more themes of the book; the user says which (e.g. themes 1 to 3, or all). Research topics sanji proposes must be in tune with that material.
 - Possible components, depending on the theme: research, written work (Word with the sections of «Workflow» step 3), oral presentation, and sometimes something hand-made (a sign/rótulo, a diagram, a model/maqueta).

@@ -106,7 +106,7 @@ Vary the answer format between practices; never copy the previous practice's mec
 - Never role-plays, dramatizations or debates: students are not experts and struggle to play a part or argue a position they do not master (creator, 2026-10-12).
 - Simple classroom materials are allowed when the practice needs them; always list them in plain words. Zero materials stays the default.
 - Draw instruments from the whole [activity repertoire](activity-repertoire.md), not from the same five formats (associate, sort, order, true/false, short answer).
-- Rubrics follow the practice: hit counts for closed items, quality criteria for products and presentations, and for whole-class games participation alone may earn all the points (guessing right is not required).
+- Rubrics follow the practice: hit counts for closed items, quality criteria for products and presentations, and for whole-class games participation alone may earn all the points (guessing right is not required), always with the same three levels, Logrado 3 / En proceso 2 / No logrado 0.
 
 ## Word lists to choose from (creator, 2026-10-12)
 

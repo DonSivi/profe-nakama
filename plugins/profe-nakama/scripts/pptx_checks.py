@@ -615,7 +615,17 @@ def check_repeated_closing(prs, share=1 / 4):
     return []
 
 
-THEME_RANGE, OUTCOME_RANGE = (4, 6), (8, 16)
+THEME_MIN = 2   # creator, nota 127: every theme at least 2 content slides; no ceiling per theme, only its outcome's
+# The content slides an outcome may have without asking, by how many themes it has (creator, nota 127, the table).
+OUTCOME_ROWS = {1: (8, 16), 2: (8, 16), 3: (8, 18), 4: (8, 22), 5: (10, 26), 6: (12, 30), 7: (14, 34), 8: (16, 38)}
+UNIT_AIM, UNIT_MAX = 100, 110   # the whole deck aims at 100; up to 110 only justified in the tracker; never more
+
+
+def outcome_range(themes):
+    """(min, max) content slides an outcome with `themes` themes has without asking; past 8 themes the table grows the
+    same way (2 per theme at least, 4 more per theme at most)."""
+    return OUTCOME_ROWS.get(themes) or (THEME_MIN * themes, 4 * themes + 6)
+COPIED = 6   # every theme at exactly this many slides means the size was copied
 
 
 def theme_slide_counts(prs):
@@ -630,21 +640,29 @@ def theme_slide_counts(prs):
 
 
 def check_slide_counts(prs, outcomes=None):
-    """Q17: content slides per theme 4–6 and per learning outcome 8–16 (approved without asking; outside it only with the
-    count the teacher approved, recorded in the job's tracker: N7, creator, 2026-11-07); every theme at the same maximum
-    means the size was copied, not analysed. outcomes: {RA: [theme numbers]}."""
+    """Q17: at least 2 content slides per theme, no per-theme ceiling, and per learning outcome the range of its row by
+    how many themes it has (approved without asking; outside it only with the count the teacher approved, recorded in the
+    job's tracker: N7); with the outcomes known, the whole deck aims at 100 and never passes 110 (creator, nota 127).
+    Every theme at the same 6 slides means the size was copied, not analysed. outcomes: {RA: [theme numbers]}."""
     counts = theme_slide_counts(prs)
     out = []
     for n, k in enumerate(counts, 1):
-        if not THEME_RANGE[0] <= k <= THEME_RANGE[1]:
-            out.append((n, f"tema {n}", f"{k} diapositivas de contenido; el rango por tema es de 4 a 6", ""))
+        if k < THEME_MIN:
+            out.append((n, f"tema {n}", f"{k} diapositivas de contenido; cada tema lleva al menos {THEME_MIN}", ""))
     for ra, themes in sorted((outcomes or {}).items()):
         k = sum(counts[t - 1] for t in themes if 0 < t <= len(counts))
-        if not OUTCOME_RANGE[0] <= k <= OUTCOME_RANGE[1]:
-            out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido, fuera de 8 a 16: vale solo si la persona docente "
-                        "aprobó esa cantidad (anotada en el seguimiento del material)", ""))
-    if len(counts) >= 3 and len(set(counts)) == 1 and counts[0] == THEME_RANGE[1]:
-        out.append((0, "presentación", f"los {len(counts)} temas tienen exactamente {counts[0]} diapositivas, el máximo: el "
+        low, high = outcome_range(len(themes))
+        if not low <= k <= high:
+            out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido, fuera de {low} a {high} para {len(themes)} "
+                        "tema(s): vale solo si la persona docente aprobó esa cantidad (anotada en el seguimiento del material)", ""))
+    total = sum(counts)
+    if outcomes and total > UNIT_MAX:
+        out.append((0, "presentación", f"{total} diapositivas de contenido en toda la presentación: nunca más de {UNIT_MAX}", ""))
+    elif outcomes and total > UNIT_AIM:
+        out.append((0, "presentación", f"{total} diapositivas de contenido en toda la presentación, más de {UNIT_AIM}: vale "
+                    "solo si el seguimiento del material anota qué contenido no se puede quitar", ""))
+    if len(counts) >= 3 and len(set(counts)) == 1 and counts[0] == COPIED:
+        out.append((0, "presentación", f"los {len(counts)} temas tienen exactamente {counts[0]} diapositivas de contenido: el "
                     "tamaño sale del análisis del contenido de cada tema, nunca de copiar el de otra presentación", ""))
     return out
 

@@ -201,22 +201,21 @@ class Diagnosis(unittest.TestCase):
         from test_deck_checks import SlideCounts
         path = self.job / "presentaciones" / f"{UNIT}.pptx"
         path.parent.mkdir(parents=True, exist_ok=True)
-        SlideCounts.build(None, [6, 5]).save(path)   # themes of 6 and 5 content slides: inside 4 to 6
+        SlideCounts.build(None, [5, 6, 6]).save(path)   # themes of 5, 6 and 6 content slides
         stamp.apply(path, "presentacion")
         ownership.write_record(path, ownership.units(path))
         from pptx import Presentation
         from test_deck_checks import text, slide
         prs = Presentation(str(path))
-        for n in range(2):   # the teacher adds two quiz slides to theme 1: 8 content slides
-            text(slide(prs), "Título", f"Kahoot {n + 1}", 72, 44, 1136, 66, 34)
-            ids = prs.slides._sldIdLst
-            ids.insert(8, ids[-1])
+        text(slide(prs), "Título", "Kahoot 1", 72, 44, 1136, 66, 34)   # the teacher adds a quiz slide to theme 1: 6, 6, 6
+        ids = prs.slides._sldIdLst
+        ids.insert(7, ids[-1])
         prs.save(path)
         report, _ = diagnose(self.job)
         counts = [h for h in next(x for x in next(c for c in report["categorias"] if c["categoria"] == "presentaciones")
                                   ["documentos"])["hallazgos"] if "diapositivas de contenido" in h["detalle"]]
         self.assertEqual(counts, [])
-        ownership.write_record(path, ownership.units(path))   # had the plugin made them, theme 1 would be too long
+        ownership.write_record(path, ownership.units(path))   # had the plugin made it, every theme at 6: copied
         report, _ = diagnose(self.job)
         counts = [h for h in next(x for x in next(c for c in report["categorias"] if c["categoria"] == "presentaciones")
                                   ["documentos"])["hallazgos"] if "diapositivas de contenido" in h["detalle"]]

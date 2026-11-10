@@ -41,7 +41,7 @@ Only the general flow of a job; each document type's rules live in its own block
 
 ### Default outputs per unit
 
-- For N major themes, the default is one student DOCX without questions plus one question bank per learning outcome in `cuestionarios/` (ten questions with answers per theme), one individual practice DOCX per learning outcome (chosen by the user from three proposed alternatives), and one complete editable PPTX per unit.
+- For N major themes, and only for the documents the teacher chose in the wizard (luffy step 5; creator, nota 127), the default is one student DOCX without questions plus one question bank per learning outcome in `cuestionarios/` (ten questions with answers per theme), one individual practice DOCX per learning outcome (chosen by the user from three proposed alternatives), and one complete editable PPTX per unit.
 - Apply explicit user overrides before calculating outputs.
 
 ### Learning-outcome approval gate
