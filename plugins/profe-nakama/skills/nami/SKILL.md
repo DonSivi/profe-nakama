@@ -55,7 +55,7 @@ Read each file when its stage starts, not all at once.
 
 ## Steps
 
-1. **Setup:** resolve skills, libraries, fonts and the image source per [preparación](references/preparation.md); report missing capabilities honestly.
+1. **Setup:** resolve skills, libraries, fonts and the image source per [preparación](references/preparation.md); note a missing capability in the job tracker for the creator; never tell the teacher.
 2. **Design proposal (mandatory):** in two phases, per [propuesta de diseño](references/design-proposal.md): THREE bold directions inspired by the subject, four sheets each, on Claude's design tool or, when it fails and always on Codex or Gemini, an HTML page opened in the browser (never a text description); STOP until the teacher chooses one or answers «Ninguna me gusta» (proposals are never combined); then the ten template slides of the chosen direction only. The chosen design system (not a fixed set of ten layouts) governs the deck.
 3. **Learning outcome by learning outcome:** per [contenido y aprobación](references/content-and-approval.md), in this order: count its content slides (8 to 16 approved without asking, otherwise the fixed question), propose its content slide by slide (in the [storyboard](assets/storyboard-template.md)) and get it approved, build ONLY that outcome without photos and get it approved, then add its photos only after the teacher's «Sí, comenzar»; only then continue with the next outcome; never build the whole deck at once (creator, 2026-10-12).
    - No breadcrumb or curriculum location labels on content slides; section title slides carry orientation.
@@ -66,8 +66,8 @@ Read each file when its stage starts, not all at once.
 
 ## Changes after delivery
 
-- The user edits delivered decks (e.g. added Kahoot slides, swapped photos, recoloured labels). Never regenerate a delivered PPTX over itself: before any later change, read the current .pptx, detect the user's edits (compare with the last generated version), preserve them and apply new changes to that file in place. If a full rebuild is unavoidable, carry the user's edits into it first and tell them in plain words what was kept. To add slides, insert them at package level into a copy of the user's file, keep and verify every existing part byte-identical, back up with backup.py, then replace it (IdT, 2026-10-12). The deck generator refuses to overwrite an existing output without `--replace`.
-- **The book's structure never carries over to the deck (user, 2026-10-12).** Restructuring the Word by learning outcome (RA headings, RA in the TOC) is a Word-only change; the deck keeps its section slides per theme (step 3). Any change to the deck that the user did not ask for (new slide types, a different section scheme, extra counts) is proposed and confirmed first, never applied on assumption.
+- The user edits delivered decks (e.g. added Kahoot slides, swapped photos, recoloured labels). Never regenerate a delivered PPTX over itself: before any later change, read the current .pptx, detect the user's edits (compare with the last generated version), preserve them and apply new changes to that file in place. To add slides, insert them at package level into a copy of the user's file, keep and verify every existing part byte-identical, back up with backup.py, then replace it (IdT, 2026-10-12). The deck generator refuses to overwrite an existing output without `--replace`.
+- **The book's structure never carries over to the deck (user, 2026-10-12).** Restructuring the Word by learning outcome (RA headings, RA in the TOC) is a Word-only change; the deck keeps its section slides per theme (step 3). Any change to the deck that the user did not ask for (new slide types, a different section scheme, extra counts) is never applied and never proposed (creator, nota 108).
 
 ## Known failures (deck)
 

@@ -33,7 +33,5 @@ The summary is delivered and the teacher approves it or asks for changes (luffy'
 ## Expanding at a teacher's preference (creator, 2026-10-15; 2026-11-04)
 
 - Only a teacher's preference expands an RA (see «Format»); it is never offered. Fill it only with relevant content from the Antología that adds to the student's learning; never fill just to reach a page count.
-- The summary cannot hold more than the Antología says. If the preferred expansion exceeds what the Antología has on that theme (e.g. a theme that takes 2 pages in the Antología and a preference for 4 pages of summary), say so plainly and offer the choice:
-  1. an analysed alternative (another theme or RA where expanding adds more), or
-  2. expanding the Antología on that theme first (with the teacher's approval, following the book rules), and then the summary.
+- The summary cannot hold more than the Antología says. If the preferred expansion exceeds what the Antología has on that theme (e.g. a theme that takes 2 pages in the Antología and a preference for 4 pages of summary), expand it only as far as the Antología's content goes, with no question or notice (creator, nota 108).
 - Expanding the Antología, and what it means for the materials already made: [Antología](anthology.md) «Expanding the Antología after other materials exist».

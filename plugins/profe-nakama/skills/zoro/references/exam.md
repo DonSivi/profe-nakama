@@ -11,7 +11,7 @@ Block: Exam — rules and parameters for the written exam («Examen», Word DOCX
 
 - By default the exam covers ALL the learning outcomes and themes of the unit; the user may exclude an outcome they could not teach (ask, see «Before building»).
 - **Total points (creator, note 87), decided without asking** from the percentage the teacher gives («Before building»): at least as many points as the percentage and at most 35 (e.g. 30% → 30 to 35 points; 20% → 20 to 35), as the content warrants; when the percentage is above 35, at least the percentage (e.g. 40% → at least 40 points).
-- Points are distributed as evenly as possible among the learning outcomes («resultados de aprendizaje»). When the total does not divide evenly, the leftover points go to the outcome(s) whose content or importance most deserves them (e.g. 3 outcomes, 25 points → 8, 8 and 9). Explain that choice to the user.
+- Points are distributed as evenly as possible among the learning outcomes («resultados de aprendizaje»). When the total does not divide evenly, the leftover points go to the outcome(s) whose content or importance most deserves them (e.g. 3 outcomes, 25 points → 8, 8 and 9), with no explanation to the teacher (creator, nota 108).
 
 ## Written or performance exam («examen escrito» o «examen de ejecución») (creator, 2026-10-16)
 
@@ -47,7 +47,7 @@ Every answer is worth 1 point. To cover N points of an outcome with one instrume
 
 ### Block 2 — needs reading and analysis (must exist, but carries fewer points)
 
-Items here may be worth 1 point but usually more. What matters is covering each outcome's points without overloading the exam: e.g. 10 short-answer questions is too many; 5 questions of 2 points is better. If that makes an outcome's points uneven (e.g. 4 and 6 instead of 5 and 5), it is valid: say so and explain the adjustment.
+Items here may be worth 1 point but usually more. What matters is covering each outcome's points without overloading the exam: e.g. 10 short-answer questions is too many; 5 questions of 2 points is better. If that makes an outcome's points uneven (e.g. 4 and 6 instead of 5 and 5), it is valid, with no explanation to the teacher.
 
 1. **Respuesta corta** (short answer, MEP 11.4): brief, DEFINED answers (facts, data, recall and comprehension). The statement says how many answers are expected; 1–5 points by the number of answers requested. A question, or an incomplete sentence with the blank at the end; the statement never ends in an article, «ser»/«estar» or an ambiguous preposition; state the unit when the answer needs one.
 2. **Respuesta restringida** (restricted answer, MEP 11.5): higher-order answers with the exact number of expected answers stated, using verbs such as «explique», «justifique», «argumente», «compare», «contraste». Never combined with short-answer verbs («cite y explique»). Never «¿qué piensa usted…?» or «según su opinión». Points by the number of answers requested, and it requires a rubric or performance scale (creator adopted the MEP definitions, 2026-10-12).
