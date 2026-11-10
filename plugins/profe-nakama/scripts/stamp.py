@@ -67,6 +67,22 @@ def read(path):
     return {key: props.get(name) for key, name in KEYS.items()}
 
 
+def version_key(v):
+    """«1.2.0» → (1, 2, 0); «Alfa» and «beta», the runs before the first stable version, come before every number."""
+    return {"alfa": (-2,), "beta": (-1,)}.get((v or "").lower()) or tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+
+def made_earlier(path):
+    """True when the document carries a stamp of a version earlier than this one: its specs (storyboard, slides) were
+    saved by that version, so the fields newer rules added may be missing (creator, nota 107.6). A document without a
+    stamp is not the plugin's, so False."""
+    try:
+        made = read(path)["version"]
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return False
+    return bool(made) and version_key(made) < version_key(plugin_version())
+
+
 def topic_id(path):
     """The topic id of the material folder holding the document (its own folder or an ancestor), or None."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))

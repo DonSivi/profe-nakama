@@ -20,7 +20,7 @@ A short version of the finished book: only the most important ideas of each lear
 
 ## Keeping it in step with the book
 
-The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `scripts/summary_docx.py --changes <book.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten and delivered again through luffy's delivery question (G3), with nothing else said (creator, 2026-11-04).
+The spec stores a fingerprint of every book theme it summarises (`fuente`). When the book changes, run `scripts/summary_docx.py --changes <book.md> <spec.json>`: it lists the themes whose book text changed, and only those RA summaries are reviewed and, if the change matters for the summary, rewritten and delivered again through luffy's delivery question (G3), with nothing else said (creator, 2026-11-04). A summary made before `fuente` existed has no fingerprints: `--changes` lists nothing for it and it is not touched until the teacher asks for a change (creator, nota 107: an earlier version is never a reason to redo work).
 
 ## Workflow
 

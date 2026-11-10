@@ -133,5 +133,89 @@ class ImagesStage(unittest.TestCase):
             e.use_design(background="FFFFFF", inverted=None)
 
 
+def restamp(path, version):
+    """Stamp the deck as made by `version` (an earlier one): the custom property part is rewritten in place."""
+    import shutil
+    import stamp
+    stamp.apply(path, "presentacion")
+    tmp = Path(str(path) + ".tmp")
+    with zipfile.ZipFile(path) as zi, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+        for info in zi.infolist():
+            data = zi.read(info.filename)
+            if info.filename == "docProps/custom.xml":
+                data = data.replace(f">{stamp.plugin_version()}<".encode(), f">{version}<".encode())
+            zo.writestr(info, data)
+    shutil.move(tmp, path)
+
+
+@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "measured with the macOS Arial files")
+class EarlierStoryboard(unittest.TestCase):
+    """Creator, nota 107.6: «no podemos por ningún motivo penalizar con tiempo y tokens (dinero) al usuario solo por pasar
+    de versión». A deck made with an earlier version is changed with its old storyboard as it is: a slide kept byte for
+    byte never has to build with today's rules, and a slide redone from the old storyboard builds without the fields
+    newer rules added («recursos», «ra»)."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
+                     body_bold_font="Arial", images=self.dir / "imagenes")
+        ends = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)]
+        closing = [dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
+        # The deck as the earlier version delivered it.
+        made = [dict(key=k, tipo="contenido", titulo=t, clics=0, auto="todo", ra=1, recursos=[])
+                for k, t in (("uno", "Primera idea"), ("dos", "Segunda idea"), ("tres", "Tercera idea"))]
+        title = lambda sl, c: sl.title(c["titulo"])
+        self.teacher = self.dir / "docente.pptx"
+        mg.build_all(ends + made + closing, {c["key"]: title for c in ends + made + closing}, 1, self.teacher)
+        restamp(self.teacher, "Alfa")
+        # Its storyboard, saved by the earlier version: no «recursos» nor «ra» on its content slides.
+        self.old = [dict(key=c["key"], tipo="contenido", titulo=c["titulo"], clics=0, auto="todo") for c in made]
+
+        def breaks_a_newer_rule(sl, c):
+            raise ValueError("resaltado F00: solo colores de la paleta del diseño")
+        self.builders = {"uno": breaks_a_newer_rule, "tres": breaks_a_newer_rule,
+                         "dos": lambda sl, c: (sl.title(c["titulo"]), e.photo(sl, sl.sh, "dos", 600, 150, 500, 400))}
+
+    def test_redo_rebuilds_only_the_named_slide_and_keeps_the_others_byte_for_byte(self):
+        out = self.dir / "ajustada.pptx"
+        mg.add(self.teacher, out, self.old, self.builders, redo={"dos"})
+        self.assertEqual([s for s in TITLES(out)], ["Portada", "Primera idea", "Segunda idea", "Tercera idea", "Muchas gracias"])
+        self.assertNotEqual(slide_xml(out, "Segunda idea"), slide_xml(self.teacher, "Segunda idea"))
+        self.assertIn(f'name="{e.PENDING}', slide_xml(out, "Segunda idea"))   # the frame its new builder adds
+        for title in ("Portada", "Primera idea", "Tercera idea", "Muchas gracias"):
+            self.assertEqual(slide_xml(out, title), slide_xml(self.teacher, title))
+
+    def test_adding_the_next_outcome_never_rebuilds_the_old_slides(self):
+        new = dict(key="cuatro", tipo="contenido", titulo="Cuarta idea", clics=0, auto="todo", ra=2, recursos=[])
+        out = self.dir / "siguiente.pptx"
+        mg.add(self.teacher, out, self.old + [new], {**self.builders, "cuatro": lambda sl, c: sl.title(c["titulo"])})
+        self.assertEqual(TITLES(out), ["Portada", "Primera idea", "Segunda idea", "Tercera idea", "Cuarta idea",
+                                       "Muchas gracias"])
+        for title in ("Primera idea", "Segunda idea", "Tercera idea"):
+            self.assertEqual(slide_xml(out, title), slide_xml(self.teacher, title))
+
+    def test_a_new_slide_still_needs_its_resources(self):
+        # Only what the earlier version made is given as good: a slide this version adds keeps today's rules.
+        new = dict(key="cuatro", tipo="contenido", titulo="Cuarta idea", clics=0, auto="todo")
+        with self.assertRaises(SystemExit) as ctx:
+            mg.add(self.teacher, self.dir / "x.pptx", self.old + [new],
+                   {**self.builders, "cuatro": lambda sl, c: sl.title(c["titulo"])})
+        self.assertIn("cuatro: falta «recursos»", str(ctx.exception))
+
+    def test_a_slide_redone_in_a_deck_of_this_version_still_needs_its_resources(self):
+        import stamp
+        current = self.dir / "actual.pptx"
+        current.write_bytes(self.teacher.read_bytes())
+        restamp(current, stamp.plugin_version())
+        with self.assertRaises(SystemExit) as ctx:
+            mg.add(current, self.dir / "y.pptx", self.old, self.builders, redo={"dos"})
+        self.assertIn("dos: falta «recursos»", str(ctx.exception))
+
+
+def TITLES(path):
+    with zipfile.ZipFile(path) as z:
+        return [s["title"] for s in mg.user_layout(z)]
+
+
 if __name__ == "__main__":
     unittest.main()

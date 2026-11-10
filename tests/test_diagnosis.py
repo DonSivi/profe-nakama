@@ -42,6 +42,20 @@ def diagnose(job):
     return json.loads(result.stdout), result.returncode
 
 
+def restamp(path, version):
+    """Rewrite the version property in place, as if an earlier version had made the document."""
+    import shutil
+    import zipfile
+    tmp = path.with_suffix(".tmp")
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w") as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename == "docProps/custom.xml":
+                data = data.replace(stamp.plugin_version().encode(), version)
+            zout.writestr(info, data)
+    shutil.move(tmp, path)
+
+
 def findings(report, category, name):
     cat = next(c for c in report["categorias"] if c["categoria"] == category)
     d = next(x for x in cat["documentos"] if Path(x["archivo"]).name == name)
@@ -111,20 +125,31 @@ class Diagnosis(unittest.TestCase):
     def test_document_not_marked_spanish_is_a_finding(self):
         self.assertIn("idioma", findings(self.report, "planeamiento", "Plan de práctica pedagógica.docx"))
 
-    def test_old_version_is_a_finding(self):
-        path = self.job / "cuestionarios" / "Cuestionario RA1.docx"
-        xml_path = path  # restamp with an older version by editing the property directly
-        import zipfile, shutil
-        tmp = path.with_suffix(".tmp")
-        with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w") as zout:
-            for info in zin.infolist():
-                data = zin.read(info.filename)
-                if info.filename == "docProps/custom.xml":
-                    data = data.replace(stamp.plugin_version().encode(), b"Alfa")   # made before the current version
-                zout.writestr(info, data)
-        shutil.move(tmp, xml_path)
-        report, _ = diagnose(self.job)
-        self.assertIn("version", findings(report, "cuestionarios", "Cuestionario RA1.docx"))
+    def test_old_version_is_information_not_a_finding(self):
+        # Creator, nota 108: «Nada de rehacer, nada de castigar. Lo viejo se aprobó en su momento»: a document made
+        # with an earlier version is reported apart, as information; it is not a finding and does not change the exit.
+        job = Path(tempfile.mkdtemp()) / UNIT
+        path = doc(job / "cuestionarios" / "Cuestionario RA1.docx", kind="cuestionario")
+        restamp(path, b"Alfa")   # made before the current version
+        report, code = diagnose(job)
+        cat = next(c for c in report["categorias"] if c["categoria"] == "cuestionarios")
+        entry = cat["documentos"][0]
+        self.assertEqual(entry["hallazgos"], [])
+        self.assertNotIn("version", findings(report, "cuestionarios", "Cuestionario RA1.docx"))
+        self.assertEqual(entry["version_anterior"], f"hecho con la versión Alfa; la actual es {stamp.plugin_version()}")
+        self.assertEqual(code, 0)
+        text = subprocess.run([sys.executable, str(SCRIPTS / "diagnosis.py"), str(job)], capture_output=True, text=True)
+        self.assertEqual(text.returncode, 0)
+        self.assertIn("Cuestionarios: todo bien", text.stdout)
+        self.assertIn("hecho con la versión Alfa", text.stdout)
+
+    def test_current_version_has_no_earlier_version_information(self):
+        job = Path(tempfile.mkdtemp()) / UNIT
+        doc(job / "cuestionarios" / "Cuestionario RA1.docx", kind="cuestionario")
+        report, code = diagnose(job)
+        entry = report["categorias"][0]["documentos"][0]
+        self.assertNotIn("version_anterior", entry)
+        self.assertEqual((entry["hallazgos"], code), ([], 0))
 
     def test_a_document_the_teacher_moved_to_another_folder_is_not_flagged(self):
         # Nota 106.3: the plugin delivers each document in its own folder, so another folder is the teacher's doing.

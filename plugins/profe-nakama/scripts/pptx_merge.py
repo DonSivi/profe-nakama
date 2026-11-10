@@ -16,6 +16,9 @@ Use from a job's deck script:
 redo=True replaces every slide of the sequence with its fresh build (the opening slides stay untouched); redo=<set of
 keys> replaces only those, e.g. pending_keys(...) in the images stage, once the photos are in the image folder.
 The deck keeps its version stamp: adding slides is an in-place change (luffy workflow «Version stamp»).
+A deck made with an earlier version is changed with its old storyboard as it is (creator, nota 107.6): a slide kept
+byte for byte never has to build with today's rules, and a slide of that deck redone from the old storyboard builds
+without the fields newer rules added («recursos», «ra»). The slides this version adds keep every rule.
 """
 import posixpath
 import re
@@ -37,33 +40,55 @@ def norm_title(t):
     return " ".join(t.split())
 
 
-def build_all(slides, builders, first_number, out_path):
+def build_one(deck, c, n, builders, earlier=False):
+    """Build one slide of the sequence into the draft deck; the refusal as «Diapositiva n (key): …», or None."""
+    Sl.earlier = earlier
+    try:
+        sl = Sl(deck, c, n)
+        builders[c["key"]](sl, c)
+        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
+        want = c.get("builds", c["clics"])
+        if auto != "todo" and len(sl.steps) != want:
+            return f"Diapositiva {n} ({c['key']}): {len(sl.steps)} pasos construidos, se esperaban {want}"
+        sl.finalize(auto)   # the engine's refusals while it finalizes (eanim, erec), never a traceback
+        clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
+        exp = 0 if auto == "todo" else want - auto - c.get("tras", 0)
+        if clicks != exp:
+            return f"Diapositiva {n} ({c['key']}): {clicks} clics, se esperaban {exp}"
+        return None
+    except ValueError as exc:
+        return f"Diapositiva {n} ({c['key']}): {exc}"
+    finally:
+        Sl.earlier = False
+
+
+def build_all(slides, builders, first_number, out_path, kept=(), earlier=()):
     """Build the whole new sequence into a draft; first_number is the final position of its first slide, so credits and
-    checks use the real numbering."""
+    checks use the real numbering.
+
+    kept: keys of the slides the merge keeps byte for byte from the teacher's deck. Their draft slide is never used, so
+    one that no longer builds with today's rules (a storyboard saved by an earlier version) leaves a blank slide in the
+    draft instead of stopping (creator, nota 107.6: «no podemos por ningún motivo penalizar con tiempo y tokens (dinero)
+    al usuario solo por pasar de versión»). earlier: keys of the slides an earlier version made, rebuilt from its old
+    storyboard: the fields newer rules added are given as good (Sl.earlier)."""
     deck = Deck()
     errors = []
     for i, c in enumerate(slides):
         n = first_number + i
-        sl = Sl(deck, c, n)
+        before = len(deck.prs.slides)
         try:
-            builders[c["key"]](sl, c)
-        except ValueError as exc:
-            errors.append(f"Diapositiva {n} ({c['key']}): {exc}")
+            problem = build_one(deck, c, n, builders, earlier=c["key"] in earlier)
+        except Exception:   # a kept slide's builder or fields the deck script no longer has: its slide is never used
+            if c["key"] not in kept:
+                raise
+            problem = "kept"
+        if problem and c["key"] in kept:
+            Sl._restore()
+            if len(deck.prs.slides) == before:   # it stopped before its slide existed: the draft keeps the numbering
+                deck.new_slide()
             continue
-        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
-        want = c.get("builds", c["clics"])
-        if auto != "todo" and len(sl.steps) != want:
-            errors.append(f"Diapositiva {n} ({c['key']}): {len(sl.steps)} pasos construidos, se esperaban {want}")
-            continue
-        try:
-            sl.finalize(auto)   # the engine's refusals while it finalizes (eanim, erec), never a traceback
-        except ValueError as exc:
-            errors.append(f"Diapositiva {n} ({c['key']}): {exc}")
-            continue
-        clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
-        exp = 0 if auto == "todo" else want - auto - c.get("tras", 0)
-        if clicks != exp:
-            errors.append(f"Diapositiva {n} ({c['key']}): {clicks} clics, se esperaban {exp}")
+        if problem:
+            errors.append(problem)
     if errors:
         # way-out: esteps, efield, einvf, ebg, ecycle, ehl, emark, einv, eanim, erec, etitle, efill
         raise SystemExit("\n".join(errors))
@@ -281,6 +306,9 @@ def add(user_path, out_path, slides, builders, draft=None, redo=False):
     """Build the sequence into `draft` and merge it into a copy of the teacher's deck; returns the merge report and
     the draft deck (its .images feed the credits)."""
     draft = draft or str(Path(out_path).with_suffix("")) + "-borrador.pptx"
-    prefix, _, _, _, _ = plan(user_path, slides)
-    deck = build_all(slides, builders, len(prefix) + 1, draft)
+    prefix, existing, _, _, _ = plan(user_path, slides)
+    redone = set(existing) if redo is True else set(redo or ()) & set(existing)
+    import stamp
+    earlier = set(existing) if stamp.made_earlier(user_path) else set()
+    deck = build_all(slides, builders, len(prefix) + 1, draft, kept=set(existing) - redone, earlier=earlier)
     return merge(user_path, draft, out_path, slides, rebuild=redo), deck

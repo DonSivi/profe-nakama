@@ -61,6 +61,8 @@ Only the general flow of a job; each document type's rules live in its own block
 
 ## 4b. Changing delivered documents
 
+A document made with an earlier version is changed the same way: small changes in place, never rebuilt from its saved spec, whatever the version (creator, nota 108).
+
 - Generate each document from scratch exactly once (version 1).
 - After delivery, every change is made IN PLACE on a copy of the user's file, touching only what was asked; never rebuild it. This keeps the user's own edits and the table of contents Word computed. Copy the delivered file to `drafts/`, edit the copy, and deliver it back with `deliver.py … --replace`, which first runs `scripts/backup.py save <file>`: it keeps ONE copy of the previous version in `~/.profe-nakama/backups/`, replacing the last one, so disk use never grows; «vuelva a como estaba» → `backup.py restore <file>`.
 - The book's version-1 table of contents and when the user updates it: see [book](../../robin/references/anthology.md) «Table of contents».

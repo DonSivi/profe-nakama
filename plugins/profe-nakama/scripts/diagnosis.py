@@ -4,7 +4,6 @@ Usage: pn diagnosis.py <material folder> [--fonts <deck fonts>] [--out-of-scope 
 
 Checks, per document:
 - paquete: the file has two parts with the same name (a broken package Word may repair or misread);
-- version: the plugin version stamp (stamp.py) is older than the current one;
 - idioma: some element is not marked as Spanish (language.py);
 - paginas: the page checks of written documents fail (check_pages.py; not for the plan, whose rows may split);
 - contenido: the text rules fail (content_checks.py: geographic names, AI-pattern case names, rubric levels and wording,
@@ -18,6 +17,10 @@ the teacher's and gets no finding at all (listed with «del_docente» in --json)
 the units the plugin made (ownership.py, written by deliver.py), only those paragraphs or slides are reviewed, and the
 deck-wide rules count only those slides; a stamped document without a record (made before it existed) is reviewed
 whole.
+A document made with an earlier version (its stamp, stamp.py, is older than the current one) is information, never a
+finding (creator, nota 108: «Nada de rehacer, nada de castigar. Lo viejo se aprobó en su momento»): it goes apart, in
+the document's «version_anterior» (JSON) and in a line marked «información» (text), adds nothing to the findings and
+does not change the exit code. Whatever the new version's checks find in it is reported as for any document.
 Per category: «carpeta» when the folder name is not the lower-case name the rules use.
 Out of place: folders that are not deliverable folders, files no rule names inside them, and anything at the top of the
 topic's hidden folder that no rule names (catalog.extras; creator, 2026-10-25).
@@ -61,9 +64,7 @@ def plain(text):
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
 
 
-def version_tuple(v):
-    """«1.2.0» → (1, 2, 0); «Alfa» and «beta», the runs before the first stable version, come before every number."""
-    return {"alfa": (-2,), "beta": (-1,)}.get((v or "").lower()) or tuple(int(x) for x in re.findall(r"\d+", v or ""))
+version_tuple = stamp.version_key   # «1.2.0» → (1, 2, 0); «Alfa» and «beta» come before every number
 
 
 def teachers(path):
@@ -72,6 +73,17 @@ def teachers(path):
         return not stamp.read(path)["version"]
     except Exception:   # not a package the stamp can be read from: nothing the plugin made
         return True
+
+
+def earlier_version(path):
+    """«hecho con la versión X; la actual es Y» for a stamped document made with an earlier version, else None:
+    information for the teacher, never a finding (nota 108)."""
+    if teachers(path):
+        return None
+    made, current = stamp.read(path)["version"], stamp.plugin_version()
+    if version_tuple(made) < version_tuple(current):
+        return f"hecho con la versión {made}; la actual es {current}"
+    return None
 
 
 def document_findings(path, category, unit, opts):
@@ -83,13 +95,9 @@ def document_findings(path, category, unit, opts):
     repeated = sorted({n for n in names if names.count(n) > 1})
     if repeated:
         out.append({"tipo": "paquete", "detalle": "el archivo tiene partes repetidas: " + ", ".join(repeated)})
-    seal = stamp.read(path)
     scope = ownership.read_record(path)   # None: made before the record, reviewed whole
     # A document in another category's folder was moved by the teacher (the plugin delivers each in its own): never
     # flagged (nota 106.3).
-    current = stamp.plugin_version()
-    if version_tuple(seal["version"]) < version_tuple(current):
-        out.append({"tipo": "version", "detalle": f"hecho con la versión {seal['version']}; la actual es {current}"})
     bad = language.foreign(path, scope)
     if bad:
         out.append({"tipo": "idioma", "detalle": "elementos no marcados en español: " + ", ".join(f"{k} ({v})" for k, v in bad.items())})
@@ -190,6 +198,9 @@ def diagnose(job, opts):
                          "hallazgos": document_findings(path, cat, unit, opts)}
                 if teachers(path):
                     entry["del_docente"] = True
+                older = earlier_version(path)
+                if older:
+                    entry["version_anterior"] = older   # information, not counted (nota 108)
                 docs.append(entry)
         report["categorias"].append({"categoria": cat, "hallazgos": cat_findings, "documentos": docs})
     # Folders and files of the teacher in the material folder are never listed (nota 106.3); only what profe-nakama
@@ -219,6 +230,9 @@ def text_report(report):
         for d in cat["documentos"]:
             for h in d["hallazgos"]:
                 lines.append(f"  - {Path(d['archivo']).name} [{h['tipo']}] {h['detalle']}")
+        for d in cat["documentos"]:
+            if d.get("version_anterior"):   # information, never a finding (nota 108)
+                lines.append(f"  · {Path(d['archivo']).name} (información): {d['version_anterior']}")
     for h in report.get("fuera_de_lugar", []):
         lines.append(f"\nFuera de lugar: {h['detalle']}")
     return "\n".join(lines)

@@ -753,6 +753,9 @@ class Sl:
     """Una diapositiva: formas, título, grupos de clic."""
 
     _saved = None    # the design tokens an inverted slide replaced, until its finalize (or the next slide)
+    # True while a slide made by an earlier version is rebuilt from its old storyboard (pptx_merge.add): the fields newer
+    # rules added («recursos», «ra») may be missing and are given as good (creator, nota 107.6).
+    earlier = False
 
     def __init__(self, deck, spec, n):
         self.deck, self.spec, self.n = deck, spec, n
@@ -919,18 +922,20 @@ class Sl:
         """Writes the slide's declared resources (spec «recursos») where the deck checks read them: the slide's
         internal name, which the teacher never sees. A content slide must declare them; cards and chips name their
         design («tarjetas:invertida», «chips:contorno»), and «candidato» marks content that could have gone in chips.
-        The learning outcome («ra:N») and an inverted background («fondo:invertido») go first."""
+        The learning outcome («ra:N») and an inverted background («fondo:invertido») go first. A slide of an earlier
+        version's storyboard (Sl.earlier) records what it has and needs neither field: the deck checks skip a slide
+        without them, as they skip the teacher's."""
         res = self.spec.get("recursos")
         content = self.spec["tipo"] == "contenido"
         if res is None:
-            if content:
+            if content and not Sl.earlier:
                 # way-out: erec
                 raise ValueError(f"{self.spec['key']}: falta «recursos» (los recursos que usa la diapositiva)")
             return
-        if content and not self.spec.get("ra"):
+        if content and not self.spec.get("ra") and not Sl.earlier:
             # way-out: erec
             raise ValueError(f"{self.spec['key']}: falta «ra» (el número del resultado de aprendizaje)")
-        res = ([f"ra:{self.spec['ra']}"] if content else []) + \
+        res = ([f"ra:{self.spec['ra']}"] if content and self.spec.get("ra") else []) + \
             (["fondo:invertido"] if self.spec.get("fondo") == "invertido" else []) + [r.strip().lower() for r in res]
         bare = [r for r in res if r in ("tarjetas", "chips")]
         if bare:
