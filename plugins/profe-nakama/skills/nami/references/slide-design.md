@@ -87,7 +87,7 @@ Each point below was sent back by the creator; `scripts/pptx_checks.py` checks t
 - Attach the percent sign to the value with no space and at a smaller scale than the number when the number is a display figure: «20%», never «20 %» with a gap (creator: «94%», never «94 %», in every document). Apply it everywhere in the deck.
 - A large standalone figure (e.g. a reading on a device screen) is perfectly centered in its container while it is the only content; supporting labels appear below it later.
 - Chart tags and captions say what the chart represents (e.g. «Nivel del tanque durante el día», «Consumo por hora»), not «Datos ilustrativos»; the fictional nature is already obvious in a teaching example.
-- Native charts do not inherit the deck fonts: explicitly set axes, tick labels, titles, data labels and legend to the deck's body font, and set the theme's major/minor fonts to the deck fonts so nothing falls back to Calibri or Aptos. Verify in the PowerPoint export.
+- Native charts do not inherit the deck fonts: explicitly set axes, tick labels, titles, data labels and legend to the deck's body font, and set the theme's major/minor fonts to the deck fonts so nothing falls back to Calibri or Aptos. Check it by reading the saved file with python-pptx, never opening PowerPoint (nami SKILL.md; creator, nota 127).
 - Set the proofing language of every text run to Spanish (es-CR) so PowerPoint does not underline correct words; never style plain text as a hyperlink.
 
 ## 8. Image quality

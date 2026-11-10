@@ -98,4 +98,4 @@ The user approved this way of building a theme ("mejoró muchísimo"); reuse it:
 
 ## Data and charts
 
-The bundled data-storytelling skill (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/data-storytelling-slides/`) is used only for real data or useful comparisons. Borrow evidence-first charts and annotations only when they fit. Its quantified titles, compulsory hero visuals, short body-text caps, business story and per-slide approval loop are not CTP requirements; a complete unit deck may be built in one job. Cite real quantitative sources and verify arithmetic; never invent numbers merely to justify a chart.
+The bundled data-storytelling skill (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/data-storytelling-slides/`) is used only for real data or useful comparisons. Borrow evidence-first charts and annotations only when they fit. Its quantified titles, compulsory hero visuals, short body-text caps, business story and per-slide approval loop are not CTP requirements. Cite real quantitative sources and verify arithmetic; never invent numbers merely to justify a chart.
