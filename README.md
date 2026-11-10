@@ -232,6 +232,9 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 **Todas las tablas**
 - Todas las celdas, títulos incluidos, van con alineación vertical al centro.
 
+**Todos los documentos de Word**
+- El comienzo de un párrafo (una o dos líneas) nunca queda solo al pie de una página mientras el resto del párrafo pasa a la siguiente con su tabla o figura.
+
 **Prácticas, proyecto y examen**
 - Hasta **3 partes**, con una sola consigna por parte salvo que haga falta más.
 - El caso ocupa **al menos 4 líneas**, y cada pregunta escrita tiene **al menos 2 líneas** para responder.

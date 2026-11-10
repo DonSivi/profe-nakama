@@ -8,6 +8,8 @@ Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
 - A block (question + its list/table, kept together) that jumps to the next page must not leave
   a gap larger than 15% of the page at the bottom of the previous one.
 - No page starts with an empty line.
+- One or two lines that start a paragraph never stay alone at the foot of a page while the lead-in of a component that
+  continues them (same style, alignment and indents) moves to the next page (nota 13: «Las fases» alone at the foot).
 - No page of the practice itself may hold less than 20% content. The rubric and answer pages are
   exempt from that minimum; the rubric fits on ONE page, the answers take the pages they need.
 Short-answer questions are independent paragraphs: they may continue on the next page.
@@ -147,7 +149,9 @@ def units(doc, width):
                 # A short closing paragraph keeps its space after, which (like any last space after) may cross the
                 # foot of the page (calibrated on Word, 2026-10-20: figure + caption).
                 tail = pt(resolve(p, "space_after")); head += tail
-            out.append(("block", chain_h + head, label.strip() or p.text[:50], has_table, chain[0]._p, chain_sb, tail, True)); chain, chain_h, label = [], 0.0, ""
+            # The closing paragraph, when it is one or two lines (it may be left alone at the foot: see `lone`).
+            out.append(("block", chain_h + head, label.strip() or p.text[:50], has_table, chain[0]._p, chain_sb, tail, True,
+                        p._p if len(lines) <= 2 else None)); chain, chain_h, label = [], 0.0, ""
             if rest:
                 rest[-1] += pt(resolve(p, "space_after"))
                 out.append(("lines", rest, p.text[:50], 0.0, "free" if resolve(p, "widow_control") is False else "rest", pt(resolve(p, "space_after"))))
@@ -160,6 +164,18 @@ def units(doc, width):
     if chain:
         out.append(("block", chain_h, label, has_table, chain[0]._p, chain_sb))
     return out
+
+
+def _same_format(a, b, doc):
+    """Whether two paragraphs look like one paragraph cut in two: same style, alignment and indents. The last option of
+    a question (indented) and the next numbered question (justified) are two items, not a start and its continuation."""
+    from docx.text.paragraph import Paragraph
+    if a is None or b is None or a.tag != qn("w:p") or b.tag != qn("w:p"):
+        return False
+    pa, pb = Paragraph(a, doc), Paragraph(b, doc)
+    fa, fb = pa.paragraph_format, pb.paragraph_format
+    return (pa.style.name, pa.alignment, fa.left_indent, fa.first_line_indent) == \
+        (pb.style.name, pb.alignment, fb.left_indent, fb.first_line_indent)
 
 
 LAST_DOC = None
@@ -222,6 +238,9 @@ def check(path, document=None, scope=None):
 
 
     page_text, empty_from = False, None   # whether the page holds visible text; where trailing empty paragraphs began
+    # The last paragraph of one or two lines that ends where the page has reached (page, element, text): if the block
+    # after it is opened by a lead-in and jumps to the next page, that short start stays alone at the foot (nota 13).
+    lone = None
     for u in units(doc, width):
         if u[0] == "break" and u[1] == "hard" and fills is not None:
             # A page break after a full page: the empty paragraphs before it (and the paragraph that carries the
@@ -233,7 +252,7 @@ def check(path, document=None, scope=None):
                                 f"({empty_from / height:.0%}): Word puede pasarlos a otra página y dejar una página en blanco antes de "
                                 f"«{u[2] or 'la sección siguiente'}»")
         if u[0] == "break":
-            page_text, empty_from = False, None
+            page_text, empty_from, lone = False, None, None
             # «Page break before» on a heading: the rest of the page must not be a big gap (an outcome
             # may leave up to 25%; «Fuentes», the rubric and answer sections may start anywhere).
             if u[1] == "before" and y > 0 and len(fills) >= 2:
@@ -266,7 +285,7 @@ def check(path, document=None, scope=None):
                 flag({len(fills) + 1}, (), f"página {len(fills) + 1}: empieza con una línea vacía")
             sb = u[3] if len(u) > 3 else 0.0
             kind = u[4] if len(u) > 4 else "par"
-            hs = list(u[1]); k = 0; dropped = False
+            hs = list(u[1]); k = 0; dropped = False; first_page = None
             while k < len(hs):
                 if y == 0 and k == 0 and not dropped and not top_kept:
                     hs[0] -= sb; dropped = True   # Word drops the space before a paragraph that starts a page
@@ -280,6 +299,7 @@ def check(path, document=None, scope=None):
                 left = len(hs) - k
                 if m >= left:
                     if k == 0:
+                        first_page = len(fills) + 1
                         POS.append((len(fills) + 1, y, u[2]))
                         if len(u) > 6: STARTS.append((len(fills) + 1, y, u[6]))
                     y = acc; k = len(hs); blank_tail = sa_last + 2.1; break
@@ -322,6 +342,7 @@ def check(path, document=None, scope=None):
                 if m == 0 and y == 0:
                     m = 1   # a line taller than the page still has to go somewhere
                 if k == 0 and m >= 1:
+                    first_page = len(fills) + 1
                     POS.append((len(fills) + 1, y, u[2]))   # where the first line really lands
                     if len(u) > 6: STARTS.append((len(fills) + 1, y, u[6]))
                 y += sum(hs[k:k + m]); k += m
@@ -333,6 +354,9 @@ def check(path, document=None, scope=None):
             POS.append((len(fills) + 1, y, "fin: " + u[2]))
             if u[2].strip():
                 page_text = True
+                whole = first_page == len(fills) + 1 and y > 0
+                lone = (len(fills) + 1, u[6], u[2].strip()) if kind in ("par", "free") and len(u[1]) <= 2 and whole \
+                    and len(u) > 6 and not u[2].startswith("Figura") else None
         else:
             _, h, label, has_table = u[:4]
             if h > height:
@@ -352,6 +376,12 @@ def check(path, document=None, scope=None):
             tail = u[6] if len(u) > 6 else 0.0
             # A block that ends in a line of text fits like any text line: its glyphs may cross the margin by LINE_TOL.
             tol = LINE_TOL if len(u) > 7 and u[7] else 0.0
+            if y + h - tail - tol > height and y > 0 and leads and lone and lone[0] == len(fills) + 1 \
+                    and _same_format(lone[1], first_el, doc):
+                # Nota 13 (Beta 2026-11-02, «Las fases» alone at the foot of page 20): the short start of a paragraph
+                # stays at the foot while its continuation, the lead-in of a component, moves to the next page.
+                flag({lone[0]}, (lone[1], first_el), f"página {lone[0]}: «{lone[2][:40]}» queda solo al pie de la página, "
+                     f"separado de «{label[:40]}», que sigue en la página siguiente")
             if y + h - tail - tol > height and y > 0:
                 gap = (height - y + blank_tail) / height   # the blank the reader sees
                 limit = limit_here   # an outcome may start a page with < 25% left; a lead-in block up to 16%
@@ -364,6 +394,9 @@ def check(path, document=None, scope=None):
             POS.append((len(fills) + 1, y, label))
             if len(u) > 4 and u[4] is not None: STARTS.append((len(fills) + 1, y, getattr(u[4], "_p", u[4])))
             y += h; blank_tail = 0.0; page_text = True
+            closing = u[8] if len(u) > 8 else None
+            lone = (len(fills) + 1, closing, "".join(t.text or "" for t in closing.iter(qn("w:t"))).strip()) \
+                if closing is not None else None
     # Air around objects: a table or a picture never sits glued to the text above or below it.
     from docx.text.paragraph import Paragraph as _P
     def _txt(el): return "".join(x.text or "" for x in el.iter(qn("w:t"))).strip()

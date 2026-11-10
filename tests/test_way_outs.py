@@ -147,6 +147,47 @@ class WordPages(unittest.TestCase):
         self.assertTrue(any("pasa entero a la página siguiente" in p for p in problems(doc(0))))
         self.assertEqual(problems(doc(15)), [])   # real text before it: the block moves whole and fills nothing
 
+    def test_lonestart_way_out(self):
+        """Nota 13: one or two lines that start a paragraph stay alone at the foot of a page while their continuation (the
+        lead-in of a component) moves with it to the next page. Way out: keep the short start with its continuation."""
+        def doc(kept, heading=False):
+            d = Document()
+            lines_of(d, 22 if heading else 24, 24)
+            if heading:
+                exact(d.add_paragraph("relleno"), 26)   # the heading travels too: the gap it leaves stays under 15%
+                h = exact(d.add_paragraph("Las fases"), 24)
+                h.paragraph_format.keep_with_next = h.paragraph_format.keep_together = True
+            head = exact(d.add_paragraph("Las fases del proceso."), 24)
+            head.paragraph_format.keep_with_next = head.paragraph_format.keep_together = kept
+            for k, text in enumerate(("El proceso tiene estas fases:", "Fase 1", "Fase 2", "Fase 3")):
+                p = exact(d.add_paragraph(text), 24)
+                p.paragraph_format.keep_with_next = k < 3
+                p.paragraph_format.keep_together = True
+            return d
+        for heading in (False, True):
+            found = [p for p in problems(doc(False, heading)) if "queda solo al pie" in p]
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("«Las fases del proceso.»", found[0])
+            self.assertEqual(problems(doc(True, heading)), [])   # kept with its continuation: it moves along
+
+    def test_a_short_paragraph_that_does_not_continue_in_the_next_block_is_not_a_lone_start(self):
+        """Not a start and its continuation: a block without a lead-in, or the last (indented) option of a question
+        before the next numbered question (release check, 2026-11-10: the exams' «(     ) Tradición.»)."""
+        def doc(lead_in, option):
+            d = Document()
+            lines_of(d, 24, 24)
+            short = exact(d.add_paragraph("(     ) Tradición." if option else "Fin del tema anterior."), 24)
+            if option:
+                short.paragraph_format.left_indent = Inches(0.35)
+            for k in range(4):
+                p = exact(d.add_paragraph("3. Elemento de un proyecto:" if k == 0 and lead_in else f"Bloque {k}"), 24)
+                p.paragraph_format.keep_with_next = k < 3
+                p.paragraph_format.keep_together = True
+            return d
+        self.assertFalse(any("queda solo al pie" in p for p in problems(doc(False, False))))
+        self.assertFalse(any("queda solo al pie" in p for p in problems(doc(True, True))))
+        self.assertTrue(any("queda solo al pie" in p for p in problems(doc(True, False))))   # same format: it is one
+
     def test_glued_way_out(self):
         def doc(after):
             d = Document()
