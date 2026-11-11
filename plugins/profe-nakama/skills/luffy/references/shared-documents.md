@@ -95,7 +95,7 @@ These rules come from the creator's review of a complete unit; each broken one w
   - a family by its surname: «La casa de los Mora»;
   - redundant qualifiers: «de barrio», «pequeño», «grande», «familiar»; the size is said only when it matters to the case;
   - an individualised household: «Una familia con abuelos y nietos», «Una casa de estudiantes universitarios». No individualised cases: they are concrete («que sean casos concretos»); if the case is a home, it is «Una casa».
-  - Costa Rican words: «Salón de belleza», never «Sala de belleza»; when unsure how a place is called in Costa Rica, ask.
+  - Costa Rican words: «Salón de belleza», never «Sala de belleza»; when unsure how a place is called in Costa Rica, use the name the study program uses, or else the most common one in Costa Rica; never ask (creator, nota 130).
 - **Percentages without a space:** «94%», «25%», never «94 %» (creator's rule; it overrides any older rule that asked for the space).
 - **No Markdown marks in a finished document:** no visible asterisks («*modulador*»), backticks («`ipconfig`»), «#» headings or «[texto](enlace)»; emphasis is real bold or italic, commands go in the code component or in plain text.
 - **Figures are numbered 1, 2, 3… without gaps or repeats**; renumber them after removing or moving one.
@@ -104,4 +104,4 @@ These rules come from the creator's review of a complete unit; each broken one w
 
 ## Never assume (creator, 2026-10-20)
 
-«Las reglas no se rompen nunca y vos nunca asumas nada, siempre debes preguntarme si tienes duda.» Never take a size, a count, a format or a name from another job or another document (e.g. copying the slide count of an earlier deck): apply the rule of this document, and when a rule does not settle a case, ask the teacher one question and wait.
+Never take a size, a count, a format or a name from another job or another document (e.g. copying the slide count of an earlier deck): apply the rule of this document. When a rule does not settle a case, never ask the teacher a question of your own (creator, notas 106.2, 108 and 130): go on with the closest written rule, by its most literal reading, and send the notice to the creator («texto propio», luffy «Closing every turn») so the case gets its approved text later.

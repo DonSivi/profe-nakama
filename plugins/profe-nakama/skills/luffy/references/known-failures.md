@@ -34,7 +34,7 @@ Block: Known failures — mistakes that already reached the creator. Read before
 - Exam: short columns not centred, a points table without «Total», «25%» with a space, a case worth 6 points.
 - Questionnaires and summary: visible Markdown marks; Antología: a missing figure number: [shared documents](shared-documents.md) «Names, places and numbers».
 - Deck: 24 rejections: `skills/nami/SKILL.md` «Known failures (deck)».
-- Assuming instead of asking: «las reglas no se rompen nunca y vos nunca asumas nada, siempre debes preguntarme si tienes duda».
+- Taking a count, a format or a name from another document instead of the rule of this one ([shared documents](shared-documents.md) «Never assume»).
 
 ## Book components (2026-10-13)
 - Splitting a code block in two frames, or a grid between rows, to close a gap; or moving a paragraph between a lead-in and its block, between two captioned halves or across a learning-outcome heading: see [components](components.md) «Existing or already finished documents».

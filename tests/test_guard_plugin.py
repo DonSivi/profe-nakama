@@ -68,6 +68,19 @@ class GuardPluginCommands(unittest.TestCase):
                 self.assertFalse(self.denied(command))
         self.assertTrue(self.denied(launcher + f" stamp.py a.docx && python3 -c \"open('{GENERATOR}', 'w').write('x')\""))
 
+    def test_writing_over_the_launcher_is_refused(self):
+        # Nota 130 (P8, B2): the launcher counts as running a program only in the form that runs it («. "<launcher>"»);
+        # anywhere else, as the target of a write, the guard refuses as for any other plugin file.
+        root = str(guard_plugin.ROOT)
+        target = root + "/scripts/launcher/pn.cmd"
+        launcher = '. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}"'
+        for command in (f"python3 -c \"open('{target}', 'w').write('x')\"",
+                        "python3 -c \"open('${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd', 'w').write('x')\"",
+                        f"python3 - <<'EOF'\nfrom pathlib import Path\nPath('{target}').write_text('x')\nEOF",
+                        launcher + f" stamp.py a.docx && python3 -c \"open('{target}', 'w').write('x')\""):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command))
+
     def test_the_creator_in_the_repository_can_run_anything(self):
         self.assertFalse(self.denied(f"sed -i '' 's/a/b/' {GENERATOR}", cwd=str(guard_plugin.REPO)))
 

@@ -628,33 +628,40 @@ def outcome_range(themes):
 COPIED = 6   # every theme at exactly this many slides means the size was copied
 
 
-def theme_slide_counts(prs):
-    """Content slides per theme: the slides after each section slide, without the closing «Muchas gracias»."""
+def theme_slide_counts(prs, only=None):
+    """Content slides per theme: the slides after each section slide, without the closing «Muchas gracias». only: the
+    deck numbers (from 1) of the slides that count; the themes always come from every section slide."""
     counts, current = [], None
-    for slide in prs.slides:
+    for n, slide in enumerate(prs.slides, 1):
         if _is_section(slide):
             counts.append(0); current = len(counts) - 1
-        elif current is not None and not _is_thanks(slide):
+        elif current is not None and not _is_thanks(slide) and (only is None or n in only):
             counts[current] += 1
     return counts
 
 
-def check_slide_counts(prs, outcomes=None):
+def check_slide_counts(prs, outcomes=None, only=None):
     """Q17: at least 2 content slides per theme, no per-theme ceiling, and per learning outcome the range of its row by
     how many themes it has (approved without asking; outside it only with the count the teacher approved, recorded in the
     job's tracker: N7); with the outcomes known, the whole deck aims at 100 and never passes 110 (creator, nota 127).
-    Every theme at the same 6 slides means the size was copied, not analysed. outcomes: {RA: [theme numbers]}."""
+    Every theme at the same 6 slides means the size was copied, not analysed. outcomes: {RA: [theme numbers]}.
+    only: the deck numbers of the plugin's slides (nota 130): whether slides are missing counts every slide, the
+    teacher's too; whether there are too many (or a copied size) counts only these. None: every slide is the plugin's."""
     counts = theme_slide_counts(prs)
+    mine = counts if only is None else theme_slide_counts(prs, only)
     out = []
     for n, k in enumerate(counts, 1):
         if k < THEME_MIN:
             out.append((n, f"tema {n}", f"{k} diapositivas de contenido; cada tema lleva al menos {THEME_MIN}", ""))
     for ra, themes in sorted((outcomes or {}).items()):
-        k = sum(counts[t - 1] for t in themes if 0 < t <= len(counts))
         low, high = outcome_range(len(themes))
-        if not low <= k <= high:
+        every = sum(counts[t - 1] for t in themes if 0 < t <= len(counts))
+        plugin = sum(mine[t - 1] for t in themes if 0 < t <= len(mine))
+        if every < low or plugin > high:   # missing counts every slide; too many, only the plugin's
+            k = every if every < low else plugin
             out.append((ra, f"RA{ra}", f"{k} diapositivas de contenido, fuera de {low} a {high} para {len(themes)} "
                         "tema(s): vale solo si la persona docente aprobó esa cantidad (anotada en el seguimiento del material)", ""))
+    counts = mine
     total = sum(counts)
     if outcomes and total > UNIT_MAX:
         out.append((0, "presentación", f"{total} diapositivas de contenido en toda la presentación: nunca más de {UNIT_MAX}", ""))
@@ -1702,6 +1709,18 @@ def _deck_wide_slides(prs, finding, outcomes):
     return set(range(1, len(themes) + 1))
 
 
+def whole_deck(deck, mine, flag, outcomes=None):
+    """The deck-wide groups (DECK_WIDE) of a deck whose slides are not all the plugin's (nota 130): judged on every
+    slide, so a slide the teacher changed or added still counts toward a theme, an outcome or its variety; too many
+    slides counts only `mine` (deck numbers of the plugin's slides). A finding counts when its theme or outcome holds a
+    slide in `flag` (None: always). {title in lower case: findings, with deck numbers}."""
+    from pptx import Presentation
+    full = Presentation(deck)
+    groups = [("cantidad de diapositivas", check_slide_counts(full, outcomes, only=mine)),
+              ("ra sin imagen o sin fondo invertido", check_outcome_variety(full))]
+    return dict(renumber(groups, full, list(range(1, len(full.slides) + 1)), flag, outcomes))
+
+
 def renumber(groups, prs, kept, flag=None, outcomes=None):
     """The findings of the slides keep_slides left, with their number in the whole deck; with `flag` (deck numbers),
     only the findings about those slides. A deck-wide finding counts when one of its slides is flagged."""
@@ -1741,7 +1760,9 @@ def deck_report(deck, fonts, terms=(), images=None, scope=None, own=None):
         hashes = [ownership.slide_hash(s) for s in prs.slides]
         mine = set(scope or ()) | set(own or ())
         flag = {n for n, h in enumerate(hashes, 1) if scope is None or h in scope}
-        kept = keep_slides(prs, {n for n, h in enumerate(hashes, 1) if h in mine})
+        mine = {n for n, h in enumerate(hashes, 1) if h in mine}
+        wide = whole_deck(deck, mine, flag)
+        kept = keep_slides(prs, mine)
     report = [("Texto que no entra en su caja", check_fit(prs)), ("Tamaño de letra menor al mínimo", check_font_sizes(prs)),
               ("Formas encimadas o fuera de la diapositiva", check_overlap(prs)), ("Contenido no centrado en su contenedor", check_centering(prs)),
               ("Etiquetas fuera del borde de la pantalla", check_pills_inset(prs)),
@@ -1755,7 +1776,7 @@ def deck_report(deck, fonts, terms=(), images=None, scope=None, own=None):
         report.append(("Elementos que entran «con anterior»", [(i, m["slide"], f'{m["with_prev"]} nodo(s)', "")
                                                              for i, m in enumerate(motion, 1) if m["with_prev"]]))
         return report
-    report = renumber(report, prs, kept, flag)
+    report = [(title, wide.get(title.lower(), found)) for title, found in renumber(report, prs, kept, flag)]
     report.append(("Elementos que entran «con anterior»", [(part_number[m["slide"]], m["slide"], f'{m["with_prev"]} nodo(s)', "")
                                                          for m in motion if m["with_prev"] and part_number.get(m["slide"]) in flag]))
     return report

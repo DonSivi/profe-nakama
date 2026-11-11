@@ -220,6 +220,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
   | 8 | 16 a 38 | 16 | 42 |
 
   Si salen más o menos, Luffy le dice cuántas son y por qué, y usted elige entre aprobar esa cantidad o pedir menos (o más). Antes de preguntarle por más, primero se condensa.
+- **Diapositivas que usted cambió o agregó:** para ver si faltan diapositivas, o si un resultado de aprendizaje tiene su foto y su fondo invertido, se cuentan todas, también las suyas. Para ver si sobran, se cuentan solo las de profe-nakama: lo que usted agregó nunca hace que sobren.
 - **Toda la presentación:** se busca quedar en **100** o menos. Puede llegar a **110** solo si hay contenido de calidad que no se debe quitar, y nunca pasa de 110.
 - **Antes del primer resultado de aprendizaje** se reparte el total entre todos, según qué tan central es cada tema para lo que el estudiante debe saber hacer en su especialidad, para no tener que recortar al final los que faltan.
 - Una diapositiva se divide en dos solo cuando hace falta de verdad.

@@ -251,6 +251,82 @@ class TeacherSlides(unittest.TestCase):
         self.assertEqual(copied(plugin | changed), [])
         self.assertTrue(copied(set(ownership.units(path))))   # had the plugin made it, every theme would be at 6: copied
 
+    def _photos_swapped(self, per_theme, teacher, fixed=None):
+        """A delivered deck where the teacher changed the slides at `teacher` (deck positions from 0, as when swapping a
+        pending photo) and a fix changed the one at `fixed`: (path, plugin units before, units this fix made)."""
+        import shutil
+        import tempfile
+        import ownership
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = tmp / "d.pptx"
+        SlideCounts.build(None, per_theme).save(path)
+        plugin = set(ownership.units(path))
+        prs = Presentation(str(path))
+        for k, n in enumerate(teacher):
+            prs.slides[n].shapes[0].text_frame.text = f"Foto del docente {k}"
+        if fixed is not None:
+            prs.slides[fixed].shapes[0].text_frame.text = "Contenido corregido"
+        prs.save(path)
+        made = {ownership.slide_hash(prs.slides[fixed])} if fixed is not None else set()
+        return path, plugin, made
+
+    def test_slides_the_teacher_changed_still_count_toward_the_theme_minimum(self):
+        """Nota 130 (P8, B1): themes of 3, 3 and 3; the teacher swaps the photo of two slides of theme 1 and a fix
+        changes the third. Theme 1 still has 3 content slides: no «al menos 2» finding."""
+        path, plugin, made = self._photos_swapped([3, 3, 3], teacher=[2, 3], fixed=4)
+        report = dict(c.deck_report(path, FONTS, scope=made, own=plugin | made))
+        self.assertEqual([pr for pr in report["Cantidad de diapositivas"] if pr[1] == "tema 1"], [])
+
+    def test_a_theme_really_below_the_minimum_is_still_reported(self):
+        """Nota 130: counting every slide never hides a theme that has fewer than 2 in the whole deck."""
+        path, plugin, made = self._photos_swapped([1, 3, 3], teacher=[], fixed=2)
+        report = dict(c.deck_report(path, FONTS, scope=made, own=plugin | made))
+        self.assertTrue([pr for pr in report["Cantidad de diapositivas"] if pr[1] == "tema 1"])
+
+
+class TeacherSlidesInDiagnosis(unittest.TestCase):
+    """Nota 130 (P8, B1): chopper counts every slide to see whether any are missing, and only the plugin's to see
+    whether there are too many."""
+
+    def _delivered(self, per_theme, teacher=(), added=0):
+        import shutil
+        import tempfile
+        import ownership
+        import stamp
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = tmp / "d.pptx"
+        SlideCounts.build(None, per_theme).save(path)
+        stamp.apply(path, "presentacion")
+        ownership.write_record(path, ownership.units(path))
+        prs = Presentation(str(path))
+        for k, n in enumerate(teacher):
+            prs.slides[n].shapes[0].text_frame.text = f"Foto del docente {k}"
+        ids = prs.slides._sldIdLst
+        for k in range(added):   # the teacher adds slides to theme 1, right after its section slide
+            text(slide(prs), "Título", f"Kahoot {k}", 72, 44, 1136, 66, 34)
+            ids.insert(2, ids[-1])
+        prs.save(path)
+        return path
+
+    def counts(self, path, outcomes):
+        import diagnosis
+        found = diagnosis.document_findings(path, "presentación", 1, {"outcomes": outcomes})
+        return [f["detalle"] for f in found if "cantidad de diapositivas" in f["detalle"]]
+
+    def test_photos_the_teacher_swapped_do_not_make_slides_missing(self):
+        path = self._delivered([5, 5], teacher=[2, 3, 4, 5, 6])   # every slide of theme 1 got the teacher's photo
+        self.assertEqual(self.counts(path, {1: [1, 2]}), [])
+
+    def test_slides_the_teacher_added_never_make_too_many(self):
+        path = self._delivered([8, 8], added=6)   # 16 of the plugin (inside 8 to 16) plus 6 of the teacher
+        self.assertEqual(self.counts(path, {1: [1, 2]}), [])
+
+    def test_too_many_slides_of_the_plugin_are_still_reported(self):
+        path = self._delivered([9, 9])   # 18 of the plugin with 2 themes: past 16
+        self.assertTrue(self.counts(path, {1: [1, 2]}))
+
 
 @unittest.skipUnless((FONTS / "Arial.ttf").exists(), "the glyph check measures with the macOS Arial files")
 def words(n):

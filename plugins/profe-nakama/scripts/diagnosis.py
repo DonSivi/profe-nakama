@@ -123,9 +123,12 @@ def document_findings(path, category, unit, opts):
         from pptx import Presentation
         prs = Presentation(str(path))
         kept = list(range(1, len(prs.slides) + 1))
+        wide = {}
         if scope is not None:   # only the plugin's slides, numbered as in the whole deck
-            kept = pptx_checks.keep_slides(prs, {n for n, s in enumerate(prs.slides, 1)
-                                                 if ownership.slide_hash(s) in scope})
+            mine = {n for n, s in enumerate(prs.slides, 1) if ownership.slide_hash(s) in scope}
+            # Counts and variety on every slide: a slide the teacher changed still counts (nota 130).
+            wide = pptx_checks.whole_deck(str(path), mine, mine, opts.get("outcomes"))
+            kept = pptx_checks.keep_slides(prs, mine)
         groups = []
         if opts.get("fonts"):
             pptx_checks.use_fonts(opts["fonts"])
@@ -137,7 +140,8 @@ def document_findings(path, category, unit, opts):
                       ("términos fuera del alcance de la unidad",
                        pptx_checks.check_scope(pptx_checks.slide_texts(prs), opts.get("out_of_scope", [])))]
         groups += pptx_checks.quality_round(prs, opts.get("outcomes"), fonts=bool(opts.get("fonts")))
-        groups = pptx_checks.renumber(groups, prs, kept, outcomes=opts.get("outcomes"))
+        groups = [(title, wide.get(title.lower(), found))
+                  for title, found in pptx_checks.renumber(groups, prs, kept, outcomes=opts.get("outcomes"))]
         for title, problems in groups:
             for pr in problems:
                 out.append({"tipo": "presentacion", "detalle": f"{title}: diapositiva " + " | ".join(str(x) for x in pr[:4] if x != "" and not isinstance(x, tuple))})

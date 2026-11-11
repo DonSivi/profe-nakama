@@ -37,9 +37,12 @@ WRITE_CODE = re.compile(r"open\([^)]*['\"][wax]b?\+?['\"]|\.write_(?:text|bytes)
 
 
 def _runs(root):
-    """Calls that only run a plugin program: the launcher, or python3 on one of its scripts (creator, nota 125)."""
+    """Calls that only run a plugin program: the launcher in the form that runs it («. "<launcher>"», as every rule
+    writes it), or python3 on one of its scripts (creator, nota 125). The launcher named anywhere else, as the target of
+    a write, is not a run (nota 130)."""
     root = re.escape(str(root))
-    return re.compile(root + r"/scripts/launcher/pn\.cmd|python3?\s+[\"']?" + root + r"/scripts/[\w.-]+\.py")
+    return re.compile(r"(?:(?<![^\s;&|('\"])\.|\b(?:ba|z)?sh)\s+[\"']?" + root + r"/scripts/launcher/pn\.cmd"
+                      r"|python3?\s+[\"']?" + root + r"/scripts/[\w.-]+\.py")
 
 
 def _expand(command):
