@@ -41,7 +41,7 @@ def _runs(root):
     writes it), or python3 on one of its scripts (creator, nota 125). The launcher named anywhere else, as the target of
     a write, is not a run (nota 130)."""
     root = re.escape(str(root))
-    return re.compile(r"(?:(?<![^\s;&|('\"])\.|\b(?:ba|z)?sh)\s+[\"']?" + root + r"/scripts/launcher/pn\.cmd"
+    return re.compile(r"(?:(?<![^\s;&|('\"])\.|(?<![^\s;&|('\"/])(?:ba|z)?sh)\s+[\"']?" + root + r"/scripts/launcher/pn\.cmd"
                       r"|python3?\s+[\"']?" + root + r"/scripts/[\w.-]+\.py")
 
 

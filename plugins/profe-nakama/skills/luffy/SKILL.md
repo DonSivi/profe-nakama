@@ -126,7 +126,7 @@ Run it whenever a material starts, one question at a time, each with AskUserQues
    3. **Documents:** one AskUserQuestion window, several answers per question. On «No» to the plan, two questions: «¿Qué materiales de clase desea, además de la Antología?», options «Cuestionarios» and «Presentación»; and «¿Qué instrumentos de evaluación desea?», options «Prácticas», «Examen» and «Proyecto». On «Sí», only the second, with «Examen» and «Proyecto». The exam and the project never depend on the plan and are always offered here. A project chosen together with the plan is one more instrument of the plan (franky).
    The summary is still offered when every outcome of the Antología is approved (order, item 2).
    **Changes later on**, whatever was chosen at the start:
-   - the teacher asks for the plan and something it needs is missing: «Para hacer el Plan de práctica pedagógica faltan: <documentos>. ¿Desea que los hagamos primero?», options «Sí» and «No»; the plan comes after them;
+   - the teacher asks for the plan and something it needs is missing (never a document the teacher dropped: `dropped` in the job tracker): «Para hacer el Plan de práctica pedagógica faltan: <documentos>. ¿Desea que los hagamos primero?», options «Sí» and «No»; the plan comes after them;
    - a practice, a project or another instrument is added, changed or removed after the plan was delivered: «Se <agregó / cambió / quitó> <documento>, y eso cambia el Plan de práctica pedagógica. ¿Desea actualizar el plan con estos cambios?», options «Sí» and «No»; the plan is updated only on «Sí» (creator, 2026-11-03: «se le podría preguntar al docente si desea actualizar el plan con los cambios hechos … pero solo si el usuari lo quiere»). When the plan was never chosen, do not ask. Apart from this question, never ask the teacher anything about a failure, a fix or a tool;
    - every document is done except the plan, which was not chosen: when the last one is approved, once: «Ya están hechos todos los documentos que necesita el Plan de práctica pedagógica. ¿Desea hacerlo ahora?», options «Sí» and «No».
    Apply any override (e.g. «solo la Antología»).
@@ -173,7 +173,7 @@ Hand-offs between crew subagents always go through luffy: after each step, recor
 
 | Input or request | Action |
 | --- | --- |
-| Restricted PDF pages | Read only the range; clarify physical versus printed pages if consequential. |
+| Restricted PDF pages | Read only the range; when it is ambiguous, the fixed question of step 4 «Source». |
 | Multiple units | Separate packages with original unit titles. |
 | New template | Follow styling without losing editable content. |
 | Output override, e.g. Word only | Deliver only requested formats/parts; report scope. |

@@ -77,7 +77,9 @@ class GuardPluginCommands(unittest.TestCase):
         for command in (f"python3 -c \"open('{target}', 'w').write('x')\"",
                         "python3 -c \"open('${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd', 'w').write('x')\"",
                         f"python3 - <<'EOF'\nfrom pathlib import Path\nPath('{target}').write_text('x')\nEOF",
-                        launcher + f" stamp.py a.docx && python3 -c \"open('{target}', 'w').write('x')\""):
+                        launcher + f" stamp.py a.docx && python3 -c \"open('{target}', 'w').write('x')\"",
+                        # a file name ending in «sh» before the launcher is not «sh <launcher>» (P8 recheck)
+                        f"python3 -c \"import sys; open(sys.argv[-1], 'w').write('x')\" tool.sh {target}"):
             with self.subTest(command=command):
                 self.assertTrue(self.denied(command))
 

@@ -15,7 +15,7 @@ Only the general flow of a job; each document type's rules live in its own block
 ## 1. Fix the source boundary
 
 - Required input: only a curriculum PDF or equivalent user-provided text. Identify each unit's literal title, results of learning, major themes, nested subthemes and essential knowledge.
-- Respect a user-specified page range without exploring other pages; when page numbering is consequential but ambiguous, ask whether the range means physical PDF pages or printed page labels; stop for the answer.
+- Respect a user-specified page range without exploring other pages; when page numbering is consequential but ambiguous, use the fixed question of luffy SKILL.md step 4 «Source» and stop for the answer.
 - Reconstruct split rows, merged table cells and continuations across pages.
 - Record the exact outcome and source page/section for every major theme and nested point in the [manifest](../../../assets/curriculum-manifest.md).
 - If a unit title, hierarchy or outcome association remains ambiguous, never ask: follow the study program as it is written, record that reading in the job tracker and send a notice to the creator (luffy SKILL.md step 4 «Source» holds the only questions about the source; creator, nota 130).
