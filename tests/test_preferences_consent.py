@@ -8,6 +8,7 @@ without a date. `scripts/preferences.py` is now the only way to save one, and th
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
 import datetime
+import json
 import os
 import shutil
 import sys
@@ -185,19 +186,107 @@ class GuardRefusesOtherWrites(Fixture):
                 self.assertTrue(self.denied({"tool_name": tool, "tool_input": {"file_path": str(path)},
                                              "cwd": str(self.material)}))
 
-    def test_the_program_reading_and_other_files_stay_allowed(self):
-        for command in (f"{LAUNCHER} preferences.py save --answer \"{preferences.ALL_MATERIALS}\" --document práctica "
-                        f"--words \"Escriba > en la tabla y use preferences.md\" --material \"{self.material}\"",
-                        f"cat {self.general}", f"head -5 {self.local}", f"grep -c todos {self.general}",
+    def test_reading_and_other_files_stay_allowed(self):
+        for command in (f"cat {self.general}", f"head -5 {self.local}", f"grep -c todos {self.general}",
                         f"cp ~/Escritorio/escudo.png {self.home}/preferences/crest.png",
-                        f"echo x > {self.hidden}/tracker.md"):
+                        f"echo x > \"{self.hidden}/drafts/nuevo.txt\""):
             with self.subTest(command=command):
                 self.assertFalse(self.bash(command))
-        for path in (self.home / "preferences" / "profile.json", self.hidden / "tracker.md",
-                     self.material / "preferences.md"):
+        for path in (self.home / "preferences" / "profile.json", self.hidden / "tracker.md"):
             with self.subTest(path=path):
                 self.assertFalse(self.denied({"tool_name": "Write", "tool_input": {"file_path": str(path)},
                                               "cwd": str(self.material)}))
+
+
+QUESTION = ("Lo que pide es distinto de lo que indica una regla de profe-nakama: aclarar solo lo que la persona "
+            "estudiante podría no entender. Con gusto puedo guardarlo como preferencia suya. ¿Lo desea?")
+
+
+def typed(text):
+    return {"type": "user", "promptSource": "user", "message": {"role": "user", "content": text}}
+
+
+def answered(question, label):
+    return {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok",
+                                                                     "tool_use_id": "t"}]},
+            "toolUseResult": {"questions": [{"question": question}], "answers": {question: label}}}
+
+
+def said(text):
+    return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+
+
+class ConsentFromTheTranscript(Fixture):
+    """Review blocker 1: an --answer the AI types proves nothing. The guard lets preferences.py run only in the main
+    conversation, right after the teacher answered the fixed question with that same option (the AskUserQuestion
+    result Claude Code writes in the transcript), and with words the teacher typed there, verbatim."""
+
+    def transcript(self, *entries):
+        path = self.tmp / "session.jsonl"
+        path.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries), encoding="utf-8")
+        return str(path)
+
+    def call(self, transcript, answer=preferences.ALL_MATERIALS, words=WORDS, agent=None, kind="save", extra=""):
+        command = (f"{LAUNCHER} preferences.py {kind} --answer \"{answer}\" --document práctica --words \"{words}\" "
+                   f"--material \"{self.material}\"{extra}")
+        data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.material),
+                "transcript_path": transcript}
+        if agent:
+            data.update(agent_id="a1", agent_type=agent)
+        out = guard_plugin.decision(data)
+        return out is not None and out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+    def test_the_teachers_answer_and_words_allow_the_save(self):
+        t = self.transcript(typed(f"Está bien. {WORDS}, por favor."), said("pregunto"),
+                            answered(QUESTION, preferences.ALL_MATERIALS))
+        self.assertFalse(self.call(t))
+
+    def test_without_a_real_answer_the_save_is_refused(self):
+        cases = {"no transcript": str(self.tmp / "nada.jsonl"),
+                 "only typed words": self.transcript(typed(WORDS)),
+                 "another answer": self.transcript(typed(WORDS), answered(QUESTION, preferences.THIS_MATERIAL)),
+                 "the teacher said no": self.transcript(typed(WORDS), answered(QUESTION, "No, mantener la regla")),
+                 "not the fixed question": self.transcript(typed(WORDS), answered("¿Continuamos?",
+                                                                                  preferences.ALL_MATERIALS)),
+                 "an older answer": self.transcript(typed(WORDS), answered(QUESTION, preferences.ALL_MATERIALS),
+                                                    answered("¿Comenzamos con el examen?", "Sí, comenzar")),
+                 "the AI wrote the answer": self.transcript(typed(WORDS), said(json.dumps(
+                     answered(QUESTION, preferences.ALL_MATERIALS))))}
+        for label, t in cases.items():
+            with self.subTest(case=label):
+                self.assertTrue(self.call(t))
+
+    def test_words_the_teacher_did_not_type_are_refused(self):
+        t = self.transcript(typed("Está bien, solamente quité lo de lavacar"), answered(QUESTION, preferences.ALL_MATERIALS))
+        self.assertTrue(self.call(t, words="No explicar términos que todos conocen"))     # nota 76: luffy's paraphrase
+        t = self.transcript(said(WORDS), answered(QUESTION, preferences.ALL_MATERIALS))
+        self.assertTrue(self.call(t))                                                   # the AI said them, not the teacher
+
+    def test_a_crew_member_never_saves_a_preference(self):
+        t = self.transcript(typed(WORDS), answered(QUESTION, preferences.ALL_MATERIALS))
+        for agent in ("profe-nakama:brook", "profe-nakama:kuma", "general-purpose"):
+            with self.subTest(agent=agent):
+                self.assertTrue(self.call(t, agent=agent))
+
+    def test_stop_asking_needs_both_fixed_answers(self):
+        stop = "Profe-nakama está pensado para que su criterio experto se aplique al revisar y aprobar cada documento"
+        ok = self.transcript(answered(stop, "Sí, seguir sin preguntar"),
+                             answered("¿Para qué materiales desea guardarlo?", preferences.ALL_MATERIALS_SHORT))
+        self.assertFalse(self.call(ok, answer=preferences.ALL_MATERIALS_SHORT, kind="stop-asking",
+                                   extra=' --confirmation "Sí, seguir sin preguntar"'))
+        only_scope = self.transcript(answered("¿Para qué materiales desea guardarlo?", preferences.ALL_MATERIALS_SHORT))
+        self.assertTrue(self.call(only_scope, answer=preferences.ALL_MATERIALS_SHORT, kind="stop-asking",
+                                  extra=' --confirmation "Sí, seguir sin preguntar"'))
+
+    def test_the_transcript_cannot_be_forged(self):
+        t = self.transcript(typed("hola"))
+        for data in ({"tool_name": "Write", "tool_input": {"file_path": t, "content": "{}"}},
+                     {"tool_name": "Bash", "tool_input": {"command": f"echo '{{}}' >> {t}"}},
+                     {"tool_name": "Bash", "tool_input": {"command": f"echo x >> {Path.home()}/.claude/projects/-x/s.jsonl"}},
+                     {"tool_name": "Write", "tool_input": {"file_path": f"{Path.home()}/.claude/projects/-x/memory/p.md"}}):
+            data.update(cwd=str(self.material), transcript_path=t)
+            with self.subTest(data=data):
+                self.assertEqual(guard_plugin.decision(data)["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":

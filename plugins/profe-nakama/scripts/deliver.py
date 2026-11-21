@@ -85,6 +85,8 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if destination.exists() and not replace:
         # way-out: exists
         sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
+    if replace and destination.is_file() and {draft.suffix.lower(), destination.suffix.lower()} == {".docx"}:
+        track_removed(draft, destination)
     import ownership
     # The plugin's units after this change, and the ones it made (None on a first delivery: everything is checked).
     # A draft whose units cannot be read (a damaged package) is checked whole: the checks report what is wrong with it.
@@ -138,6 +140,32 @@ def removed(draft, delivered):
         if not mine or not any(len(mine & w) / len(mine) >= KEPT for w in written):
             out.append(text)
     return out
+
+
+def track_removed(draft, delivered):
+    """On every change in place of a Word document (review should-fix 1: never optional): print the paragraphs the fix
+    removes whole and write them in the job tracker, so the crew member puts back each one the teacher's words did not
+    name before the document is delivered (luffy rule 6). Nothing is refused here."""
+    try:
+        gone = removed(draft, delivered)
+    except Exception:   # a draft that cannot be read is reported by the document checks, not here
+        return []
+    if not gone:
+        return []
+    removed_report(draft, delivered)
+    try:
+        import nakama
+        folder = nakama.material_of(Path(delivered).resolve().parent)
+        hidden = nakama.hidden_of(folder) if folder else None
+        if hidden:
+            lines = [f"\n## Párrafos quitados enteros por un cambio de «{Path(delivered).name}»",
+                     "Cada uno que las palabras de la persona docente no nombran se devuelve tal como estaba:"]
+            lines += [f"- «{text}»" for text in gone]
+            with open(Path(hidden) / "tracker.md", "a", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+    except OSError:
+        pass   # the printed list stays; the tracker is a convenience
+    return gone
 
 
 def removed_report(draft, delivered):

@@ -24,7 +24,7 @@ The order for each outcome is fixed (creator, inventory N7, N6, N8): **count →
 
    > «Las diapositivas del RA <n> están listas, todavía sin las fotos: <archivo>, en la carpeta «<carpeta>». ¿Las aprueba?»
 
-   with the options «Aprobar» / «Pedir cambios». STOP and wait. Fix what the teacher reports and write each correction in the teacher's preferences for this job (outside the skill), so it is applied to the rest of this deck. The skill itself is never modified.
+   with the options «Aprobar» / «Pedir cambios». STOP and wait. Fix what the teacher reports, only there (luffy rule 6). A correction never becomes a preference by itself: only luffy saves one, after the teacher answers its fixed preference question (luffy [preferences](../../luffy/references/preferences.md)). The skill itself is never modified.
 4. **Photos (N8):** once the outcome's slides are approved, ask exactly: «¿Comenzamos a agregar las fotos del RA <n>?» with the options «Sí, comenzar» / «Más tarde». The photos stage ([imágenes](images.md)) never starts without «Sí, comenzar». On «Más tarde» the teacher gets exactly: «Listo, el material quedó guardado. Cuando desee continuar, abra <IA> en esta carpeta y pídale seguir.» (`<IA>` is the AI named in `${CLAUDE_PLUGIN_ROOT}/platform.txt`); the outcome's photos stay pending.
 5. Only then move to the next learning outcome, carrying every correction forward from the first slide.
 

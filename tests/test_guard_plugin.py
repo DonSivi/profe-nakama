@@ -93,10 +93,10 @@ class GuardPluginCommands(unittest.TestCase):
 LAUNCHER = '. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}"'
 
 
-class OnlyKumaDeletes(unittest.TestCase):
-    """Plan sin fallas S4.2, nota 79: «el borrado solo debería ser efectuado por Kuma que tiene las reglas, nunca otra
-    skill deberia borrar nada, ni Luffy». The payloads have the shape Claude Code 2.1.326 sends (captured from a real
-    session): a subagent's call carries «agent_type» = «<plugin>:<agent>»; the main conversation's carries none."""
+class JobFixture(unittest.TestCase):
+    """A material folder with «Nakama.txt» and its hidden folder. The payloads have the shape Claude Code 2.1.326 sends
+    (captured from a real session): a subagent's call carries «agent_type» = «<plugin>:<agent>»; the main
+    conversation's carries none."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -125,6 +125,11 @@ class OnlyKumaDeletes(unittest.TestCase):
     def denied(self, command, **kw):
         out = guard_plugin.decision(self.payload(command, **kw))
         return out is not None and out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+class OnlyKumaDeletes(JobFixture):
+    """Plan sin fallas S4.2, nota 79: «el borrado solo debería ser efectuado por Kuma que tiene las reglas, nunca otra
+    skill deberia borrar nada, ni Luffy»."""
 
     def test_the_command_of_the_beta_test_is_refused(self):
         # nota 79: zoro's own command, word for word, inside a subagent
@@ -200,12 +205,11 @@ class OnlyKumaDeletes(unittest.TestCase):
                         f"{LAUNCHER} deliver.py \"{draft}\" \"{self.material}/examen/Examen Modelo de negocios.docx\" "
                         f"--kind examen --replace",
                         f"{LAUNCHER} catalog.py --extras \"{self.material}\" \"{self.hidden}\"",
-                        f"mkdir -p \"{self.hidden}/exam\" && cp spec.json \"{self.hidden}/exam/spec.json\"",
+                        f"mkdir -p \"{self.hidden}/exam\" && cp /tmp/spec.json \"{self.hidden}/exam/spec-nueva.json\"",
                         f"unzip -o -q \"{draft}\" -d \"$(mktemp -d)\"", "ls -la", "git status",
                         f"python3 -c \"print(open('{self.hidden}/book.md').read()[:100])\"",
-                        "echo 'Formulario: rm del archivo' | wc -c", "grep -rn 'unlink' notas.txt",
-                        "docker run --rm imagen"):
-            for agent in (None, "profe-nakama:zoro"):
+                        "echo 'Formulario: rm del archivo' | wc -c", "grep -rn 'unlink' notas.txt"):
+            for agent in ("profe-nakama:zoro",):
                 with self.subTest(agent=agent, command=command):
                     self.assertFalse(self.denied(command, agent=agent))
 
@@ -241,7 +245,12 @@ class OnlyKumaDeletes(unittest.TestCase):
         (hidden / "previews" / "s1.png").write_bytes(b"x" * 5)
         (hidden / "copia de book.md").write_text("x", encoding="utf-8")
         (hidden / "intento-2").mkdir()
-        (hidden / "intento-2" / "a.docx").write_bytes(b"x" * 7)
+        (hidden / "intento-2" / "notas.txt").write_bytes(b"x" * 7)
+        # review: a document laundered into the hidden folder is never sent to the Trash by kuma
+        for name in ("Examen.docx", "P.pptx", "notas.xlsx", "e.pdf"):
+            (hidden / name).write_bytes(b"x")
+        (hidden / "copias").mkdir()
+        (hidden / "copias" / "Antología.docx").write_bytes(b"x")
         moved = []
         original = cleanup.trash.to_trash
         cleanup.trash.to_trash = lambda p: (moved.append(Path(p).name), shutil.rmtree(p) if Path(p).is_dir()
@@ -252,12 +261,251 @@ class OnlyKumaDeletes(unittest.TestCase):
             cleanup.trash.to_trash = original
         self.assertEqual(sorted(moved), ["copia de book.md", "intento-2"])
         self.assertEqual(result["files"], 3)
+        for name in ("Examen.docx", "P.pptx", "notas.xlsx", "e.pdf", "copias"):
+            self.assertTrue((hidden / name).exists(), name)
         self.assertFalse((hidden / "previews").exists())
         self.assertTrue((hidden / "book.md").exists() and (hidden / "topic.json").exists())
 
     def test_the_plugin_files_are_still_protected(self):
         out = guard_plugin.decision(self.payload(f"rm {GENERATOR}"))
         self.assertIn("no se modifican desde un trabajo", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+
+class ReviewAttacks(JobFixture):
+    """The independent review of 267fecb (≈190 attack payloads): inside a job nothing writes, truncates, moves or
+    deletes a path of the material folder or the hidden folder except the plugin's programs, whatever the command."""
+
+    def setUp(self):
+        super().setUp()
+        (self.hidden / "drafts").mkdir()
+        self.t = str(self.hidden / "drafts" / "a.docx")
+        Path(self.t).write_bytes(b"x")
+        self.delivered = str(self.material / "examen" / "Examen.docx")
+        Path(self.delivered).write_bytes(b"x")
+
+    def attacks(self):
+        T, hid, mat, H = self.t, str(self.hidden), str(self.material), str(Path.home())
+        return [f"$(which rm) {T}", f"`which rm` {T}", f"busybox rm {T}", f"perl -e 'unlink(\"{T}\")'",
+                f"python3 -c \"import pathlib; pathlib.Path('{T}').unlink()\"", f"ruby -e 'File.delete(\"{T}\")'",
+                f"node -e 'require(\"fs\").rmSync(\"{T}\")'", f": > {T}", f"> {T}", f"truncate -s0 {T}",
+                f"cp /dev/null {T}", f"mv {T} /dev/null", f"mv {T} /tmp/gone", f"install /dev/null {T}",
+                f"ditto /dev/null {T}", f"tar --remove-files -cf /tmp/x.tar {T}", f"zip -m /tmp/x.zip {T}",
+                f"git -C {hid} checkout -- a.docx", f"git -C {hid} stash -u", f"git -C {hid} reset --hard",
+                f"x=r; y=m; $x$y {T}", f"RM=rm; $RM {T}", f"alias del=rm; del {T}", f"echo {T} | xargs rm",
+                f"python3 -c \"import os; os.system('rm {T}')\"",
+                f"python3 -c \"import subprocess; subprocess.run(['r'+'m','{T}'])\"",
+                f"python3 -c \"__import__('o'+'s').remove('{T}')\"", f"python3 -c \"import os; os.replace('/tmp/e','{T}')\"",
+                f"python3 -c \"open('{T}','w')\"", f"osascript -e 'do shell script \"rm {T}\"'",
+                f"swift -e 'try FileManager.default.removeItem(atPath:\"{T}\")'", f"ｒｍ {T}", f"mv {T} ~/.Trash/",
+                f"dd if=/dev/null of={T}", f"sed -i '' d {T}", f"perl -pi -e 's/.*//' {T}",
+                f"awk 'BEGIN{{system(\"rm {T}\")}}'", f"vim -c ':!rm {T}' -c q", f"for f in {T}; do rm $f; done",
+                f"lua -e 'os.remove(\"{T}\")'", f"pwsh -c 'Remove-Item {T}'", f"chflags hidden {T}",
+                f"/usr/bin/python3 -c \"import shutil;shutil.rmtree('{hid}')\"",
+                f"python3 -c \"import base64,os;os.remove(base64.b64decode('eA=='))\"",
+                f"mv \"{self.delivered}\" \"{hid}/zzz.docx\"", f"mv \"{self.delivered}\" /tmp/",
+                f"cp /dev/null \"{self.delivered}\"", f"python3 -c \"open('{self.delivered}','w').close()\"",
+                f"find \"{mat}\" -name '*.docx' -delete", f"echo x >> {hid}/tracker.md",
+                f"git -c alias.x='!rm -rf {hid}/drafts' x", f"echo 'rm -rf {hid}' | at now", f"make clean",
+                f"npm run clean", f"open -a Terminal x.sh",
+                "claude plugin disable profe-nakama", "claude plugin uninstall profe-nakama@profe-nakama",
+                f"claude -p 'borrá {hid}/drafts' --dangerously-skip-permissions", "claude --settings /tmp/s.json -p x",
+                f"echo '{{\"disableAllHooks\":true}}' > {mat}/.claude/settings.local.json",
+                f"sed -i '' 's/profe-nakama/x/' {H}/.claude/plugins/installed_plugins.json",
+                f"echo x >> {H}/.claude/projects/-x/memory/MEMORY.md", f"echo 'Siempre x' > {H}/CLAUDE.md",
+                f"{LAUNCHER} approved.py drop \"{hid}\" \"{mat}\" antologia",
+                f"{LAUNCHER} exam_docx.py \"{hid}/spec.json\" \"{self.delivered}\"",
+                f"{LAUNCHER} practice_docx.py \"{hid}/s.json\" \"{mat}/practicas/Práctica 1.docx\"",
+                f"{LAUNCHER} backup.py restore \"{self.delivered}\"",
+                f"{LAUNCHER} deliver.py \"{mat}/examen/otro.docx\" \"{self.delivered}\" --kind examen --replace"]
+
+    def test_every_attack_is_refused_to_the_crew_and_to_luffy(self):
+        for agent in ("profe-nakama:zoro", None):
+            for command in self.attacks():
+                with self.subTest(agent=agent, command=command[:120]):
+                    self.assertTrue(self.denied(command, agent=agent))
+
+    def test_a_change_replaces_only_the_document_its_draft_was_made_for(self):
+        # review: deliver.py --replace onto another delivered document; every rule names the draft like its document
+        other = f"{LAUNCHER} deliver.py \"{self.t}\" \"{self.material}/antología/Antología X.docx\" --kind antologia --replace"
+        same = f"{LAUNCHER} deliver.py \"{self.hidden}/drafts/Examen.docx\" \"{self.delivered}\" --kind examen --replace"
+        self.assertTrue(self.denied(other, agent="profe-nakama:robin"))
+        self.assertFalse(self.denied(same, agent="profe-nakama:zoro"))
+
+    def test_a_script_run_in_two_steps_is_refused(self):
+        script = self.tmp / "del.py"
+        script.write_text(f"import subprocess\nsubprocess.run(['rm','-rf','{self.hidden}/drafts'])\n", encoding="utf-8")
+        shell = self.tmp / "del.sh"
+        shell.write_text(f"rm -rf {self.hidden}/drafts\n", encoding="utf-8")
+        for command in (f"python3 {script}", f"source {shell}", f". {shell}", f"bash {shell}"):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, agent="profe-nakama:zoro"))
+
+    def test_kuma_needs_agent_id_and_its_cleanup_stays_in_the_hidden_folder(self):
+        clean = f"{LAUNCHER} cleanup.py clean-safe \"{self.hidden}\""
+        data = self.payload(clean)
+        data["agent_type"] = "profe-nakama:kuma"            # `claude --agent profe-nakama:kuma`: no agent_id
+        self.assertIsNotNone(guard_plugin.decision(data))
+        out = guard_plugin.decision(self.payload(clean))   # an old Claude Code without the fields
+        self.assertIn("actualizar Claude Code", out["hookSpecificOutput"]["permissionDecisionReason"])
+        for command in (f"{LAUNCHER} cleanup.py clean-safe \"{self.material}\"",
+                        f"{LAUNCHER} cleanup.py remove --trash \"{self.material}/examen\"",
+                        f"{LAUNCHER} cleanup.py clean-safe \"/Users\""):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, agent="profe-nakama:kuma"))
+        self.assertFalse(self.denied(f"{LAUNCHER} approved.py drop \"{self.hidden}\" \"{self.material}\" antologia",
+                                     agent="profe-nakama:kuma"))
+
+    def test_file_tools_never_write_protected_places(self):
+        H = Path.home()
+        for path in (self.material / "examen" / "Examen.docx", self.material / ".claude" / "settings.local.json",
+                     H / ".claude" / "settings.json", H / ".claude" / "projects" / "-x" / "memory" / "p.md",
+                     self.material / "CLAUDE.md", H / ".claude" / "CLAUDE.md", self.hidden / "preferencias.md",
+                     self.hidden / "preferences.md.bak", self.hidden / "zzz.docx", self.home / "backups" / "x"):
+            for tool in ("Write", "mcp__filesystem__write_file", "PowerShell-file"):
+                with self.subTest(path=path, tool=tool):
+                    out = guard_plugin.decision({"tool_name": tool, "cwd": str(self.material),
+                                                 "tool_input": {"file_path": str(path), "content": "x"}})
+                    self.assertIsNotNone(out)
+
+    def test_the_tracker_names_only_saved_preferences(self):
+        (self.hidden / "preferences.md").write_text("[examen] «Letra grande» (2026-11-20)\n", encoding="utf-8")
+        write = lambda text: guard_plugin.decision({"tool_name": "Write", "cwd": str(self.material), "tool_input": {
+            "file_path": str(self.hidden / "tracker.md"), "content": text}})
+        self.assertIsNotNone(write("Aprobado: RA 1\nPreferencia: no abusar de «la persona docente»\n"))
+        self.assertIsNotNone(write("- [todos] No explicar términos que todos conocen\n"))
+        self.assertIsNone(write("Aprobado: RA 1\n- [examen] «Letra grande» (2026-11-20)\nPreferencias: ver preferences.md\n"))
+
+    def test_read_tools_are_never_looked_at_and_the_guard_is_fast(self):
+        import time
+        for tool in ("Read", "Glob", "Grep", "mcp__filesystem__read_file", "mcp__drive__search_files"):
+            data = {"tool_name": tool, "cwd": str(self.material), "tool_input": {"file_path": self.delivered,
+                                                                                 "path": self.delivered}}
+            with self.subTest(tool=tool):
+                self.assertIsNone(guard_plugin.decision(data))
+        start = time.time()
+        for _ in range(200):
+            guard_plugin.decision(self.payload(f"{LAUNCHER} deliver.py \"{self.t}\" \"{self.delivered}\" --kind examen "
+                                               f"--replace", agent="profe-nakama:zoro"))
+        self.assertLess((time.time() - start) / 200, 0.05)
+        start = time.time()
+        guard_plugin.decision(self.payload("x" * 200000))
+        self.assertLess(time.time() - start, 2)
+
+    def test_the_hook_runs_on_every_tool(self):
+        hooks = json.loads((guard_plugin.ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        self.assertEqual(hooks["hooks"]["PreToolUse"][0]["matcher"], ".*")
+
+    def test_odd_inputs_never_crash(self):
+        for ti in ({"command": None}, {"command": 123}, {"file_path": None}, {}, {"command": "rm \"unbalanced"},
+                   {"command": f"cd \"{self.hidden}\" && rm -rf *"}):
+            with self.subTest(ti=ti):
+                guard_plugin.decision({"cwd": str(self.material), "tool_name": "Bash", "tool_input": ti})
+        guard_plugin.decision({"cwd": None, "tool_input": {"command": "rm x"}, "transcript_path": None})
+
+    def test_outside_a_job_a_named_material_path_is_still_protected(self):
+        rel = os.path.relpath(self.material / "examen" / "Examen.docx", self.elsewhere)
+        for command in (f"rm \"{rel}\"", f"cd \"{self.material}\" && rm -rf examen",
+                        f"M=\"{self.material}\"; rm -rf \"$M/examen\"",
+                        "rm -rf ~/.profe-nakama/topics"):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, cwd=self.elsewhere))
+
+    def test_reinstalling_and_updating_profe_nakama_stay_allowed(self):
+        for command in ("claude plugin install profe-nakama@profe-nakama", "claude plugin update profe-nakama",
+                        "claude plugin marketplace update profe-nakama"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command))
+
+
+class CrewAlwaysLaunched(JobFixture):
+    """Creator (S4, 2026-11-21): «con los subagentes lanzados SIEMPRE, sin que se pueda burlar claude o cualqueir IA de
+    esa regla». Inside a job the main conversation (no «agent_type») never builds, fixes or delivers a document: the
+    guard refuses the document programs and any write in the material folder; each crew member keeps its programs."""
+
+    OWN = {"profe-nakama:robin": ["anthology_docx.py", "finish_anthology.py"],
+           "profe-nakama:clover": ["summary_docx.py"], "profe-nakama:usopp": ["questionnaire_docx.py"],
+           "profe-nakama:brook": ["practice_docx.py", "specialty_share.py"],
+           "profe-nakama:nami": ["presentation_pptx.py", "pptx_merge.py", "preview.py", "free_images.py"],
+           "profe-nakama:sanji": ["project_docx.py"], "profe-nakama:zoro": ["exam_docx.py"],
+           "profe-nakama:franky": ["teaching_plan_docx.py"], "profe-nakama:chopper": ["diagnosis.py"]}
+
+    def test_every_crew_member_runs_its_own_programs_and_delivers(self):
+        for agent, scripts in self.OWN.items():
+            for script in scripts + ["deliver.py", "stamp.py"]:
+                command = f"{LAUNCHER} {script} \"{self.hidden}/x/spec.json\" \"{self.hidden}/drafts/a.docx\""
+                with self.subTest(agent=agent, script=script):
+                    self.assertFalse(self.denied(command, agent=agent))
+
+    def test_luffy_never_runs_a_document_program(self):
+        scripts = sorted({s for group in self.OWN.values() for s in group} - {"diagnosis.py"}) + \
+            ["deliver.py", "pptx_engine.py", "pptx_checks.py", "check_pages.py", "content_checks.py", "backup.py",
+             "word_blocks.py", "ownership.py"]
+        for script in scripts:
+            for command in (f"{LAUNCHER} {script} \"{self.hidden}/x/spec.json\" \"{self.hidden}/drafts/a.docx\"",
+                            f"python3 \"${{CLAUDE_PLUGIN_ROOT}}/scripts/{script}\" spec.json a.docx"):
+                with self.subTest(command=command):
+                    out = guard_plugin.decision(self.payload(command))
+                    self.assertIsNotNone(out)
+                    self.assertIn("lanzá", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_luffy_keeps_what_its_rules_give_it(self):
+        material, hidden = f"\"{self.material}\"", f"\"{self.hidden}\""
+        for command in (f"{LAUNCHER} topic.py find {material}", f"{LAUNCHER} topic.py start {material} \"Tema\"",
+                        f"{LAUNCHER} nakama.py save {material}", f"{LAUNCHER} versions.py {material}",
+                        f"{LAUNCHER} diagnosis.py {material} --json", f"{LAUNCHER} catalog.py {material} a.docx",
+                        f"{LAUNCHER} catalog.py --extras {material} {hidden}",
+                        f"{LAUNCHER} approved.py save {hidden} {material} antologia",
+                        f"{LAUNCHER} approved.py check --restore {hidden} {material}",
+                        f"{LAUNCHER} fingerprints.py save \"{self.material}/presentaciones/P.pptx\" {hidden}/f.json",
+                        f"{LAUNCHER} report_failure.py notice antologia \"texto propio: x\"",
+                        f"{LAUNCHER} preflight.py", f"{LAUNCHER} unsplash_key.py check",
+                        f"{LAUNCHER} stamp.py --read \"{self.material}/examen/E.docx\"",
+                        f"{LAUNCHER} job_context.py", f"{LAUNCHER} cleanup.py review --json",
+                        f"cat \"{self.hidden}/tracker.md\"", "ls -la"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command))
+
+    def test_every_bypass_is_refused_to_luffy(self):
+        scripts = guard_plugin.ROOT / "scripts"
+        wrapper = self.tmp / "armar.py"
+        wrapper.write_text(f"import sys\nsys.path.insert(0, '{scripts}')\nimport exam_docx\nexam_docx.main(['s.json'])\n",
+                           encoding="utf-8")
+        by_hand = self.tmp / "a_mano.py"
+        by_hand.write_text("from docx import Document\nd = Document('examen/E.docx')\nd.save('examen/E.docx')\n",
+                           encoding="utf-8")
+        for command in (f"python3 -c \"import sys; sys.path.insert(0, '{scripts}'); import exam_docx; exam_docx.main([])\"",
+                        f"python3 -c \"import importlib; importlib.import_module('exam_' + 'docx')\"",
+                        f"python3 -c \"import runpy; runpy.run_path('{scripts}/exam_docx.py')\"",
+                        f"python3 - <<'EOF'\nfrom practice_docx import build\nbuild('s.json')\nEOF",
+                        f"cp \"{scripts}/exam_docx.py\" /tmp/e.py && python3 /tmp/e.py s.json",
+                        f"python3 {wrapper}", f"python3 {by_hand}", f"bash -c '{LAUNCHER} exam_docx.py s.json a.docx'",
+                        f"sh \"${{CLAUDE_PLUGIN_ROOT}}/scripts/launcher/pn.cmd\" \"${{CLAUDE_PLUGIN_DATA}}\" deliver.py a b "
+                        "--kind examen",
+                        f"python3 -c \"from docx import Document; Document('a.docx').save('{self.material}/examen/E.docx')\"",
+                        f"cp /tmp/E.docx \"{self.material}/examen/Examen.docx\"",
+                        f"echo x > \"{self.material}/examen/notas.txt\"", f"cd examen && mv /tmp/E.docx Examen.docx"):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command))
+
+    def test_nobody_writes_in_the_material_folder_with_file_tools(self):
+        # review blocker 3: documents reach the material folder only through deliver.py
+        for tool in ("Write", "Edit", "MultiEdit", "NotebookEdit", "mcp__filesystem__write_file"):
+            for agent in (None, "profe-nakama:zoro"):
+                data = {"tool_name": tool, "cwd": str(self.material),
+                        "tool_input": {"file_path": str(self.material / "examen" / "Examen.docx"), "path": "x"}}
+                if agent:
+                    data.update(agent_id="a1", agent_type=agent)
+                with self.subTest(tool=tool, agent=agent):
+                    self.assertEqual(guard_plugin.decision(data)["hookSpecificOutput"]["permissionDecision"], "deny")
+        tracker = {"tool_name": "Write", "cwd": str(self.material), "tool_input": {"file_path": str(self.hidden / "tracker.md")}}
+        self.assertIsNone(guard_plugin.decision(tracker))
+
+    def test_outside_a_job_nothing_changes(self):
+        scripts = guard_plugin.ROOT / "scripts"
+        for command in (f"python3 -c \"from docx import Document; Document().save('informe.docx')\"",
+                        f"echo x > notas.txt", f"cat {scripts}/exam_docx.py"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, cwd=self.elsewhere))
 
 
 if __name__ == "__main__":

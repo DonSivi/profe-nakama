@@ -37,6 +37,7 @@ import trash  # noqa: E402
 
 SAFE_DIRS = {"previews", "candidates", "drafts", "__pycache__"}   # drafts: the delivery gate already copied them
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
+DOCUMENTS = {".docx", ".pptx", ".xlsx", ".pdf", ".doc", ".ppt", ".xls"}   # never swept as extras (review, S4)
 ABANDONED_DAYS = 30   # a topic without changes for this long counts as abandoned (creator, 2026-11-02)
 LEGACY = ["trabajos", "respaldos"]   # folders of versions before 1.0.0
 
@@ -90,6 +91,9 @@ def extra_items(topic_dir):
     for e in sorted(Path(topic_dir).iterdir()):
         if e.name in catalog.SYSTEM or e.name == catalog.NAKAMA:
             continue
+        if e.suffix.lower() in DOCUMENTS or (e.is_dir() and not e.is_symlink() and
+                                              any(f.suffix.lower() in DOCUMENTS for f in e.rglob("*"))):
+            continue   # a document (or a folder holding one) is never swept: it may be a delivered one moved here
         if (e.is_dir() and not e.is_symlink() and e.name not in catalog.HIDDEN_DIRS) or \
                 ((e.is_file() or e.is_symlink()) and e.name not in catalog.HIDDEN_FILES):
             out.append(dict(item(e, "archivos que ninguna regla pide", True, topic_dir), extra=True))

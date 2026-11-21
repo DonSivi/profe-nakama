@@ -66,6 +66,47 @@ class Rules(unittest.TestCase):
         self.assertIn("deliver.py --removed", LUFFY)
 
 
+class StepLimits(unittest.TestCase):
+    """Creator (nota 45; 2026-11-21): «el menor gasto posible, con la mejor calidad posible… con los limites de pasos,
+    con los subagentes lanzados SIEMPRE». Every agent file carries the step limit Claude Code enforces (maxTurns),
+    calibrated on the Beta 3 runs, and luffy's rules say what happens at the limit and that big changes are split."""
+
+    # The largest single run of each crew member in Beta 3 (assistant turns), and the limit set above it.
+    LIMITS = {"kuma": 10, "usopp": 25, "franky": 30, "chopper": 30, "sanji": 45, "brook": 45, "zoro": 50,
+              "clover": 50, "robin": 90, "nami": 100}
+
+    def test_every_agent_has_its_step_limit(self):
+        agents = sorted(p.stem for p in (PLUGIN / "agents").glob("*.md"))
+        self.assertEqual(agents, sorted(self.LIMITS))
+        for name, limit in self.LIMITS.items():
+            head = (PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8").split("---")[1]
+            with self.subTest(agent=name):
+                self.assertRegex(head, rf"(?m)^maxTurns: {limit}$")
+
+    def test_luffy_says_what_happens_at_the_limit(self):
+        rule = LUFFY[LUFFY.index("**Step limits and small tasks"):]
+        rule = rule[:rule.index("\n")]
+        for idea in ("maxTurns", "small tasks", "own new subagent", "what is done and what is missing",
+                     "never resumes", "always launches"):
+            with self.subTest(idea=idea):
+                self.assertIn(idea, rule)
+
+    def test_every_crew_member_leaves_its_progress_written(self):
+        for name in self.LIMITS:
+            text = (PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8")
+            with self.subTest(name=name):
+                self.assertIn("**Step limit", text)
+
+    def test_a_change_costs_the_least(self):
+        rule = LUFFY[LUFFY.index("**The narrowest reading"):]
+        rule = rule[:rule.index("\n")]
+        self.assertIn("only what must change", rule)
+        self.assertIn("rebuilding the whole document", rule)
+        for name in CREW:
+            with self.subTest(name=name):
+                self.assertIn("only what must change", (PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8"))
+
+
 class RemovedReport(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -112,6 +153,54 @@ class RemovedReport(unittest.TestCase):
         before = (draft.read_bytes(), self.delivered.read_bytes())
         self.run_report(draft)
         self.assertEqual(before, (draft.read_bytes(), self.delivered.read_bytes()))
+
+
+class AutomaticOnReplace(unittest.TestCase):
+    """Review should-fix 1: the check is not optional. deliver.py --replace runs it on every change of a Word document,
+    prints what went whole and writes it in the job tracker, so the crew member puts back what was not named."""
+
+    def setUp(self):
+        import os
+        import topic
+        self.tmp = Path(tempfile.mkdtemp())
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.tmp / ".profe-nakama")
+        self.material = self.tmp / "Material"
+        (self.material / "proyecto").mkdir(parents=True)
+        self.hidden = Path(topic.start(self.material, "Lavacar")["hidden"])
+        (self.hidden / "drafts").mkdir()
+        self.delivered = build(self.material / "proyecto" / "Proyecto Grupo 1 - Lavacar.docx",
+                               ["Parte 1", INTRO, SOURCES, "Parte 2"])
+
+    def tearDown(self):
+        import os
+        os.environ.pop("PROFE_NAKAMA_HOME", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def replace(self, paragraphs):
+        draft = build(self.hidden / "drafts" / "Proyecto Grupo 1 - Lavacar.docx", paragraphs)
+        original = deliver.problems
+        deliver.problems = lambda *a, **k: []        # the document checks are tested elsewhere
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                deliver.deliver(str(draft), str(self.delivered), "proyecto", replace=True)
+        finally:
+            deliver.problems = original
+        return out.getvalue()
+
+    def test_a_fix_that_removes_paragraphs_is_reported_and_tracked(self):
+        out = self.replace(["Parte 1", ASKED + ".", "Parte 2"])
+        self.assertIn("PÁRRAFOS QUITADOS ENTEROS: 2", out)
+        tracker = (self.hidden / "tracker.md").read_text(encoding="utf-8")
+        self.assertIn("Proyecto Grupo 1 - Lavacar.docx", tracker)
+        self.assertIn(SOURCES, tracker)
+
+    def test_a_narrow_fix_adds_nothing_to_the_tracker(self):
+        narrow = INTRO.replace("que le asignó la persona docente", "que le fue asignado")
+        out = self.replace(["Parte 1", narrow, SOURCES, "Parte 2"])
+        self.assertNotIn("PÁRRAFOS QUITADOS", out)
+        self.assertFalse((self.hidden / "tracker.md").exists() and
+                         "quitados" in (self.hidden / "tracker.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

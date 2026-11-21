@@ -24,7 +24,8 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 ## After an approved stage (called by luffy)
 
 1. Find the topic's hidden folder: `scripts/topic.py find "<material folder>"`.
-2. Run `scripts/cleanup.py clean-safe "<hidden folder>"`. It also sends to the Trash what no rule names at the top of the hidden folder (the extras of `catalog.py --extras`), which luffy leaves for kuma.
+2. When luffy's handoff says the last learning outcome of the Antología or the presentation was approved, run `scripts/approved.py drop "<hidden folder>" "<material folder>" <document>` with the values the handoff gives (luffy rule 11).
+3. Run `scripts/cleanup.py clean-safe "<hidden folder>"`. It also sends to the Trash what no rule names at the top of the hidden folder (the extras of `catalog.py --extras`), which luffy leaves for kuma.
 
 ## When the teacher asks
 
