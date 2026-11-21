@@ -230,10 +230,8 @@ def _table(doc, widths):
     table = doc.add_table(rows=0, cols=len(widths))
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.autofit = False
-    tblpr = table._tbl.tblPr
-    lay = OxmlElement("w:tblLayout")
-    lay.set(qn("w:type"), "fixed")
-    tblpr.append(lay)
+    from word_puzzles import fixed_width
+    fixed_width(table, widths)
     for g, w in zip(table._tbl.tblGrid.findall(qn("w:gridCol")), widths):
         g.set(qn("w:w"), str(round(w * 1440)))
     table._widths = widths

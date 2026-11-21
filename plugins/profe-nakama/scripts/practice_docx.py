@@ -192,11 +192,11 @@ def puzzle_problems(spec):
     not bring in «crucigrama» or «sopa_letras»."""
     out = []
     for where, text in [("indicaciones", t) for t in spec.get("instrucciones", []) + spec.get("indicaciones", [])] + \
-            [(part["titulo"], part.get("consigna") or "") for part in spec["partes"]]:
+            [(part.get("titulo", ""), part.get("consigna") or "") for part in spec["partes"]]:
         if MAKE_PUZZLE.search(text or ""):
             out.append((where, f"«{text}» pide que la persona estudiante haga el juego: désele hecho, para resolverlo"))
     for part in spec["partes"]:
-        for item in part["items"]:
+        for item in part.get("items", []):
             text = item.get("pregunta", "")
             if MAKE_PUZZLE.search(text):
                 out.append((item["id"], f"«{text}» pide que la persona estudiante haga el juego: désele hecho, para "

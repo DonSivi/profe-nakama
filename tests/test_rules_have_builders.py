@@ -216,11 +216,8 @@ NOT_SPEC = {"tipo"}   # names a rule uses for the field itself, whose values are
 
 # Rule texts outside this task's edit surface that do not match their program yet (found by this test, 2026-11-20).
 # Each entry must still fail: when the rule is fixed, the test asks to remove it, so the list only shrinks.
-KNOWN_GAPS = {
-    ("sanji/references/project.md", "document_kind"): "the program's part type is «documento»",
-    ("sanji/references/project.md", "directions"): "the program reads «indicaciones»",
-    ("sanji/references/project.md", "groups"): "the program reads «grupos» (and «distribucion»)",
-}
+# Empty since the sanji project.md field names were fixed (2026-11-21): `document_kind`, `directions`, `groups`.
+KNOWN_GAPS = {}
 
 
 def source(names):

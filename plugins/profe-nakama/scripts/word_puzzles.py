@@ -330,22 +330,35 @@ def _shade(cell, fill):
     cell._tc.get_or_add_tcPr().append(shd)
 
 
+def fixed_width(table, widths):
+    """The table's own width in twips (`w:tblW`): without it, some readers ignore the column widths and squeeze the
+    columns (seen in the Quick Look preview, 2026-11-21)."""
+    tblw = table._tbl.tblPr.find(qn("w:tblW"))
+    if tblw is None:
+        tblw = OxmlElement("w:tblW")
+        table._tbl.tblPr.append(tblw)
+    tblw.set(qn("w:w"), str(round(sum(widths) * 1440)))
+    tblw.set(qn("w:type"), "dxa")
+
+
 def _grid_table(doc, rows, cols, size):
     """A square-celled table: fixed layout, exact row heights, centred, never split across pages."""
     table = doc.add_table(rows=rows, cols=cols)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.autofit = False
     tblpr = table._tbl.tblPr
-    lay = OxmlElement("w:tblLayout")
-    lay.set(qn("w:type"), "fixed")
-    tblpr.append(lay)
     mar = OxmlElement("w:tblCellMar")
     for side in ("left", "right"):
         e = OxmlElement("w:" + side)
         e.set(qn("w:w"), "0")
         e.set(qn("w:type"), "dxa")
         mar.append(e)
-    tblpr.append(mar)
+    look = tblpr.find(qn("w:tblLook"))
+    if look is not None:
+        look.addprevious(mar)   # the schema order of tblPr: cell margins before tblLook
+    else:
+        tblpr.append(mar)
+    fixed_width(table, [size] * cols)
     for g in table._tbl.tblGrid.findall(qn("w:gridCol")):
         g.set(qn("w:w"), str(round(size * 1440)))
     for i, row in enumerate(table.rows):
