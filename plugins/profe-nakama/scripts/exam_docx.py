@@ -3,13 +3,19 @@
 Usage: pn exam_docx.py spec.json out.docx
 Clean header (no institutional block), parts titled «I Parte. <Instrumento> (N pts)», a distribution page
 (instrument -> learning outcomes and points) and the solved answer sheet at the end.
-Part types: seleccion, correspondencia, identificacion, ejercicios, caso, ejecucion.
+Part types: seleccion, correspondencia, identificacion, respuesta_corta, respuesta_restringida, ejercicios, caso,
+ejecucion. «respuesta_corta» and «respuesta_restringida» are direct questions with answer lines: never a case, and no
+rubric printed with them (creator, 2026-11-19: «nunca un caso para respuesta breve, ni rubricas ni nada, no corresponde
+en esa sección»); the restricted answer's grading criteria («criterios») go only on the answer sheet.
 Spec «modalidad»: «escrito» (default) or «ejecucion» (performance exam: tasks done in a tool, delivered as files;
 skills/zoro/references/exam.md). «instrucciones_generales» (list) replaces the default general instructions;
 the two «El examen consta de…» lines are always added.
 """
 import json
+import math
+import re
 import sys
+import unicodedata
 from collections import Counter, defaultdict
 
 from docx import Document
@@ -60,8 +66,137 @@ def exam_answer(doc, label, answer):
         para(doc, f"{label} {answer}".strip(), after=2)
 
 
+PART_TYPES = ("seleccion", "correspondencia", "identificacion", "respuesta_corta", "respuesta_restringida", "ejercicios",
+              "caso", "ejecucion")
+WRITTEN_ANSWER = ("respuesta_corta", "respuesta_restringida")
+
+
+def answer_count(item):
+    """How many answers a short or restricted question expects: one per entry of its answer list (an entry given as
+    [answer, alternative, …] is one answer with its other valid wordings), or one for a single answer."""
+    answer = item.get("respuesta")
+    return len(answer) if isinstance(answer, list) else 1
+
+
+def plain(text):
+    """Lower case without accents, for checks that read the idea in any spelling."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(text).lower()) if not unicodedata.combining(c))
+
+
+COUNT_WORDS = {2: "dos", 3: "tres", 4: "cuatro", 5: "cinco", 6: "seis", 7: "siete", 8: "ocho", 9: "nueve", 10: "diez"}
+# What a short or restricted answer never carries (creator, 2026-11-19): a case or a rubric, as fields or in its text.
+NO_CASE_KEYS = ("caso", "texto", "titulo", "contexto", "rubrica", "criterio", "niveles", "rubrica_grupos")
+# «en caso de» / «en todo caso» are not a case.
+CASE_WORDS = re.compile(r"(?<![a-z])(?<!en )(?<!todo )(casos?|rubricas?|escalas? de desempeno)(?![a-z])")
+# A completion statement never ends in an article, «ser»/«estar» or an ambiguous preposition (exam.md, MEP 11.4).
+BAD_ENDINGS = {"el", "la", "los", "las", "un", "una", "unos", "unas", "lo", "al", "del", "es", "son", "era", "eran", "fue",
+               "fueron", "sera", "seran", "ser", "esta", "estan", "estaba", "estaban", "estar", "a", "de", "en", "por",
+               "para", "con", "sin", "sobre", "entre", "hacia", "desde", "hasta", "segun", "ante", "bajo", "tras", "y",
+               "o", "que"}
+SHORT_VERBS = re.compile(r"(?<![a-z])(cite|citen|mencione|mencionen|enumere|enumeren|nombre|nombren|liste|listen|indique|"
+                         r"indiquen|identifique|identifiquen|escriba|escriban|defina|definan)(?![a-z])")
+HIGH_VERBS = re.compile(r"(?<![a-z])(explique|expliquen|justifique|justifiquen|argumente|argumenten|compare|comparen|"
+                        r"contraste|contrasten|analice|analicen|fundamente|fundamenten)(?![a-z])")
+OPINION = re.compile(r"que piensan? (?:usted|ustedes)|(?:segun|en) su opinion|que opinan?|cual es su opinion|que le parece")
+
+
+def states_count(text, n):
+    """True when the statement says how many answers it expects, in digits or in words."""
+    t = plain(text)
+    return bool(re.search(rf"(?<!\d){n}(?!\d)", t) or re.search(rf"(?<![a-z]){COUNT_WORDS.get(n, '@')}(?![a-z])", t))
+
+
+def written_answer_problems(spec):
+    """[(where, problem, way-out id)] of the short and restricted answer parts (exam.md «Respuesta corta» and
+    «Respuesta restringida»)."""
+    out = []
+    for n, part in enumerate(spec["partes"]):
+        t = part["tipo"]
+        if t not in WRITTEN_ANSWER:
+            continue
+        name = f"{ROMAN[n]} Parte ({part.get('instrumento', t)})"
+        allowed = ("criterios",) if t == "respuesta_restringida" else ()
+        items = part.get("items") or []
+        for where, fields in [(name, part)] + [(f"{name}, pregunta {k}", it) for k, it in enumerate(items, 1)]:
+            keys = [k for k in NO_CASE_KEYS if fields.get(k) not in (None, "", []) and k not in allowed]
+            if keys:
+                out.append((where, "trae " + ", ".join(f"«{k}»" for k in keys) + ": esta parte son preguntas directas, "
+                                   "sin caso ni rúbrica", "shortcase"))
+        for where, text in [(name, part.get("instruccion", ""))] + \
+                [(f"{name}, pregunta {k}", it.get("pregunta", "")) for k, it in enumerate(items, 1)]:
+            m = CASE_WORDS.search(plain(text))
+            if m:
+                out.append((where, f"dice «{m.group(0)}»: esta parte son preguntas directas, sin caso ni rúbrica",
+                            "shortcase"))
+        if not items:
+            out.append((name, "no tiene preguntas («items»)", "shortpoints"))
+        for k, it in enumerate(items, 1):
+            where, q = f"{name}, pregunta {k}", it.get("pregunta", "")
+            count = answer_count(it)
+            if t == "respuesta_corta":
+                if count > 5:
+                    out.append((where, f"pide {count} respuestas: como máximo 5 (1 a 5 puntos, uno por respuesta)",
+                                "shortpoints"))
+                if it.get("puntos") is not None and it["puntos"] != count:
+                    out.append((where, f"vale {it['puntos']} pts y pide {count} respuestas: en respuesta corta cada "
+                                       "respuesta vale 1 punto", "shortpoints"))
+                words = plain(q.rstrip(" .…_:")).split()
+                if it.get("completar") and words and words[-1] in BAD_ENDINGS:
+                    out.append((where, f"la frase para completar termina en «{q.rstrip(' .…_:').split()[-1]}»: "
+                                       "termínela en la idea que precede al espacio", "shortend"))
+                if it.get("completar") and (count > 1 or q.rstrip().endswith("?")):
+                    out.append((where, "una frase para completar es una oración sin terminar con un solo espacio al "
+                                       "final: una sola respuesta; para varias respuestas, haga una pregunta",
+                                "shortend"))
+            else:
+                if not isinstance(it.get("puntos"), int) or it["puntos"] < count:
+                    out.append((where, f"vale {it.get('puntos')} pts y pide {count} respuestas: dé al menos 1 punto por "
+                                       "respuesta («puntos»)", "shortpoints"))
+                p = plain(q)
+                if SHORT_VERBS.search(p) and HIGH_VERBS.search(p):
+                    out.append((where, f"junta «{SHORT_VERBS.search(p).group(0)}» con «{HIGH_VERBS.search(p).group(0)}»: "
+                                       "la respuesta restringida pide solo explicar, justificar, comparar…", "restrverbs"))
+                if OPINION.search(p):
+                    out.append((where, f"pide una opinión («{OPINION.search(p).group(0)}»): pida explicar o justificar "
+                                       "con lo estudiado", "restrverbs"))
+                crit = it.get("criterios")
+                if not crit or not all(isinstance(c, list) and len(c) == 2 and str(c[0]).strip()
+                                       and isinstance(c[1], int) for c in crit):
+                    out.append((where, "le faltan sus criterios de calificación («criterios»: [[criterio, puntos]…]), "
+                                       "que van solo en la hoja de respuestas", "restrcriteria"))
+                elif sum(c[1] for c in crit) != it.get("puntos"):
+                    out.append((where, f"sus criterios suman {sum(c[1] for c in crit)} pts y la pregunta vale "
+                                       f"{it.get('puntos')}", "restrcriteria"))
+            if count > 1 and not states_count(q, count):
+                out.append((where, f"espera {count} respuestas y el enunciado no dice cuántas: escriba el número "
+                                   f"(«{COUNT_WORDS.get(count, count)}»)", "shortcount"))
+    return out
+
+
+def written_lines(answer):
+    """Answer lines for a short or restricted question: what the expected answers take written by hand (about 1.6
+    times the printed width), at least one line per answer and never fewer than 2."""
+    entries = answer if isinstance(answer, list) else [answer]
+    lines = 0
+    for entry in entries:
+        text = entry[0] if isinstance(entry, list) else entry
+        lines += max(1, math.ceil(font(12, False).getlength(str(text)) / SCALE * 1.6 / (6.9 * 72)))
+    return max(2, lines)
+
+
+def blank_length(answer):
+    """Underscores of a completion blank: the longest expected answer written by hand (about 1.6 times its printed
+    width), never under 16 nor over a line."""
+    entries = answer if isinstance(answer, list) else [answer]
+    widest = max(font(12, False).getlength(str(e[0] if isinstance(e, list) else e)) / SCALE for e in entries)
+    underscore = font(12, False).getlength("_") / SCALE
+    return max(16, min(60, math.ceil(widest * 1.6 / underscore)))
+
+
 def part_points(part):
     t = part["tipo"]
+    if t == "respuesta_corta":
+        return sum(answer_count(i) for i in part["items"])
     if t == "seleccion":
         return len(part["items"])
     if t == "correspondencia":
@@ -79,9 +214,9 @@ def ra_points(part):
     if part["tipo"] == "seleccion":
         for it in part["items"]:
             pts[it["ra"]] += 1
-    elif part["tipo"] in ("ejercicios", "caso") and any("ra" in i for i in part["items"]):
+    elif part["tipo"] in ("ejercicios", "caso") + WRITTEN_ANSWER and any("ra" in i for i in part["items"]):
         for it in part["items"]:
-            pts[it.get("ra", part.get("ra"))] += it["puntos"]
+            pts[it.get("ra", part.get("ra"))] += answer_count(it) if part["tipo"] == "respuesta_corta" else it["puntos"]
     else:
         pts[part["ra"]] += part_points(part)
     return pts
@@ -150,6 +285,16 @@ def figure_width(doc, part):
 
 def build(spec, out, narrower=0.0):
     check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
+    unknown = [p_.get("tipo") for p_ in spec["partes"] if p_.get("tipo") not in PART_TYPES]
+    if unknown:
+        # way-out: extipo
+        sys.exit("Tipo de parte que el programa no arma: " + ", ".join(f"«{u}»" for u in unknown)
+                 + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
+    bad = written_answer_problems(spec)
+    if bad:
+        # way-out: shortcase, shortpoints, shortend, shortcount, restrverbs, restrcriteria
+        sys.exit("Respuesta corta o restringida que no cumple las reglas:\n"
+                 + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
         [part.get("respuesta") for part in spec["partes"] if part["tipo"] == "ejecucion"]
     if any(inline_numbering(a) for a in inline):
@@ -270,6 +415,19 @@ def build(spec, out, narrower=0.0):
                 pt = "1 pt" if it["puntos"] == 1 else f"{it['puntos']} pts"
                 keep(para(doc, f"**{it['letra']})** {it['pregunta']} ({pt})", before=12, after=2))
                 answer_lines(doc, it.get("lineas", 2))
+        elif t in WRITTEN_ANSWER:
+            # Direct questions with lines sized for the expected answers: no case, no rubric (creator, 2026-11-19).
+            for k, it in enumerate(part["items"], 1):
+                pts_ = answer_count(it) if t == "respuesta_corta" else it["puntos"]
+                question = it["pregunta"].rstrip()
+                if t == "respuesta_corta" and it.get("completar"):
+                    # An incomplete sentence: the blank at its end is the answer space (MEP 11.4), as long as the
+                    # expected answer written by hand.
+                    question = question.rstrip(".…_ ") + " " + "_" * blank_length(it["respuesta"]) + "."
+                    keep(para(doc, f"**{k}.** {question} ({'1 pt' if pts_ == 1 else f'{pts_} pts'})", before=12, after=8))
+                    continue
+                keep(para(doc, f"**{k}.** {question} ({'1 pt' if pts_ == 1 else f'{pts_} pts'})", before=12, after=2))
+                answer_lines(doc, max(it.get("lineas", 0), written_lines(it["respuesta"])))
         elif t == "ejecucion":
             # Performance part: the student does the tasks in a tool and delivers a file (exam.md).
             if part.get("contexto"):
@@ -322,6 +480,16 @@ def build(spec, out, narrower=0.0):
         elif t == "caso":
             for it in part["items"]:
                 exam_answer(doc, f"**{it['letra']})**", it["respuesta"])
+        elif t in WRITTEN_ANSWER:
+            for k, it in enumerate(part["items"], 1):
+                exam_answer(doc, f"**{k}.**", it["respuesta"])
+                if t == "respuesta_restringida":
+                    # The grading criteria, for the teacher only: never printed with the question.
+                    keep(para(doc, "**Criterios de calificación**", before=4, after=TABLE_AIR))
+                    answer_table(doc, {"encabezados": ["Criterio", "Puntos"],
+                                       "filas": [[c_, str(p_)] for c_, p_ in it["criterios"]]
+                                       + [["**Total**", f"**{it['puntos']}**"]], "anchos": [6.0, 0.9]})
+                    para(doc, after=6)
         elif t == "ejecucion":
             exam_answer(doc, "", part["respuesta"])
     doc.core_properties.title = f"Examen - {spec['unidad']}"
