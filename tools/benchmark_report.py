@@ -848,7 +848,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
     <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
       <div class="lead" id="lead"></div><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
-    <div id="checks" hidden></div>
+    <div id="checks" style="margin-top:16px" hidden></div>
     <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
     <div class="detail" id="detail"></div>
     <div class="block" id="crew-block"><h2>La tripulación en esta versión</h2><p class="intro">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
@@ -907,7 +907,8 @@ function fmt(x, unit) {
   if (unit === "%") return Math.round(x) + "%";
   if (unit === "veces") { const n = Math.round(x); return n === 0 ? "Ninguno" : n === 1 ? "1 vez" : num(n, 0) + " veces"; }
   if (unit === "min") { const all = Math.round(x * 60), m = Math.floor(all / 60), s = all % 60;
-    return !m ? `${s} s` : s && m < 10 ? `${m} min ${s} s` : `${Math.round(x)} min`; }
+    const r = Math.round(x), h = Math.floor(r / 60), left = r % 60;      // an hour or more reads as hours
+    return !m ? `${s} s` : s && m < 10 ? `${m} min ${s} s` : h ? (left ? `${h} h ${left} min` : `${h} h`) : `${r} min`; }
   if (x < 0.001) return num(Math.round(x * 1e6), 0);
   if (x < 1) return num(Math.round(x * 1000), 0) + " K";
   return num(x, x < 10 ? 2 : 1) + " M";

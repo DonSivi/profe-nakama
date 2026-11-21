@@ -293,7 +293,7 @@ class Collect(unittest.TestCase):
         s.run("profe-nakama:robin", build)
         s.use(None, "Write", {"file_path": "/t/ra2.md", "content": "…"})                   # RA2's text: new content
         s.run(None, build)
-        s.run(None, "sd 'RA2 approved' tracker.md; echo RA3 started")                       # the segment advances
+        s.run(None, "echo RA3 started")                                                     # the work turns to RA 3
         s.run(None, build)
         m = self.measure(s)["components"]["robin"]
         self.assertEqual((m["regenerated_documents"], m["rebuilds"]), (0, 0))
@@ -444,21 +444,19 @@ class Collect(unittest.TestCase):
         s.say("profe-nakama:luffy", out=1)                                                   # arranque
         s.use("profe-nakama:robin", "Write", {"file_path": "/t/ra1.md", "content": "RA1 RA2 RA3"})   # only the path counts
         s.say(None, out=2)                                                                   # no marker: still RA1
-        s.run(None, "sd 'RA1 Antología: approved' tracker.md; echo RA2 started")             # RA1 done, RA2 begins
-        s.run(None, "python3 scripts/practice_docx.py p.json practicas/RA2/Práctica.docx")
-        s.run(None, "python3 scripts/stamp.py antología/Antología RA1.docx")                 # a look back stays in RA2
-        s.use(None, "Skill", {"skill": "profe-nakama:usopp", "args": "Cuestionario RA3"})
-        s.use("profe-nakama:luffy", "Skill", {"skill": "profe-nakama:nami", "args": "Antología aprobada"})
-        s.run(None, "python3 scripts/presentation_pptx.py presentation/RA1.json out.pptx")   # cierre: RA1 slides
+        s.run(None, "sd 'RA1 Antología: approved' tracker.md; echo RA2 started")             # names two: no move
+        s.run(None, "python3 scripts/practice_docx.py p.json practicas/RA2/Práctica.docx")   # RA2
+        s.run(None, "python3 scripts/stamp.py antología/Antología RA1.docx")                 # back to RA1's document
+        s.use(None, "Skill", {"skill": "profe-nakama:usopp", "args": "Cuestionario RA3"})    # RA3
+        s.use("profe-nakama:luffy", "Skill", {"skill": "profe-nakama:nami", "args": "Antología aprobada"})   # still RA3
+        s.run(None, "python3 scripts/presentation_pptx.py presentation/RA1.json out.pptx")   # RA1's slides: RA1, not cierre
         seg = self.measure(s)["segments"]
         out = lambda part: sum(c["output_tokens"] for c in part.values())
         self.assertEqual(out(seg["arranque"]), 1)
-        self.assertEqual([(r["n"], out(r["components"])) for r in seg["ras"]], [(1, 10 + 2), (2, 10 + 10 + 10), (3, 10 + 10)])
-        self.assertEqual(out(seg["cierre"]), 10)
-        self.assertEqual(seg["cierre"]["nami"]["output_tokens"], 10)
-        # the session named robin: its work on brook's practice stays robin's (WHO RULE), three commands of 2 s
-        self.assertEqual(seg["ras"][1]["components"], {"robin": seg["ras"][1]["components"]["robin"]})
-        self.assertEqual(seg["ras"][1]["components"]["robin"]["active_seconds"], 6)
+        self.assertEqual([(r["n"], out(r["components"])) for r in seg["ras"]],
+                         [(1, 10 + 2 + 10 + 10 + 10), (2, 10), (3, 10 + 10)])
+        self.assertEqual(out(seg["cierre"]), 0)
+        self.assertEqual(seg["ras"][0]["components"]["nami"]["output_tokens"], 10)
 
     def test_the_segments_add_up_to_the_components(self):
         s = Session()
@@ -592,10 +590,11 @@ def write_session(folder, main, subagents=()):
     if subagents:
         subs = folder / "session" / "subagents"
         subs.mkdir(parents=True)
-        for k, (thread, agent) in enumerate(subagents):
+        for k, (thread, agent, *handoff) in enumerate(subagents):
             (subs / f"agent-a{k}.jsonl").write_text("\n".join(json.dumps(r) for r in thread.records), encoding="utf-8")
             if agent:
-                (subs / f"agent-a{k}.meta.json").write_text(json.dumps({"agentType": agent}), encoding="utf-8")
+                meta = dict({"agentType": agent}, **({"description": handoff[0]} if handoff else {}))
+                (subs / f"agent-a{k}.meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return path
 
 
@@ -1127,6 +1126,110 @@ class WhoWorks(unittest.TestCase):
         comps = self.measure(m, [(sub, None)])                    # no crew agent type
         self.assertEqual((comps["nami"]["output_tokens"], comps["nami"]["active_seconds"]), (10, 2 + 30 + 3))
         self.assertEqual(comps["luffy"]["output_tokens"], 1)
+
+
+class RaSplit(unittest.TestCase):
+    """Each message goes to the learning outcome its work is about, from evidence, whatever the order the teacher made
+    things in (RA RULE): here every Antología first, then the deck per RA, then the exam."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def launch(self, m, at, skill, description):
+        call = m.say(at, tool=("Agent", {"subagent_type": f"profe-nakama:{skill}", "description": description,
+                                         "prompt": "…", "run_in_background": True}))
+        m.result(at + 1, call, background=True)
+
+    def unit(self):
+        m = Thread()
+        m.text(0, "profe-nakama, hacé la unidad")
+        m.say(3, "profe-nakama:luffy")                                       # the start: no RA yet
+        self.launch(m, 4, "robin", "Antología RA 1")
+        m.text(1000, "<task-notification>done</task-notification>")
+        self.launch(m, 1002, "robin", "Antología RA 2")
+        m.text(2000, "<task-notification>done</task-notification>")
+        self.launch(m, 2001, "nami", "Presentación RA 1")                    # the deck, after both Antologías
+        m.text(3000, "<task-notification>done</task-notification>")
+        self.launch(m, 3001, "zoro", "Examen: diseño")
+        m.text(4000, "<task-notification>done</task-notification>")
+        m.say(4001, tool=("AskUserQuestion", {"questions": [{"question": "¿Aprobás el examen?"}]}))
+        robin1, robin2, nami1, zoro = Thread(100), Thread(200), Thread(300), Thread(400)
+        robin1.text(5, "Escribí la Antología del RA 1")
+        robin1.say(10)
+        robin1.say(105)
+        robin2.text(1003, "Escribí la Antología del RA 2")
+        robin2.say(1013)
+        robin2.say(1053)
+        nami1.text(2002, "Armá la presentación del RA 1")
+        read = nami1.say(2010, tool=("Read", {"file_path": "/t/ra2.md"}))   # it reads RA 2's text: still RA 1's work
+        nami1.result(2011, read)
+        nami1.say(2032)
+        zoro.text(3002, "Diseñá el examen con el RA 1 y el RA 2")
+        read = zoro.say(3010, tool=("Read", {"file_path": "/t/ra1.md"}))
+        zoro.result(3011, read)
+        zoro.say(3062)
+        path = write_session(self.tmp / "u", m, [(robin1, "profe-nakama:robin", "Antología RA 1"),
+                                                 (robin2, "profe-nakama:robin", "Antología RA 2"),
+                                                 (nami1, "profe-nakama:nami", "Presentación RA 1"),
+                                                 (zoro, "profe-nakama:zoro", "Examen: diseño")])
+        return metrics.measure(*metrics.read_session(path))
+
+    def active(self, part):
+        return {name: c["active_seconds"] for name, c in part.items() if c["active_seconds"]}
+
+    def test_each_documents_work_goes_to_its_ra_and_the_exam_to_the_cierre(self):
+        seg = self.unit()["segments"]
+        self.assertEqual(self.active(seg["arranque"]), {"luffy": 3})
+        self.assertEqual([r["n"] for r in seg["ras"]], [1, 2])
+        self.assertEqual(self.active(seg["ras"][0]["components"]), {"luffy": 1 + 1 + 1 + 1, "robin": 100, "nami": 30})
+        self.assertEqual(self.active(seg["ras"][1]["components"]), {"luffy": 2 + 1, "robin": 50})
+        self.assertEqual(self.active(seg["cierre"]), {"luffy": 1 + 1 + 1, "zoro": 60})
+
+    def test_each_part_keeps_its_clock_time(self):
+        walls = self.unit()["segments"]["wall_seconds"]
+        self.assertEqual(walls, {"arranque": 3, "ras": [1 + 1 + 100 + 1 + 1 + 30, 2 + 1 + 50],
+                                 "cierre": 1 + 1 + 60 + 1})
+
+    def test_with_no_handoff_the_session_follows_the_ra_its_tools_name_alone(self):
+        s = Session()
+        s.say("profe-nakama:luffy", out=1)                                                            # arranque
+        s.run(None, 'python3 scripts/anthology_docx.py b.md "antología/Antología RA2.docx"')          # RA 2
+        s.say(None, out=3)                                                                            # still RA 2
+        s.run(None, "python3 scripts/practice_docx.py p.json practicas/RA1/a.docx")                   # back to RA 1
+        s.run(None, "echo RA1 approved, RA2 next")                                                    # names two: no move
+        seg = metrics.measure(*metrics.read_session(s.save(self.tmp)))["segments"]
+        out = lambda part: sum(c["output_tokens"] for c in part.values())
+        self.assertEqual((out(seg["arranque"]), [(r["n"], out(r["components"])) for r in seg["ras"]], out(seg["cierre"])),
+                         (1, [(1, 20), (2, 13)], 0))
+
+    def test_a_subagent_about_several_ras_shares_its_work_among_them_never_in_the_cierre(self):
+        m, sub = Thread(), Thread(100)
+        m.say(0, "profe-nakama:luffy")
+        sub.text(0, "Reestructurá los temas del RA 1 y del RA 2 en la Antología")
+        sub.say(20, out=6)
+        sub.say(100, out=4)
+        path = write_session(self.tmp / "s", m, [(sub, "profe-nakama:robin", "Reestructurar temas 1 y 2")])
+        out = metrics.measure(*metrics.read_session(path))
+        seg = out["segments"]
+        self.assertEqual([(r["n"], r["components"]["robin"]["active_seconds"], r["components"]["robin"]["messages"])
+                          for r in seg["ras"]], [(1, 50, 1), (2, 50, 1)])
+        self.assertEqual(seg["wall_seconds"]["ras"], [50, 50])
+        self.assertEqual(self.active(seg["cierre"]), {})
+        self.assertEqual((out["components"]["robin"]["messages"], out["components"]["robin"]["output_tokens"]), (2, 10))
+        self.assertEqual(metrics.plausibility_problems(dict(out, version="1.0.0", scenario="x", quality={})), [])
+
+    def test_a_handoff_with_no_ra_takes_the_ra_its_first_prompt_names(self):
+        m, sub = Thread(), Thread(100)
+        m.say(0, "profe-nakama:luffy")
+        sub.text(0, "Corregí las diapositivas 17 y 23 de la presentación del RA 3")
+        sub.say(5)
+        sub.say(25)
+        path = write_session(self.tmp / "h", m, [(sub, "profe-nakama:nami", "Corregir diapositivas 17 y 23")])
+        seg = metrics.measure(*metrics.read_session(path))["segments"]
+        self.assertEqual([(r["n"], self.active(r["components"])) for r in seg["ras"]], [(3, {"nami": 25})])
 
 
 class RealHours(unittest.TestCase):

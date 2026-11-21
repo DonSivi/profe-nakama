@@ -21,9 +21,16 @@ WHO RULE (creator, 2026-11-20, nota 86 (2): «VA A MEDIR BIEN TODO»)
   (profe-nakama:<name>) works for its own skill. A helper subagent outside the crew works for the owner of the document
   it last touched (its script or its folder: so a helper's summary work is clover's, component «Resumen»), else for the
   session's skill. Chopper and kuma keep theirs.
-The timeline is split into «arranque» (before the first learning outcome), one part per RA (named in a tool's command,
-path or a skill's instructions, one after the other, never back) and «cierre» (from the first summary, presentation,
-project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
+
+RA RULE (creator, 2026-11-21: per-RA figures are part of «VA A MEDIR BIEN TODO»)
+  The work is split by what it is about, not by when it happened (a teacher may make every Antología first and every
+  deck later): one part per learning outcome, «arranque» and «cierre». A subagent whose handoff (the short
+  description luffy gave it, in its sidecar) names one RA works for that RA, whatever it reads; with no RA in its
+  handoff, the RA its first prompt names alone; else, like the session itself, the RA its own tools last named alone
+  (a command, a path, a launched subagent's description, a question to the teacher). The unit's own documents (exam,
+  project, plan: UNIT_WORK) are about every RA and go to «cierre», as does luffy's work once it turns to them. Work
+  with no RA evidence is «arranque» before the first RA's work and «cierre» after it. Each part keeps its own figures
+  per component and its own clock time, so N learning outcomes are really measured.
 
 TIME RULE (the same for every version; creator, 2026-11-20: «solo debía contar las horas reales»; 2026-11-21: «El tema
 no es un número, es la capacidad real de poder saber cuándo se está trabajando y cuándo no»)
@@ -166,13 +173,18 @@ def read_session(path):
     return read_sessions([path])
 
 
-def _agent_type(transcript):
-    """The subagent a transcript belongs to, from the sidecar Claude Code writes beside it (agent-<id>.meta.json)."""
-    meta = transcript.with_name(transcript.stem + ".meta.json")
+def _meta(transcript):
+    """The sidecar Claude Code writes beside a subagent's transcript (agent-<id>.meta.json), or {}."""
     try:
-        data = json.loads(meta.read_text(encoding="utf-8"))
+        data = json.loads(transcript.with_name(transcript.stem + ".meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _agent_type(transcript):
+    """The subagent a transcript belongs to, from its sidecar."""
+    data = _meta(transcript)
     return next((data[k] for k in ("agentType", "subagentType", "subagent_type", "agentName", "name") if data.get(k)), None)
 
 
@@ -189,6 +201,7 @@ def read_sessions(paths, exclude=()):
     for path in map(Path, paths):
         for f in [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl")):
             agent = _agent_type(f) if f != path else None
+            handoff = str(_meta(f).get("description") or "") if f != path else ""     # what luffy asked it for
             for line in f.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)
@@ -201,6 +214,8 @@ def read_sessions(paths, exclude=()):
                     r["_sub"], r["_session"], r["_thread"] = f != path, str(path), str(f)
                     if agent:
                         r["_agent"] = agent
+                    if handoff:
+                        r["_handoff"] = handoff
                     records.append(r)
     records = [r for r in records if not (windows and r.get("timestamp") and _within(r, windows))]
     return sorted((r for r in records if r.get("timestamp")), key=lambda r: r["timestamp"]), records
@@ -318,11 +333,11 @@ OWNERS = [("clover", SUMMARY), ("imagenes", IMAGES)] + [(name, re.compile(rx)) f
     ("franky", r"scripts/teaching_plan_docx\.py|planeamiento/|/teaching[-_]plan/"),
 ]]
 KEEP_THEIR_WORK = {"chopper", "kuma"}
-# The learning outcome being worked on, named in a tool's command, path or a skill's instructions (never in the text a
-# tool writes, which may list every outcome).
+# The unit's own documents, about every learning outcome: the exam, the project and the plan (RA RULE).
+UNIT_WORK = {"zoro", "sanji", "franky"}
+# The learning outcome being worked on, named in a tool's command, path, a skill's instructions, a subagent's handoff or
+# a question to the teacher (never in the text a tool writes, which may list every outcome).
 RA_MARK = re.compile(r"\bRA ?(\d{1,2})\b|[Rr]esultado de aprendizaje (\d{1,2})\b|(?:^|[\s\"'/_])ra(\d{1,2})(?:\.md\b|\b)")
-# After the last outcome: the summary, the presentation, the project, the exam and the plan.
-CLOSING = {"clover", "nami", "imagenes", "sanji", "zoro", "franky"}
 SEGMENT_FIGURES = ("messages", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "tool_calls",
                    "tool_errors", "check_rejections", "failed_checks", "retries", "duplicates", "regenerated_documents", "rebuilds", "tool_seconds",
                    "active_seconds", "iterations")
@@ -348,8 +363,24 @@ def _owner(message):
     return None
 
 
+def ra_marks(text):
+    """Every learning outcome a text names."""
+    return {int(n) for g in RA_MARK.findall(text or "") for n in g if n}
+
+
 def _ra_marks(message):
-    return {int(n) for _, _, text in _tool_texts(message) for g in RA_MARK.findall(text) for n in g if n}
+    """The learning outcomes the tools of a message name: commands, paths, skill instructions, the short description
+    of a subagent it launches, a question it asks the teacher."""
+    found = set()
+    for _, args, text in _tool_texts(message):
+        found |= ra_marks(text + " " + str(args.get("description", "")) + " " + json.dumps(args.get("questions", ""),
+                                                                                          ensure_ascii=False))
+    return found
+
+
+def single(marks):
+    """The one learning outcome a set names, or None when it names none or several."""
+    return next(iter(marks)) if len(marks) == 1 else None
 
 
 def _merge(into, part):
@@ -358,6 +389,16 @@ def _merge(into, part):
             _add_counts(into.setdefault(k, {}), x)
         else:
             into[k] = into.get(k, 0) + x
+
+
+def _whole(x):
+    """A float that is a whole number after adding shares (499.9999999) as that number; any other rounded to 0.001."""
+    return int(round(x)) if abs(x - round(x)) < 1e-6 else round(x, 3)
+
+
+def _scaled(figures, k):
+    """A part's figures times k (dicts of counts included)."""
+    return {key: ({m: n * k for m, n in x.items()} if isinstance(x, dict) else x * k) for key, x in figures.items()}
 
 
 def _add_counts(counts, more):
@@ -370,7 +411,7 @@ def measure(timeline, everything=None):
     parts = defaultdict(_blank)     # (segment, component) → figures; segment: "arranque", 1..n (the RA), "cierre"
     current = OTHER                 # the component at work
     loaded = None                   # the skill Claude Code loaded last
-    segment = "arranque"
+    fixed, carry, any_ra = {}, {}, False    # each thread's RA by its handoff; the RA it last named; any RA work yet
     seen_ids, tools, calls = set(), {}, defaultdict(list)
     commands = defaultdict(int)
     # Each document built: the part of the run it was built in, the RA texts written by then, and whether a validator
@@ -414,14 +455,30 @@ def measure(timeline, everything=None):
             if msg.get("id") not in seen_ids:
                 found["agent" if crew else "document" if doc else "named" if skill else "carried"] += 1
         owner = crew or thread_owner.get(thread) or current
+        # RA RULE: each message goes to the learning outcome its work is about, from evidence. A subagent whose
+        # handoff (the short description luffy gave it) names one RA works for that RA, whatever it reads; with no RA
+        # in its handoff, the RA its first prompt names alone; else, like the session itself, the RA its own tools
+        # last named alone (a command, a path, a launched subagent's description, a question to the teacher). The
+        # unit's own documents (exam, project, plan) are about every RA: «cierre». Work with no RA evidence is
+        # «arranque» before the first RA's work, else «cierre».
+        if thread not in fixed:
+            marks = ra_marks(r.get("_handoff"))
+            if not marks and r.get("_sub") and kind == "user":
+                marks = ra_marks(_text_of(msg.get("content")))
+            # a subagent about several RAs (its handoff or first prompt names them all) shares its work among them
+            fixed[thread] = single(marks) or (tuple(sorted(marks)) if len(marks) > 1 and r.get("_sub") else None)
+        if kind == "assistant" and fixed[thread] is None:
+            named = single(_ra_marks(msg))
+            if named:
+                carry[thread] = named
+            for block in msg.get("content") or []:
+                if block.get("type") == "tool_use" and block["name"] in SUBAGENT_TOOLS and \
+                        component((block.get("input") or {}).get("subagent_type")) in UNIT_WORK:
+                    carry[thread] = None              # luffy turns to the exam, the project or the plan
+        ra = None if owner in UNIT_WORK else fixed[thread] or carry.get(thread)
+        segment = ra or ("cierre" if any_ra else "arranque")
+        any_ra = any_ra or bool(ra)
         if kind == "assistant":
-            if owner in CLOSING:
-                segment = "cierre"
-            elif segment != "cierre":
-                marks = _ra_marks(msg)
-                at = 0 if segment == "arranque" else segment
-                if marks and max(marks) > at:
-                    segment = min(max(marks), at + 1)      # one learning outcome after the other, never back
             for block in msg.get("content") or []:
                 if block.get("type") == "tool_use":
                     tool_names[block["id"]], tool_args[block["id"]] = block["name"], block.get("input") or {}
@@ -547,10 +604,25 @@ def measure(timeline, everything=None):
             who = called if called != OTHER else who
         parts[(seg, who)]["active_seconds"] += end - start
         work.append((start, end, thread, seg, who))
+    # Work shared among several RAs (a tuple segment) goes to each of them in equal shares, clock time included.
+    shared_walls = defaultdict(float)
+    for key in [k for k in parts if isinstance(k[0], tuple)]:
+        many, name = key[0], key[1]
+        for n in many:
+            _merge(parts[(n, name)], _scaled(parts[key], 1 / len(many)))
+        del parts[key]
+    for many in {w[3] for w in work if isinstance(w[3], tuple)}:
+        for n in many:
+            shared_walls[n] += _union([w for w in work if w[3] == many]) / len(many)
     comps = defaultdict(_blank)
     for (_, name), c in parts.items():
         _merge(comps[name], c)
     for name, c in comps.items():
+        for key, x in c.items():                # shares added back up: whole counts again
+            if isinstance(x, float):
+                c[key] = _whole(x)
+            elif isinstance(x, dict):
+                c[key] = {m: _whole(n) if isinstance(n, float) else n for m, n in x.items()}
         c["tool_seconds"] = round(c["tool_seconds"], 1)
         c["active_seconds"] = round(c["active_seconds"], 1)
         own = [w for w in work if w[4] == name]
@@ -558,7 +630,7 @@ def measure(timeline, everything=None):
         c["threads"] = len({w[2] for w in own})            # how many conversations did its work
     ras = sorted({s for s, _ in parts if isinstance(s, int)})
     walls = {"arranque": round(_union([w for w in work if w[3] == "arranque"]), 1),
-             "ras": [round(_union([w for w in work if w[3] == n]), 1) for n in ras],
+             "ras": [round(_union([w for w in work if w[3] == n]) + shared_walls[n], 1) for n in ras],
              "cierre": round(_union([w for w in work if w[3] == "cierre"]), 1)}
 
     def slim(seg):
