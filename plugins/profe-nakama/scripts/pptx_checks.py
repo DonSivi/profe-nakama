@@ -32,6 +32,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import preview  # noqa: E402  (fonts are resolved per job by the preview renderer)
+import text_forms  # noqa: E402  (one reading of the text for every control)
 EMU_PX = 9525            # 1 px del lienzo de diseño 1280x720
 MIN_BODY_PT = 18
 MIN_TITLE_PT = 30
@@ -353,8 +354,25 @@ def _title(slide):
     return next((sh for sh in _texts(slide) if sh.name.startswith("Título")), None)
 
 
+_THANKS = re.compile(r"[¡!¿?.\s]*(?:muchas )?gracias[¡!.\s]*")
+
+
+def _thanks_words(text):
+    """True for the thanks themselves in any spelling («Muchas gracias», «¡Muchas gracias!», «MUCHAS GRACIAS»)."""
+    return bool(_THANKS.fullmatch(text_forms.fold(text)))
+
+
 def _is_thanks(slide):
-    return any(re.fullmatch(r"muchas gracias[.!]*", sh.text_frame.text.strip(), re.I) for sh in _texts(slide))
+    """A closing slide: one of its texts is, or starts with, the thanks («Gracias por su atención» too)."""
+    return any(_thanks_words(sh.text_frame.text) or re.match(r"[¡!\s]*(?:muchas )?gracias(?!\w)",
+                                                            text_forms.fold(sh.text_frame.text))
+               for sh in _texts(slide))
+
+
+# Data a cover never shows, on the folded text (text_forms): the labels, the level by name or number, the school year.
+COVER_EXTRA = re.compile(r"(?<!\w)(?:especialidad|nivel|subarea|seccion|grado|ano lectivo|curso lectivo|ciclo lectivo|"
+                         r"periodo lectivo|setimo|septimo|octavo|noveno|decimo|undecimo|duodecimo|decimo (?:primero|"
+                         r"segundo)|1[0-2] ?\.? ?° ano|[7-9] ?\.? ?° ano)(?!\w)")
 
 
 def check_cover(prs):
@@ -363,7 +381,7 @@ def check_cover(prs):
         return []
     out = []
     for sh in _texts(prs.slides[0]):
-        m = re.search(r"\b(especialidad|nivel|subárea|sección|año lectivo|curso lectivo)\b", sh.text_frame.text, re.I)
+        m = COVER_EXTRA.search(text_forms.fold(sh.text_frame.text))
         if m:
             out.append((1, sh.name, f"la portada muestra «{sh.text_frame.text.strip()[:40]}»: solo van la unidad de estudio y "
                         "el nombre de la persona docente", ""))
@@ -376,14 +394,14 @@ def check_thanks(prs, teacher=None):
     for idx, slide in enumerate(prs.slides, 1):
         if not _is_thanks(slide):
             continue
-        others = [sh.text_frame.text.strip() for sh in _texts(slide)
-                  if not re.fullmatch(r"muchas gracias[.!]*", sh.text_frame.text.strip(), re.I)]
+        others = [sh.text_frame.text.strip() for sh in _texts(slide) if not _thanks_words(sh.text_frame.text)]
         allowed = [teacher] if teacher else others[:1] if len(others) == 1 else []
-        extra = [t for t in others if t not in allowed]
+        allowed = {text_forms.key(a) for a in allowed}   # the name in any capitals or spacing is the name
+        extra = [t for t in others if text_forms.key(t) not in allowed]
         if extra:
             out.append((idx, "Muchas gracias", "además de «Muchas gracias» y el nombre de la persona docente muestra: "
                         + " / ".join("«" + t.replace("\n", " ")[:30] + "»" for t in extra), ""))
-        if teacher and teacher not in others:
+        if teacher and text_forms.key(teacher) not in {text_forms.key(t) for t in others}:
             out.append((idx, "Muchas gracias", f"falta el nombre de la persona docente («{teacher}»)", ""))
     return out
 
@@ -1122,8 +1140,11 @@ def check_note_in_series(prs):
 def _listed_items(text, max_words=5):
     """How many items a sentence lists («a, b, c y d»): short comma-separated parts closed by «y», «e», «o» or «u»."""
     most = 0
+    text = text_forms.fold(text)   # capitals, accents and every kind of space read the same
     for sentence in re.split(r"[.;:!?]", text):
         parts = [x.strip() for x in sentence.split(",")]
+        if len(parts) > 2 and re.match(r"(?:y|e|o|u)\s", parts[-1]):   # «a, b, c, y d»: the comma before «y»
+            parts[-2:] = [parts[-2] + " " + parts[-1]]
         tail = re.split(r"\s+(?:y|e|o|u)\s+", parts[-1])
         if len(parts) < 2 or len(tail) != 2 or any(re.search(r"\s(?:y|e|o|u)$", x) for x in parts[:-1]):
             continue
@@ -1602,15 +1623,23 @@ def norm(s):
 
 
 def scope_re(terms):
-    """Regex for out-of-scope terms (each term is a regular expression, e.g. «direcci[oó]n(?:es)? IP»)."""
-    return re.compile(r"(?<![\w])(?:" + "|".join(terms) + r")(?![\w])", re.I) if terms else None
+    """Regex for out-of-scope terms (each term is a regular expression, e.g. «direcci[oó]n(?:es)? IP»), read on the
+    folded text (text_forms): the term's own accents are folded too and a space in it is any run of spaces."""
+    folded = [text_forms.fold(t).replace(" ", r"\s+") for t in terms]
+    return re.compile(r"(?<![\w])(?:" + "|".join(folded) + r")(?![\w])", re.I) if terms else None
 
 
 def check_scope(texts, terms=()):
     rx = scope_re(list(terms))
     if rx is None:
         return []
-    return [(i, sorted({m.group(0) for m in rx.finditer(t)})) for i, t in enumerate(texts, 1) if rx.search(t)]
+    out = []
+    for i, t in enumerate(texts, 1):
+        r = text_forms.Reading(t)
+        found = sorted({r.quote(m) for m in rx.finditer(r.text)})
+        if found:
+            out.append((i, found))
+    return out
 
 
 # ---------------------------------------------------------------- paquete, movimiento, fuentes

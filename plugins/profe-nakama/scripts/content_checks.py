@@ -26,6 +26,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import text_forms  # noqa: E402  (one reading of the text for every control, creator 2026-11-20)
+from text_forms import Reading, fold  # noqa: E402
+
 # ---------------------------------------------------------------- geography (Q8)
 # Provinces, cantons and well-known districts/towns of Costa Rica, its regions, and widely known cities elsewhere.
 # Names that are also ordinary words or common surnames in a teaching text (Flores, Limón as a fruit, Naranjo, Paraíso,
@@ -57,24 +60,39 @@ PLACES = [
     "Los Ángeles", "Chicago", "Toronto", "Madrid", "Barcelona", "Londres", "París", "Berlín", "Roma", "Tokio", "Pekín",
     "Shanghái", "Seúl", "Sídney", "Montevideo", "Asunción", "La Paz", "Sao Paulo", "São Paulo", "Río de Janeiro",
 ]
-SKIP_PREFIXES = ("Colegio", "Liceo", "CTP", "Escuela ", "Instituto ")   # the teacher's school is given data, not an example
+SKIP_PREFIXES = ("colegio", "liceo", "ctp", "escuela ", "instituto ")   # the teacher's school is given data, not an example
 # The school's name may also come after a label («Centro educativo: Colegio … de Pavas»): it runs to the end of
 # its sentence (Beta 2026-11-02, the plan was rejected for the school's own name).
-_SCHOOL_RX = re.compile(r"(?<![\wÁÉÍÓÚÑáéíóúñ])(?:Colegio|Liceo|CTP|Escuela|Instituto)\b[^.;\n]*")
-_PLACE_RX = re.compile(r"(?<![\wÁÉÍÓÚÑáéíóúñ])(" + "|".join(sorted((re.escape(p) for p in set(PLACES)), key=len, reverse=True))
-                       + r")(?![\wÁÉÍÓÚÑáéíóúñ])")
+_SCHOOL_RX = re.compile(r"(?<!\w)(?:colegio|liceo|ctp|escuela|instituto)\b[^.;]*", re.I)
+# A place is found in any spelling (accents or none, capitals, spaces, line breaks: creator, 2026-11-20). The names
+# that are also ordinary words in lower case («limón», «la fortuna», «las pavas», «tres ríos», «la zona norte») count
+# only as the place is written, with its capitals: «Jugo de limón» is not Limón.
+AMBIGUOUS_PLACES = {
+    "limon", "lima", "fortuna", "la fortuna", "roma", "guadalupe", "coronado", "sabanilla", "zapote", "hatillo",
+    "pavas", "desamparados", "palmares", "corredores", "tamarindo", "uvita", "dominical", "asuncion", "la paz",
+    "los angeles", "tres rios", "paso ancho", "montes de oro", "zona norte", "zona sur", "pacifico central",
+    "pacifico norte", "pacifico sur", "caribe sur", "caribe norte", "valle central", "santa teresa", "montezuma",
+    "esparza", "san pablo de heredia", "paraiso de cartago"}
+_PLACE_FORMS = {fold(p, keep_case=True): fold(p) for p in PLACES}
+_PLACE_RX = re.compile(r"(?<!\w)(" + "|".join(sorted((re.escape(p) for p in _PLACE_FORMS), key=len, reverse=True))
+                       + r")(?!\w)", re.I)
+_PLACE_CASE = {low: cased for cased, low in _PLACE_FORMS.items()}
 
 
 def geography(texts):
     out = []
     for t in texts:
-        if t.strip().startswith(SKIP_PREFIXES):
+        r = Reading(t, keep_case=True)
+        if r.text.lower().startswith(SKIP_PREFIXES):
             continue
-        schools = [m.span() for m in _SCHOOL_RX.finditer(t)]
-        for m in _PLACE_RX.finditer(t):
+        schools = [m.span() for m in _SCHOOL_RX.finditer(r.text)]
+        for m in _PLACE_RX.finditer(r.text):
             if any(a <= m.start() < b for a, b in schools):
                 continue
-            out.append(f"zona geográfica «{m.group(1)}» en «{_short(t)}»: no se mencionan ciudades, cantones ni regiones")
+            low = m.group(1).lower()
+            if low in AMBIGUOUS_PLACES and m.group(1) != _PLACE_CASE[low]:
+                continue
+            out.append(f"zona geográfica «{r.quote(m)}» en «{_short(t)}»: no se mencionan ciudades, cantones ni regiones")
     return out
 
 
@@ -87,21 +105,26 @@ def _short(t, n=70):
 def percent_space(texts):
     out = []
     for t in texts:
-        for m in re.finditer(r"(\d+(?:[.,]\d+)?)[    ]%", t):
-            out.append(f"porcentaje con espacio «{m.group(0)}»: se escribe «{m.group(1)}%»")
+        r = Reading(t)   # every kind of space (non-breaking, thin, tab, line break, several) is one space
+        for m in re.finditer(r"(\d+(?:[.,]\d+)?) %", r.text):
+            out.append(f"porcentaje con espacio «{r.quote(m)}»: se escribe «{m.group(1)}%»")
     return out
 
 
-_MD = [(re.compile(r"(?<![\w*])\*{1,2}[^\s*][^*\n]*?\*{1,2}(?![\w*])"), "asteriscos"),
+_MD = [(re.compile(r"(?<![\w*])\*{1,3}[^\s*][^*\n]*?\*{1,3}(?![\w*])"), "asteriscos"),
+       (re.compile(r"(?<![\w_])_{1,3}[^\s_][^_\n]*?_{1,3}(?![\w_])"), "guiones bajos"),
+       (re.compile(r"~~[^~\n]+~~"), "tildes de tachado"),
        (re.compile(r"`[^`\n]+`"), "acentos graves"),
-       # «# - Inversionistas» is a matching item's symbol (practice_docx.SYMBOLS), not a heading
-       (re.compile(r"^\s*#{1,6}\s+(?!-\s)\S"), "almohadillas de título"),
+       # «# - Inversionistas» and «* - Confidencialidad» are a matching item's symbols (practice_docx.SYMBOLS)
+       (re.compile(r"^\s*#{1,6}\s+(?!-\s)\S", re.M), "almohadillas de título"),
+       (re.compile(r"^\s*\*\s+(?!-\s)\S", re.M), "asterisco de lista"),
        (re.compile(r"\[[^\]\n]+\]\([^)\n]+\)"), "enlace en formato Markdown")]
 
 
 def markdown(texts):
     out = []
     for t in texts:
+        t = "".join(c for c in t if c not in text_forms._INVISIBLE)   # an invisible character never hides a mark
         for rx, what in _MD:
             m = rx.search(t)
             if m:
@@ -109,8 +132,17 @@ def markdown(texts):
     return out
 
 
+_FIGURE = re.compile(rf"(?:figura|fig\.?) ?({text_forms.INTEGER}) ?[.:)-]")
+
+
+def figure_number(text):
+    """The number of a caption («Figura 1.», «FIGURA 1:», «Figura uno.», «Fig. 1 –»), or None."""
+    m = _FIGURE.match(fold(text))
+    return text_forms.number_value(m.group(1)) if m else None
+
+
 def figure_numbers(texts):
-    nums = [int(m.group(1)) for t in texts for m in [re.match(r"\s*Figura (\d+)[.:]", t)] if m]
+    nums = [n for n in map(figure_number, texts) if n is not None]
     out = []
     seen = set()
     for n in nums:
@@ -124,39 +156,51 @@ def figure_numbers(texts):
     return out
 
 
-_SLOGAN = re.compile(r"^[^¿?]*\S\s+no (es|son)\s+(lo mismo que\s+)?\S", re.I)
+# On the folded text: «X no es Y» with its synonyms («no significa», «no equivale a», «no siempre es»), «No es lo mismo
+# X que Y», «X ≠ Y» and «X, no Y».
+_SLOGAN = re.compile(r"^[^¿?]*\S no (?:siempre )?(?:es|son|significan?|equivalen?|implican?) (?:lo mismo que |igual a )?\S"
+                     r"|^no (?:es|son) (?:lo mismo|igual)|^[^¿?,]+, no [^,]+$")
 
 
 def slogan_titles(titles):
-    return [f"título con forma de eslogan («X no es Y»): «{_short(t)}»" for t in titles if _SLOGAN.search(t.strip())]
+    return [f"título con forma de eslogan («X no es Y»): «{_short(t)}»" for t in titles if _SLOGAN.search(fold(t)) or "≠" in t]
+
+
+_GLOSSARY = re.compile(r"(?:glosario|vocabulario)(?: (?:breve|de terminos|del tema|de la unidad|clave|tecnico|basico))?"
+                       r" ?[.:]?")
 
 
 def glossary(texts):
     return ["el documento tiene una sección «Glosario»: el glosario está prohibido" for t in texts
-            if re.fullmatch(r"glosario( breve)?", t.strip(), re.I)]
+            if _GLOSSARY.fullmatch(fold(t))]
 
 
 # ---------------------------------------------------------------- case names (Q3, Q19, Q20)
+# On the name folded with its capitals kept (text_forms: no accents, single spaces).
 _ART = r"(?:El|La|Los|Las|Un|Una)"
 CASE_RULES = [
-    (re.compile(r"\bde (don|doña)\b", re.I), "«de don/doña X»: nombre el lugar o el caso, sin personajes"),
-    (re.compile(r"\bde l[oa]s [A-ZÁÉÍÓÚÑ]"), "«de los X» (una familia por su apellido)"),
+    (re.compile(r"\bde (don|dona)\b", re.I), "«de don/doña X»: nombre el lugar o el caso, sin personajes"),
+    (re.compile(r"\bde l[oa]s [A-Z]"), "«de los X» (una familia por su apellido)"),
     (re.compile(rf"^{_ART}\s+\S+\s+(del|de la|de las|de los|de el|de un|de una)\s", re.I),
      "«<objeto> de(l) <lugar>»: un docente escribe el lugar mismo («El hostal», «La Agencia de Viajes»)"),
-    (re.compile(r"\b(de barrio|de la esquina|pequeñ[oa]s?|grandes?|familiar|del pueblo)\b", re.I),
+    (re.compile(r"\b(de barrio|del barrio|del vecindario|de la esquina|pequen[oa]s?|grandes?|median[oa]s?|familiar|"
+                r"del pueblo)\b", re.I),
      "calificativo de más (tamaño, barrio): solo el lugar («Pulpería», «Gimnasio»)"),
     (re.compile(r"\bsala de belleza\b", re.I), "en Costa Rica se dice «Salón de belleza»"),
-    (re.compile(r"\b(familia|casa|hogar|vivienda|apartamento)\b\s+(con|de)\b(?! huéspedes)", re.I),
+    (re.compile(r"\b(familia|casa|hogar|vivienda|apartamento|departamento|residencia)\b\s+(con|de)\b(?! huespedes)",
+                re.I),
      "hogar individualizado: si el caso es una casa, es «Una casa», sin describir a quién vive en ella"),
-    (re.compile(r"\b(conectad[oa]s?|inteligentes?)$|\bmisterio de\b|\bdetectives? de\b", re.I), "título típico de IA"),
+    (re.compile(r"\b(conectad[oa]s?|inteligentes?)[\W_]*$|\bmisterios? del?\b|\bdetectives? del?\b", re.I),
+     "título típico de IA"),
 ]
 
 
 def case_names(names):
     out = []
     for n in names:
+        folded = fold(n, keep_case=True)
         for rx, why in CASE_RULES:
-            if rx.search(n.strip()):
+            if rx.search(folded):
                 out.append(f"nombre de caso «{_short(n)}»: {why}")
     return out
 
@@ -170,22 +214,35 @@ def title_from_filename(path):
 def exam_cases(texts):
     out = []
     for t in texts:
-        m = re.match(r"\s*([IVXL]+) Parte\. Resolución de casos \((\d+)\s*pts?\)", t)
-        if m and int(m.group(2)) > 5:
-            out.append(f"la {m.group(1)} Parte (casos) vale {m.group(2)} puntos: un caso vale de 2 a 5, "
+        # any name of a case part («Resolución de caso», «Análisis de casos», «Casos»), points in any spelling
+        m = re.match(r"([ivxl]+) parte\. ([^(]*?) ?\((\d+) ?(?:pts?|puntos?)\.?\)", fold(t))
+        if m and re.search(r"(?<!\w)casos?(?!\w)", m.group(2)) and int(m.group(3)) > 5:
+            out.append(f"la {m.group(1).upper()} Parte (casos) vale {m.group(3)} puntos: un caso vale de 2 a 5, "
                        "salvo un único caso muy complejo")
     return out
 
 
 # ---------------------------------------------------------------- tables (Q4, Q21)
 LEVELS = ["Logrado (3 pts)", "En proceso (2 pts)", "No logrado (0 pts)"]
-_CORRECT = re.compile(r"correct|sin errores", re.I)
-_NONE = re.compile(r"\bning[uú]n[oa]?\b|\bnada\b|err[óo]ne|incorrect|\bno (\w+)\b", re.I)
-_SOME_NOT_NONE = re.compile(r"\b(1|uno|una|un|2|dos)\b[^.]*\bo (menos|ning[uú]n[oa]?)\b|\bsolo (1|uno|una)\b", re.I)
+# On the folded text (text_forms): «correctamente» but never «incorrectamente» nor «no correctamente».
+_CORRECT = re.compile(r"(?<!no )(?<!\w)correct|sin errores?")
+_NONE = re.compile(r"\bningun[oa]?\b|\bnada\b|errone|incorrect|\bno (\w+)\b")
+_SOME_NOT_NONE = re.compile(rf"(?!cero\b){text_forms.NUMBER}[^.]*\bo (?:menos|ningun[oa]?)\b"
+                            rf"|\b(?:solo|solamente|unicamente|apenas) {text_forms.NUMBER}")
+_COUNT = re.compile(rf"(?:l[oa]s|sus) ({text_forms.PLURAL_NUMBER})|({text_forms.PLURAL_NUMBER}) de (?:l[oa]s )?\2(?!\w)")
+_POINTS = re.compile(r"\( ?\d+ ?(?:pts?|puntos?)\.? ?\)")
+_LEVEL_WORDS = re.compile(r"logrado|en proceso|inicial|excelente|bueno|regular|destacado|satisfactorio|insuficiente|"
+                          r"deficiente|intermedio|avanzado|basico")
 
 
 def _norm_level(t):
-    return re.sub(r"\s+", " ", t.replace("puntos", "pts").replace("punto", "pt")).strip()
+    return " ".join(t.replace("puntos", "pts").replace("punto", "pt").split())
+
+
+def is_rubric_head(head):
+    """A rubric's first row: it names «Logrado», or two of its columns give points («Excelente (3 pts)»)."""
+    folded = [fold(h) for h in head]
+    return any("logrado" in h for h in folded) or sum(bool(_POINTS.search(h)) for h in folded) >= 2
 
 
 def _cell_texts(row):
@@ -198,16 +255,10 @@ def _cell_texts(row):
     return out
 
 
-def _numbers(t):
-    words = {"uno": 1, "una": 1, "un": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
-             "nueve": 9, "diez": 10}
-    return [int(x) if x.isdigit() else words[x.lower()] for x in re.findall(r"\b(\d+|uno|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b", t, re.I)]
-
-
 def _rubric(table, out):
     rows = list(table.rows)
     head = [c.text.strip() for c in _cell_texts(rows[0])]
-    levels = [h for h in head if re.search(r"logrado|en proceso|inicial|excelente|bueno|regular", h, re.I)]
+    levels = [h for h in head if _LEVEL_WORDS.search(fold(h)) or _POINTS.search(fold(h))]
     if [_norm_level(h) for h in levels] != LEVELS:
         out.append("la rúbrica tiene los niveles «" + " | ".join(levels) + "»; los únicos niveles son «Logrado (3 pts)», "
                    "«En proceso (2 pts)» y «No logrado (0 pts)»")
@@ -216,24 +267,29 @@ def _rubric(table, out):
     numbers = {}
     for r in rows[1:]:
         cells = [c.text.strip() for c in _cell_texts(r)]
-        if not cells or cells[0].startswith("Total") or len(cells) < len(head):
+        if not cells or fold(cells[0]).startswith("total") or len(cells) < len(head):
             continue
-        num = re.match(r"(\d+(?:\.\d+)*\.)\s", cells[0])
+        # «1.1.», «1.1» and «1.1 » are one number; «2.» and «2)» too; «3 ejemplos» is not a number of the rubric
+        num = re.match(r"\s*(\d+(?:\.\d+)+)\.?\s|\s*(\d+)[.)]\s", cells[0])
         if num:
-            numbers.setdefault(num.group(1), 0)
-            numbers[num.group(1)] += 1
+            k = (num.group(1) or num.group(2)) + "."
+            numbers[k] = numbers.get(k, 0) + 1
         logr, proc, nolo = cells[col[levels[0]]], cells[col[levels[1]]], cells[col[levels[2]]]
+        flogr, fproc, fnolo = fold(logr), fold(proc), fold(nolo)
         aspect = _short(cells[0], 40)
-        counted = re.search(r"\d|\b(dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b", logr, re.I)
-        if logr and counted and not _CORRECT.search(logr):
+        counted = re.search(rf"\d|{text_forms.PLURAL_NUMBER}", flogr)
+        if logr and counted and not _CORRECT.search(flogr):
             out.append(f"rúbrica, «{aspect}»: «Logrado» debe decir que todo está bien hecho «correctamente» («{_short(logr, 50)}»)")
-        if nolo and (not _NONE.search(nolo) or _SOME_NOT_NONE.search(nolo)):
+        if nolo and (not _NONE.search(fnolo) or _SOME_NOT_NONE.search(fnolo)):
             out.append(f"rúbrica, «{aspect}»: «No logrado» (0 pts) es solo cuando no hace nada de lo pedido o todo es erróneo "
                        f"(«{_short(nolo, 50)}»)")
-        total = re.search(r"\b(?:l[oa]s|sus)\s+(\d+)\b|\b(\d+) de (?:l[oa]s )?\2\b", logr)
-        if total:
-            n = int(total.group(1) or total.group(2))
-            got = _numbers(re.sub(rf"\bde (?:l[oa]s )?{n}\b", "", proc))
+        total = _COUNT.search(flogr)
+        n = text_forms.number_value(total.group(1) or total.group(2)) if total else None
+        if isinstance(n, int):
+            # «de los 3» / «de los tres» in «En proceso» is the whole, not a count of it
+            rest = re.sub(rf"\bde (?:l[oa]s )?({text_forms.NUMBER})",
+                          lambda m: "" if text_forms.number_value(m.group(1)) == n else m.group(0), fproc)
+            got = [x for x in text_forms.numbers_in(rest) if isinstance(x, int)]
             if n >= 2 and got and (min(got) != 1 or max(got) != n - 1):
                 out.append(f"rúbrica, «{aspect}»: «En proceso» debe cubrir de 1 a {n - 1} (entre ninguno y los {n}); "
                            f"dice «{_short(proc, 50)}»")
@@ -261,16 +317,16 @@ def _tables(table, out):
     if len(rows) < 2:
         return
     head = [c.text.strip() for c in _cell_texts(rows[0])]
-    if any(re.fullmatch(r"(puntos|puntaje|pts\.?|valor)", h, re.I) for h in head) and \
-            not any(re.search(r"logrado", h, re.I) for h in head):
+    if any(re.fullmatch(r"puntos|puntaje|puntuacion|pts|valor", text_forms.key(h)) for h in head) and \
+            not any("logrado" in fold(h) for h in head):
         body_scores = [c.text.strip() for r in rows[1:] for c in _cell_texts(r)[-1:] if c.text.strip()]
         last = next((c.text.strip() for c in _cell_texts(rows[-1]) if c.text.strip()), "")
-        if body_scores and not last.lower().startswith("total"):
+        if body_scores and not fold(last).startswith("total"):
             out.append(f"la tabla de puntos «{_short(' | '.join(head), 40)}» no termina con una fila «Total» con la suma")
     width = len(head)
     for k in range(width):
         cells = [_cell_texts(r)[k] for r in rows[1:] if len(_cell_texts(r)) == width]
-        cells = [c for c in cells if c.text.strip() and not c.text.strip().lower().startswith("total")]
+        cells = [c for c in cells if c.text.strip() and not fold(c.text).startswith("total")]
         if len(cells) < 2 or not all(is_datum(c.text) for c in cells):
             continue
         if any(_alignment(p) != WD_ALIGN_PARAGRAPH.CENTER for c in cells for p in c.paragraphs if p.text.strip()):
@@ -285,8 +341,7 @@ def table_rules(doc, scope=None):
         rows = list(t.rows)
         if not rows:
             continue
-        head = " ".join(c.text for c in rows[0].cells)
-        if re.search(r"\blogrado\b", head, re.I):
+        if is_rubric_head([c.text for c in rows[0].cells]):
             _rubric(t, out)
         _tables(t, out)
     from docx.oxml.ns import qn
@@ -371,7 +426,7 @@ def check(path, scope=None):
         out += case_names(dict.fromkeys(cases))
         if scope is None:
             out += figure_numbers(texts)
-        elif any(re.match(r"\s*Figura (\d+)[.:]", t) for t in texts):   # a caption of these units: the whole numbering
+        elif any(figure_number(t) is not None for t in texts):   # a caption of these units: the whole numbering
             out += figure_numbers([t for t, _ in _docx_items(doc)])
         out += glossary(texts)
         out += exam_cases(texts)

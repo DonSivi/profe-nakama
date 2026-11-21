@@ -20,6 +20,8 @@ import json
 import sys
 from itertools import combinations
 
+import text_forms
+
 TWIN = 12.0
 DOMINANT = ("fondo", "acento")
 
@@ -61,8 +63,8 @@ def problems(data):
                     and any(delta_e(d["paleta"][role], r["paleta"][k]) < TWIN for k in DOMINANT if k in r["paleta"])]
             if used:
                 out.append(f"«{d['nombre']}» reusa el color dominante ({', '.join(used)}) de «{r['nombre']}», que el docente rechazó")
-        allowed = {data.get("unidad", "").strip().lower(), data.get("docente", "").strip().lower()}
-        extra = [t for t in d.get("portada", []) if t.strip() and t.strip().lower() not in allowed]
+        allowed = {text_forms.key(data.get("unidad", "")), text_forms.key(data.get("docente", ""))}
+        extra = [t for t in d.get("portada", []) if t.strip() and text_forms.key(t) not in allowed]
         if extra:
             out.append(f"la portada de «{d['nombre']}» lleva datos de más: {', '.join(extra)} (solo la unidad y el nombre del docente)")
     return out

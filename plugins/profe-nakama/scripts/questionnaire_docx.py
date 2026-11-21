@@ -19,6 +19,8 @@ from practice_docx import C, J, L, add_runs, inline_numbering, keep, para, set_f
 from language import spanish
 from stamp import apply
 from header import base_document, set_crest
+import text_forms
+import unicodedata
 
 
 def themes(md):
@@ -37,8 +39,16 @@ def themes(md):
 
 
 MAX_WORDS = 25
-AMOUNT = re.compile(r"[₡$€]|\b(colones|dólares|euros)\b", re.I)
-SECOND = re.compile(r"\by\s+(qué|cuál|cuáles|cómo|dónde|cuándo|cuánto|cuánta|cuántos|cuántas|quién|quiénes|en qué|por qué|para qué)\b", re.I)
+# Amounts, on the folded text (text_forms): currency signs and codes, the plural currency words, and a singular one
+# after a number («5000 colón», «un dólar»); «Colón» alone is a person and «peso» alone a weight.
+AMOUNT = re.compile(rf"[₡$€£¢]|(?<!\w)(?:colones|dolares|euros|usd|crc)(?!\w)"
+                    rf"|{text_forms.NUMBER}(?: mil| millones?)? (?:colon|dolar|euro|pesos?)(?!\w)")
+# A second question joined by «y» (or «e»), with «además» or «también» between: the interrogative keeps its accent,
+# which tells it from the relative «que» («una empresa que produce y que vende»), but capitals, spaces and the way the
+# accent is stored do not matter (the question is read composed, NFC). «e identifique» joins a second request.
+SECOND = re.compile(r"(?<!\w)[ye]\s+(?:(?:además|también)\s+)?(?:qué|cuál|cuáles|cómo|dónde|cuándo|cuánto|cuánta|"
+                    r"cuántos|cuántas|quién|quiénes|en qué|por qué|para qué)(?!\w)"
+                    r"|(?<!\w)e\s+(?:identifique|indique|explique|mencione|describa|nombre|escriba)(?!\w)", re.I)
 
 
 def check_questions(questions, prose):
@@ -56,9 +66,10 @@ def check_questions(questions, prose):
                     and not re.search(rf"\b{re.escape(name)}\b", prose)):
                 out.append((qn, f"parece un caso: nombra a {name}"))
                 break
-        if AMOUNT.search(qn):
+        if AMOUNT.search(text_forms.fold(qn)):
             out.append((qn, "parece un caso: lleva montos"))
-        if qn.count("?") > 1 or qn.count("¿") > 1 or SECOND.search(qn):
+        composed = " ".join(unicodedata.normalize("NFKC", qn).split())   # «？» is «?», any space is one space
+        if composed.count("?") > 1 or composed.count("¿") > 1 or SECOND.search(composed):
             out.append((qn, "pide más de una cosa"))
     return out
 

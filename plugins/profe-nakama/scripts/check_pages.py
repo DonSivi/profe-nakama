@@ -25,6 +25,30 @@ from docx.oxml.ns import qn
 from docx.table import Table
 
 from docx_pages import blocks, eff_before, paragraph_lines, pt, resolve, row_heights, table_height
+import re as _re_forms
+import text_forms
+
+# Rubric criteria must be checkable against the evidence: no vague quantities (creator, 2026-10-14), in any spelling
+# (creator, 2026-11-20). On the folded text (text_forms): no accents, lower case, single spaces.
+VAGUE = _re_forms.compile(
+    r"(?<!\w)(?:mayoria|(?:la )?mayor parte|gran parte|buena parte|pocas?|pocos|algun[oa]s?|algun|vari[oa]s|casi|"
+    r"much[oa]s|suficientes?|suficientemente|bien|adecuad[oa]s?|adecuadamente|apropiad[oa]s?|apropiadamente|"
+    r"parcialmente|bastantes?|medianamente|mas o menos)(?!\w)")
+
+
+def vague_words(text):
+    """The first vague quantity of a rubric criterion, as the teacher wrote it, or None."""
+    r = text_forms.Reading(text)
+    m = VAGUE.search(r.text)
+    return r.quote(m) if m else None
+
+
+def is_rubric(tbl):
+    """A rubric table: its first cell says «Aspectos para evaluar» (or «Aspectos a evaluar»), in any spelling."""
+    if not tbl.rows:
+        return False
+    first = text_forms.fold(tbl.rows[0].cells[0].text)
+    return first.startswith(("aspectos para evaluar", "aspectos a evaluar", "aspecto a evaluar", "aspecto para evaluar"))
 
 MAX_GAP = 0.15
 LEADIN_GAP = 0.165   # shown as 16%; 17% or more must be reworked
@@ -435,19 +459,17 @@ def check(path, document=None, scope=None):
     # Each word is measured with its real size and weight, and the cell's real side padding.
     import docx_pages as _pd
     from docx.text.run import Run as _Run
-    # Rubric criteria must be checkable against the evidence: no vague quantities (creator, 2026-10-14).
-    import re as _re
-    vague = _re.compile(r"\b(mayor[ií]a|pocas?|pocos|algun[oa]s|buena parte|vari[oa]s|casi|much[oa]s|suficientes?|bien|adecuad[oa]s?|parcialmente)\b", _re.I)
+    # Rubric criteria must be checkable against the evidence: no vague quantities (VAGUE, above).
     for tbl in doc.tables:
-        if tbl.rows and tbl.rows[0].cells[0].text.startswith("Aspectos para evaluar"):
+        if is_rubric(tbl):
             for row in list(tbl.rows)[1:]:
                 for cell in row.cells[1:4]:
-                    m = vague.search(cell.text)
+                    m = vague_words(cell.text)
                     if m:
-                        flag((), (tbl._tbl,), f"criterio ambiguo en la rúbrica («{m.group(0)}»): «{cell.text[:60]}»")
+                        flag((), (tbl._tbl,), f"criterio ambiguo en la rúbrica («{m}»): «{cell.text[:60]}»")
     for tbl in doc.tables:
         # A rubric must use fixed columns: otherwise Word redistributes them and it can spill onto a second page.
-        if tbl.rows and tbl.rows[0].cells[0].text.startswith("Aspectos para evaluar") and _pd.is_autofit(tbl):
+        if is_rubric(tbl) and _pd.is_autofit(tbl):
             flag((), (tbl._tbl,), "la rúbrica no tiene columnas fijas: Word puede reacomodarla y pasarla a otra página")
         if _pd.is_autofit(tbl):
             continue   # Word widens the column itself: nothing is cut (the heights already use those widths)

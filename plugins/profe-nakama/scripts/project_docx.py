@@ -23,6 +23,7 @@ from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, ke
 from language import spanish
 from table_style import center_all
 from stamp import apply
+import text_forms
 
 
 # Fixed, logical order of a project's parts (creator, 2026-10-14): research, written document, presentation,
@@ -97,7 +98,11 @@ def build(spec, group, out):
 
 # Phrases that narrow a case more than it needs (creator, 2026-11-01: «sin acotar el contexto de más ("del barrio",
 # "los jóvenes")»).
-NARROWING = re.compile(r"\b(?:del barrio|de barrio|l[oa]s jóvenes|para (?:los )?estudiantes|para jóvenes)\b", re.I)
+# On the folded text (text_forms): the neighbourhood, the age and the audience, with their finite synonyms.
+NARROWING = re.compile(r"(?<!\w)(?:(?:del|de|en el|en la) (?:barrio|vecindario|barriada)"
+                       r"|l[oa]s (?:jovenes|adolescentes)|(?:para|de) (?:la )?(?:jovenes|adolescentes|juventud)"
+                       r"|para (?:l[oa]s )?(?:estudiantes|alumn[oa]s|colegiales|ninos|ninas|adultos mayores)"
+                       r"|(?:la )?tercera edad)(?!\w)")
 
 
 def group_problems(spec):
@@ -115,11 +120,12 @@ def group_problems(spec):
             out.append(f"el grupo {g['numero']} no está en la distribución de {len(sizes)} grupos")
     for g in spec["grupos"]:
         text = " ".join(str(g.get(k, "")) for k in ("tema", "descripcion", "campo"))
-        hits = [m.group(0) for m in NARROWING.finditer(text)]
+        r = text_forms.Reading(text)
+        hits = [r.quote(m) for m in NARROWING.finditer(r.text)]
         if hits:
             out.append(f"el caso del grupo {g['numero']} acota el contexto de más ({', '.join(f'«{h}»' for h in hits)}): "
                        "sin barrio, edad ni público")
-    topics = [g["tema"] for g in spec["grupos"]]
+    topics = [text_forms.key(g["tema"]) for g in spec["grupos"]]   # «Repostería» and «reposteria.» are one topic
     if len(set(topics)) != len(topics):
         out.append("dos grupos tienen el mismo tema: un tema por grupo")
     said = " ".join(str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", []))

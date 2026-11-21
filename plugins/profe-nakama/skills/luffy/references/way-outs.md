@@ -89,7 +89,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | subtitle | subtitle without air | deck | content | Leave the design's air between the title and the subtitle. | `test_a_subtitle_with_air_passes` |
 | italic | italic paragraph of more than one line | deck | content | Shorten the italic text to one line, or write it in roman. | `test_the_same_paragraph_without_italics_passes` |
 | tabletext | table full of text | deck | content | Shorten the cells, or use another component instead of the table. | `test_a_short_table_passes` |
-| draw | asks to draw | practice, project, exam | content | Ask to label a given diagram («Rotule…»), to choose or to write instead. | `test_labelling_a_given_diagram_is_allowed` |
+| draw | asks to draw | practice, project, exam | content | Ask to label a given diagram («Rotule…»), to choose or to write instead; never «Dibuje y rotule», «Haga un boceto» or «Bosqueje», in any spelling. | `test_labelling_a_given_diagram_is_allowed` |
 | caselines | case shorter than 4 lines | practice | content | Give the case the data needed to answer, at least 4 lines. | `test_a_case_of_four_lines_passes` |
 | sametable | same table in two items | practice | content | Join them in one table and grade by parts with `rubrica_grupos`. | `test_sametable_way_out` |
 | escribe | column to complete without «escribe» | practice | content | Declare what goes in it: `"escribe": {"<heading>": "letra" \| "palabra" \| "frase" \| "frases"}`. | `test_a_column_to_complete_says_what_the_student_writes` |
@@ -101,7 +101,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | groups | distribution missing, sums or cases do not match | practice | input | Ask the teacher both numbers (brook practice.md «Groups») and give one case per group. | `test_a_coherent_group_practice_passes` |
 | grpnum | group cases not numbered from 1 | practice | content | Number the group cases 1, 2, 3… | `test_a_coherent_group_practice_passes` |
 | grpans | group case without its answers | practice | content | Give each group case the answer of every item. | `test_a_coherent_group_practice_passes` |
-| stated | directions say numbers of groups | practice, project | content | Write «Trabajen en los grupos que indique la persona docente». | `test_directions_never_say_how_many_groups_or_members` |
+| stated | directions say numbers of groups | practice, project | content | Write «Trabajen en los grupos que indique la persona docente»: a number in words («grupos de tres»), «parejas», «tríos» or «de a dos» states the numbers too. | `test_directions_never_say_how_many_groups_or_members` |
 | key | missing «colegio» or «docente» | practice, project | input | Take them from the teacher's profile (`~/.profe-nakama/preferences/profile.json`). | `test_key_way_out` |
 | rubricfit | rubric does not fit even at 11 pt | practice, project | content | Grade related items together (`rubrica_grupos`) so the rubric has fewer rows. | `test_rubricfit_way_out` |
 | cells | sorting table with fewer cells than entries | practice | content | Add rows so every listed item has its cell (as many rows as the largest column needs), or split the list into two items. | `test_cells_way_out` |

@@ -33,6 +33,7 @@ from header import base_document, set_crest
 from language import spanish
 from table_style import center_all
 from stamp import apply
+import text_forms
 
 FONT = "Arial"
 J = WD_ALIGN_PARAGRAPH.JUSTIFY
@@ -98,8 +99,22 @@ CASE_PAD = 5     # points between the case's box and its text
 
 # Asking to draw (creator, 2026-10-25): never an activity that depends on drawing; labelling a given diagram
 # («Rotule…») stays allowed. Fields with answers or the case's own story are not instructions.
-DRAWING = re.compile(r"(?<![\wáéíóúñ])(dibuj(?:e|en|ar|o|os)|bocetos?|viñetas en blanco)(?![\wáéíóúñ])", re.I)
+# Patterns for the folded text (text_forms.Reading: no accents, lower case, single spaces). A verb of drawing in any
+# person, mood or with a pronoun («dibújelo», «dibujar», «bosqueje», «esboce») always asks to draw, even with «rotule»;
+# a noun («dibujo», «boceto», «croquis») asks to draw when the student makes it («haga un boceto») or when the text
+# does not ask to label it («Use un dibujo», but «Rotule cada parte del dibujo dado» is allowed).
+DRAW_VERB = re.compile(r"(?<!\w)(?:dibuj(?!os?(?!\w))\w*|bosquej(?!os?(?!\w))\w*|esboc\w*|esboz(?!os?(?!\w))\w*)")
+DRAW_NOUN = re.compile(r"(?<!\w)(?:dibujos?|bocetos?|bosquejos?|esbozos?|croquis|vinetas (?:en blanco|vacias))(?!\w)")
+DRAW_MAKE = re.compile(r"(?<!\w)(?:haga|hagan|haz|realice|realicen|realiza|elabore|elaboren|elabora|cree|creen|crea|"
+                       r"trace|tracen|traza)(?: (?:un|una|unos|unas|el|la|los|las|su|sus))? (?:dibujos?|bocetos?|"
+                       r"bosquejos?|esbozos?|croquis)(?!\w)")
 NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
+
+
+def asks_to_draw(text):
+    """True when an instruction asks the student to draw, in any form it can be written."""
+    t = text_forms.fold(text)
+    return bool(DRAW_VERB.search(t) or DRAW_MAKE.search(t) or (DRAW_NOUN.search(t) and "rotul" not in t))
 
 
 def drawing_requests(spec, where=""):
@@ -107,11 +122,11 @@ def drawing_requests(spec, where=""):
     out = []
     items = spec.items() if isinstance(spec, dict) else enumerate(spec, 1) if isinstance(spec, list) else []
     for key, value in items:
-        if isinstance(key, str) and key.lower().startswith(NOT_INSTRUCTIONS):
+        if isinstance(key, str) and text_forms.fold(key).startswith(NOT_INSTRUCTIONS):
             continue
         here = f"{where} > {key}" if where else str(key)
         if isinstance(value, str):
-            if DRAWING.search(value) and "rotul" not in value.lower():
+            if asks_to_draw(value):
                 out.append((here, value))
         else:
             out.extend(drawing_requests(value, here))
@@ -159,12 +174,16 @@ def written(item):
         and not item.get("sin_escritura")
 
 
-INLINE_LIST = re.compile(r"(^|\s)1[.)]\s.+\s2[.)]\s", re.S)
+# On the folded text: «1.», «1)», «(1)», «1-», «1:», «1.°», «1º» (folded «1o») and letters «a)», followed by a space.
+_MARK = r"(?:\.? ?°|\.?o(?!\w)|[.):-])"
+INLINE_LIST = re.compile(rf"(?:^|[\s;,:])(?:\(1\)|1 ?{_MARK}) .+ (?:\(2\)|2 ?{_MARK})(?: |$)"
+                         r"|(?:^|[\s;,:])\(?a\) .+ \(?b\)(?: |$)")
 
 
 def inline_numbering(answer):
-    """True for an answer numbered inline inside one paragraph («1. … 2. …»), which must be a list instead."""
-    return isinstance(answer, str) and bool(INLINE_LIST.search(answer))
+    """True for an answer numbered inline inside one paragraph («1. … 2. …», «1) … 2) …», «a) … b) …»), which must
+    be a list instead."""
+    return isinstance(answer, str) and bool(INLINE_LIST.search(text_forms.fold(answer)))
 
 
 def answer_list(doc, parts, indent=0.3):
@@ -224,16 +243,35 @@ def group_problems(spec):
     return out
 
 
-STATED = re.compile(r"\b\d+\s+(?:grupos|integrantes)\b|\bgrupos\s+de\s+\d+", re.I)
+# What states a number of groups or members, on the folded text (text_forms): any number written as digits or words,
+# the synonyms of «grupo» and «integrante», the qualifiers between them («de entre», «de hasta», «de un máximo de»),
+# and the nouns that are a number themselves («parejas», «tríos»).
+_N, _G = text_forms.NUMBER, text_forms.GAP
+_GROUP = r"(?:sub)?(?:grupos?|equipos?)"
+_MEMBER = r"(?:integrantes?|miembros?|estudiantes?|personas?|alumn[oa]s?|companer[oa]s?|participantes?)"
+_UP_TO = r"(?:(?:entre|hasta|maximo|minimo|al menos|aproximadamente|como maximo|como minimo|no mas de|un maximo de|" \
+         r"un minimo de|maximo de|minimo de)" + _G + r")?"
+_PLURAL = text_forms.PLURAL_NUMBER
+STATED = re.compile("|".join([
+    rf"{_GROUP}{_G}(?:de|con){_G}{_UP_TO}{_N}",                                   # grupos de tres, equipos de hasta 4
+    rf"{_GROUP}{_G}(?:conformad|formad|integrad|compuest)[oa]s?{_G}(?:por|de){_G}{_UP_TO}{_N}",
+    # a count and its noun go together, with a space only: «Respondan 1 y 2. Grupos que…» is not «2 grupos»
+    rf"{_PLURAL} {_GROUP}(?!\w)",                                                  # tres grupos, 5 equipos
+    rf"{_PLURAL} (?:integrantes?|miembros?)(?!\w)",                                # cuatro integrantes
+    rf"{_PLURAL} (?:{_MEMBER} )?(?:por|en cada|para cada|/) ?{_GROUP}(?!\w)",      # tres por grupo
+    r"(?<!\w)(?:en|por)(?: (?:una|un))? (?:parejas?|duplas?|duos?|binas?|trios?|ternas?|cuartetos?|quintetos?)(?!\w)",
+    rf"(?<!\w)de a {_PLURAL}",                                                     # de a tres
+]))
 
 
 def stated_groups(said):
     """The directions never say how many groups or members: the teacher gives them in class (creator, 2026-11-03:
     «Siempre es mejor que indiques que la docente es la que indica la cantidad por grupo … Lo que te dije es solo
     para lo que se escribe en las indicaciones del documento»). The distribution is still asked and builds the
-    documents."""
-    return [f"las indicaciones dicen «{m.group(0)}»: digan que la persona docente indica los grupos y sus integrantes"
-            for m in STATED.finditer(said)]
+    documents. The number counts in any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20)."""
+    r = text_forms.Reading(said)
+    return [f"las indicaciones dicen «{r.quote(m)}»: digan que la persona docente indica los grupos y sus integrantes"
+            for m in STATED.finditer(r.text)]
 
 
 def check_practice(spec):
@@ -264,7 +302,8 @@ def check_practice(spec):
                         out.append((item["id"], f"la columna «{item['tabla']['encabezados'][c]}» no dice qué escribe el "
                                                 "estudiante: «escribe» con letra, palabra, frase o frases"))
             heads = (item.get("tabla") or {}).get("encabezados", [])
-            if "Columna A" in heads and "Columna B" in heads:
+            keys = {text_forms.key(h) for h in heads}
+            if keys & {"columna a", "columna 1", "columna i"} and keys & {"columna b", "columna 2", "columna ii"}:
                 out.append((item["id"], "un «Asocie» va en «correspondencia», con el formato del examen, no en una tabla"))
             pairs = len(item.get("correspondencia") or [])
             if pairs > len(SYMBOLS):
