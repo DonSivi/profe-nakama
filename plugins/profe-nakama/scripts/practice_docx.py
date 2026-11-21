@@ -239,39 +239,78 @@ def group_problems(spec):
                 elif inline_numbering(answer):
                     out.append((item["id"], f"respuesta del grupo {c.get('grupo')} con numeración seguida: escríbala como lista"))
     said = " ".join(spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    out += [("indicaciones", x) for x in stated_groups(said)]
+    out += [("indicaciones", x) for x in stated_groups(said, sizes)]
     return out
 
 
 # What states a number of groups or members, on the folded text (text_forms): any number written as digits or words,
 # the synonyms of «grupo» and «integrante», the qualifiers between them («de entre», «de hasta», «de un máximo de»),
-# and the nouns that are a number themselves («parejas», «tríos»).
+# a range («de 3 a 4», «de tres o cuatro»), and the nouns that are a number themselves («parejas», «tríos»).
 _N, _G = text_forms.NUMBER, text_forms.GAP
 _GROUP = r"(?:sub)?(?:grupos?|equipos?)"
 _MEMBER = r"(?:integrantes?|miembros?|estudiantes?|personas?|alumn[oa]s?|companer[oa]s?|participantes?)"
 _UP_TO = r"(?:(?:entre|hasta|maximo|minimo|al menos|aproximadamente|como maximo|como minimo|no mas de|un maximo de|" \
          r"un minimo de|maximo de|minimo de)" + _G + r")?"
 _PLURAL = text_forms.PLURAL_NUMBER
-STATED = re.compile("|".join([
-    rf"{_GROUP}{_G}(?:de|con){_G}{_UP_TO}{_N}",                                   # grupos de tres, equipos de hasta 4
-    rf"{_GROUP}{_G}(?:conformad|formad|integrad|compuest)[oa]s?{_G}(?:por|de){_G}{_UP_TO}{_N}",
+_RANGE = rf"(?P<n>{_N}(?:(?: ?- ?| a | o | y ){_N})?)"
+_COLLECTIVE = {"pareja": 2, "dupla": 2, "duo": 2, "bina": 2, "trio": 3, "terna": 3, "cuarteto": 4, "quinteto": 5}
+# (what is stated, pattern): «members» says how many students each group has; «groups» says how many groups there are.
+STATED = [
+    ("members", re.compile(rf"{_GROUP}{_G}(?:de|con){_G}{_UP_TO}{_RANGE}")),          # grupos de tres, de hasta 4
+    ("members", re.compile(rf"{_GROUP}{_G}(?:conformad|formad|integrad|compuest)[oa]s?{_G}(?:por|de){_G}{_UP_TO}{_RANGE}")),
     # a count and its noun go together, with a space only: «Respondan 1 y 2. Grupos que…» is not «2 grupos»
-    rf"{_PLURAL} {_GROUP}(?!\w)",                                                  # tres grupos, 5 equipos
-    rf"{_PLURAL} (?:integrantes?|miembros?)(?!\w)",                                # cuatro integrantes
-    rf"{_PLURAL} (?:{_MEMBER} )?(?:por|en cada|para cada|/) ?{_GROUP}(?!\w)",      # tres por grupo
-    r"(?<!\w)(?:en|por)(?: (?:una|un))? (?:parejas?|duplas?|duos?|binas?|trios?|ternas?|cuartetos?|quintetos?)(?!\w)",
-    rf"(?<!\w)de a {_PLURAL}",                                                     # de a tres
-]))
+    ("groups", re.compile(rf"{_PLURAL} {_GROUP}(?!\w)")),                              # tres grupos, 5 equipos
+    ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:integrantes?|miembros?)(?!\w)")),    # cuatro integrantes
+    ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:{_MEMBER} )?(?:por|en cada|para cada|/) ?{_GROUP}(?!\w)")),
+    ("members", re.compile(r"(?<!\w)(?:en|por)(?: (?:una|un))? (?P<c>parejas?|duplas?|duos?|binas?|trios?|ternas?|"
+                           r"cuartetos?|quintetos?)(?!\w)")),
+    ("members", re.compile(rf"(?<!\w)de a (?P<n>{_PLURAL})")),                          # de a tres
+]
 
 
-def stated_groups(said):
-    """The directions never say how many groups or members: the teacher gives them in class (creator, 2026-11-03:
-    «Siempre es mejor que indiques que la docente es la que indica la cantidad por grupo … Lo que te dije es solo
-    para lo que se escribe en las indicaciones del documento»). The distribution is still asked and builds the
-    documents. The number counts in any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20)."""
+def _stated(text):
+    """[(kind, start, end, {numbers})] of every statement of groups or members in a folded text, without overlaps."""
+    found = []
+    for kind, rx in STATED:
+        for m in rx.finditer(text):
+            d = m.groupdict()
+            if d.get("c"):
+                nums = {_COLLECTIVE[d["c"].rstrip("s")]}
+            elif d.get("n"):
+                nums = {text_forms.number_value(x.group(0)) for x in re.finditer(_N, d["n"])}
+            else:
+                nums = set()
+            found.append((kind, m.start(), m.end(), nums))
+    found.sort(key=lambda f: (f[1], -f[2]))
+    out, end = [], -1
+    for f in found:
+        if f[1] >= end:
+            out.append(f)
+            end = f[2]
+    return out
+
+
+def stated_groups(said, sizes=None):
+    """The directions never say how many groups there are, and say how many members each group has only as the
+    teacher's distribution for this document gives them (creator, nota 82: «La primera indicación cámbiala a "Trabajo
+    en grupos de 3 estudiantes" que fue lo que definimos»; correction logged: the modality line states the member
+    count, the control changes). `sizes` are the distribution's members per group: the counts stated must be exactly
+    its sizes («grupos de 3 o 4» for 3, 3 and 4). Without a distribution, any count is refused. The number counts in
+    any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20)."""
     r = text_forms.Reading(said)
-    return [f"las indicaciones dicen «{r.quote(m)}»: digan que la persona docente indica los grupos y sus integrantes"
-            for m in STATED.finditer(r.text)]
+    want = set(sizes or [])
+    out = []
+    for kind, a, b, nums in _stated(r.text):
+        words = r.quote(a, b)
+        if kind == "groups" or not want:   # how many groups is never said; members only with the distribution
+            out.append(f"las indicaciones dicen «{words}»: digan que la persona docente indica los grupos y sus "
+                       "integrantes")
+        elif nums != want:
+            given = " o ".join(str(n) for n in sorted(want))
+            out.append(f"las indicaciones dicen «{words}» y la distribución es de {given} integrantes por grupo: "
+                       f"escriban esa cantidad («Trabajo en grupos de {given} estudiantes») o que la persona docente "
+                       "indica los grupos")
+    return out
 
 
 def check_practice(spec):

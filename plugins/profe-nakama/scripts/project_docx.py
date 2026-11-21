@@ -129,7 +129,7 @@ def group_problems(spec):
     if len(set(topics)) != len(topics):
         out.append("dos grupos tienen el mismo tema: un tema por grupo")
     said = " ".join(str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    return out + stated_groups(said)
+    return out + stated_groups(said, sizes)
 
 
 if __name__ == "__main__":

@@ -84,8 +84,9 @@ class Reading(unittest.TestCase):
 
 # ---------------------------------------------------------------- stated: practice and project directions
 class StatedGroups(Evasion):
-    """practice_docx.stated_groups (used by practice and project): the directions never say how many groups or
-    members (creator, 2026-11-03); note 82: «Trabajo en grupos de tres estudiantes» slipped past with the word."""
+    """practice_docx.stated_groups (used by practice and project): the directions never say how many groups, and say
+    the members only as the teacher's distribution gives them (nota 82); without a distribution, no count at all.
+    Note 82 also showed the evasion: «Trabajo en grupos de tres estudiantes» slipped past with the word."""
 
     def test_every_way_to_say_the_numbers_is_caught(self):
         self.caught(pd.stated_groups, [
@@ -126,12 +127,53 @@ class StatedGroups(Evasion):
 
     def test_the_project_uses_the_same_control(self):
         import project_docx
+        from test_way_outs import PROJECT   # distribution: one group of 3
+        s = copy.deepcopy(PROJECT)
+        for wrong in ("Trabajo en grupos de cuatro estudiantes.", "Trabajo en grupos de 4 estudiantes.",
+                      "Trabajo en parejas.", "Trabajen en tres grupos."):
+            s["indicaciones"] = [wrong]
+            self.assertTrue(any("la persona docente" in p for p in project_docx.group_problems(s)), wrong)
+        for right in ("Trabajo en grupos de 3 estudiantes.", "Trabajo en grupos de tres estudiantes.",
+                      "Trabajen en los grupos que indique la persona docente."):
+            s["indicaciones"] = [right]
+            self.assertEqual(project_docx.group_problems(s), [], right)
+
+    def test_the_distributions_member_count_passes_in_any_spelling(self):
+        # creator, nota 82: «La primera indicación cámbiala a "Trabajo en grupos de 3 estudiantes" que fue lo que
+        # definimos»
+        for sizes, said in (
+                ([3], "Trabajo en grupos de 3 estudiantes."), ([3], "Trabajo en grupos de tres estudiantes."),
+                ([3, 3], "Trabajo en grupos de TRES estudiantes."), ([3], f"Trabajo en grupos{NBSP}de{NL}trés."),
+                ([3], "Cada grupo tiene tres integrantes."), ([3], "Tres estudiantes por grupo."),
+                ([3], "Trabajen en tríos."), ([2, 2, 2], "Trabajen en parejas."), ([2], "Trabajen de a dos."),
+                ([3, 3, 4], "Trabajo en grupos de 3 o 4 estudiantes."), ([3, 3, 4], "Grupos de tres a cuatro."),
+                ([4, 3], "Grupos de entre tres y cuatro integrantes.")):
+            self.assertEqual(pd.stated_groups(said, sizes), [], (sizes, said))
+
+    def test_a_count_that_differs_from_the_distribution_is_refused_in_any_spelling(self):
+        for sizes, said in (
+                ([3], "Trabajo en grupos de cuatro estudiantes."), ([3], "Trabajo en grupos de 4 estudiantes."),
+                ([3], "Trabajo en grupos de CUATRO."), ([3], f"Trabajo en grupos de{NBSP}cuatro."),
+                ([3], decomposed("Trabajo en grupos de dós.")), ([3], "Grupos de dos o tres."),
+                ([3], "Trabajen en parejas."), ([3], "Cuatro integrantes por grupo."), ([3], "Trabajen de a dos."),
+                ([3], "Grupos conformados por cuatro estudiantes."), ([3], "Trabajen en cuartetos."),
+                ([3, 3, 4], "Trabajo en grupos de 3 estudiantes."), ([3, 3, 4], "Trabajo en grupos de cuatro."),
+                ([3], "Trabajen en tres grupos."), ([3], "Formen 5 grupos de 3."), ([3], "Se forman cinco equipos.")):
+            self.assertTrue(pd.stated_groups(said, sizes), (sizes, said))
+
+    def test_stated_way_out(self):
+        # the way out (way-outs.md «stated»): the distribution's member count, in any spelling, or the teacher gives them
+        import project_docx
         from test_way_outs import PROJECT
         s = copy.deepcopy(PROJECT)
-        s["indicaciones"] = ["Trabajo en grupos de tres estudiantes."]
-        self.assertTrue(any("la persona docente" in p for p in project_docx.group_problems(s)))
-        s["indicaciones"] = ["Trabajen en los grupos que indique la persona docente."]
-        self.assertEqual(project_docx.group_problems(s), [])
+        s["indicaciones"] = ["Trabajo en grupos de cuatro estudiantes."]
+        self.assertTrue(project_docx.group_problems(s))
+        for way_out in ("Trabajo en grupos de 3 estudiantes.", "Trabajen en los grupos que indique la persona docente."):
+            s["indicaciones"] = [way_out]
+            self.assertEqual(project_docx.group_problems(s), [], way_out)
+        from test_practice_checks import group_spec   # sizes 3, 3 and 4
+        self.assertTrue(pd.group_problems(group_spec(said="Trabajo en grupos de tres estudiantes.")))
+        self.assertEqual(pd.group_problems(group_spec(said="Trabajo en grupos de 3 o 4 estudiantes.")), [])
 
     def test_the_message_quotes_the_teachers_words(self):
         self.assertIn("«grupos de tres»", pd.stated_groups("Trabajo en grupos de tres estudiantes.")[0])
@@ -157,6 +199,14 @@ class Drawing(Evasion):
             "Dibuje el diagrama y rotule sus partes.", "Dibuje y rotúlelo.", "Haga un dibujo y rotule cada parte.",
             "Realice un boceto rotulado.",
         ])
+
+    def test_draw_way_out(self):
+        # what is refused, then the way out (way-outs.md «draw»): label a given diagram instead
+        for bad in ("Dibuje el plano del local y rotule sus partes.", "Haga un boceto del local.", "Bosqueje la red."):
+            self.assertTrue(self.asks(bad), bad)
+        from test_practice_checks import problems, spec_with
+        self.assertTrue(problems(spec_with(pregunta="Dibuje el plano del local y rotule sus partes.")))
+        self.assertEqual(problems(spec_with(pregunta="Rotule las partes del diagrama dado.")), [])
 
     def test_labelling_or_reading_a_given_diagram_passes(self):
         self.clean(self.asks, [
@@ -620,6 +670,32 @@ class AllowedValues(Evasion):
         d["direcciones"][0]["portada"].append("Undécimo año")
         self.assertTrue(pc.problems(d))
 
+
+# ---------------------------------------------------------------- exnocase: an exam case part without its case
+class ExamCasePart(unittest.TestCase):
+    """A «caso» part without «titulo» or «texto» (the release check's old exam: short-answer questions written as a
+    case part) is refused with what to change, never a crash (KeyError: 'titulo')."""
+
+    def test_exnocase_way_out(self):
+        from test_exam_docx import BASE, SELECCION, build
+        part = {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1,
+                "instruccion": "Lea el caso y responda en los renglones.",
+                "items": [{"letra": "a", "puntos": 2, "lineas": 2, "pregunta": "¿Qué tabla falta en la base de datos?",
+                           "respuesta": "La tabla de clientes."}]}
+        spec = dict(BASE, total=3, partes=[SELECCION, part])
+        refused, out = build(spec)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertNotIn("Traceback", refused.stderr)
+        self.assertIn("sin caso", refused.stderr)
+        self.assertFalse(out.exists())
+        # the way out: the part gets the case's title and its text with every datum
+        fixed = dict(spec, partes=[SELECCION, dict(part, titulo="La ferretería",
+                                                   texto="Una ferretería anota en una hoja de cálculo los productos, "
+                                                         "los proveedores y las ventas de cada día, pero no guarda los "
+                                                         "datos de los clientes que compran a crédito.")])
+        built, out = build(fixed)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertTrue(out.exists())
 
 if __name__ == "__main__":
     unittest.main()
