@@ -40,8 +40,12 @@ def summarize(runs):
     out = defaultdict(dict)
     for run in runs:
         slot = out[run["version"]].setdefault(run["mode"], {"components": defaultdict(lambda: defaultdict(float)),
-                                                             "cost": 0.0, "verdicts": [], "scenarios": []})
+                                                             "cost": 0.0, "verdicts": [], "scenarios": [], "wall": 0.0,
+                                                             "unclassified": 0.0, "long": 0})
         slot["scenarios"].append(run["scenario"])
+        slot["wall"] += run["session"]["wall_seconds"]
+        slot["unclassified"] += run["session"]["unclassified"]["seconds"]
+        slot["long"] += len(run["session"]["long_tasks"])
         if run["session"].get("cost_usd") is None:
             raise SystemExit(f"La versión {run['version']} ({run['scenario']}) no tiene costo: volvé a medirla con metrics.py collect.")
         slot["cost"] += run["session"]["cost_usd"]
@@ -55,15 +59,18 @@ def summarize(runs):
         for mode, slot in modes.items():
             comps = {name: {k: round(v, 2) for k, v in dims.items()} for name, dims in slot["components"].items()}
             total = {key: round(sum(c[key] for c in comps.values()), 2) for key, *_ in DIMENSIONS}
+            total["tiempo"] = round(slot["wall"] / 60, 2)      # the real hours: clock time something worked
             verdicts = slot["verdicts"]
             quality = {}
             if verdicts:
                 quality = {"primera": round(100 * sum(v["first_try"] for v in verdicts) / len(verdicts)),
-                           "correcciones": sum(v["redo_requests"] for v in verdicts),
-                           "a_mano": sum(v["hand_edits"] for v in verdicts),
+                           "correcciones": sum(len(v["redo_requests"]) for v in verdicts),
+                           "a_mano": sum(len(v["hand_edits"]) for v in verdicts),
                            "problemas": sum(v["issues"] for v in verdicts)}
+                total["dobles"] += quality["correcciones"]       # REWORK RULE: the redo requests are reworks too
             result[version][mode] = {"components": comps, "total": total, "cost": round(slot["cost"], 2),
-                                     "quality": quality, "scenarios": sorted(slot["scenarios"])}
+                                     "quality": quality, "scenarios": sorted(slot["scenarios"]),
+                                     "unclassified": round(slot["unclassified"] / 60, 2), "long": slot["long"]}
     return dict(sorted(result.items(), key=lambda kv: version_key(kv[0])))
 
 
@@ -130,6 +137,16 @@ def readme_section(runs):
         change = _change(values[-1], values[-2], better) if before else "—"
         lines.append(f"| {label} <sub>{unit}</sub> | " + " | ".join(
             (f"**{_fmt(x, unit)}**" if v == latest else _fmt(x, unit)) for v, x in zip(versions, values)) + f" | {change} |")
+    last = summary[latest][mode]
+    notes = []
+    if last["unclassified"]:
+        notes.append(f"Tiempo sin clasificar en {latest}: {_fmt(last['unclassified'], '')} minutos que nada prueba que "
+                     "sean trabajo ni espera; no se cuentan.")
+    if last["long"]:
+        notes.append(f"{latest} tuvo {'1 tarea' if last['long'] == 1 else str(last['long']) + ' tareas'} de más de 30 "
+                     "minutos: se cuentan, pero hay que revisarlas.")
+    if notes:
+        lines += ["", "_" + " ".join(notes) + "_"]
     comps = summary[latest][mode]["components"]
     named = [n for n in COMPONENTS if n in comps]
     if named:
@@ -176,8 +193,9 @@ MEASURES = [
     ("costo", "Costo", "¿Cuánto cuesta?", "USD", False,
      "Lo que gastó la prueba del plan de Claude, en dólares."),
     ("tiempo", "Tiempo", "¿Cuánto tarda?", "min", False,
-     "Minutos que trabajó el plugin, sin ninguna espera: ni lo que tarda el docente en escribir o en responder con los "
-     "botones, ni los días sin trabajo. Los subagentes que trabajan a la vez suman su tiempo."),
+     "Minutos de reloj en que el plugin estuvo trabajando, sin ninguna espera: ni lo que tarda el docente en escribir o "
+     "en responder con los botones, ni los días sin trabajo. Si varios trabajan a la vez, ese rato cuenta una sola vez; "
+     "en la tabla de la tripulación, cada uno muestra su propio trabajo."),
     ("consumo", "Tokens", "¿Cuánto procesa?", "millones de tokens", False,
      "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). "
      "Es lo que más pesa en el costo."),
@@ -372,11 +390,26 @@ def _parts(run, cost_per_weight):
     seg = run.get("segments")
     if seg:
         part = lambda comps: {n: _figures(c, cost_per_weight) for n, c in comps.items()}
+        walls = seg["wall_seconds"]
         return {"arranque": part(seg["arranque"]), "ras": [part(r["components"]) for r in seg["ras"]],
-                "cierre": part(seg["cierre"]), "legacy": False}
+                "cierre": part(seg["cierre"]), "legacy": False,
+                # the clock time of each part, in minutes: the headline «Tiempo» (the real hours)
+                "wall": {"arranque": walls["arranque"] / 60, "ras": [x / 60 for x in walls["ras"]],
+                         "cierre": walls["cierre"] / 60}}
     n = _ras([run["scenario"]])
     share = {name: {k: x / n for k, x in _figures(c, cost_per_weight).items()} for name, c in run["components"].items()}
-    return {"arranque": {}, "ras": [share] * n, "cierre": {}, "legacy": True}
+    wall = run["session"].get("wall_seconds", 0) / 60
+    return {"arranque": {}, "ras": [share] * n, "cierre": {}, "legacy": True,
+            "wall": {"arranque": 0, "ras": [wall / n] * n, "cierre": 0}}
+
+
+def _wall(parts, n):
+    """The clock minutes of arranque, the first n RAs and the cierre, weighted as _compose weights the figures."""
+    w, many = parts["wall"], len(parts["ras"])
+    total = w["arranque"] + sum(w["ras"][:n]) + w["cierre"] * (n / many if many and n < many else 1)
+    if many and n > many:
+        total += sum(w["ras"]) * (n - many) / many
+    return total
 
 
 def _compose(parts, n):
@@ -423,7 +456,8 @@ def _versions(runs, highlights=None):
             # edits are kept apart and never added to it
             m = meta.setdefault(name, {"models": {}, "efforts": {}, "thinking": 0, "primera": None, "tuyos": 0,
                                        "a_mano": 0})
-            m["primera"], m["tuyos"], m["a_mano"] = verdict["first_try"], verdict["redo_requests"], verdict["hand_edits"]
+            m["primera"], m["tuyos"], m["a_mano"] = (verdict["first_try"], len(verdict["redo_requests"]),
+                                                     len(verdict["hand_edits"]))
         skills = {}
         for name, f in _compose(parts, ras).items():
             skills[name] = {k: round(x, 3) for k, x in f.items()}
@@ -436,10 +470,15 @@ def _versions(runs, highlights=None):
             "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
             "legacy": parts.pop("legacy"), "highlight": _paragraphs(highlights.get(key)),
             # the mean of each RA really measured, apart from the arranque and the cierre, which happen once
-            "por_ra": {k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4) if parts["ras"] else None
-                       for k in ("costo", "tiempo", "consumo")}, "parts": parts, "meta": meta,
+            "por_ra": dict({k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4)
+                            if parts["ras"] else None for k in ("costo", "consumo")},
+                           tiempo=round(sum(parts["wall"]["ras"]) / len(parts["ras"]), 4) if parts["ras"] else None),
+            "parts": parts, "meta": meta,
             "skills": skills, "costo": round(cost, 2), "tipos": tipos,
-            "tiempo": round(sum(s["tiempo"] for s in skills.values()), 2),
+            "tiempo": round(_wall(parts, ras), 2),
+            "sin_clasificar": {"minutos": round(run["session"]["unclassified"]["seconds"] / 60, 2),
+                               "tramos": run["session"]["unclassified"]["gaps"]},
+            "largas": [dict(t, minutos=round(t["seconds"] / 60, 1)) for t in run["session"]["long_tasks"]],
             "consumo": round(sum(s["consumo"] for s in skills.values()), 3),
             "dobles": round(sum(s["dobles"] for s in skills.values())), "tropiezos": round(sum(s["tropiezos"] for s in skills.values())),
             "releido": tipos["contexto"]["tokens"], "nuevo": tipos["entrada"]["tokens"] + tipos["salida"]["tokens"],
@@ -809,6 +848,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
     <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
       <div class="lead" id="lead"></div><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
+    <div id="checks" hidden></div>
     <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
     <div class="detail" id="detail"></div>
     <div class="block" id="crew-block"><h2>La tripulación en esta versión</h2><p class="intro">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
@@ -872,7 +912,7 @@ function fmt(x, unit) {
   if (x < 1) return num(Math.round(x * 1000), 0) + " K";
   return num(x, x < 10 ? 2 : 1) + " M";
 }
-const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Trabajo de Claude, sin las esperas", consumo: "Tokens leídos y escritos",
+const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Horas reales de trabajo, sin esperas", consumo: "Tokens leídos y escritos",
   dobles: "Documentos rehechos", tropiezos: "Documentos con errores y fallas", primera: "Aprobado sin pedir cambios"};
 const KIND_NOTE = "El costo de cada tipo es una estimación: procesar el contexto cuesta la décima parte de la entrada nueva, y escribir cuesta cinco veces más.";
 const EFFORT = {low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo"};
@@ -933,7 +973,9 @@ function compose(v, n) {
     salida: {tokens: sum("t_salida"), costo: sum("c_salida")}};
   return {version: v.version, scenarios: v.scenarios, work: v.work, ras: v.ras, n, skills, tipos, primera: v.primera,
     estimated: share < 1 && Object.keys(P.cierre).length > 0, extrapolated: many > 0 && n > many, legacy: v.legacy,
-    costo: sum("costo"), tiempo: sum("tiempo"), consumo: sum("consumo"), dobles: sum("dobles"), tropiezos: sum("tropiezos"),
+    // «Tiempo» is the real hours: the clock time something worked, not the sum of parallel subagents
+    costo: sum("costo"), tiempo: P.wall.arranque + P.wall.ras.slice(0, n).reduce((t, x) => t + x, 0) + P.wall.cierre * share +
+      (many && n > many ? P.wall.ras.reduce((t, x) => t + x, 0) * (n - many) / many : 0), consumo: sum("consumo"), dobles: sum("dobles"), tropiezos: sum("tropiezos"),
     releido: tipos.contexto.tokens, nuevo: tipos.entrada.tokens + tipos.salida.tokens};
 }
 let N = cur ? cur.ras : 1;
@@ -1194,7 +1236,7 @@ function home() {
   if (!cur) {
     document.getElementById("h-home").textContent = "Todavía no hay mediciones";
     document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai.";
-    document.querySelectorAll("#detail, #crew-block, #tiles, #sec-detail").forEach(e => e.hidden = true);
+    document.querySelectorAll("#detail, #crew-block, #tiles, #sec-detail, #checks").forEach(e => e.hidden = true);
     return;
   }
   const w = W(), p = prev ? at(prev) : null;
@@ -1221,6 +1263,15 @@ function home() {
 function homeOnce() {
   if (!cur) return home();
   document.getElementById("h-home").textContent = `Versión ${cur.version}`;
+  // What to look at: time nothing proves to be work or a wait (not counted) and tasks over 30 minutes (counted)
+  const left = cur.sin_clasificar || {minutos: 0, tramos: []}, long = cur.largas || [];
+  const checks = document.getElementById("checks");
+  checks.innerHTML = (left.tramos.length ? `<p class="cap"><b>Tiempo sin clasificar:</b> ${fmt(left.minutos, "min")} en ` +
+      `${left.tramos.length === 1 ? "1 tramo" : left.tramos.length + " tramos"} que nada prueba que sean trabajo ni espera; no se cuentan. ` +
+      left.tramos.slice(0, 5).map(t => `${esc(t.transcript)}, de ${esc(t.start)} a ${esc(t.end)}`).join("; ") + ".</p>" : "") +
+    long.map(t => `<p class="cap"><b>Tarea de más de 30 minutos:</b> ${fmt(t.minutos, "min")} de ${esc(name(t.component))} ` +
+      `en ${esc(t.transcript)}, de ${esc(t.start)} a ${esc(t.end)}. Se cuenta, pero hay que revisarla.</p>`).join("");
+  checks.hidden = !checks.innerHTML;
   document.getElementById("lead").innerHTML = (cur.highlight || []).map(x => `<p>${x}</p>`).join("");
   document.getElementById("lead").hidden = !cur.highlight;
   document.getElementById("home-info").innerHTML = info(`Se midió ${cur.work}, con gentle-ai. ` +

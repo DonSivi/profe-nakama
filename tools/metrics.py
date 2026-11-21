@@ -10,44 +10,68 @@ subagents of that session) and measures, for each component (the skill that was 
   repeated     a document built again after a validator rejected its previous build; built again after new content
                (a new RA part, or a new RA's text) it is the next version; built again with neither in between it is
                a «rebuild», counted apart. The creator's requests come from the verdicts (REWORK RULE below)
-  attribution  how each message's skill was found: named by Claude Code, by the document it works on, or carried
+  attribution  how each message's skill was found: named by Claude Code, by its crew agent, by the document a helper
+               subagent works on, or carried
   iterations   messages from the person while that component was active
   models       the model of each message, its effort level and its thinking tokens
-Work belongs to the skill whose document it touches (its script or its folder), else to the skill loaded last (by name
-or with the Skill tool): so the summary of the Antología is clover's (component «Resumen»). Chopper and kuma keep theirs.
+
+WHO RULE (creator, 2026-11-20, nota 86 (2): «VA A MEDIR BIEN TODO»)
+  A message of the session itself belongs to the skill the session loaded (by name, or with the Skill tool): luffy, or
+  chopper and kuma when the teacher calls them; never to the owner of a document it touches. A crew subagent
+  (profe-nakama:<name>) works for its own skill. A helper subagent outside the crew works for the owner of the document
+  it last touched (its script or its folder: so a helper's summary work is clover's, component «Resumen»), else for the
+  session's skill. Chopper and kuma keep theirs.
 The timeline is split into «arranque» (before the first learning outcome), one part per RA (named in a tool's command,
 path or a skill's instructions, one after the other, never back) and «cierre» (from the first summary, presentation,
 project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
 
-TIME RULE (the same for every version; creator, 2026-11-20: «solo debía contar las horas reales»)
-  Each conversation is a thread: the session's own, and each subagent's transcript. Within one thread, the time between
-  two consecutive messages is work of the component at the later message, unless the later message ends a wait:
-    - a user message that is not a tool result: the teacher typed something, the harness woke an idle session (a
-      background task notification, a usage limit that reset), a command such as /compact, or a subagent was messaged
-      again after it stopped. Idle hours or days before any of them never count;
-    - the answer to a question (AskUserQuestion or ExitPlanMode), whatever Claude Code records with it;
-    - a tool result the teacher had to allow (permissionDecision.source «user_…»): the wait for the click and the
-      tool's own run cannot be told apart, so both are left out;
-    - the result of a subagent the session waited for (Agent or Task, not launched in the background): that subagent's
-      own transcript already holds its work, so counting the wait as well would count it twice.
-  A compaction summary does not end a wait: summarizing is the plugin's work. Records of other kinds (attachments,
-  hooks, turn durations, summaries) are not messages and never split nor make a stretch. Claude Code's turn_duration
-  is never used: it includes the wait for a question's answer.
-  Threads are never mixed: a subagent working while the session waits for the teacher counts in the subagent only.
-  The session's active_seconds is the sum of its components (subagents working at the same time add up, as work done);
-  wall_seconds is the wall-clock time during which at least one thread worked; span_seconds runs from the first to the
-  last message. No stretch of work is longer than MAX_WORK_GAP: a longer one is a wait this rule does not know yet,
-  and the measurement stops instead of counting or dropping it (see plausibility_problems).
+TIME RULE (the same for every version; creator, 2026-11-20: «solo debía contar las horas reales»; 2026-11-21: «El tema
+no es un número, es la capacidad real de poder saber cuándo se está trabajando y cuándo no»)
+  Each conversation is a thread: the session's own, and each subagent's transcript. Every gap between two consecutive
+  messages of one thread is classified by evidence, never by its length:
+    work, counted for the component at the later message:
+      - the model writing its next message (after a tool result, a prompt or its own previous message);
+      - a tool running, from its call to its result, when Claude Code recorded that the settings allowed it
+        (permissionDecision.source «config», «hook»…), however long it ran;
+      - the work before the teacher pressed Esc («[Request interrupted by user…]») and a compaction summary;
+      - a subagent the session waited for (Agent or Task called in the foreground, or a blocking TaskOutput) when no
+        subagent transcript worked meanwhile; with a transcript, its work is counted there, once (see below);
+    a wait, never counted:
+      - a user message that is not a tool result: the teacher typed something (with or without images), the harness
+        woke an idle session (a background task notification, a usage limit that reset), a command such as /compact,
+        or a subagent was messaged again after it stopped. Idle hours or days before any of them never count;
+      - the answer to a question (AskUserQuestion or ExitPlanMode), whatever Claude Code records with it;
+      - a tool the teacher had to allow or refused (permissionDecision.source «user_…», or the result «The user doesn't
+        want to proceed…»): the wait for the click and the tool's run cannot be told apart, so both are left out;
+      - a subagent the session waited for while a subagent transcript worked: that transcript holds the work;
+    unclassified, never counted and never a stop: a tool result with no permission record at all (an older Claude Code),
+      where nothing proves whether the tool ran or the teacher decided. Each such gap longer than zero is listed as
+      «tiempo sin clasificar» (seconds, transcript, start, end) in collect, on the page and in the README, to look at.
+  A proven stretch of work longer than LONG_TASK (30 minutes) is counted and listed as «tarea de más de 30 minutos»,
+  something to act on, never a stop. Records of other kinds (attachments, hooks, turn durations, summaries) are not
+  messages. Claude Code's turn_duration is never used: it includes the wait for a question's answer. A record copied
+  into several session files (a resumed or forked session) counts once, by its uuid.
+  The real hours (wall_seconds, the page's and README's «Tiempo») are the clock time during which at least one thread
+  worked; active_seconds is the sum of each component's own work (subagents working at the same time add up), which
+  is what each component shows; span_seconds runs from the first to the last message.
 
 REWORK RULE (the same for every version; creator, 2026-11-20: «como en una cuentas rehechos mios y en otra no?»)
   A rework is a document the plugin had to make again, and only that:
     - automatic: the plugin built a document again after one of its validators rejected it (regenerated_documents,
       read from the session);
-    - requested: each time the creator, after the plugin delivered a component's document, asked the plugin to change
-      or redo it (verdict --redo-requests).
-  The creator's own edits to the document (verdict --hand-edits) are never reworks: they are kept and shown apart.
-  Every verdict gives --redo-requests, --hand-edits and --issues, with no default, so no version can leave one out;
-  «approved at the first try» means no redo request and no hand edit.
+    - requested: each message in which the creator, after the plugin delivered a component's document, asked the plugin
+      to change or redo it (verdict --redo-requests <moment> …).
+  The creator's own edits to the document (verdict --hand-edits <moment> …: each message in which he said he fixed it
+  by hand) are never reworks: they are kept and shown apart. Each moment must be a teacher message or answer of the
+  measured sessions (the run keeps them in teacher_messages) and counts once in the whole run, so the count can always
+  be checked against the sessions. Every verdict writes --redo-requests, --hand-edits (with no moment when there was
+  none) and --issues; «approved at the first try» means no redo request and no hand edit.
+
+STOPS: collect and report stop, and nothing is kept or published, only for numbers that cannot be: a negative figure,
+  figures that do not add up (components against the session, parts against each component, each part's clock against
+  the session's), clock time beyond the session's span or beyond the summed work, a component's clock beyond the
+  session's, more work than a component's conversations could do, a run measured another way (METHOD), or a verdict
+  that does not follow the REWORK RULE.
 
 Usage:
   python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version Beta|1.0.0 --scenario <tema>]
@@ -55,12 +79,13 @@ Usage:
       into one run, with its RA parts in order. With --version, keep it in benchmarks/results.json as that version's run
       of that topic (measuring it again replaces it). The first measured version is «Beta».
   python3 tools/metrics.py verdict --version 1.0.0 --scenario <tema> --component robin
-      --redo-requests 2 --hand-edits 0 --issues 0 [--note "…"] [--mode clean]
+      --redo-requests 2026-11-20T15:54:02Z … --hand-edits --issues 0 [--note "…"] [--mode clean]
       keep the creator's quality verdict on a finished component (REWORK RULE)
   python3 tools/metrics.py report
       check every stored run (plausibility_problems), then write docs/index.html (the GitHub Pages panel) and the summary
       in README.md (latest stable version against the three before it)
 """
+import bisect
 import json
 import re
 import sys
@@ -160,13 +185,19 @@ def read_sessions(paths, exclude=()):
     `exclude`: (start, end) ISO times whose records are left out, in the session and its subagents alike: what a
     development error made the plugin spend never reaches the measurement (creator, 2026-11-02)."""
     windows = [tuple(datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp() for x in w) for w in exclude]
-    records = []
+    records, seen = [], set()
     for path in map(Path, paths):
         for f in [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl")):
             agent = _agent_type(f) if f != path else None
             for line in f.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)
+                    # A session resumed or forked into a new file copies the earlier records: each record counts once,
+                    # by its uuid (or, with none, by its whole content), whichever file it is read from.
+                    key = r.get("uuid") or json.dumps(r, sort_keys=True)
+                    if key in seen:
+                        continue
+                    seen.add(key)
                     r["_sub"], r["_session"], r["_thread"] = f != path, str(path), str(f)
                     if agent:
                         r["_agent"] = agent
@@ -207,18 +238,36 @@ def _human(r):
 QUESTION_TOOLS = {"AskUserQuestion", "ExitPlanMode"}
 # Tools that run a subagent: when the session waits for one, its own transcript holds the work.
 SUBAGENT_TOOLS = {"Agent", "Task"}
-# The longest stretch of work a message gap can hold: a model's answer or a tool's run (Bash stops a command at 10
-# minutes). In the Beta 3 session (2026-11-11 to 11-20, 329 threads) the longest real one was 3.9 minutes.
-MAX_WORK_GAP = 20 * 60
+# Tools that block until a background task ends: a subagent (its transcript holds the work) or a command (its run is
+# work no transcript holds).
+BLOCKING_TOOLS = {"TaskOutput"}
+# What Claude Code writes when the teacher presses Esc: the work up to that moment was real.
+INTERRUPTED = re.compile(r"^\s*\[Request interrupted by user")
+# What a tool result says when the teacher refused the tool at the permission prompt.
+REFUSED_BY_USER = "The user doesn't want to proceed with this tool use"
+# A proven stretch of work longer than this is counted (it is real work) and reported as «tarea de más de 30 minutos»,
+# something to act on, never a stop (creator, 2026-11-21: «más de 20 minutos en cualquiera de las tareas es demasiado
+# tiempo… lo de "frenar" me asusta»). In the Beta 3 session the longest real one was 3.9 minutes.
+LONG_TASK = 30 * 60
 # How far stored figures may differ from their sum: each one is rounded to a tenth of a second.
 TOLERANCE_SECONDS = 1.0
 # The way of measuring: a run measured another way is never compared (creator: «o ambas se miden igual o no sirve»).
-METHOD = 2
+METHOD = 3
 WAIT_KINDS = ("message", "question", "permission", "subagent")
 
 
+def _text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
 def wait_ended_by(r, tool_names):
-    """The kind of wait a message ends (one of WAIT_KINDS), or None when the time before it was work (TIME RULE).
+    """What the gap before a message was (TIME RULE): None when it was work, one of WAIT_KINDS when the message ends
+    a wait, «subagent?» or «blocking?» when it depends on whether a subagent transcript worked meanwhile (decided at
+    the end of measure), or «unclassified» when nothing proves either (listed, never counted).
     `tool_names`: tool_use id → tool name, for the tool results."""
     if r.get("type") != "user":
         return None
@@ -226,14 +275,24 @@ def wait_ended_by(r, tool_names):
     results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] \
         if isinstance(content, list) else []
     if not results:
-        return None if r.get("isCompactSummary") else "message"
+        if r.get("isCompactSummary") or INTERRUPTED.match(_text_of(content)):
+            return None
+        return "message"
     names = {tool_names.get(b.get("tool_use_id")) for b in results}
     if names & QUESTION_TOOLS:
         return "question"
-    if str((r.get("permissionDecision") or {}).get("source", "")).startswith("user"):
+    decision = r.get("permissionDecision")
+    if str((decision or {}).get("source", "")).startswith("user") or \
+            any(REFUSED_BY_USER in _text_of(b.get("content")) for b in results):
         return "permission"
     if names & SUBAGENT_TOOLS and not (r.get("toolUseResult") or {}).get("isAsync"):
-        return "subagent"
+        return "subagent?"
+    if names & BLOCKING_TOOLS:
+        return "blocking?"
+    if decision is None:
+        # No record of who allowed the tool (an older Claude Code, or a call refused before it ran): nothing proves
+        # whether the time was the tool running or the teacher deciding, so it is neither counted nor guessed.
+        return "unclassified"
     return None
 
 
@@ -318,10 +377,14 @@ def measure(timeline, everything=None):
     # rejected it since. Building it again counts as repeated work only after a rejection; after new content (a new RA
     # part, or a new RA's text) it is the next version; with nothing in between it is a «rebuild», kept apart.
     documents, sources, last_built = {}, 0, {}
-    found = {"named": 0, "document": 0, "carried": 0}       # how each message's skill was found
+    found = {"named": 0, "agent": 0, "document": 0, "carried": 0}     # how each message's skill was found
     priced, unpriced = 0.0, set()                           # the cost from the tokens, and the models with no price
-    last, tool_names, work = {}, {}, []     # each thread's last message, every tool's name, the stretches of work
+    last, tool_names, tool_args = {}, {}, {}    # each thread's last message, every tool's name and input
+    work, pending = [], []          # the stretches of work (start, end, thread, segment, component); the undecided ones
     waits = {kind: 0.0 for kind in WAIT_KINDS}
+    unknown = []                    # gaps nothing proves to be work or a wait: listed, never counted
+    teacher = []                    # when the teacher wrote or answered a question, in the session itself
+    thread_owner = {}               # a helper subagent (not of the crew): the owner of the documents it last touched
     first_seen, last_seen = float("inf"), float("-inf")
     session = None
     for r in timeline:
@@ -334,43 +397,58 @@ def measure(timeline, everything=None):
         msg = r.get("message") or {}
         # A crew subagent (profe-nakama:<name>) works for its own skill, whatever luffy's conversation is doing.
         crew = component(r.get("_agent")) if r.get("_agent") and component(r.get("_agent")) != OTHER else None
+        thread = r.get("_thread") or r.get("_session")
+        # WHO RULE (creator, 2026-11-20, nota 86 (2)): a message of the session itself belongs to the skill the session
+        # loaded (by name or with the Skill tool: luffy, or chopper and kuma when the teacher calls them), never to the
+        # owner of a document it touches; a crew subagent (profe-nakama:<name>) works for its own skill; a helper
+        # subagent outside the crew works for the owner of the document it touches, else for the session's skill.
         if kind == "assistant":
             # Claude Code names the skill only in the turn that loaded it: a message without one stays with the
             # current component; a message of another skill is not profe-nakama's work.
             skill = r.get("attributionSkill")
             if skill and not r["_sub"] and skill != loaded:
                 loaded, current = skill, component(skill)
-            owner = _owner(msg) if not crew else None
-            if owner and current not in KEEP_THEIR_WORK:
-                current = owner
+            doc = _owner(msg) if r["_sub"] and not crew and current not in KEEP_THEIR_WORK else None
+            if doc:
+                thread_owner[thread] = doc
             if msg.get("id") not in seen_ids:
-                found["document" if owner and current == owner else "named" if skill else "carried"] += 1
-            if current in CLOSING:
+                found["agent" if crew else "document" if doc else "named" if skill else "carried"] += 1
+        owner = crew or thread_owner.get(thread) or current
+        if kind == "assistant":
+            if owner in CLOSING:
                 segment = "cierre"
             elif segment != "cierre":
                 marks = _ra_marks(msg)
                 at = 0 if segment == "arranque" else segment
                 if marks and max(marks) > at:
                     segment = min(max(marks), at + 1)      # one learning outcome after the other, never back
-        owner = crew or current
-        here = parts[(segment, owner)]
-        if kind == "assistant":
             for block in msg.get("content") or []:
                 if block.get("type") == "tool_use":
-                    tool_names[block["id"]] = block["name"]
+                    tool_names[block["id"]], tool_args[block["id"]] = block["name"], block.get("input") or {}
+        here = parts[(segment, owner)]
         if kind in ("assistant", "user"):
             # TIME RULE (module docstring): within one thread, the gap before a message is work of the component at
             # it, unless the message ends a wait for the teacher or for a subagent measured in its own transcript.
-            thread = r.get("_thread") or r.get("_session")
             prev = last.get(thread)
+            waited = wait_ended_by(r, tool_names)
+            if waited == "question" and not r["_sub"] or _human(r):
+                teacher.append(_iso(_time(r)))
             if prev is not None:
-                gap = _time(r) - _time(prev)
-                waited = wait_ended_by(r, tool_names)
-                if waited:
+                gap, start = _time(r) - _time(prev), _time(prev)
+                if waited in ("subagent?", "blocking?"):
+                    called = next((tool_args.get(b.get("tool_use_id")) for b in msg.get("content") or []
+                                   if isinstance(b, dict) and b.get("type") == "tool_result"), None) or {}
+                    pending.append((waited, start, _time(r), thread, segment, owner,
+                                    component(called.get("subagent_type"))))
+                elif waited in WAIT_KINDS:
                     waits[waited] += gap
+                elif waited == "unclassified":
+                    if round(gap, 1) > 0:       # a call refused before it ran takes no time: nothing to look at
+                        unknown.append({"seconds": round(gap, 1), "transcript": Path(thread).name,
+                                        "start": _iso(start), "end": _iso(_time(r))})
                 else:
                     here["active_seconds"] += gap
-                    work.append((_time(prev), _time(r), thread))
+                    work.append((start, _time(r), thread, segment, owner))
             last[thread] = r
             first_seen, last_seen = min(first_seen, _time(r)), max(last_seen, _time(r))
         if _human(r):
@@ -454,12 +532,34 @@ def measure(timeline, everything=None):
                         last_built[who] = built[0]
                     if rejected:
                         reject()
+    # A wait for a subagent (a call the session waited for, or a blocking TaskOutput) is left out only when a subagent
+    # transcript really worked meanwhile: its work is counted there, once. With no transcript working, the time is
+    # counted as work, for the subagent's skill when the call names a crew one, and the session says so.
+    sub_times = sorted(_time(r) for r in timeline if r.get("_sub") and r.get("type") in ("assistant", "user"))
+    missing = 0
+    for waited, start, end, thread, seg, who, called in pending:
+        k = bisect.bisect_right(sub_times, start)
+        if k < len(sub_times) and sub_times[k] <= end:
+            waits["subagent"] += end - start
+            continue
+        if waited == "subagent?":
+            missing += 1
+            who = called if called != OTHER else who
+        parts[(seg, who)]["active_seconds"] += end - start
+        work.append((start, end, thread, seg, who))
     comps = defaultdict(_blank)
     for (_, name), c in parts.items():
         _merge(comps[name], c)
-    for c in comps.values():
+    for name, c in comps.items():
         c["tool_seconds"] = round(c["tool_seconds"], 1)
         c["active_seconds"] = round(c["active_seconds"], 1)
+        own = [w for w in work if w[4] == name]
+        c["wall_seconds"] = round(_union(own), 1)          # its own clock time
+        c["threads"] = len({w[2] for w in own})            # how many conversations did its work
+    ras = sorted({s for s, _ in parts if isinstance(s, int)})
+    walls = {"arranque": round(_union([w for w in work if w[3] == "arranque"]), 1),
+             "ras": [round(_union([w for w in work if w[3] == n]), 1) for n in ras],
+             "cierre": round(_union([w for w in work if w[3] == "cierre"]), 1)}
 
     def slim(seg):
         return {name: {k: round(c[k], 1) if isinstance(c[k], float) else c[k] for k in SEGMENT_FIGURES}
@@ -471,10 +571,15 @@ def measure(timeline, everything=None):
     else:
         raise SystemExit("No se puede calcular el costo: no hay precio para " + ", ".join(sorted(unpriced))
                          + ". Agregalo a PRICES en tools/metrics.py.")
-    longest = max(((end - start, start, thread) for start, end, thread in work), default=(0.0, None, None))
+    longest = max(((w[1] - w[0], w[0]) for w in work), default=(0.0, None))
+    long_tasks = [{"seconds": round(w[1] - w[0], 1), "component": w[4], "transcript": Path(w[2]).name,
+                   "start": _iso(w[0]), "end": _iso(w[1])} for w in sorted(work) if w[1] - w[0] > LONG_TASK]
     return {"session": {"cost_usd": cost, "cost_source": cost_source, "method": METHOD,
                         "active_seconds": round(sum(c["active_seconds"] for c in comps.values()), 1),
                         "wall_seconds": round(_union(work), 1),
+                        "subagents_without_transcript": missing,
+                        "unclassified": {"seconds": round(sum(u["seconds"] for u in unknown), 1), "gaps": unknown},
+                        "long_tasks": long_tasks,
                         "span_seconds": round(last_seen - first_seen, 1) if last else 0.0,
                         "longest_work_gap_seconds": round(longest[0], 1),
                         "longest_work_gap_at": _iso(longest[1]) if longest[1] is not None else None,
@@ -483,8 +588,9 @@ def measure(timeline, everything=None):
                         "claude_code": next((r["version"] for r in everything if r.get("version")), None)},
             "components": {k: comps[k] for k in sorted(comps)},
             "segments": {"arranque": slim("arranque"),
-                         "ras": [{"n": n, "components": slim(n)} for n in sorted({s for s, _ in parts if isinstance(s, int)})],
-                         "cierre": slim("cierre")}}
+                         "ras": [{"n": n, "components": slim(n)} for n in ras],
+                         "cierre": slim("cierre"), "wall_seconds": walls},
+            "teacher_messages": sorted(set(teacher))}
 
 
 def _iso(seconds):
@@ -492,9 +598,9 @@ def _iso(seconds):
 
 
 def _union(stretches):
-    """Seconds covered by at least one (start, end, thread) stretch."""
+    """Seconds covered by at least one stretch (start, end, …)."""
     total, reach = 0.0, None
-    for start, end, _ in sorted(stretches):
+    for start, end, *_ in sorted(stretches, key=lambda w: (w[0], w[1])):
         if reach is None or start > reach:
             total, reach = total + end - start, end
         elif end > reach:
@@ -559,14 +665,37 @@ def _negatives(value, where):
 VERDICT_FIELDS = {"redo_requests", "hand_edits", "issues", "first_try", "note"}
 
 
-def verdict_problem(name, verdict):
-    """Why a kept verdict does not follow today's REWORK RULE, or None."""
-    counts = [verdict.get(k) for k in ("redo_requests", "hand_edits", "issues")]
-    if set(verdict) != VERDICT_FIELDS or not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0
-                                                 for n in counts):
-        return (f"el veredicto de {name} no sigue la regla de rehechos de hoy (pedidos al plugin y arreglos a mano, "
-                f"los dos escritos): volvé a anotarlo con metrics.py verdict")
-    if verdict["first_try"] != (counts[0] == 0 and counts[1] == 0):
+def moment(text):
+    """A moment typed by the creator (ISO, any time zone; UTC when none) as Claude Code's UTC second, or None."""
+    try:
+        when = datetime.fromisoformat(str(text).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return _iso(when.timestamp())
+
+
+def verdict_problem(name, verdict, teacher_messages, used=None):
+    """Why a kept verdict does not follow today's REWORK RULE, or None: each redo request and each hand edit is the
+    moment of a teacher message or answer in the measured sessions, and no message counts twice. `used` collects
+    the moments already counted by other verdicts of the same run."""
+    used = set() if used is None else used
+    moments = [verdict.get(k) for k in ("redo_requests", "hand_edits")]
+    issues = verdict.get("issues")
+    if set(verdict) != VERDICT_FIELDS or not all(isinstance(m, list) for m in moments) or \
+            not (isinstance(issues, int) and not isinstance(issues, bool) and issues >= 0):
+        return (f"el veredicto de {name} no sigue la regla de rehechos de hoy (el momento de cada pedido al plugin y de "
+                "cada arreglo a mano): volvé a anotarlo con metrics.py verdict")
+    known = set(teacher_messages or [])
+    for when in moments[0] + moments[1]:
+        if when not in known:
+            return (f"el veredicto de {name} nombra el momento {when}, y a esa hora no hay ningún mensaje ni respuesta "
+                    "del docente en las sesiones medidas")
+        if when in used:
+            return f"el veredicto de {name} cuenta otra vez el mensaje de las {when}, que ya cuenta en otro lado"
+        used.add(when)
+    if verdict["first_try"] != (not moments[0] and not moments[1]):
         return f"el veredicto de {name} dice «a la primera» sin coincidir con sus pedidos y arreglos a mano"
     return None
 
@@ -598,16 +727,54 @@ def plausibility_problems(run):
         problems.append(f"el reloj de trabajo ({_span(wall)}) es más largo que la duración de la sesión ({_span(span)})")
     if wall > active + TOLERANCE_SECONDS:
         problems.append(f"el reloj de trabajo ({_span(wall)}) es más largo que la suma del trabajo ({_span(active)})")
-    if session["longest_work_gap_seconds"] > MAX_WORK_GAP:
-        problems.append(f"un tramo contado como trabajo dura {_span(session['longest_work_gap_seconds'])} "
-                        f"(empieza {session.get('longest_work_gap_at')}), más que cualquier trabajo real "
-                        f"({_span(MAX_WORK_GAP)}): es una espera que la medición todavía no reconoce; hay que "
-                        "enseñársela a tools/metrics.py (TIME RULE) antes de medir")
+    walls = segments.get("wall_seconds")
+    if not isinstance(walls, dict):
+        problems.append("no tiene el reloj de trabajo de cada parte (arranque, cada RA, cierre)")
+    else:
+        # A subagent of one part still working when the next one starts counts in both parts' clocks, so their sum
+        # can pass the session's clock, but never the summed work.
+        parted = walls["arranque"] + sum(walls["ras"]) + walls["cierre"]
+        if parted + TOLERANCE_SECONDS < wall or parted > active + TOLERANCE_SECONDS:
+            problems.append(f"el reloj de sus partes ({_span(parted)}) no cuadra con el de la sesión ({_span(wall)}) "
+                            f"ni con la suma del trabajo ({_span(active)})")
+    for name, c in components.items():
+        own, threads = c.get("wall_seconds"), c.get("threads")
+        if own is None or threads is None:
+            problems.append(f"no tiene el reloj de trabajo de {name}")
+            continue
+        if own > wall + TOLERANCE_SECONDS:
+            problems.append(f"el reloj de {name} ({_span(own)}) es más largo que el reloj de toda la sesión ({_span(wall)})")
+        if c["active_seconds"] > threads * own + TOLERANCE_SECONDS:
+            problems.append(f"{name} suma {_span(c['active_seconds'])} de trabajo en {threads} conversación(es) que "
+                            f"trabajaron {_span(own)} de reloj: no puede ser")
+    if session["longest_work_gap_seconds"] > active + TOLERANCE_SECONDS:
+        problems.append(f"su tramo de trabajo más largo ({_span(session['longest_work_gap_seconds'])}) es más largo que "
+                        f"todo su trabajo ({_span(active)})")
+    teacher = run.get("teacher_messages")
+    if not isinstance(teacher, list):
+        problems.append("no guarda los momentos en que el docente escribió o respondió")
+    used = set()
     for name, verdict in (run.get("quality") or {}).items():
-        problem = verdict_problem(name, verdict)
+        problem = verdict_problem(name, verdict, teacher, used)
         if problem:
             problems.append(problem)
     return problems
+
+
+def notices(session):
+    """What the creator should look at in a measurement, in plain Spanish (never a stop)."""
+    lines = []
+    left = session.get("unclassified") or {}
+    if left.get("gaps"):
+        lines.append(f"Tiempo sin clasificar: {_span(left['seconds'])} en {len(left['gaps'])} tramo(s) que nada prueba "
+                     "que sean trabajo ni espera; no se cuentan. Están en «unclassified».")
+    for task in session.get("long_tasks") or []:
+        lines.append(f"Tarea de más de 30 minutos: {_span(task['seconds'])} de {task['component']} en "
+                     f"{task['transcript']}, de {task['start']} a {task['end']}; se cuenta, pero hay que revisarla.")
+    if session.get("subagents_without_transcript"):
+        lines.append(f"{session['subagents_without_transcript']} subagente(s) sin registro propio: su tiempo se cuenta "
+                     "con la espera de la sesión.")
+    return lines
 
 
 def _label(run):
@@ -634,7 +801,7 @@ def record(session, version, scenario, path=RESULTS, exclude=()):
     run = {"version": version, "scenario": scenario, "mode": mode,
            "date": timeline[0]["timestamp"][:10] if timeline else None,
            "session": measured["session"], "components": measured["components"],
-           "segments": measured["segments"], "quality": {}}
+           "segments": measured["segments"], "teacher_messages": measured["teacher_messages"], "quality": {}}
     data = load(path)
     for old in data["runs"]:
         if (old["version"], old["scenario"], old["mode"]) == (version, scenario, mode):
@@ -647,22 +814,40 @@ def record(session, version, scenario, path=RESULTS, exclude=()):
     return run
 
 
+class BadVerdict(Exception):
+    """A verdict that does not follow the REWORK RULE; nothing is kept."""
+
+
 def set_verdict(version, scenario, component_name, redo_requests, hand_edits, issues, note="", mode="gentle-ai",
                 path=RESULTS):
-    """The creator's verdict on a finished component (REWORK RULE): how many times he asked the plugin to change or redo
-    it, how many times he fixed it by hand, and how many problems the final document still had. «First try» is
-    derived: no redo request and no hand edit."""
+    """The creator's verdict on a finished component (REWORK RULE): the moment (ISO) of each message in which he asked
+    the plugin to change or redo it, the moment of each message in which he said he fixed it by hand, and how many
+    problems the final document still had. Each moment must be a teacher message or answer of the measured sessions,
+    counted once in the whole run. «First try» is derived: no redo request and no hand edit."""
     if component_name not in COMPONENTS:
         raise NotFound(f"componente desconocido: {component_name}")
-    for n in (redo_requests, hand_edits, issues):
-        if not isinstance(n, int) or isinstance(n, bool) or n < 0:
-            raise ValueError(f"cada cantidad es un número entero desde 0, no {n!r}")
+    if not isinstance(issues, int) or isinstance(issues, bool) or issues < 0:
+        raise BadVerdict(f"los problemas son un número entero desde 0, no {issues!r}")
+    lists = []
+    for given in (redo_requests, hand_edits):
+        moments = [moment(x) for x in given]
+        if None in moments:
+            raise BadVerdict(f"«{given[moments.index(None)]}» no es un momento: escribilo como 2026-11-20T15:54:02Z")
+        lists.append(moments)
     data = load(path)
     run = next((r for r in data["runs"] if (r["version"], r["scenario"], r["mode"]) == (version, scenario, mode)), None)
     if run is None:
         raise NotFound(f"no hay medición de {version} / {scenario} / {mode}")
-    run["quality"][component_name] = {"redo_requests": redo_requests, "hand_edits": hand_edits, "issues": issues,
-                                      "first_try": redo_requests == 0 and hand_edits == 0, "note": note}
+    verdict = {"redo_requests": lists[0], "hand_edits": lists[1], "issues": issues,
+               "first_try": not lists[0] and not lists[1], "note": note}
+    used = set()
+    for other, kept in run["quality"].items():
+        if other != component_name:
+            used.update(kept.get("redo_requests", []) + kept.get("hand_edits", []))
+    problem = verdict_problem(component_name, verdict, run.get("teacher_messages"), used)
+    if problem:
+        raise BadVerdict(problem)
+    run["quality"][component_name] = verdict
     _write(data, path)
     return run
 
@@ -694,10 +879,12 @@ def main(argv):
     v.add_argument("--version", required=True)
     v.add_argument("--scenario", required=True)
     v.add_argument("--component", required=True, choices=sorted(COMPONENTS))
-    v.add_argument("--redo-requests", required=True, type=_count,
-                   help="times the creator asked the plugin to change or redo the delivered document")
-    v.add_argument("--hand-edits", required=True, type=_count,
-                   help="times the creator fixed the document himself (never a rework)")
+    v.add_argument("--redo-requests", required=True, nargs="*", metavar="MOMENT",
+                   help="the moment (ISO) of each message asking the plugin to change or redo the delivered document; "
+                        "write the option with no moment when there was none")
+    v.add_argument("--hand-edits", required=True, nargs="*", metavar="MOMENT",
+                   help="the moment (ISO) of each message telling that the creator fixed the document himself "
+                        "(never a rework); write the option with no moment when there was none")
     v.add_argument("--issues", required=True, type=_count, help="problems left in the final document")
     v.add_argument("--note", default="")
     v.add_argument("--mode", default="gentle-ai", choices=["gentle-ai", "clean"])
@@ -714,6 +901,8 @@ def main(argv):
             out = measure(*read_sessions(args.session, args.exclude))
             check([out], "no se muestra")
         print(json.dumps(out, ensure_ascii=False, indent=2))
+        for line in notices(out["session"]):
+            print(line, file=sys.stderr)
         return 0
     if args.command == "verdict":
         try:
@@ -722,6 +911,9 @@ def main(argv):
         except NotFound as missing:
             print(missing, file=sys.stderr)
             return 3
+        except BadVerdict as wrong:
+            print(f"No se anota nada: {wrong}.", file=sys.stderr)
+            return 4
         return 0
     import benchmark_report
     stored = load(args.results)["runs"]
