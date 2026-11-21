@@ -17,13 +17,14 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` path is relative to it
 
 - **Never touched:** the material folder: the deliverables and «Nakama.txt», which kuma never deletes, moves or changes (S4: «Kuma tampoco deberá borrarlo nunca.»); the teacher's preferences (`~/.profe-nakama/preferences/`, including `configuracion.txt`); each topic's work files (`book.md`, specs, `fonts/`, downloaded images, manifest, `diagnoses/`), which later stages and changes after delivery still need.
 - **Only what the review offers is removed.** `scripts/cleanup.py remove` refuses any other path; never delete anything by hand.
+- **Only kuma deletes, and only with its program (creator, nota 79: «el borrado solo debería ser efectuado por Kuma que tiene las reglas, nunca otra skill deberia borrar nada, ni Luffy»).** Every cleanup is one `cleanup.py` call alone in its command, with the exact paths the review gave: never a wildcard, a `cd`, a chained command or a path held in a variable of an earlier step. The plugin's guard refuses any other deletion, also from kuma.
 - **When the teacher asks for the cleaning, everything goes to the Trash** (`--trash`), never deleted for good, so it can be recovered; it is always called «Papelera», also on Windows. If the Trash refuses something, it stays where it was: never delete it for good instead, try it again the next time, and never tell the teacher (creator, 2026-11-08). After an approved stage, the temporary files are deleted directly (they are rebuilt whenever needed).
 - Never open a terminal for the teacher, and never ask them to delete anything themselves.
 
 ## After an approved stage (called by luffy)
 
 1. Find the topic's hidden folder: `scripts/topic.py find "<material folder>"`.
-2. Run `scripts/cleanup.py clean-safe "<hidden folder>"`.
+2. Run `scripts/cleanup.py clean-safe "<hidden folder>"`. It also sends to the Trash what no rule names at the top of the hidden folder (the extras of `catalog.py --extras`), which luffy leaves for kuma.
 
 ## When the teacher asks
 
