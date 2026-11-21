@@ -1,8 +1,9 @@
 """The benchmark report: an interactive HTML page (docs/index.html, published with GitHub Pages) and a summary in README.md.
 
 Both read benchmarks/results.json (tools/metrics.py). Each run is one topic the creator made from scratch with one plugin
-version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). «Alfa» runs are references only:
-never compared with stable versions, never in the README.
+version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). The first measured version is
+«Beta», shown on the page and never in the README. metrics.py checks every run before these functions draw it; reworks
+follow its REWORK RULE: the validators' redos plus the creator's redo requests, with his hand edits kept apart.
 """
 import base64
 import json
@@ -27,7 +28,8 @@ DIMENSIONS = [
 ]
 QUALITY = [
     ("primera", "Aprobado a la primera", "% de componentes", True),
-    ("correcciones", "Correcciones pedidas", "veces", False),
+    ("correcciones", "Cambios pedidos al plugin", "veces", False),
+    ("a_mano", "Arreglos a mano del docente", "veces", False),
     ("problemas", "Problemas en el documento final", "problemas", False),
 ]
 START, END = "<!-- benchmarks:start -->", "<!-- benchmarks:end -->"
@@ -57,7 +59,8 @@ def summarize(runs):
             quality = {}
             if verdicts:
                 quality = {"primera": round(100 * sum(v["first_try"] for v in verdicts) / len(verdicts)),
-                           "correcciones": sum(v["corrections"] for v in verdicts),
+                           "correcciones": sum(v["redo_requests"] for v in verdicts),
+                           "a_mano": sum(v["hand_edits"] for v in verdicts),
                            "problemas": sum(v["issues"] for v in verdicts)}
             result[version][mode] = {"components": comps, "total": total, "cost": round(slot["cost"], 2),
                                      "quality": quality, "scenarios": sorted(slot["scenarios"])}
@@ -101,8 +104,10 @@ PAGES_URL = "https://donsivi.github.io/profe-nakama/"   # docs/index.html of the
 
 
 def readme_section(runs):
-    """The README's summary, from stable runs only: «Alfa» (references) and «beta» (pre-release) are never published."""
-    stable = [r for r in runs if not r.get("alfa") and r["version"].lower() not in ("alfa", "beta")]
+    """The README's summary, from stable runs only: the «Beta» (pre-release) is never published here."""
+    if not runs:
+        return f"{START}\n_Todavía no hay mediciones._\n{END}"
+    stable = [r for r in runs if r["version"].lower() != "beta"]
     summary = {v: m for v, m in summarize(stable).items() if MODE in m}
     if not summary:
         return f"{START}\n_Todavía no hay una versión estable medida._\n{END}"
@@ -113,7 +118,7 @@ def readme_section(runs):
     rows += [(k, {"consumo": "🔋 ", "respuesta": "✍️ ", "tiempo": "⏱️ ", "dobles": "🔁 ", "reintentos": "♻️ ",
                   "errores": "⚠️ ", "iteraciones": "💬 "}[k] + label, unit, (lambda s, k=k: s["total"][k]), better)
              for k, label, unit, _, better in DIMENSIONS]
-    rows += [(k, {"primera": "✅ ", "correcciones": "✏️ ", "problemas": "🐞 "}[k] + label, unit,
+    rows += [(k, {"primera": "✅ ", "correcciones": "✏️ ", "a_mano": "🖐️ ", "problemas": "🐞 "}[k] + label, unit,
               (lambda s, k=k: s["quality"].get(k)), better) for k, label, unit, better in QUALITY]
     head = "| | " + " | ".join(f"**{v}**" if v == latest else v for v in versions) + " | Cambio |"
     lines = [START, "", f"Cada versión se mide con un tema real del creador, hecho de cero con el plugin "
@@ -171,17 +176,19 @@ MEASURES = [
     ("costo", "Costo", "¿Cuánto cuesta?", "USD", False,
      "Lo que gastó la prueba del plan de Claude, en dólares."),
     ("tiempo", "Tiempo", "¿Cuánto tarda?", "min", False,
-     "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."),
+     "Minutos que trabajó el plugin, sin ninguna espera: ni lo que tarda el docente en escribir o en responder con los "
+     "botones, ni los días sin trabajo. Los subagentes que trabajan a la vez suman su tiempo."),
     ("consumo", "Tokens", "¿Cuánto procesa?", "millones de tokens", False,
      "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). "
      "Es lo que más pesa en el costo."),
     ("dobles", "Trabajo repetido", "¿Repite trabajo?", "veces", False,
-     "Documentos que se rehicieron: porque un validador los rechazó antes de entregarlos, o porque fue rechazado por el usuario."),
+     "Documentos que el plugin rehízo: porque un validador los rechazó antes de entregarlos, o porque el usuario pidió "
+     "cambiarlos. Los arreglos que el usuario hace a mano no cuentan aquí: se muestran aparte."),
     ("tropiezos", "Errores", "¿Se tropieza?", "veces", False,
      "Documentos mal formateados o con reglas sin cumplir que encontró un validador, scripts que fallaron, "
      "y trabajo que ya estaba bien y se hizo otra vez."),
     ("primera", "A la primera", "¿Sale a la primera?", "%", True,
-     "Documentos que el usuario aprobó sin pedir cambios, según su revisión."),
+     "Documentos que el usuario aprobó sin pedir cambios y sin arreglarlos a mano, según su revisión."),
 ]
 # The crew: who does each component. «otros» is the work before any skill is loaded.
 CREW = {"luffy": "Luffy", "robin": "Robin", "clover": "Clover", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji",
@@ -200,7 +207,7 @@ TOKEN_KINDS = [
      "Lo que escribe el modelo, su razonamiento incluido."),
 ]
 
-# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is shown as active since the Alfa, creator 2026-10-20).
+# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is shown as active, creator 2026-10-20).
 SKILLS = [
     {"key": "luffy", "role": "Capitán", "short": "Abre cada tema, sabe qué paso sigue y le pasa cada documento a su dueño.", "makes": "Ningún documento: dirige el trabajo",
      "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo "
@@ -409,11 +416,14 @@ def _versions(runs, highlights=None):
         meta = {}
         for name, c in run["components"].items():
             meta[name] = {"models": c.get("models") or {}, "efforts": c.get("efforts") or {},     # measured since 2026-10-19
-                          "thinking": c.get("thinking_tokens", 0), "primera": None, "tuyos": 0}
+                          "thinking": c.get("thinking_tokens", 0), "primera": None, "tuyos": 0, "a_mano": 0}
         verdicts = run.get("quality", {})
-        for name, verdict in verdicts.items():                 # a document the user sent back is repeated work too
-            m = meta.setdefault(name, {"models": {}, "efforts": {}, "thinking": 0, "primera": None, "tuyos": 0})
-            m["primera"], m["tuyos"] = verdict.get("first_try"), verdict.get("corrections", 0)
+        for name, verdict in verdicts.items():
+            # REWORK RULE (metrics.py): a document the user asked to change or redo is repeated work too; his own hand
+            # edits are kept apart and never added to it
+            m = meta.setdefault(name, {"models": {}, "efforts": {}, "thinking": 0, "primera": None, "tuyos": 0,
+                                       "a_mano": 0})
+            m["primera"], m["tuyos"], m["a_mano"] = verdict["first_try"], verdict["redo_requests"], verdict["hand_edits"]
         skills = {}
         for name, f in _compose(parts, ras).items():
             skills[name] = {k: round(x, 3) for k, x in f.items()}
@@ -425,7 +435,6 @@ def _versions(runs, highlights=None):
         out.append({
             "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
             "legacy": parts.pop("legacy"), "highlight": _paragraphs(highlights.get(key)),
-            "alfa": bool(run.get("alfa")), "alfa_reason": run.get("alfa_reason") if run.get("alfa") else None,
             # the mean of each RA really measured, apart from the arranque and the cierre, which happen once
             "por_ra": {k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4) if parts["ras"] else None
                        for k in ("costo", "tiempo", "consumo")}, "parts": parts, "meta": meta,
@@ -451,7 +460,7 @@ def _history(runs, highlights):
     """Every version's summary for the «Versiones» timeline, newest first, with the date it was measured (None if never)."""
     dates = {}
     for run in runs:
-        key = "Alfa" if run.get("alfa") else run["version"]
+        key = run["version"]
         dates[key] = max(dates.get(key) or "", run.get("date") or "") or None
     return [{"version": v, "text": _paragraphs(text), "date": dates.get(v)}
             for v, text in sorted(highlights.items(), key=lambda kv: version_key(kv[0]), reverse=True) if _paragraphs(text)]
@@ -878,8 +887,7 @@ function change(now, old, more) {
 // Every version is measured on a real topic of its own, of any size: versions are compared per RA, not per topic.
 const same = () => true;
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
-// Runs kept only as references (--alfa) are never compared with the measured versions; while nothing else is measured, they show.
-const STABLE = V.filter(v => !v.alfa), POOL = STABLE.length ? STABLE : V;
+const POOL = V;
 const cur = POOL[POOL.length - 1];
 const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
 const prev = cur ? [...POOL.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
@@ -915,8 +923,9 @@ function compose(v, n) {
   if (many && n > many) P.ras.forEach(p => add(p, (n - many) / many));     // each RA not measured: the version's average RA
   for (const [nm, m] of Object.entries(v.meta)) {
     const s = skills[nm] || (skills[nm] = Object.fromEntries(KEYS.map(k => [k, 0])));
-    Object.assign(s, {models: m.models, efforts: m.efforts, thinking: m.thinking, primera: m.primera, tuyos: m.tuyos});
-    s.dobles += m.tuyos || 0;          // a document the user sent back is repeated work too
+    Object.assign(s, {models: m.models, efforts: m.efforts, thinking: m.thinking, primera: m.primera, tuyos: m.tuyos,
+      a_mano: m.a_mano});
+    s.dobles += m.tuyos || 0;          // a document the user asked to change is repeated work too; his hand edits are not
   }
   const sum = k => Object.values(skills).reduce((t, s) => t + (s[k] || 0), 0);
   const tipos = {contexto: {tokens: sum("t_releido"), costo: sum("c_releido")},
@@ -1136,7 +1145,9 @@ function why(w, k) {
   const parts = k === "dobles" ? [["validador", "rehechos porque un validador los rechazó"], ["tuyos", "rechazados por el usuario"]]
     : [["rechazos", "con errores según un validador"], ["fallas", "scripts que fallaron"], ["sobrantes", "repetidos sin necesidad"]];
   const said = parts.filter(([key]) => Math.round(total(key))).map(([key, text]) => `${nv(total(key), "veces", true)} ${text}`);
-  return said.length ? `<p class="cap">${said.join(", ")}.</p>` : "";
+  const hand = k === "dobles" ? Math.round(sumSkills(w, "a_mano")) : 0;
+  return (said.length ? `<p class="cap">${said.join(", ")}.</p>` : "") +
+    (hand ? `<p class="cap">Aparte, ${nv(hand, "veces", true)} el usuario arregló un documento a mano: eso no cuenta como trabajo repetido.</p>` : "");
 }
 function waffle(w) {
   // Who rejected what was redone: 100 squares, each 1% (the user's share in red, the validators' in ink).
@@ -1239,8 +1250,7 @@ function compare() {
   const ws = vs.map(v => at(v)), single = vs.length < 2;
   const val = (i, k) => ws[i] ? ws[i][k] : null;
   const b = ws[ws.length - 1], ia = ws.length - 2, a = single ? null : ws[ia], first = ws.find(w => w) || b;
-  lead.innerHTML = (cur.alfa ? "Todavía no hay una versión medida a mano: estos puntos son de la Alfa, solo como referencia. " : "") +
-    (single ? `Por ahora hay una sola versión medida: ${la(cur, "<b>", "</b>")} es el punto de partida. ` +
+  lead.innerHTML = (single ? `Por ahora hay una sola versión medida: ${la(cur, "<b>", "</b>")} es el punto de partida. ` +
     "Cada versión nueva se suma a estos gráficos, hasta las últimas 5."
     : `Las ${vs.length} últimas versiones. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`);
   const better = [], worse = [];

@@ -3,13 +3,13 @@
 Reads the session files Claude Code already writes (~/.claude/projects/<folder>/<session>.jsonl, plus the
 subagents of that session) and measures, for each component (the skill that was active):
   consumption  tokens by kind and by model; the session cost in USD
-  time         seconds of model and script work, without the time a person takes to answer
+  time         seconds the plugin works, never a wait for the teacher (TIME RULE below)
   retries      a failed tool call followed by another call of the same tool
   rejections   a validator (check_pages, pptx_checks, diagnosis, deliver) that found a document breaking a rule
   duplicates   the same command run again after it already worked (checking again is not one)
-  repeated     a document built again after a validator rejected its previous build (the user's rejections come
-               from the verdicts); built again after new content (a new RA part, or a new RA's text) it is the next
-               version; built again with neither in between it is a «rebuild», counted apart
+  repeated     a document built again after a validator rejected its previous build; built again after new content
+               (a new RA part, or a new RA's text) it is the next version; built again with neither in between it is
+               a «rebuild», counted apart. The creator's requests come from the verdicts (REWORK RULE below)
   attribution  how each message's skill was found: named by Claude Code, by the document it works on, or carried
   iterations   messages from the person while that component was active
   models       the model of each message, its effort level and its thinking tokens
@@ -19,23 +19,53 @@ The timeline is split into «arranque» (before the first learning outcome), one
 path or a skill's instructions, one after the other, never back) and «cierre» (from the first summary, presentation,
 project, exam or plan work on): each part keeps its own figures per component, so N learning outcomes are really measured.
 
+TIME RULE (the same for every version; creator, 2026-11-20: «solo debía contar las horas reales»)
+  Each conversation is a thread: the session's own, and each subagent's transcript. Within one thread, the time between
+  two consecutive messages is work of the component at the later message, unless the later message ends a wait:
+    - a user message that is not a tool result: the teacher typed something, the harness woke an idle session (a
+      background task notification, a usage limit that reset), a command such as /compact, or a subagent was messaged
+      again after it stopped. Idle hours or days before any of them never count;
+    - the answer to a question (AskUserQuestion or ExitPlanMode), whatever Claude Code records with it;
+    - a tool result the teacher had to allow (permissionDecision.source «user_…»): the wait for the click and the
+      tool's own run cannot be told apart, so both are left out;
+    - the result of a subagent the session waited for (Agent or Task, not launched in the background): that subagent's
+      own transcript already holds its work, so counting the wait as well would count it twice.
+  A compaction summary does not end a wait: summarizing is the plugin's work. Records of other kinds (attachments,
+  hooks, turn durations, summaries) are not messages and never split nor make a stretch. Claude Code's turn_duration
+  is never used: it includes the wait for a question's answer.
+  Threads are never mixed: a subagent working while the session waits for the teacher counts in the subagent only.
+  The session's active_seconds is the sum of its components (subagents working at the same time add up, as work done);
+  wall_seconds is the wall-clock time during which at least one thread worked; span_seconds runs from the first to the
+  last message. No stretch of work is longer than MAX_WORK_GAP: a longer one is a wait this rule does not know yet,
+  and the measurement stops instead of counting or dropping it (see plausibility_problems).
+
+REWORK RULE (the same for every version; creator, 2026-11-20: «como en una cuentas rehechos mios y en otra no?»)
+  A rework is a document the plugin had to make again, and only that:
+    - automatic: the plugin built a document again after one of its validators rejected it (regenerated_documents,
+      read from the session);
+    - requested: each time the creator, after the plugin delivered a component's document, asked the plugin to change
+      or redo it (verdict --redo-requests).
+  The creator's own edits to the document (verdict --hand-edits) are never reworks: they are kept and shown apart.
+  Every verdict gives --redo-requests, --hand-edits and --issues, with no default, so no version can leave one out;
+  «approved at the first try» means no redo request and no hand edit.
+
 Usage:
-  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version Alfa|Beta|1.0.0 --scenario <tema>] [--alfa]
+  python3 tools/metrics.py collect <session.jsonl> [<session.jsonl> …] [--version Beta|1.0.0 --scenario <tema>]
       print the measurement as JSON. A topic made over several sessions is collected in one call: its sessions add up
       into one run, with its RA parts in order. With --version, keep it in benchmarks/results.json as that version's run
-      of that topic (measuring it again replaces it). --alfa keeps it only as a reference («Alfa»): never compared with
-      stable versions, never in the README.
-  python3 tools/metrics.py verdict --version 1.0.0 --scenario <tema> --component robin --first-try no
-      --corrections 2 --issues 0 [--note "…"] [--mode clean]
-      keep the creator's quality verdict on a finished component (the corrections count as repeated work)
+      of that topic (measuring it again replaces it). The first measured version is «Beta».
+  python3 tools/metrics.py verdict --version 1.0.0 --scenario <tema> --component robin
+      --redo-requests 2 --hand-edits 0 --issues 0 [--note "…"] [--mode clean]
+      keep the creator's quality verdict on a finished component (REWORK RULE)
   python3 tools/metrics.py report
-      write docs/index.html (the GitHub Pages panel) and the summary in README.md (latest stable version against the three before it)
+      check every stored run (plausibility_problems), then write docs/index.html (the GitHub Pages panel) and the summary
+      in README.md (latest stable version against the three before it)
 """
 import json
 import re
 import sys
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 COMPONENTS = {
@@ -137,7 +167,7 @@ def read_sessions(paths, exclude=()):
             for line in f.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)
-                    r["_sub"], r["_session"] = f != path, str(path)
+                    r["_sub"], r["_session"], r["_thread"] = f != path, str(path), str(f)
                     if agent:
                         r["_agent"] = agent
                     records.append(r)
@@ -171,6 +201,40 @@ def _prompt_text(r):
 def _human(r):
     text = None if r.get("isMeta") else _prompt_text(r)
     return bool(text) and not SYSTEM_PROMPT.match(text)
+
+
+# Tools whose result comes back when the teacher answers (TIME RULE).
+QUESTION_TOOLS = {"AskUserQuestion", "ExitPlanMode"}
+# Tools that run a subagent: when the session waits for one, its own transcript holds the work.
+SUBAGENT_TOOLS = {"Agent", "Task"}
+# The longest stretch of work a message gap can hold: a model's answer or a tool's run (Bash stops a command at 10
+# minutes). In the Beta 3 session (2026-11-11 to 11-20, 329 threads) the longest real one was 3.9 minutes.
+MAX_WORK_GAP = 20 * 60
+# How far stored figures may differ from their sum: each one is rounded to a tenth of a second.
+TOLERANCE_SECONDS = 1.0
+# The way of measuring: a run measured another way is never compared (creator: «o ambas se miden igual o no sirve»).
+METHOD = 2
+WAIT_KINDS = ("message", "question", "permission", "subagent")
+
+
+def wait_ended_by(r, tool_names):
+    """The kind of wait a message ends (one of WAIT_KINDS), or None when the time before it was work (TIME RULE).
+    `tool_names`: tool_use id → tool name, for the tool results."""
+    if r.get("type") != "user":
+        return None
+    content = (r.get("message") or {}).get("content")
+    results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] \
+        if isinstance(content, list) else []
+    if not results:
+        return None if r.get("isCompactSummary") else "message"
+    names = {tool_names.get(b.get("tool_use_id")) for b in results}
+    if names & QUESTION_TOOLS:
+        return "question"
+    if str((r.get("permissionDecision") or {}).get("source", "")).startswith("user"):
+        return "permission"
+    if names & SUBAGENT_TOOLS and not (r.get("toolUseResult") or {}).get("isAsync"):
+        return "subagent"
+    return None
 
 
 def _blank():
@@ -256,7 +320,9 @@ def measure(timeline, everything=None):
     documents, sources, last_built = {}, 0, {}
     found = {"named": 0, "document": 0, "carried": 0}       # how each message's skill was found
     priced, unpriced = 0.0, set()                           # the cost from the tokens, and the models with no price
-    prev = None
+    last, tool_names, work = {}, {}, []     # each thread's last message, every tool's name, the stretches of work
+    waits = {kind: 0.0 for kind in WAIT_KINDS}
+    first_seen, last_seen = float("inf"), float("-inf")
     session = None
     for r in timeline:
         if not r.get("_sub") and r.get("_session") != session:
@@ -288,13 +354,25 @@ def measure(timeline, everything=None):
                     segment = min(max(marks), at + 1)      # one learning outcome after the other, never back
         owner = crew or current
         here = parts[(segment, owner)]
+        if kind == "assistant":
+            for block in msg.get("content") or []:
+                if block.get("type") == "tool_use":
+                    tool_names[block["id"]] = block["name"]
         if kind in ("assistant", "user"):
-            # Time between two messages belongs to whoever worked in it. The wait before a new turn (a person's
-            # answer, or an idle session the harness wakes up later) is not work, and neither are the bookkeeping
-            # records Claude Code writes in between (attachments, summaries, links).
-            if prev is not None and _prompt_text(r) is None:
-                here["active_seconds"] += max(0.0, _time(r) - _time(prev))
-            prev = r
+            # TIME RULE (module docstring): within one thread, the gap before a message is work of the component at
+            # it, unless the message ends a wait for the teacher or for a subagent measured in its own transcript.
+            thread = r.get("_thread") or r.get("_session")
+            prev = last.get(thread)
+            if prev is not None:
+                gap = _time(r) - _time(prev)
+                waited = wait_ended_by(r, tool_names)
+                if waited:
+                    waits[waited] += gap
+                else:
+                    here["active_seconds"] += gap
+                    work.append((_time(prev), _time(r), thread))
+            last[thread] = r
+            first_seen, last_seen = min(first_seen, _time(r)), max(last_seen, _time(r))
         if _human(r):
             here["iterations"] += 1
             continue
@@ -393,18 +471,35 @@ def measure(timeline, everything=None):
     else:
         raise SystemExit("No se puede calcular el costo: no hay precio para " + ", ".join(sorted(unpriced))
                          + ". Agregalo a PRICES en tools/metrics.py.")
-    turns = [r.get("durationMs", 0) for r in everything
-             if r.get("type") == "system" and r.get("subtype") == "turn_duration" and not r.get("_sub")]
-    return {"session": {"cost_usd": cost, "cost_source": cost_source,
-                        # headless runs write no turn times: then the components' own time
-                        "active_seconds": round(sum(turns) / 1000 if turns else
-                                                sum(c["active_seconds"] for c in comps.values()), 1),
+    longest = max(((end - start, start, thread) for start, end, thread in work), default=(0.0, None, None))
+    return {"session": {"cost_usd": cost, "cost_source": cost_source, "method": METHOD,
+                        "active_seconds": round(sum(c["active_seconds"] for c in comps.values()), 1),
+                        "wall_seconds": round(_union(work), 1),
+                        "span_seconds": round(last_seen - first_seen, 1) if last else 0.0,
+                        "longest_work_gap_seconds": round(longest[0], 1),
+                        "longest_work_gap_at": _iso(longest[1]) if longest[1] is not None else None,
+                        "waits_left_out_seconds": {k: round(x, 1) for k, x in waits.items()},
                         "gentle_ai": uses_gentle_ai(everything), "attribution": found,
                         "claude_code": next((r["version"] for r in everything if r.get("version")), None)},
             "components": {k: comps[k] for k in sorted(comps)},
             "segments": {"arranque": slim("arranque"),
                          "ras": [{"n": n, "components": slim(n)} for n in sorted({s for s, _ in parts if isinstance(s, int)})],
                          "cierre": slim("cierre")}}
+
+
+def _iso(seconds):
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _union(stretches):
+    """Seconds covered by at least one (start, end, thread) stretch."""
+    total, reach = 0.0, None
+    for start, end, _ in sorted(stretches):
+        if reach is None or start > reach:
+            total, reach = total + end - start, end
+        elif end > reach:
+            total, reach = total + end - reach, end
+    return total
 
 
 def uses_gentle_ai(records):
@@ -425,9 +520,8 @@ class NotFound(Exception):
 
 
 def version_key(version):
-    """«1.2.0» → (1, 2, 0). «Alfa» (the creator's manual run before the fixes) sorts first, then «Beta» (the manual run
-    with every fix applied), then the numbered versions."""
-    return {"alfa": (-2,), "beta": (-1,)}.get(version.lower()) or tuple(int(x) for x in re.findall(r"\d+", version)[:3])
+    """«1.2.0» → (1, 2, 0). «Beta» (the creator's first measured manual run) sorts before the numbered versions."""
+    return {"beta": (-1,)}.get(version.lower()) or tuple(int(x) for x in re.findall(r"\d+", version)[:3])
 
 
 def load(path=RESULTS):
@@ -442,45 +536,147 @@ def _write(data, path):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def record(session, version, scenario, path=RESULTS, alfa=False, alfa_reason=None, exclude=()):
+def _span(seconds):
+    """Seconds as the creator reads them: «3 h 12 min», «25 min», «40 s»."""
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    hours, minutes = divmod(round(seconds / 60), 60)
+    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
+
+
+def _negatives(value, where):
+    """Every negative number inside a run's figures, as «where = value»."""
+    if isinstance(value, dict):
+        return [x for k, v in value.items() for x in _negatives(v, f"{where}.{k}" if where else str(k))]
+    if isinstance(value, list):
+        return [x for i, v in enumerate(value) for x in _negatives(v, f"{where}[{i}]")]
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value < 0:
+        return [f"{where} = {value}"]
+    return []
+
+
+VERDICT_FIELDS = {"redo_requests", "hand_edits", "issues", "first_try", "note"}
+
+
+def verdict_problem(name, verdict):
+    """Why a kept verdict does not follow today's REWORK RULE, or None."""
+    counts = [verdict.get(k) for k in ("redo_requests", "hand_edits", "issues")]
+    if set(verdict) != VERDICT_FIELDS or not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0
+                                                 for n in counts):
+        return (f"el veredicto de {name} no sigue la regla de rehechos de hoy (pedidos al plugin y arreglos a mano, "
+                f"los dos escritos): volvé a anotarlo con metrics.py verdict")
+    if verdict["first_try"] != (counts[0] == 0 and counts[1] == 0):
+        return f"el veredicto de {name} dice «a la primera» sin coincidir con sus pedidos y arreglos a mano"
+    return None
+
+
+def plausibility_problems(run):
+    """Every reason a measured or stored run cannot be believed, in plain Spanish; [] when it is plausible.
+    Checked before anything is kept (collect) or published (report)."""
+    session = run.get("session") or {}
+    if session.get("method") != METHOD:
+        return [f"se midió de otra forma (método {session.get('method') or 'anterior'}; el de hoy es el {METHOD}): "
+                "no se compara con nada; volvé a medirla con metrics.py collect"]
+    problems = [f"tiene un número negativo: {x}" for part in ("session", "components", "segments")
+                for x in _negatives(run.get(part) or {}, part)]
+    components = run.get("components") or {}
+    active, wall, span = session["active_seconds"], session["wall_seconds"], session["span_seconds"]
+    total = sum(c["active_seconds"] for c in components.values())
+    if abs(total - active) > TOLERANCE_SECONDS:
+        problems.append(f"el tiempo de trabajo de la sesión ({_span(active)}) no coincide con la suma de sus componentes "
+                        f"({_span(total)})")
+    segments = run.get("segments") or {}
+    parts = [segments.get("arranque") or {}, *(r["components"] for r in segments.get("ras", [])),
+             segments.get("cierre") or {}]
+    for name, c in components.items():
+        shared = sum(p.get(name, {}).get("active_seconds", 0) for p in parts)
+        if segments and abs(shared - c["active_seconds"]) > TOLERANCE_SECONDS:
+            problems.append(f"el tiempo de {name} ({_span(c['active_seconds'])}) no coincide con la suma de sus partes "
+                            f"({_span(shared)})")
+    if wall > span + TOLERANCE_SECONDS:
+        problems.append(f"el reloj de trabajo ({_span(wall)}) es más largo que la duración de la sesión ({_span(span)})")
+    if wall > active + TOLERANCE_SECONDS:
+        problems.append(f"el reloj de trabajo ({_span(wall)}) es más largo que la suma del trabajo ({_span(active)})")
+    if session["longest_work_gap_seconds"] > MAX_WORK_GAP:
+        problems.append(f"un tramo contado como trabajo dura {_span(session['longest_work_gap_seconds'])} "
+                        f"(empieza {session.get('longest_work_gap_at')}), más que cualquier trabajo real "
+                        f"({_span(MAX_WORK_GAP)}): es una espera que la medición todavía no reconoce; hay que "
+                        "enseñársela a tools/metrics.py (TIME RULE) antes de medir")
+    for name, verdict in (run.get("quality") or {}).items():
+        problem = verdict_problem(name, verdict)
+        if problem:
+            problems.append(problem)
+    return problems
+
+
+def _label(run):
+    return f"{run['version']} / {run['scenario']}" if run.get("version") else "esta sesión"
+
+
+def check(runs, what):
+    """Stop with a plain message naming every implausible number; nothing is kept nor published."""
+    found = [f"- {_label(run)}: {p}" for run in runs for p in plausibility_problems(run)]
+    if found:
+        raise SystemExit(f"La medición no es creíble y {what}:\n" + "\n".join(found))
+
+
+def record(session, version, scenario, path=RESULTS, exclude=()):
     """Measure a topic's sessions (one file, or the list of every session of the topic) and keep them as one run of that
     version, scenario (the topic) and mode (clean or gentle-ai).
-    Measuring the same version again replaces its run; its quality verdicts are kept. An «Alfa» run is kept only as a
-    reference: the reports never compare it with other versions nor publish it."""
+    Measuring the same version again replaces its run; its quality verdicts are kept. Nothing is kept when a number is
+    implausible."""
+    if version.lower() == "alfa":
+        raise SystemExit("Ya no existe la Alfa: la primera versión medida es la Beta (--version Beta).")
     timeline, everything = read_sessions(session if isinstance(session, (list, tuple)) else [session], exclude)
     measured = measure(timeline, everything)
     mode = "gentle-ai" if measured["session"]["gentle_ai"] else "clean"
     run = {"version": version, "scenario": scenario, "mode": mode,
            "date": timeline[0]["timestamp"][:10] if timeline else None,
            "session": measured["session"], "components": measured["components"],
-           "segments": measured["segments"], "quality": {}, "alfa": bool(alfa)}
-    if alfa and alfa_reason:
-        run["alfa_reason"] = alfa_reason
+           "segments": measured["segments"], "quality": {}}
     data = load(path)
     for old in data["runs"]:
         if (old["version"], old["scenario"], old["mode"]) == (version, scenario, mode):
             run["quality"] = old.get("quality", {})
             data["runs"].remove(old)
             break
+    check([run], "no se guarda nada")
     data["runs"].append(run)
     _write(data, path)
     return run
 
 
-def set_verdict(version, scenario, component_name, first_try, corrections, issues, note="", mode="gentle-ai",
+def set_verdict(version, scenario, component_name, redo_requests, hand_edits, issues, note="", mode="gentle-ai",
                 path=RESULTS):
-    """The creator's verdict on a finished component: approved at the first try or after some corrections, and
-    how many problems the final document still had."""
+    """The creator's verdict on a finished component (REWORK RULE): how many times he asked the plugin to change or redo
+    it, how many times he fixed it by hand, and how many problems the final document still had. «First try» is
+    derived: no redo request and no hand edit."""
     if component_name not in COMPONENTS:
         raise NotFound(f"componente desconocido: {component_name}")
+    for n in (redo_requests, hand_edits, issues):
+        if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+            raise ValueError(f"cada cantidad es un número entero desde 0, no {n!r}")
     data = load(path)
     run = next((r for r in data["runs"] if (r["version"], r["scenario"], r["mode"]) == (version, scenario, mode)), None)
     if run is None:
         raise NotFound(f"no hay medición de {version} / {scenario} / {mode}")
-    run["quality"][component_name] = {"first_try": first_try, "corrections": corrections, "issues": issues,
-                                      "note": note}
+    run["quality"][component_name] = {"redo_requests": redo_requests, "hand_edits": hand_edits, "issues": issues,
+                                      "first_try": redo_requests == 0 and hand_edits == 0, "note": note}
     _write(data, path)
     return run
+
+
+def _count(text):
+    """An argparse type: a whole number from 0."""
+    import argparse
+    try:
+        n = int(text)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"tiene que ser un número entero desde 0, no «{text}»")
+    return n
 
 
 def main(argv):
@@ -489,50 +685,54 @@ def main(argv):
     sub = parser.add_subparsers(dest="command", required=True)
     c = sub.add_parser("collect", help="print the measurement of a session as JSON")
     c.add_argument("session", nargs="+", help="every session file of the topic")
-    c.add_argument("--version", help="also keep it as the run of this plugin version")
+    c.add_argument("--version", help="also keep it as the run of this plugin version (the first one is Beta)")
     c.add_argument("--scenario", default="manual", help="scenario name (default: manual)")
-    c.add_argument("--alfa", action="store_true", help="keep it as an «Alfa» run: a reference, never compared")
-    c.add_argument("--alfa-reason", help="why the run is a reference only, in Spanish")
     c.add_argument("--exclude", nargs=2, action="append", default=[], metavar=("START", "END"),
                    help="leave out what was spent between these two ISO times (a development error); repeatable")
     c.add_argument("--results", default=str(RESULTS))
-    v = sub.add_parser("verdict", help="keep the creator's quality verdict on a finished component")
+    v = sub.add_parser("verdict", help="keep the creator's quality verdict on a finished component (REWORK RULE)")
     v.add_argument("--version", required=True)
     v.add_argument("--scenario", required=True)
     v.add_argument("--component", required=True, choices=sorted(COMPONENTS))
-    v.add_argument("--first-try", required=True, choices=["yes", "no"])
-    v.add_argument("--corrections", type=int, default=0)
-    v.add_argument("--issues", type=int, default=0, help="problems left in the final document")
+    v.add_argument("--redo-requests", required=True, type=_count,
+                   help="times the creator asked the plugin to change or redo the delivered document")
+    v.add_argument("--hand-edits", required=True, type=_count,
+                   help="times the creator fixed the document himself (never a rework)")
+    v.add_argument("--issues", required=True, type=_count, help="problems left in the final document")
     v.add_argument("--note", default="")
     v.add_argument("--mode", default="gentle-ai", choices=["gentle-ai", "clean"])
     v.add_argument("--results", default=str(RESULTS))
-    r = sub.add_parser("report", help="write docs/index.html and the README summary")
+    r = sub.add_parser("report", help="check every run, then write docs/index.html and the README summary")
     r.add_argument("--results", default=str(RESULTS))
     r.add_argument("--html", default=str(ROOT / "docs" / "index.html"))
     r.add_argument("--readme", default=str(ROOT / "README.md"))
     args = parser.parse_args(argv)
     if args.command == "collect":
         if args.version:
-            out = record(args.session, args.version, args.scenario, args.results, args.alfa, args.alfa_reason,
-                         args.exclude)
+            out = record(args.session, args.version, args.scenario, args.results, args.exclude)
         else:
             out = measure(*read_sessions(args.session, args.exclude))
+            check([out], "no se muestra")
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
     if args.command == "verdict":
         try:
-            set_verdict(args.version, args.scenario, args.component, args.first_try == "yes", args.corrections,
+            set_verdict(args.version, args.scenario, args.component, args.redo_requests, args.hand_edits,
                         args.issues, args.note, args.mode, args.results)
         except NotFound as missing:
             print(missing, file=sys.stderr)
             return 3
         return 0
     import benchmark_report
-    runs = [benchmark_report.fair(r) for r in load(args.results)["runs"]]   # without the creator's environment
+    stored = load(args.results)["runs"]
+    check(stored, "no se publica nada")
+    runs = [benchmark_report.fair(r) for r in stored]   # without the creator's environment
     benchmark_report.write_html(runs, args.html)
     benchmark_report.update_readme(runs, args.readme)
     print(args.html)
     return 0
+
+
 
 
 if __name__ == "__main__":

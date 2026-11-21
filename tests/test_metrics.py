@@ -357,8 +357,8 @@ class Collect(unittest.TestCase):
             {"type": "system", "subtype": "turn_duration", "durationMs": 4200, "timestamp": s._ts()},
             {"type": "system", "subtype": "turn_duration", "durationMs": 800, "timestamp": s._ts()},
         ]
-        session = self.measure(s)["session"]
-        self.assertEqual((session["cost_usd"], session["active_seconds"], session["gentle_ai"]), (0.0006, 5.0, False))
+        session = self.measure(s)["session"]       # Claude Code's turn times are never used (TIME RULE)
+        self.assertEqual((session["cost_usd"], session["active_seconds"], session["gentle_ai"]), (0.0006, 0.0, False))
         self.assertEqual(session["claude_code"], "2.1.300")
         s.records.append({"type": "attachment", "timestamp": s._ts(), "attachment": {
             "type": "instructions", "files": [{"content": "# Agent Teams Lite — Orchestrator Instructions"}]}})
@@ -513,9 +513,6 @@ class Collect(unittest.TestCase):
                           "--results", str(self.tmp / "r.json")])
         self.assertEqual(json.loads(out.getvalue())["session"]["cost_usd"], 0.0013)
 
-    def test_alfa_then_beta_come_before_every_numbered_version(self):
-        self.assertEqual(sorted(["1.0.0", "beta", "Alfa", "0.9.1"], key=metrics.version_key), ["Alfa", "beta", "0.9.1", "1.0.0"])
-
     def test_cli_prints_the_measurement(self):
         s = Session()
         s.say("kuma", out=9)
@@ -523,6 +520,435 @@ class Collect(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(metrics.main(["collect", str(s.save(self.tmp))]), 0)
         self.assertEqual(json.loads(out.getvalue())["components"]["kuma"]["output_tokens"], 9)
+
+
+START = datetime(2026, 11, 11, 14, tzinfo=timezone.utc)
+
+
+class Thread:
+    """The records of one conversation (the session's or one subagent's) at exact seconds from START, so every
+    expected figure below is plain arithmetic."""
+
+    def __init__(self, first_id=0):
+        self.records, self.n = [], first_id
+
+    @staticmethod
+    def ts(at):
+        return (START + timedelta(seconds=at)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+    def say(self, at, skill=None, tool=None, model="claude-opus-5-5", out=10):
+        self.n += 1
+        content = [{"type": "text", "text": "…"}]
+        if tool:
+            content = [{"type": "tool_use", "id": f"tu{self.n}", "name": tool[0], "input": tool[1]}]
+        self.records.append({"type": "assistant", "timestamp": self.ts(at), "attributionSkill": skill,
+                             "message": {"id": f"msg{self.n}", "model": model, "content": content, "usage": {
+                                 "input_tokens": 1, "output_tokens": out, "cache_read_input_tokens": 0,
+                                 "cache_creation_input_tokens": 0}}})
+        return f"tu{self.n}"
+
+    def result(self, at, *tool_ids, permission=None, background=False):
+        record = {"type": "user", "timestamp": self.ts(at), "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": i, "content": "ok"} for i in tool_ids]}}
+        if permission:
+            record["permissionDecision"] = {"decision": "accept", "source": permission}
+        if background:
+            record["toolUseResult"] = {"isAsync": True, "status": "async_launched"}
+        self.records.append(record)
+
+    def text(self, at, text, meta=False, compact=False):
+        record = {"type": "user", "timestamp": self.ts(at), "message": {"role": "user", "content": text}}
+        if meta:
+            record["isMeta"] = True
+        if compact:
+            record["isCompactSummary"] = True
+        self.records.append(record)
+
+    def system(self, at, subtype, **fields):
+        self.records.append(dict({"type": "system", "subtype": subtype, "timestamp": self.ts(at)}, **fields))
+
+
+def write_session(folder, main, subagents=()):
+    """The session file and its subagents' transcripts: `subagents` is a list of (thread, agentType or None)."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "session.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in main.records), encoding="utf-8")
+    if subagents:
+        subs = folder / "session" / "subagents"
+        subs.mkdir(parents=True)
+        for k, (thread, agent) in enumerate(subagents):
+            (subs / f"agent-a{k}.jsonl").write_text("\n".join(json.dumps(r) for r in thread.records), encoding="utf-8")
+            if agent:
+                (subs / f"agent-a{k}.meta.json").write_text(json.dumps({"agentType": agent}), encoding="utf-8")
+    return path
+
+
+class ActiveTime(unittest.TestCase):
+    """Only the time the plugin works counts (S1.3): every way a wait for the teacher can reach the clock is pinned here,
+    with the exact seconds expected."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def measure(self, main, subagents=()):
+        return metrics.measure(*metrics.read_session(write_session(self.tmp, main, subagents)))
+
+    def test_an_answer_given_with_the_question_buttons_is_not_work(self):
+        m = Thread()
+        m.text(0, "profe-nakama, hacé la Antología")
+        m.say(2, "profe-nakama:luffy")
+        ask = m.say(5, tool=("AskUserQuestion", {"questions": [{"question": "¿Está bien?"}]}))
+        m.result(5 + 3 * 3600, ask)                         # older Claude Code: no permission record, the tool's name
+        m.say(5 + 3 * 3600 + 4)
+        ask = m.say(5 + 3 * 3600 + 14, tool=("AskUserQuestion", {"questions": []}))
+        m.result(5 + 12 * 3600, ask, permission="user_temporary")       # how Claude Code 2.1.3xx writes the answer
+        m.say(5 + 12 * 3600 + 6)
+        out = self.measure(m)
+        self.assertEqual(out["components"]["luffy"]["active_seconds"], 2 + 3 + 4 + 10 + 6)
+        self.assertEqual(out["session"]["active_seconds"], 25)
+        self.assertEqual(out["session"]["waits_left_out_seconds"]["question"], 3 * 3600 + (12 * 3600 - 3 * 3600 - 14))
+
+    def test_days_without_work_before_a_typed_message_are_not_work(self):
+        m = Thread()
+        m.say(0, "profe-nakama:robin")
+        m.say(10)
+        m.text(10 + 3 * 86400, "Seguimos con el RA 2")
+        m.say(10 + 3 * 86400 + 5)
+        out = self.measure(m)
+        self.assertEqual(out["components"]["robin"]["active_seconds"], 15)
+        self.assertEqual(out["session"]["span_seconds"], 10 + 3 * 86400 + 5)
+
+    def test_the_wait_for_a_background_notification_is_not_work_and_the_subagents_own_work_is(self):
+        m, sub = Thread(), Thread(first_id=100)
+        m.text(0, "profe-nakama, hacé la práctica")
+        launch = m.say(1, "profe-nakama:luffy", tool=("Agent", {"subagent_type": "profe-nakama:brook",
+                                                                "run_in_background": True}))
+        m.result(2, launch, background=True)               # launched: the tool answers at once
+        m.say(3)                                           # luffy ends its turn and the session sits idle
+        sub.text(2, "Hacé la práctica del RA 1")
+        sub.say(4)
+        run = sub.say(14, tool=("Bash", {"command": "python3 scripts/practice_docx.py p.json p.docx"}))
+        sub.result(34, run)
+        sub.say(40)
+        m.text(2400, "<task-notification>agent done</task-notification>")     # 40 minutes later the harness wakes it
+        m.say(2405)
+        out = self.measure(m, [(sub, "profe-nakama:brook")])
+        self.assertEqual(out["components"]["luffy"]["active_seconds"], 1 + 1 + 1 + 5)
+        self.assertEqual(out["components"]["brook"]["active_seconds"], 2 + 10 + 20 + 6)
+        self.assertEqual(out["session"]["active_seconds"], 8 + 38)
+        self.assertEqual(out["session"]["wall_seconds"], 40 + 5)     # [0, 40] while both worked, then [2400, 2405]
+
+    def test_a_subagent_the_session_waits_for_is_counted_once_in_its_own_transcript(self):
+        m, sub = Thread(), Thread(first_id=100)
+        m.text(0, "profe-nakama, hacé el cuestionario")
+        call = m.say(1, "profe-nakama:luffy", tool=("Agent", {"subagent_type": "profe-nakama:usopp"}))
+        sub.text(1, "Escribí las preguntas")
+        sub.say(3)
+        sub.say(53)
+        m.result(60, call)                                 # the foreground call returns when the subagent ends
+        m.say(62)
+        out = self.measure(m, [(sub, "profe-nakama:usopp")])
+        self.assertEqual(out["components"]["luffy"]["active_seconds"], 1 + 2)
+        self.assertEqual(out["components"]["usopp"]["active_seconds"], 2 + 50)
+        self.assertEqual(out["session"]["waits_left_out_seconds"]["subagent"], 59)
+
+    def test_subagents_working_at_the_same_time_add_their_work_and_the_wall_time_is_their_union(self):
+        m, a, b = Thread(), Thread(first_id=100), Thread(first_id=200)
+        m.text(0, "profe-nakama, seguimos")
+        m.say(5, "profe-nakama:luffy")
+        a.text(10, "Antología")
+        a.say(10)
+        a.say(110)
+        b.text(60, "Cuestionario")
+        b.say(60)
+        b.say(160)
+        out = self.measure(m, [(a, "profe-nakama:robin"), (b, "profe-nakama:usopp")])
+        self.assertEqual((out["components"]["robin"]["active_seconds"], out["components"]["usopp"]["active_seconds"]),
+                         (100, 100))
+        self.assertEqual(out["session"]["active_seconds"], 5 + 200)
+        self.assertEqual(out["session"]["wall_seconds"], 5 + 150)    # [0, 5] and [10, 160]
+
+    def test_compaction_is_work_but_the_wait_before_the_compact_command_is_not(self):
+        m = Thread()
+        m.say(0, "profe-nakama:nami")
+        m.say(10)
+        m.text(7200, "<command-name>/compact</command-name>")
+        m.system(7273, "compact_boundary", compactMetadata={"trigger": "manual", "durationMs": 73000})
+        m.text(7273, "This session is being continued from a previous conversation…", compact=True)
+        m.say(7280)
+        self.assertEqual(self.measure(m)["components"]["nami"]["active_seconds"], 10 + 73 + 7)
+
+    def test_a_permission_prompt_the_teacher_answers_is_not_work_and_an_automatic_one_is(self):
+        m = Thread()
+        first = m.say(0, "profe-nakama:zoro", tool=("Bash", {"command": "rm -rf build"}))
+        m.result(3600, first, permission="user_temporary")       # waited an hour for the teacher's click
+        second = m.say(3605, tool=("Bash", {"command": "python3 scripts/exam_docx.py e.json e.docx"}))
+        m.result(3625, second, permission="config")              # allowed by the settings: the script ran 20 s
+        m.say(3626)
+        out = self.measure(m)
+        self.assertEqual(out["components"]["zoro"]["active_seconds"], 5 + 20 + 1)
+        self.assertEqual(out["session"]["waits_left_out_seconds"]["permission"], 3600)
+
+    def test_a_usage_limit_pause_is_not_work(self):
+        m = Thread()
+        m.say(0, "profe-nakama:brook")
+        m.say(10)
+        m.say(12, model="<synthetic>", out=0)                   # «You've hit your limit»
+        m.system(12, "informational", content="Usage limit reached · continuing automatically at 11pm")
+        m.text(12 + 4 * 3600, "Your usage limit has reset. Continue the task.", meta=True)
+        m.say(12 + 4 * 3600 + 3)
+        self.assertEqual(self.measure(m)["components"]["brook"]["active_seconds"], 10 + 2 + 3)
+
+    def test_a_subagent_resumed_hours_later_does_not_count_its_idle_time(self):
+        m, sub = Thread(), Thread(first_id=100)
+        m.say(0, "profe-nakama:luffy")
+        sub.text(0, "Hacé el guion")
+        sub.say(5)
+        sub.say(15)
+        sub.text(7215, "Cambiá la diapositiva 3")             # SendMessage two hours later
+        sub.say(7225)
+        out = self.measure(m, [(sub, "profe-nakama:nami")])
+        self.assertEqual(out["components"]["nami"]["active_seconds"], 5 + 10 + 10)
+
+    def test_a_question_answered_together_with_another_tool_result_is_still_a_wait(self):
+        m = Thread()
+        m.say(0, "profe-nakama:luffy")
+        read = m.say(1, tool=("Read", {"file_path": "/t/a.md"}))
+        ask = m.say(1, tool=("AskUserQuestion", {"questions": []}))
+        m.result(5000, read, ask)                               # both results in one record
+        m.say(5002)
+        self.assertEqual(self.measure(m)["components"]["luffy"]["active_seconds"], 1 + 0 + 2)
+
+    def test_claude_codes_turn_times_are_never_used(self):
+        m = Thread()
+        m.say(0, "profe-nakama:robin")
+        m.say(7)
+        m.system(8, "turn_duration", durationMs=3 * 3600 * 1000)     # includes the wait for a question's answer
+        session = self.measure(m)["session"]
+        self.assertEqual(session["active_seconds"], 7)
+
+    def test_records_of_another_thread_never_split_a_wait_into_work(self):
+        m, sub = Thread(), Thread(first_id=100)
+        m.text(0, "profe-nakama, hacé el examen")
+        m.say(1, "profe-nakama:luffy")
+        ask = m.say(2, tool=("AskUserQuestion", {"questions": []}))
+        for k in range(10):                                     # a background subagent writes while the teacher reads
+            sub.say(100 + k * 10)
+        m.result(4000, ask)
+        m.say(4001)
+        out = self.measure(m, [(sub, "profe-nakama:zoro")])
+        self.assertEqual(out["components"]["luffy"]["active_seconds"], 1 + 1 + 1)
+        self.assertEqual(out["components"]["zoro"]["active_seconds"], 90)
+
+    def test_the_session_reports_its_wall_clock_span_and_its_longest_stretch_of_work(self):
+        m = Thread()
+        m.say(0, "profe-nakama:robin")
+        m.say(30)
+        m.say(400)
+        session = self.measure(m)["session"]
+        self.assertEqual((session["span_seconds"], session["longest_work_gap_seconds"], session["method"]),
+                         (400, 370, metrics.METHOD))
+
+
+class Plausibility(unittest.TestCase):
+    """An implausible number stops the measurement and the report with a plain message; nothing is written (S1.5)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.results = self.tmp / "results.json"
+        self.html, self.readme = self.tmp / "index.html", self.tmp / "README.md"
+        self.readme.write_text("# Profe Nakama\n", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def good_run(self):
+        m = Thread()
+        m.text(0, "profe-nakama, hacé la práctica")
+        m.say(2, "profe-nakama:brook")
+        m.say(12)
+        m.records.append({"type": "attachment", "timestamp": m.ts(13), "attachment": {
+            "type": "instructions", "files": [{"content": "Agent Teams Lite"}]}})
+        return metrics.record(write_session(self.tmp / "s", m), "Beta", "prueba", self.results)
+
+    def report(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return metrics.main(["report", "--results", str(self.results), "--html", str(self.html),
+                                 "--readme", str(self.readme)])
+
+    def tamper(self, change):
+        data = metrics.load(self.results)
+        change(data["runs"][0])
+        self.results.write_text(json.dumps(data), encoding="utf-8")
+
+    def assert_refused(self, *words):
+        with self.assertRaises(SystemExit) as stop:
+            self.report()
+        for word in words:
+            self.assertIn(word, str(stop.exception))
+        self.assertFalse(self.html.exists())
+        self.assertEqual(self.readme.read_text(encoding="utf-8"), "# Profe Nakama\n")
+
+    def test_a_plausible_run_is_reported(self):
+        self.good_run()
+        self.assertEqual(self.report(), 0)
+        self.assertTrue(self.html.exists())
+
+    def test_collect_refuses_a_stretch_of_work_longer_than_any_real_one_and_keeps_nothing(self):
+        m = Thread()
+        m.say(0, "profe-nakama:brook")
+        call = m.say(1, tool=("Bash", {"command": "python3 x.py"}))
+        m.result(1 + 25 * 60, call)                  # 25 minutes with no sign of who was waiting
+        path = write_session(self.tmp / "s", m)
+        with self.assertRaises(SystemExit) as stop:
+            metrics.main(["collect", str(path), "--version", "Beta", "--scenario", "prueba",
+                          "--results", str(self.results)])
+        self.assertIn("25 min", str(stop.exception))
+        self.assertFalse(self.results.exists())
+        with self.assertRaises(SystemExit):             # printing it without keeping it is refused too
+            metrics.main(["collect", str(path)])
+
+    def test_report_refuses_components_that_do_not_add_up_to_the_session(self):
+        self.good_run()
+        self.tamper(lambda run: run["session"].update(active_seconds=run["session"]["active_seconds"] + 100))
+        self.assert_refused("Beta", "no coincide")
+
+    def test_report_refuses_active_time_longer_than_the_wall_clock_span(self):
+        self.good_run()
+        self.tamper(lambda run: run["session"].update(wall_seconds=run["session"]["span_seconds"] + 50))
+        self.assert_refused("Beta", "duración")
+
+    def test_report_refuses_a_negative_figure(self):
+        self.good_run()
+        self.tamper(lambda run: run["components"]["brook"].update(retries=-1))
+        self.assert_refused("Beta", "negativ")
+
+    def test_report_refuses_a_run_measured_another_way(self):
+        self.good_run()
+        self.tamper(lambda run: run["session"].pop("method"))    # the two thrown-away runs had no method
+        self.assert_refused("Beta", "otra forma")
+
+    def test_report_refuses_a_verdict_kept_with_the_old_single_count(self):
+        self.good_run()
+        self.tamper(lambda run: run["quality"].update(brook={"first_try": False, "corrections": 2, "issues": 0,
+                                                             "note": ""}))
+        self.assert_refused("Beta", "brook")
+
+
+class Reworks(unittest.TestCase):
+    """One rule for every version (S1.4): the plugin's redos and the teacher's hand edits are both always given and
+    never mixed."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.results = self.tmp / "results.json"
+        m = Thread()
+        m.text(0, "profe-nakama, hacé la Antología")
+        m.say(2, "profe-nakama:robin")
+        metrics.record(write_session(self.tmp / "s", m), "Beta", "prueba", self.results)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def verdict(self, *extra):
+        return metrics.main(["verdict", "--version", "Beta", "--scenario", "prueba", "--component", "robin",
+                             "--mode", "clean", "--results", str(self.results), *extra])
+
+    def test_a_verdict_needs_every_count_written_out(self):
+        for missing in (["--hand-edits", "0", "--issues", "0"], ["--redo-requests", "0", "--issues", "0"],
+                        ["--redo-requests", "0", "--hand-edits", "0"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
+                self.verdict(*missing)
+            self.assertEqual(stop.exception.code, 2)
+        self.assertEqual(metrics.load(self.results)["runs"][0]["quality"], {})
+
+    def test_the_old_options_are_gone(self):
+        for old in (["--corrections", "2"], ["--first-try", "no"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.verdict("--redo-requests", "0", "--hand-edits", "0", "--issues", "0", *old)
+
+    def test_the_verdict_keeps_both_counts_and_derives_the_first_try(self):
+        self.assertEqual(self.verdict("--redo-requests", "2", "--hand-edits", "3", "--issues", "1", "--note", "x"), 0)
+        self.assertEqual(metrics.load(self.results)["runs"][0]["quality"]["robin"],
+                         {"redo_requests": 2, "hand_edits": 3, "issues": 1, "first_try": False, "note": "x"})
+        self.verdict("--redo-requests", "0", "--hand-edits", "1", "--issues", "0")
+        self.assertFalse(metrics.load(self.results)["runs"][0]["quality"]["robin"]["first_try"])
+        self.verdict("--redo-requests", "0", "--hand-edits", "0", "--issues", "0")
+        self.assertTrue(metrics.load(self.results)["runs"][0]["quality"]["robin"]["first_try"])
+
+    def test_a_negative_count_is_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.verdict("--redo-requests", "-1", "--hand-edits", "0", "--issues", "0")
+
+    def test_reworks_are_the_validators_redos_plus_the_redo_requests_and_never_the_hand_edits(self):
+        run = metrics.load(self.results)["runs"][0]
+        run["mode"] = "gentle-ai"
+        run["components"]["robin"]["regenerated_documents"] = 4
+        run["segments"]["arranque"]["robin"]["regenerated_documents"] = 4     # the page draws the parts of the run
+        run["quality"] = {"robin": {"redo_requests": 2, "hand_edits": 7, "issues": 0, "first_try": False, "note": ""}}
+        robin = json.loads(benchmark_report.page([run], {}).split("const D = ", 1)[1].split(";\nconst css", 1)[0])[
+            "versions"][0]["skills"]["robin"]
+        self.assertEqual((robin["dobles"], robin["tuyos"], robin["a_mano"]), (4 + 2, 2, 7))
+
+    def test_the_readme_shows_redo_requests_and_hand_edits_apart(self):
+        run = metrics.load(self.results)["runs"][0]
+        run.update(mode="gentle-ai", version="1.0.0")
+        run["quality"] = {"robin": {"redo_requests": 2, "hand_edits": 7, "issues": 1, "first_try": False, "note": ""}}
+        section = benchmark_report.readme_section([run])
+        self.assertIn("| ✏️ Cambios pedidos al plugin <sub>veces</sub> | **2** |", section)
+        self.assertIn("| 🖐️ Arreglos a mano del docente <sub>veces</sub> | **7** |", section)
+
+
+class NoAlfaAndNoMeasurements(unittest.TestCase):
+    """Both thrown-away measurements are gone, there is no Alfa, and the report says plainly that nothing is measured
+    (S1.1, S1.2)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_the_stored_results_are_empty(self):
+        self.assertEqual(metrics.load(metrics.RESULTS), {"runs": []})
+
+    def test_the_report_with_no_measurement_says_so_on_the_page_and_in_the_readme(self):
+        results, html, readme = self.tmp / "r.json", self.tmp / "index.html", self.tmp / "README.md"
+        results.write_text('{"runs": []}', encoding="utf-8")
+        readme.write_text("# Profe Nakama\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(metrics.main(["report", "--results", str(results), "--html", str(html),
+                                           "--readme", str(readme)]), 0)
+        page = html.read_text(encoding="utf-8")
+        self.assertIn("const D = null;", page)
+        self.assertIn("Todavía no hay mediciones", page)
+        self.assertIn("_Todavía no hay mediciones._", readme.read_text(encoding="utf-8"))
+
+    def test_there_is_no_alfa_option_nor_alfa_version(self):
+        m = Thread()
+        m.say(0, "profe-nakama:robin")
+        path = write_session(self.tmp, m)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
+            metrics.main(["collect", str(path), "--version", "Beta", "--alfa", "--results", str(self.tmp / "r.json")])
+        self.assertEqual(stop.exception.code, 2)
+        with self.assertRaises(SystemExit) as stop:
+            metrics.record(path, "Alfa", "prueba", self.tmp / "r.json")
+        self.assertIn("Beta", str(stop.exception))
+        self.assertFalse((self.tmp / "r.json").exists())
+
+    def test_nothing_in_the_report_mentions_the_alfa(self):
+        source = (Path(metrics.__file__).parent / "benchmark_report.py").read_text(encoding="utf-8")
+        self.assertNotIn("alfa", source.lower())
+        own = Path(metrics.__file__).read_text(encoding="utf-8").lower()
+        self.assertEqual(own.count("alfa"), 2)                  # only the refusal of an «Alfa» version, above
+        self.assertNotIn("--alfa", own)
+
+    def test_beta_sorts_before_every_numbered_version(self):
+        self.assertEqual(sorted(["1.0.0", "Beta", "0.9.1"], key=metrics.version_key), ["Beta", "0.9.1", "1.0.0"])
 
 
 class Results(unittest.TestCase):
@@ -554,22 +980,23 @@ class Results(unittest.TestCase):
 
     def test_measuring_a_version_again_replaces_it_and_keeps_the_verdicts(self):
         metrics.record(self.session(out=10), "1.0.0", "practica", self.results)
-        metrics.set_verdict("1.0.0", "practica", "brook", False, 2, 1, "faltó la rúbrica", mode="clean", path=self.results)
+        metrics.set_verdict("1.0.0", "practica", "brook", 2, 0, 1, "faltó la rúbrica", mode="clean", path=self.results)
         metrics.record(self.session(out=99, name="again"), "1.0.0", "practica", self.results)
         runs = self.runs()
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["components"]["brook"]["output_tokens"], 99)
         self.assertIn("segments", runs[0])
-        self.assertEqual(runs[0]["quality"]["brook"], {"first_try": False, "corrections": 2, "issues": 1,
-                                                       "note": "faltó la rúbrica"})
+        self.assertEqual(runs[0]["quality"]["brook"], {"first_try": False, "redo_requests": 2, "hand_edits": 0,
+                                                       "issues": 1, "note": "faltó la rúbrica"})
 
     def test_a_verdict_needs_a_measured_run(self):
         with self.assertRaises(metrics.NotFound):
-            metrics.set_verdict("9.9.9", "practica", "brook", True, 0, 0, path=self.results)
+            metrics.set_verdict("9.9.9", "practica", "brook", 0, 0, 0, path=self.results)
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             code = metrics.main(["verdict", "--version", "9.9.9", "--scenario", "practica", "--component", "brook",
-                                 "--first-try", "yes", "--results", str(self.results)])
+                                 "--redo-requests", "0", "--hand-edits", "0", "--issues", "0",
+                                 "--results", str(self.results)])
         self.assertEqual(code, 3)
         self.assertIn("no hay medición", err.getvalue())
 
@@ -657,9 +1084,9 @@ class Results(unittest.TestCase):
         self.assertIsNone(data["versions"][0]["highlight"])
 
     def test_the_versions_timeline_lists_every_summary_newest_first_with_its_date(self):
-        page = benchmark_report.page(self.five_versions(), {"1.0.0": "Primera.", "2.0.0": "Nueva.", "Alfa": "Alfa."})
+        page = benchmark_report.page(self.five_versions(), {"1.0.0": "Primera.", "2.0.0": "Nueva.", "Beta": "Beta."})
         history = json.loads(page.split("const H = ", 1)[1].split(";\n", 1)[0])
-        self.assertEqual([h["version"] for h in history], ["2.0.0", "1.0.0", "Alfa"])
+        self.assertEqual([h["version"] for h in history], ["2.0.0", "1.0.0", "Beta"])
         self.assertEqual(history[0]["text"], ["Nueva."])
         self.assertTrue(history[0]["date"])
         self.assertIsNone(history[2]["date"])                # a summary with no measurement has no date
@@ -735,7 +1162,7 @@ class Results(unittest.TestCase):
 
     def test_the_users_rejections_are_repeated_work_kept_apart_from_the_validators(self):
         run = self.unit_run()
-        run["quality"] = {"robin": {"first_try": False, "corrections": 2, "issues": 0, "note": ""}}
+        run["quality"] = {"robin": {"first_try": False, "redo_requests": 2, "hand_edits": 0, "issues": 0, "note": ""}}
         robin = self.data([run], {})["versions"][0]["skills"]["robin"]
         self.assertEqual((robin["tuyos"], robin["dobles"]), (2, 2))
 
@@ -752,35 +1179,20 @@ class Results(unittest.TestCase):
         self.assertTrue(v["legacy"])
         self.assertEqual(v["ras"], 1)                      # a scenario without a file counts as one RA
 
-    def test_a_run_can_be_kept_as_alfa(self):
-        metrics.record(self.session(gentle=True), "Alfa", "practica", self.results, alfa=True, alfa_reason="Reparto impreciso.")
-        metrics.record(self.session(gentle=True, name="b"), "beta", "practica", self.results)
-        runs = self.runs()
-        self.assertEqual([(r["version"], r["alfa"], r.get("alfa_reason")) for r in runs],
-                         [("Alfa", True, "Reparto impreciso."), ("beta", False, None)])
-        with contextlib.redirect_stdout(io.StringIO()):
-            metrics.main(["collect", str(self.session(gentle=True, name="c")), "--version", "Alfa", "--scenario", "otra",
-                          "--alfa", "--results", str(self.results)])
-        self.assertTrue([r for r in self.runs() if r["scenario"] == "otra"][0]["alfa"])
-
-    def test_the_readme_shows_nothing_from_alfa_or_beta(self):
-        metrics.record(self.session(gentle=True), "Alfa", "practica", self.results, alfa=True)
-        metrics.record(self.session(gentle=True, name="b"), "beta", "practica", self.results)
+    def test_the_readme_shows_nothing_from_the_beta(self):
+        metrics.record(self.session(gentle=True, name="b"), "Beta", "practica", self.results)
         section = benchmark_report.readme_section(self.runs())
         self.assertIn("Todavía no hay una versión estable medida.", section)
-        self.assertNotIn("Alfa", section)
-        self.assertNotIn("beta", section.replace("xychart-beta", ""))
+        self.assertNotIn("Beta", section)
 
-    def test_alfa_is_marked_and_beta_is_compared_like_any_version(self):
-        metrics.record(self.session(gentle=True), "Alfa", "practica", self.results, alfa=True, alfa_reason="Reparto impreciso.")
-        metrics.record(self.session(gentle=True, name="b"), "beta", "practica", self.results)
+    def test_the_beta_is_the_first_version_on_the_page_and_compared_like_any_other(self):
+        metrics.record(self.session(gentle=True, name="b"), "Beta", "practica", self.results)
         metrics.record(self.session(gentle=True, name="c"), "1.0.0", "practica", self.results)
         versions = self.data(self.runs(), {})["versions"]
-        self.assertEqual([(v["version"], v["alfa"], v["alfa_reason"]) for v in versions],
-                         [("Alfa", True, "Reparto impreciso."), ("beta", False, None), ("1.0.0", False, None)])
+        self.assertEqual([v["version"] for v in versions], ["Beta", "1.0.0"])
+        self.assertTrue(all("alfa" not in v for v in versions))
         section = benchmark_report.readme_section(self.runs())
         self.assertIn("**1.0.0**", section)                 # the README publishes stable versions only
-        self.assertNotIn("Alfa", section)
 
     def test_the_skills_screen_has_every_skill_with_its_icon(self):
         page = benchmark_report.page([])

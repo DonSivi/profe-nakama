@@ -309,5 +309,5 @@ Uso permitido, sin modificación ni redistribución. **Los documentos que genera
 ## Rendimiento por versión
 
 <!-- benchmarks:start -->
-_Todavía no hay una versión estable medida._
+_Todavía no hay mediciones._
 <!-- benchmarks:end -->
