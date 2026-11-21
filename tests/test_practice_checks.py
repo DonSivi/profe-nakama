@@ -137,7 +137,10 @@ class AnswerLines(unittest.TestCase):
         self.assertEqual(problems(spec_with(lineas=0, tabla=table)), [])
 
 
-def group_spec(sizes=(3, 3, 4), cases=3, section=10, said="Trabajen en los grupos que indique la persona docente."):
+def group_spec(sizes=(3, 3, 4), cases=3, section=10, said=None):
+    # the directions state the defined member count (creator, 2026-11-21: «se debe indicar la cantidad de personas por
+    # grupo»)
+    said = said or f"Trabajo en grupos de {' o '.join(str(n) for n in sorted(set(sizes)))} estudiantes."
     s = copy.deepcopy(SPEC)
     s["grupos"] = {"integrantes": list(sizes), "seccion": section}
     s["instrucciones"] = [said]
@@ -291,7 +294,8 @@ class OtherDocuments(unittest.TestCase):
 
 
 class ProjectGroups(unittest.TestCase):
-    def spec(self, sizes=(3, 3, 3, 3, 4), section=16, numbers=(1,), said="Trabajen en los grupos que indique la persona docente."):
+    def spec(self, sizes=(3, 3, 3, 3, 4), section=16, numbers=(1,), said=None):
+        said = said or f"Trabajo en grupos de {' o '.join(str(n) for n in sorted(set(sizes)))} estudiantes."
         return {"distribucion": {"integrantes": list(sizes), "seccion": section}, "instrucciones": [said],
                 "grupos": [{"numero": n, "tema": f"Tema {n}"} for n in numbers]}
 
@@ -306,14 +310,16 @@ class ProjectGroups(unittest.TestCase):
         self.assertEqual(project_docx.group_problems(self.spec(section=18, numbers=(1, 6), said="Son 4 grupos.")),
                          ["los grupos suman 16 estudiantes y la sección tiene 18",
                           "el grupo 6 no está en la distribución de 5 grupos",
-                          "las indicaciones dicen «4 grupos»: digan que la persona docente indica los grupos y sus "
-                          "integrantes"])
+                          "las indicaciones dicen «4 grupos»: no digan cuántos grupos hay; escriban solo la cantidad "
+                          "que definió la persona docente: «Trabajo en grupos de 3 o 4 estudiantes»",
+                          "las indicaciones no dicen cuántos integrantes tiene cada grupo: escriban solo la cantidad que "
+                          "definió la persona docente: «Trabajo en grupos de 3 o 4 estudiantes»"])
 
 
 class ProjectCases(unittest.TestCase):
     def test_a_case_that_narrows_the_context_is_reported(self):
         import project_docx
-        spec = {"distribucion": {"integrantes": [3, 3]}, "grupos": [
+        spec = {"distribucion": {"integrantes": [3, 3]}, "indicaciones": ["Trabajo en grupos de 3 estudiantes."], "grupos": [
             {"numero": 1, "tema": "Soda", "descripcion": "Una soda para los jóvenes del barrio."},
             {"numero": 2, "tema": "Taller", "descripcion": "Un taller que repara bicicletas."}]}
         self.assertEqual(project_docx.group_problems(spec),

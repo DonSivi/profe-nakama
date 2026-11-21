@@ -133,8 +133,7 @@ class StatedGroups(Evasion):
                       "Trabajo en parejas.", "Trabajen en tres grupos."):
             s["indicaciones"] = [wrong]
             self.assertTrue(any("la persona docente" in p for p in project_docx.group_problems(s)), wrong)
-        for right in ("Trabajo en grupos de 3 estudiantes.", "Trabajo en grupos de tres estudiantes.",
-                      "Trabajen en los grupos que indique la persona docente."):
+        for right in ("Trabajo en grupos de 3 estudiantes.", "Trabajo en grupos de tres estudiantes."):
             s["indicaciones"] = [right]
             self.assertEqual(project_docx.group_problems(s), [], right)
 
@@ -812,6 +811,41 @@ class ReviewFindings(Evasion):
         import pptx_checks as c
         self.assertTrue(c.check_scope(["Escriba a correo@ejemplo.org"], [r"\S+@\S+"]))
         self.assertEqual(c.check_scope(["Escriba a correo @ ejemplo"], [r"\S+@\S+"]), [])
+
+
+class GroupDirectionsStateTheCount(Evasion):
+    """Creator, 2026-11-21: «se debe indicar la cantidad de personas por grupo»: directions for group work without a
+    member count are refused, whatever their wording; practices without group work are not touched."""
+
+    def test_group_directions_without_a_count_are_refused(self):
+        from test_practice_checks import group_spec   # sizes 3, 3 and 4
+        no_count = lambda said: any("no dicen cuántos integrantes" in w for _x, w in pd.group_problems(group_spec(said=said)))
+        self.caught(no_count, ["Trabajen en los grupos que indique la persona docente.",
+                               "TRABAJEN EN LOS GRUPOS QUE INDIQUE LA PERSONA DOCENTE",
+                               "Trabajo en grupos, según la cantidad de integrantes que indique la persona docente.",
+                               "La persona docente indica los grupos y sus integrantes.", "Trabajen en grupo.",
+                               "Lean el caso de su grupo y respondan."])
+        self.clean(no_count, ["Trabajo en grupos de 3 o 4 estudiantes.", "Trabajo en grupos de tres o cuatro."])
+
+    def test_the_way_out_states_the_count(self):
+        import project_docx
+        from test_way_outs import PROJECT   # distribution: 3
+        s = copy.deepcopy(PROJECT)
+        s["indicaciones"] = ["Trabajen en los grupos que indique la persona docente."]
+        found = project_docx.group_problems(s)
+        self.assertTrue(any("«Trabajo en grupos de 3 estudiantes»" in f for f in found), found)
+        s["indicaciones"] = ["Trabajo en grupos de 3 estudiantes."]
+        self.assertEqual(project_docx.group_problems(s), [])
+        unknown = pd.stated_groups("Trabajen en los grupos que indique la persona docente.", None, required=True)
+        self.assertTrue(any("pidan a luffy" in f for f in unknown))
+
+    def test_individual_and_pairs_practices_without_group_work_pass(self):
+        from test_practice_checks import SPEC
+        for said in ("Trabaje de forma individual.", "Trabajen en parejas.", "Trabajen en los grupos que indique la "
+                     "persona docente."):
+            s = copy.deepcopy(SPEC)
+            s["instrucciones"] = [said]
+            self.assertEqual([w for _x, w in pd.check_practice(s)], [], said)
 
 
 class EveryTextIsRead(unittest.TestCase):

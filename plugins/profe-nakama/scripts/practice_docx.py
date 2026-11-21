@@ -264,7 +264,7 @@ def group_problems(spec):
                 elif inline_numbering(answer):
                     out.append((item["id"], f"respuesta del grupo {c.get('grupo')} con numeración seguida: escríbala como lista"))
     said = " ".join(spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    out += [("indicaciones", x) for x in stated_groups(said, sizes)]
+    out += [("indicaciones", x) for x in stated_groups(said, sizes, required=True)]
     return out
 
 
@@ -346,14 +346,16 @@ _CHANGE = re.compile(
     r"|(?<!\w)(?:variable|flexible|sujet[oa]s? a cambios?|segun (?:se )?necesite|segun convenga)(?!\w)")
 
 
-def stated_groups(said, sizes=None):
+def stated_groups(said, sizes=None, required=False):
     """The directions never say how many groups there are, and say how many members each group has exactly as the
     teacher defined them (creator, nota 82: «La primera indicación cámbiala a "Trabajo en grupos de 3 estudiantes" que
     fue lo que definimos»; 2026-11-21: «se debe indicar la cantidad de personas por grupo … solo se dice cuantos son
     los integrantes definidos»). `sizes` are the distribution's members per group: the counts stated must be exactly
     its sizes («grupos de 3 o 4» for 3, 3 and 4), with no qualifier («aproximadamente», «hasta») and no sentence saying
     the groups may change. Without a distribution, any count is refused until the teacher's count is known. The number
-    counts in any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20)."""
+    counts in any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20). With `required` (a document in groups),
+    directions that give no member count at all («Trabajen en los grupos que indique la persona docente») are refused
+    too: «se debe indicar la cantidad de personas por grupo»."""
     r = text_forms.Reading(said)
     want = set(sizes or [])
     given = " o ".join(str(n) for n in sorted(want))
@@ -362,13 +364,10 @@ def stated_groups(said, sizes=None):
              "pidan a luffy la cantidad de integrantes que definió la persona docente y escriban solo esa: «Trabajo en "
              "grupos de <cantidad> estudiantes»")
     out = []
-    for kind, a, b, nums in _stated(r.text):
+    found = _stated(r.text)
+    for kind, a, b, nums in found:
         words = r.quote(a, b)
-        if kind == "groups" and want:
-            # the message the build has always given for this case (test_practice_checks pins it)
-            out.append(f"las indicaciones dicen «{words}»: digan que la persona docente indica los grupos y sus "
-                       "integrantes")
-        elif kind == "groups":
+        if kind == "groups":
             out.append(f"las indicaciones dicen «{words}»: no digan cuántos grupos hay; {write}")
         elif _LOOSE.search(r.text[a:b]):
             out.append(f"las indicaciones dicen «{words}»: la cantidad no se da como aproximada ni como límite; {write}")
@@ -376,6 +375,8 @@ def stated_groups(said, sizes=None):
             out.append(f"las indicaciones dicen «{words}» y no se conoce la distribución: {write}")
         elif nums != want:
             out.append(f"las indicaciones dicen «{words}» y la distribución es de {given} integrantes por grupo: {write}")
+    if required and not any(kind == "members" for kind, *_ in found):
+        out.append(f"las indicaciones no dicen cuántos integrantes tiene cada grupo: {write}")
     for sentence in re.split(r"[.;:!?]", r.text):
         m = _CHANGE.search(sentence)
         if m and _GROUP_WORDS.search(sentence):
