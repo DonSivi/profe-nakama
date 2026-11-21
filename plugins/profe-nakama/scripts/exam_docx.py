@@ -156,7 +156,8 @@ def build(spec, out, narrower=0.0):
         # way-out: inline
         sys.exit("Respuesta con numeración seguida en un solo párrafo: escríbala como lista (creator, 2026-10-25).")
     no_case = [p_.get("instrumento", "?") for p_ in spec["partes"]
-               if p_["tipo"] == "caso" and not (p_.get("titulo") and p_.get("texto"))]
+               if p_["tipo"] == "caso"   # a blank title or text is no title or text
+               and not (str(p_.get("titulo") or "").strip() and str(p_.get("texto") or "").strip())]
     if no_case:
         # way-out: exnocase
         sys.exit("Partes de casos sin caso (les falta «titulo» o «texto»): " + ", ".join(f"«{x}»" for x in no_case)

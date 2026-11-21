@@ -99,22 +99,34 @@ CASE_PAD = 5     # points between the case's box and its text
 
 # Asking to draw (creator, 2026-10-25): never an activity that depends on drawing; labelling a given diagram
 # («Rotule…») stays allowed. Fields with answers or the case's own story are not instructions.
-# Patterns for the folded text (text_forms.Reading: no accents, lower case, single spaces). A verb of drawing in any
-# person, mood or with a pronoun («dibújelo», «dibujar», «bosqueje», «esboce») always asks to draw, even with «rotule»;
-# a noun («dibujo», «boceto», «croquis») asks to draw when the student makes it («haga un boceto») or when the text
-# does not ask to label it («Use un dibujo», but «Rotule cada parte del dibujo dado» is allowed).
-DRAW_VERB = re.compile(r"(?<!\w)(?:dibuj(?!os?(?!\w))\w*|bosquej(?!os?(?!\w))\w*|esboc\w*|esboz(?!os?(?!\w))\w*)")
-DRAW_NOUN = re.compile(r"(?<!\w)(?:dibujos?|bocetos?|bosquejos?|esbozos?|croquis|vinetas (?:en blanco|vacias))(?!\w)")
+# Patterns for the folded text (text_forms.Reading: no accents, lower case, single spaces). What asks to draw is a
+# closed set of making verbs, in any person, mood or with a pronoun («dibújelo», «dibujar», «bosqueje», «esboce»,
+# «pinte», «coloree», «ilustre», «represente gráficamente»), or a verb that makes something plus a drawing noun
+# («haga un boceto», «realice una ilustración», «use un dibujo», «trace el plano»). A drawing noun alone is a given
+# figure: «Observe el dibujo y responda» and «Rotule las partes del diagrama dado» are allowed. A chart or a flow
+# diagram built in its space («construir», brook practice.md) is not drawing: «grafique» and «trace el diagrama de
+# flujo» stay allowed.
+DRAW_VERB = re.compile(r"(?<!\w)(?:dibuj(?!os?(?!\w))\w*|bosquej(?!os?(?!\w))\w*|esboc\w*|esboz(?!os?(?!\w))\w*|"
+                       r"represent\w* graficamente|ilustr(?:e|en|a|ar|ad|elo|ela|enlo|enla|arlo|arla)(?!\w)"
+                       r"(?! (?:su respuesta |sus respuestas |la respuesta )?con (?:un |una |unos |unas )?ejemplos?)|"
+                       r"(?:pint|colore)(?:e|en|a|ar|ad|elo|ela|enlo|enla|arlo|arla|en las|e las)(?!\w))")
+DRAW_NOUN = r"(?:dibujos?|bocetos?|bosquejos?|esbozos?|croquis|ilustracion(?:es)?|planos?)"
 DRAW_MAKE = re.compile(r"(?<!\w)(?:haga|hagan|haz|realice|realicen|realiza|elabore|elaboren|elabora|cree|creen|crea|"
-                       r"trace|tracen|traza)(?: (?:un|una|unos|unas|el|la|los|las|su|sus))? (?:dibujos?|bocetos?|"
-                       r"bosquejos?|esbozos?|croquis)(?!\w)")
+                       r"trace|tracen|traza|use|usen|utilice|utilicen|emplee|empleen|incluya|incluyan|agregue|agreguen|"
+                       r"disene|disenen|presente|presenten)(?: (?:un|una|unos|unas|el|la|los|las|su|sus))? "
+                       rf"{DRAW_NOUN}(?!\w)(?! dad[oa]s?)")
+DRAW_PHRASE = re.compile(r"(?<!\w)vinetas (?:en blanco|vacias)(?!\w)")
+SPREADSHEET = re.compile(r"(?<!\w)(?:celdas?|hoja de calculo|relleno|filas?|columnas?)(?!\w)")   # «coloree las celdas»
 NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
 
 
 def asks_to_draw(text):
     """True when an instruction asks the student to draw, in any form it can be written."""
     t = text_forms.fold(text)
-    return bool(DRAW_VERB.search(t) or DRAW_MAKE.search(t) or (DRAW_NOUN.search(t) and "rotul" not in t))
+    verb = DRAW_VERB.search(t)
+    if verb and verb.group(0).startswith(("pint", "colore")) and SPREADSHEET.search(t):
+        verb = None   # colouring cells in a spreadsheet is not drawing
+    return bool(verb or DRAW_MAKE.search(t) or DRAW_PHRASE.search(t))
 
 
 def drawing_requests(spec, where=""):
@@ -174,16 +186,29 @@ def written(item):
         and not item.get("sin_escritura")
 
 
-# On the folded text: «1.», «1)», «(1)», «1-», «1:», «1.°», «1º» (folded «1o») and letters «a)», followed by a space.
+# On the folded text: «1.», «1)», «(1)», «1-», «1:», «1.°», «1º» (folded «1o»), letters «a)», Roman «i)», «Paso uno:»
+# or «Punto 1.», and ordinals followed by a mark («Primero, …; segundo, …»), each followed by a space.
 _MARK = r"(?:\.? ?°|\.?o(?!\w)|[.):-])"
-INLINE_LIST = re.compile(rf"(?:^|[\s;,:])(?:\(1\)|1 ?{_MARK}) .+ (?:\(2\)|2 ?{_MARK})(?: |$)"
-                         r"|(?:^|[\s;,:])\(?a\) .+ \(?b\)(?: |$)")
+_STEP = r"(?:paso|punto)"
+INLINE_LIST = re.compile("|".join([
+    rf"(?:^|[\s;,:])(?:\(1\)|1 ?{_MARK}) .+ (?:\(2\)|2 ?{_MARK})(?: |$)",
+    r"(?:^|[\s;,:])\(?a\) .+ \(?b\)(?: |$)",
+    r"(?:^|[\s;,:])\(?i\) .+ \(?ii\)(?: |$)",
+    rf"(?:^|[\s;,:(]){_STEP} (?:1|uno|primero) ?[.:)-]? .+ {_STEP} (?:2|dos|segundo)(?!\w)",
+    r"(?:^|[\s;,:])(?:en )?primer(?:o|a|amente)?(?: lugar)?[,:.)] .+ (?:en )?segund(?:o|a|amente)?(?: lugar)?[,:.)] ",
+]))
+_CIRCLED = re.compile("[①-⑳⓵-⓾❶-➓].+[①-⑳⓵-⓾❶-➓]", re.S)
+# Bullets written inside one paragraph («• abrir • cerrar», or «- abrir - cerrar» from its start) are an inline list.
+_BULLETS = re.compile("[•▪◦‣●■⁃].+[•▪◦‣●■⁃]"
+                      "|^\\s*[-–—] .+ [-–—] ", re.S)
 
 
 def inline_numbering(answer):
-    """True for an answer numbered inline inside one paragraph («1. … 2. …», «1) … 2) …», «a) … b) …»), which must
-    be a list instead."""
-    return isinstance(answer, str) and bool(INLINE_LIST.search(text_forms.fold(answer)))
+    """True for an answer numbered inline inside one paragraph («1. … 2. …», «a) … b) …», «i) … ii) …», «Paso uno: …
+    Paso dos: …», «Primero, …; segundo, …», «① … ②», «• … •»), which must be a list instead."""
+    if not isinstance(answer, str):
+        return False
+    return bool(_CIRCLED.search(answer) or _BULLETS.search(answer) or INLINE_LIST.search(text_forms.fold(answer)))
 
 
 def answer_list(doc, parts, indent=0.3):
@@ -246,26 +271,38 @@ def group_problems(spec):
 # What states a number of groups or members, on the folded text (text_forms): any number written as digits or words,
 # the synonyms of «grupo» and «integrante», the qualifiers between them («de entre», «de hasta», «de un máximo de»),
 # a range («de 3 a 4», «de tres o cuatro»), and the nouns that are a number themselves («parejas», «tríos»).
-_N, _G = text_forms.NUMBER, text_forms.GAP
-_GROUP = r"(?:sub)?(?:grupos?|equipos?)"
+_G = text_forms.GAP
+_GROUP = r"(?:sub)?(?:grupos?|equipos?)(?: (?:pequen[oa]s|reducidos|grandes|median[oa]s|mixtos))?"
 _MEMBER = r"(?:integrantes?|miembros?|estudiantes?|personas?|alumn[oa]s?|companer[oa]s?|participantes?)"
 _UP_TO = r"(?:(?:entre|hasta|maximo|minimo|al menos|aproximadamente|como maximo|como minimo|no mas de|un maximo de|" \
-         r"un minimo de|maximo de|minimo de)" + _G + r")?"
+         r"un minimo de|maximo de|minimo de|mas o menos|alrededor de|cerca de|como mucho|como poco)" + _G + r")?"
 _PLURAL = text_forms.PLURAL_NUMBER
+# A count of members: two or more in digits or words, a Roman numeral, or «un/una/uno» only right before a member
+# noun («grupos de un estudiante»; «grupos con un tema distinto» and «grupos de una misma sección» say no count).
+_N = rf"(?:{_PLURAL}|{text_forms.ROMAN}(?= {_MEMBER})|(?:un|una|uno)(?= {_MEMBER}))"
 _RANGE = rf"(?P<n>{_N}(?:(?: ?- ?| a | o | y ){_N})?)"
-_COLLECTIVE = {"pareja": 2, "dupla": 2, "duo": 2, "bina": 2, "trio": 3, "terna": 3, "cuarteto": 4, "quinteto": 5}
+_COLLECTIVE = {"pareja": 2, "dupla": 2, "duo": 2, "bina": 2, "par": 2, "trio": 3, "terna": 3, "cuarteto": 4,
+               "quinteto": 5}
 # (what is stated, pattern): «members» says how many students each group has; «groups» says how many groups there are.
 STATED = [
     ("members", re.compile(rf"{_GROUP}{_G}(?:de|con){_G}{_UP_TO}{_RANGE}")),          # grupos de tres, de hasta 4
     ("members", re.compile(rf"{_GROUP}{_G}(?:conformad|formad|integrad|compuest)[oa]s?{_G}(?:por|de){_G}{_UP_TO}{_RANGE}")),
+    ("members", re.compile(rf"{_GROUP}{_G}{_RANGE} {_MEMBER}(?!\w)")),                  # grupos (2 personas)
     # a count and its noun go together, with a space only: «Respondan 1 y 2. Grupos que…» is not «2 grupos»
     ("groups", re.compile(rf"{_PLURAL} {_GROUP}(?!\w)")),                              # tres grupos, 5 equipos
     ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:integrantes?|miembros?)(?!\w)")),    # cuatro integrantes
     ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:{_MEMBER} )?(?:por|en cada|para cada|/) ?{_GROUP}(?!\w)")),
-    ("members", re.compile(r"(?<!\w)(?:en|por)(?: (?:una|un))? (?P<c>parejas?|duplas?|duos?|binas?|trios?|ternas?|"
-                           r"cuartetos?|quintetos?)(?!\w)")),
+    ("members", re.compile(r"(?<!\w)(?:en|por)(?: (?:una|un|unos|unas))? (?P<c>parejas?|duplas?|duos?|binas?|pares|par|"
+                           r"trios?|ternas?|cuartetos?|quintetos?)(?!\w)")),
     ("members", re.compile(rf"(?<!\w)de a (?P<n>{_PLURAL})")),                          # de a tres
+    ("members", re.compile(rf"(?<!\w)de (?P<n>{_PLURAL}) en {_PLURAL}(?!\w)")),         # de dos en dos
 ]
+
+
+def _count(token):
+    """The value of one count token: digits, a number word or a Roman numeral."""
+    v = text_forms.number_value(token)
+    return v if v is not None else text_forms.roman_value(token)
 
 
 def _stated(text):
@@ -275,9 +312,9 @@ def _stated(text):
         for m in rx.finditer(text):
             d = m.groupdict()
             if d.get("c"):
-                nums = {_COLLECTIVE[d["c"].rstrip("s")]}
+                nums = {_COLLECTIVE["par" if d["c"] == "pares" else d["c"].rstrip("s")]}
             elif d.get("n"):
-                nums = {text_forms.number_value(x.group(0)) for x in re.finditer(_N, d["n"])}
+                nums = {_count(x.group(0)) for x in re.finditer(rf"{_PLURAL}|{text_forms.ROMAN}|un[oa]?(?!\w)", d["n"])}
             else:
                 nums = set()
             found.append((kind, m.start(), m.end(), nums))
@@ -290,26 +327,61 @@ def _stated(text):
     return out
 
 
+# Wording that says the size is not fixed (creator, 2026-11-21: «Si el docente luego elige aumentar o disminuir la
+# cantidad de un grupo lo hara en clase y verbalmente, pero eso no se debe indicar textualmente, solo se dice cuantos
+# son los integrantes definidos»): a qualifier before the count («aproximadamente 3», «hasta 4», «al menos 2»), or a
+# sentence about the groups that says they may change or that the teacher may adjust them.
+_LOOSE = re.compile(r"aproximadamente|alrededor de|mas o menos|cerca de|hasta|maximo|minimo|al menos|no mas de|"
+                    r"como mucho|como poco")
+_GROUP_WORDS = re.compile(rf"{_GROUP}|{_MEMBER}|parejas?|trios?|cantidad")
+_CAN = r"(?<!\w)(?:podra|puede|pueden|podran|podria|podrian|se puede|se podra|se pueden|se podran)(?: \w+)? "
+_CHANGE = re.compile(
+    # «La cantidad puede variar», «los grupos podrán cambiar según…» (the groups themselves change)
+    _CAN + r"(?:variar|cambiar|cambiarse|modificarse|ajustarse|aumentar|disminuir|reducirse)"
+           r"(?= *(?:$|,| segun| si | en clase| durante| de acuerdo))"
+    # «La persona docente podrá ajustar los grupos» (someone changes the groups, the count or the members)
+    r"|" + _CAN + r"(?:variar|cambiar|modificar|ajustar|aumentar|disminuir|reducir|ampliar|reorganizar|reacomodar) "
+                  r"(?:(?:l[oa]s?|el|la|su|sus) )?(?:grupos?|equipos?|integrantes|cantidad|numero|tamano|conformacion|"
+                  r"distribucion)(?!\w)"
+    r"|(?<!\w)(?:variable|flexible|sujet[oa]s? a cambios?|segun (?:se )?necesite|segun convenga)(?!\w)")
+
+
 def stated_groups(said, sizes=None):
-    """The directions never say how many groups there are, and say how many members each group has only as the
-    teacher's distribution for this document gives them (creator, nota 82: «La primera indicación cámbiala a "Trabajo
-    en grupos de 3 estudiantes" que fue lo que definimos»; correction logged: the modality line states the member
-    count, the control changes). `sizes` are the distribution's members per group: the counts stated must be exactly
-    its sizes («grupos de 3 o 4» for 3, 3 and 4). Without a distribution, any count is refused. The number counts in
-    any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20)."""
+    """The directions never say how many groups there are, and say how many members each group has exactly as the
+    teacher defined them (creator, nota 82: «La primera indicación cámbiala a "Trabajo en grupos de 3 estudiantes" que
+    fue lo que definimos»; 2026-11-21: «se debe indicar la cantidad de personas por grupo … solo se dice cuantos son
+    los integrantes definidos»). `sizes` are the distribution's members per group: the counts stated must be exactly
+    its sizes («grupos de 3 o 4» for 3, 3 and 4), with no qualifier («aproximadamente», «hasta») and no sentence saying
+    the groups may change. Without a distribution, any count is refused until the teacher's count is known. The number
+    counts in any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20)."""
     r = text_forms.Reading(said)
     want = set(sizes or [])
+    given = " o ".join(str(n) for n in sorted(want))
+    write = (f"escriban solo la cantidad que definió la persona docente: «Trabajo en grupos de {given} estudiantes»"
+             if want else
+             "pidan a luffy la cantidad de integrantes que definió la persona docente y escriban solo esa: «Trabajo en "
+             "grupos de <cantidad> estudiantes»")
     out = []
     for kind, a, b, nums in _stated(r.text):
         words = r.quote(a, b)
-        if kind == "groups" or not want:   # how many groups is never said; members only with the distribution
+        if kind == "groups" and want:
+            # the message the build has always given for this case (test_practice_checks pins it)
             out.append(f"las indicaciones dicen «{words}»: digan que la persona docente indica los grupos y sus "
                        "integrantes")
+        elif kind == "groups":
+            out.append(f"las indicaciones dicen «{words}»: no digan cuántos grupos hay; {write}")
+        elif _LOOSE.search(r.text[a:b]):
+            out.append(f"las indicaciones dicen «{words}»: la cantidad no se da como aproximada ni como límite; {write}")
+        elif not want:
+            out.append(f"las indicaciones dicen «{words}» y no se conoce la distribución: {write}")
         elif nums != want:
-            given = " o ".join(str(n) for n in sorted(want))
-            out.append(f"las indicaciones dicen «{words}» y la distribución es de {given} integrantes por grupo: "
-                       f"escriban esa cantidad («Trabajo en grupos de {given} estudiantes») o que la persona docente "
-                       "indica los grupos")
+            out.append(f"las indicaciones dicen «{words}» y la distribución es de {given} integrantes por grupo: {write}")
+    for sentence in re.split(r"[.;:!?]", r.text):
+        m = _CHANGE.search(sentence)
+        if m and _GROUP_WORDS.search(sentence):
+            start = r.text.index(sentence) + m.start()
+            out.append(f"las indicaciones dicen «{r.quote(start, start + len(m.group(0)))}»: no digan que los grupos "
+                       f"pueden cambiar (eso lo dice la persona docente en clase); {write}")
     return out
 
 

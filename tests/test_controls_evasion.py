@@ -162,18 +162,30 @@ class StatedGroups(Evasion):
             self.assertTrue(pd.stated_groups(said, sizes), (sizes, said))
 
     def test_stated_way_out(self):
-        # the way out (way-outs.md «stated»): the distribution's member count, in any spelling, or the teacher gives them
+        # the way out (way-outs.md «stated»): only the member count the teacher defined, in any spelling (creator,
+        # 2026-11-21: «solo se dice cuantos son los integrantes definidos»)
         import project_docx
-        from test_way_outs import PROJECT
+        from test_way_outs import PROJECT   # distribution: 3
         s = copy.deepcopy(PROJECT)
-        s["indicaciones"] = ["Trabajo en grupos de cuatro estudiantes."]
-        self.assertTrue(project_docx.group_problems(s))
-        for way_out in ("Trabajo en grupos de 3 estudiantes.", "Trabajen en los grupos que indique la persona docente."):
-            s["indicaciones"] = [way_out]
-            self.assertEqual(project_docx.group_problems(s), [], way_out)
+        for refused in ("Trabajo en grupos de cuatro estudiantes.", "Trabajo en grupos de 3 estudiantes; la cantidad "
+                        "puede variar.", "Trabajo en grupos de aproximadamente 3 estudiantes."):
+            s["indicaciones"] = [refused]
+            found = project_docx.group_problems(s)
+            self.assertTrue(found, refused)
+            self.assertIn("«Trabajo en grupos de 3 estudiantes»", found[0])   # the message gives the exact words
+            s["indicaciones"] = ["Trabajo en grupos de 3 estudiantes."]       # applied: it passes
+            self.assertEqual(project_docx.group_problems(s), [])
         from test_practice_checks import group_spec   # sizes 3, 3 and 4
-        self.assertTrue(pd.group_problems(group_spec(said="Trabajo en grupos de tres estudiantes.")))
+        found = pd.group_problems(group_spec(said="Trabajo en grupos de tres estudiantes."))
+        self.assertIn("«Trabajo en grupos de 3 o 4 estudiantes»", " ".join(w for _x, w in found))
         self.assertEqual(pd.group_problems(group_spec(said="Trabajo en grupos de 3 o 4 estudiantes.")), [])
+
+    def test_without_a_distribution_the_way_out_asks_for_the_teachers_count(self):
+        found = pd.stated_groups("Trabajo en grupos de 3 estudiantes.")
+        self.assertTrue(found)
+        self.assertIn("pidan a luffy la cantidad de integrantes que definió la persona docente", found[0])
+        self.assertNotIn("indica los grupos", found[0])
+        self.assertEqual(pd.stated_groups("Trabajo en grupos de 3 estudiantes.", [3]), [])
 
     def test_the_message_quotes_the_teachers_words(self):
         self.assertIn("«grupos de tres»", pd.stated_groups("Trabajo en grupos de tres estudiantes.")[0])
@@ -671,6 +683,185 @@ class AllowedValues(Evasion):
         self.assertTrue(pc.problems(d))
 
 
+# ---------------------------------------------------------------- the independent review's findings (up to 52e804c)
+class ReviewFindings(Evasion):
+    """Each blocker and should-fix of the independent review, as evasions to catch and correct texts to keep."""
+
+    def test_ordinary_sentences_with_un_or_una_near_grupo_pass(self):
+        self.clean(lambda t: pd.stated_groups(t, [3]), [
+            "Trabajen en grupos con un tema distinto.", "Respondan en grupos con una sola hoja.",
+            "Los grupos de una misma sección.", "Cada grupo analiza un grupo de tres variables.",
+            "A cada grupo se le asignará un tema distinto.", "Cada grupo elige un tema.",
+            "Trabajen en grupos con una computadora.", "Cada grupo entrega un informe.", "Un grupo presenta por día.",
+            "Grupos de una misma especialidad.", "Trabajen en grupos de una forma ordenada.",
+            "Investiguen tres pasos por grupo.", "Trabajo en grupos de 3 estudiantes.",
+            "Trabajo en grupos de 3 estudiantes. Cada grupo puede cambiar el color de su presentación.",
+            "Dediquen aproximadamente 20 minutos a la lectura.", "Cada grupo puede elegir el formato.",
+        ])
+
+    def test_more_ways_to_state_the_members_are_caught(self):
+        self.caught(lambda t: pd.stated_groups(t, [3]), [
+            "Trabajen en grupos (2 personas).", "Trabajen en grupos pequeños de dos.", "Trabajen de dos en dos.",
+            "Trabajen en un par.", "Trabajen en pares.", "Trabajen en grupos de d\u043es.", "Trabajen en grupos de 2\ufe0f\u20e3.",
+            "Trabajen en grupos de II estudiantes.", "Trabajen en grupos de un estudiante.",
+        ])
+        self.assertTrue(pd.stated_groups("Trabajo en grupos de III estudiantes.", [2, 2]))
+        self.assertEqual(pd.stated_groups("Trabajo en grupos de III estudiantes.", [3]), [])
+
+    def test_saying_the_size_may_change_is_refused(self):
+        # creator, 2026-11-21: «Si el docente luego elige aumentar o disminuir la cantidad de un grupo lo hara en clase
+        # y verbalmente, pero eso no se debe indicar textualmente»
+        self.caught(lambda t: pd.stated_groups(t, [3]), [
+            "Trabajo en grupos de 3 estudiantes; la cantidad puede variar.",
+            "Trabajo en grupos de 3 estudiantes. La persona docente podrá ajustar los grupos.",
+            "Trabajo en grupos de 3 estudiantes. Los grupos podrán cambiar según la asistencia.",
+            "Trabajo en grupos de 3 estudiantes. La cantidad de integrantes PODRÁ VARIAR.",
+            "Trabajo en grupos de 3 estudiantes. El docente puede modificar la conformación de los grupos.",
+            "Trabajo en grupos de aproximadamente 3 estudiantes.", "Trabajo en grupos de más o menos tres.",
+            "Trabajo en grupos de alrededor de 3 estudiantes.", "Trabajo en grupos de hasta 3 estudiantes.",
+            "Trabajo en grupos de entre 3 y 4 estudiantes.", "La conformación de los grupos es flexible.",
+            "Grupos de 3 integrantes, sujetos a cambios.",
+        ])
+
+    def test_every_way_to_ask_to_draw_found_by_the_review_is_caught(self):
+        self.caught(pd.asks_to_draw, [
+            "Represente gráficamente el proceso.", "Ilustre el proceso.", "Pinte las partes.", "Coloree el mapa.",
+            "Realice una ilustración.", "Trace el plano del local.", "Use un dibujo para explicarlo.",
+            "Dibuj\u0435 el plano.", "Di\u00adbuje el diagrama.",
+        ])
+        self.clean(pd.asks_to_draw, [
+            "Observe el dibujo y responda.", "Ilustre su respuesta con un ejemplo.", "Rotule las partes del diagrama dado.",
+            "Coloree las celdas de la tabla en la hoja de cálculo.", "Trace una línea para unir cada concepto.",
+            "Use el dibujo dado para responder.", "Grafique los datos en el espacio dado.",
+            "Elabore el diagrama de flujo en el espacio dado.",
+        ])
+
+    def test_inline_numbering_in_words_bullets_and_other_marks_is_caught(self):
+        self.caught(pd.inline_numbering, [
+            "Paso uno: abrir. Paso dos: cerrar.", "Punto 1. Abrir. Punto 2. Cerrar.", "Primero, abrir; segundo, cerrar.",
+            "En primer lugar, abrir; en segundo lugar, cerrar.", "i) abrir ii) cerrar", "I) abrir II) cerrar",
+            "\u2460 abrir \u2461 cerrar", "\u2022 abrir \u2022 cerrar", "- abrir - cerrar",
+        ])
+        self.clean(pd.inline_numbering, ["Pagó la primera cuota y la segunda.", "Paso 1. Abrir el archivo.",
+                                         "El valor 1.5 es mayor que 2.5.", "Abrir - cerrar.", "Es el primer paso."])
+
+    def test_a_place_in_capitals_counts_even_when_it_is_an_ordinary_word(self):
+        self.caught(lambda t: cc.geography([t]), ["Una tienda en LIMÓN", "UNA TIENDA EN LIMON"])
+        self.clean(lambda t: cc.geography([t]), ["Jugo de limón", "Un hostal con mucha fortuna"])
+
+    def test_double_questions_without_accents_or_with_other_joiners_are_caught(self):
+        import questionnaire_docx as q
+        two = lambda t: any("más de una cosa" in p for _q, p in q.check_questions([t], ""))
+        self.caught(two, ["¿Qué es X y cual es Y?", "¿Que es X y que es Y?", "¿Qué es X; cuál es Y?",
+                          "¿Qué es X o cuál es Y?", "¿Qué es X, cómo se usa?", "¿Qué es X y para que sirve?",
+                          "¿Qué es X y quienes lo usan?", "¿Qué es X y cuantos tipos hay?"])
+        self.clean(two, ["¿Qué diferencia hay entre la oferta y la demanda?", "¿Qué es una empresa que produce y que vende?",
+                         "¿Qué es la oferta y la demanda?"])
+
+    def test_glued_words_count_one_by_one(self):
+        import questionnaire_docx as q
+        long = lambda t: any("más de 25 palabras" in p for _q, p in q.check_questions([t], ""))
+        self.caught(long, ["¿" + "\u200b".join(["palabra"] * 30) + "?", "¿" + "-".join(["palabra"] * 30) + "?"])
+        self.clean(long, ["¿Qué es el costo-beneficio de una inversión?"])
+
+    def test_more_vague_quantities_are_caught(self):
+        import check_pages
+        self.caught(check_pages.vague_words, ["Identifica un poco", "Identifica cierta cantidad",
+                                              "Identifica parte de los datos", "Identifica la generalidad",
+                                              "Identifica un buen número", "Identifica ciertos datos"])
+        self.clean(check_pages.vague_words, ["Usa el método de Bien-Ayudar", "Identifica los 3 datos correctamente",
+                                             "Identifica los datos que forman parte de los registros"])
+
+    def test_more_glossary_names_are_caught(self):
+        self.caught(lambda t: cc.glossary([t]), ["Términos clave", "Palabras clave", "Conceptos clave",
+                                                  "Glosario técnico de redes", "Diccionario del tema"])
+        self.clean(lambda t: cc.glossary([t]), ["Las palabras clave del buscador ayudan a encontrar la información.",
+                                                 "El glosario de la red es útil"])
+
+    def test_look_alike_letters_and_keycaps_fold(self):
+        self.assertEqual(tf.fold("d\u043es"), "dos")
+        self.assertEqual(tf.fold("2\ufe0f\u20e3"), "2")
+        self.assertEqual(tf.fold("\u0421\u0410RTAGO"), "cartago")   # Cyrillic \u00ab\u0421\u00bb and \u00ab\u0410\u00bb
+
+    def test_figures_slogans_cases_and_exam_parts_in_other_forms(self):
+        gaps = lambda caps: bool(cc.figure_numbers(caps))
+        self.caught(gaps, [["Figura 1.", "FIGURA III."], ["Imagen 1.", "Imagen 3."]])
+        self.clean(gaps, [["Figura I.", "Figura II."]])
+        self.caught(lambda t: cc.slogan_titles([t]), ["Seguridad: no un producto", "Más que un producto, un proceso",
+                                                       "No todo es velocidad"])
+        self.caught(lambda t: cc.case_names([t]), ["Una tienda chiquita", "Detectives digitales"])
+        self.caught(lambda t: cc.exam_cases([t]), ["III Parte. Situaciones problema (10 pts)",
+                                                    "Tercera Parte. Resolución de casos (10 pts)",
+                                                    "III Parte. Resolución de casos (diez pts)",
+                                                    "III Parte - Resolución de casos (10 pts)",
+                                                    "III Parte. Resolución de casos: 10 pts"])
+
+    def test_the_cover_section_and_school_year_are_caught(self):
+        import pptx_checks as c
+        from test_deck_checks import deck, slide, text
+        def cover(t):
+            prs = deck()
+            sl = slide(prs)
+            text(sl, "Título", "Redes domésticas seguras", 100, 100, 600, 80, 40)
+            text(sl, "Campo", t, 100, 300, 600, 80, 24)
+            return c.check_cover(prs)
+        self.caught(cover, ["Grupo 10-2", "10-2", "Año 2026", "Curso 2026"])
+        self.clean(cover, ["Nombre del docente"])
+
+    def test_scope_terms_keep_their_regular_expression(self):
+        import pptx_checks as c
+        self.assertTrue(c.check_scope(["Escriba a correo@ejemplo.org"], [r"\S+@\S+"]))
+        self.assertEqual(c.check_scope(["Escriba a correo @ ejemplo"], [r"\S+@\S+"]), [])
+
+
+class EveryTextIsRead(unittest.TestCase):
+    """content_checks reads every text a reader sees: content controls, smart tags, tracked insertions, headers and
+    footers, and what follows «Fuentes» unless it is a source entry."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def found(self, build):
+        d = Document()
+        build(d)
+        path = self.tmp / "doc.docx"
+        d.save(path)
+        return cc.check(path)
+
+    def xml(self, d, fragment):
+        from docx.oxml import parse_xml
+        from docx.oxml.ns import nsdecls
+        p = d.add_paragraph("Una casa en ")
+        p._p.append(parse_xml(fragment.replace("NS", nsdecls("w"))))
+
+    def test_hidden_containers_are_read(self):
+        for fragment in ('<w:sdt NS><w:sdtContent><w:r><w:t>Cartago</w:t></w:r></w:sdtContent></w:sdt>',
+                         '<w:smartTag NS w:uri="x" w:element="place"><w:r><w:t>Cartago</w:t></w:r></w:smartTag>',
+                         '<w:ins NS w:id="1" w:author="a" w:date="2026-01-01T00:00:00Z"><w:r><w:t>Cartago</w:t></w:r></w:ins>'):
+            self.assertTrue(any("Cartago" in f for f in self.found(lambda d: self.xml(d, fragment))), fragment)
+        deleted = '<w:del NS w:id="2" w:author="a" w:date="2026-01-01T00:00:00Z"><w:r><w:delText>Cartago</w:delText></w:r></w:del>'
+        self.assertFalse(any("Cartago" in f for f in self.found(lambda d: self.xml(d, deleted))))
+
+    def test_headers_and_footers_are_read(self):
+        def build(d):
+            d.add_paragraph("Texto normal.")
+            d.sections[0].header.paragraphs[0].text = "Una casa en Cartago"
+        self.assertTrue(any("Cartago" in f for f in self.found(build)))
+
+    def test_after_sources_only_source_entries_are_skipped(self):
+        def build(d):
+            d.add_paragraph("Introducción.")
+            d.add_paragraph("Fuentes")
+            d.add_paragraph("Ministerio de Educación Pública (2023). Programa de estudio. San José, Costa Rica.")
+            d.add_paragraph("Una casa en Cartago")
+        found = self.found(build)
+        self.assertTrue(any("Cartago" in f for f in found))
+        self.assertFalse(any("San José" in f for f in found))
+
+
 # ---------------------------------------------------------------- exnocase: an exam case part without its case
 class ExamCasePart(unittest.TestCase):
     """A «caso» part without «titulo» or «texto» (the release check's old exam: short-answer questions written as a
@@ -687,6 +878,9 @@ class ExamCasePart(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertNotIn("Traceback", refused.stderr)
         self.assertIn("sin caso", refused.stderr)
+        self.assertFalse(out.exists())
+        blank, out = build(dict(spec, partes=[SELECCION, dict(part, titulo=" ", texto="\u00a0")]))   # blank is none
+        self.assertIn("sin caso", blank.stderr)
         self.assertFalse(out.exists())
         # the way out: the part gets the case's title and its text with every datum
         fixed = dict(spec, partes=[SELECCION, dict(part, titulo="La ferretería",

@@ -46,9 +46,13 @@ AMOUNT = re.compile(rf"[₡$€£¢]|(?<!\w)(?:colones|dolares|euros|usd|crc)(?!
 # A second question joined by «y» (or «e»), with «además» or «también» between: the interrogative keeps its accent,
 # which tells it from the relative «que» («una empresa que produce y que vende»), but capitals, spaces and the way the
 # accent is stored do not matter (the question is read composed, NFC). «e identifique» joins a second request.
-SECOND = re.compile(r"(?<!\w)[ye]\s+(?:(?:además|también)\s+)?(?:qué|cuál|cuáles|cómo|dónde|cuándo|cuánto|cuánta|"
-                    r"cuántos|cuántas|quién|quiénes|en qué|por qué|para qué)(?!\w)"
+# Joiners: «y», «e», «o», «;» and «,». «cual», «quien» and «cuanto» are interrogatives with or without the accent;
+# «que es/son», «para que» and «por que» after a joiner too.
+SECOND = re.compile(r"(?:(?<!\w)[yeo]\s+|[;,]\s*(?:[yeo]\s+)?)(?:(?:además|ademas|también|tambien)\s+)?"
+                    r"(?:qué|cuál|cuáles|cual|cuales|cómo|dónde|cuándo|cuánt[oa]s?|cuant[oa]s?|quién|quiénes|quien|"
+                    r"quienes|en qué|por qué|para qué|para que|por que|que (?:es|son))(?!\w)"
                     r"|(?<!\w)e\s+(?:identifique|indique|explique|mencione|describa|nombre|escriba)(?!\w)", re.I)
+_WORD_SEP = re.compile(r"[\s\u200b\u200c\u200d\u2060\ufeff\u00ad]+|(?<=\w)[-\u2010\u2011](?=\w)")
 
 
 def check_questions(questions, prose):
@@ -58,7 +62,7 @@ def check_questions(questions, prose):
     out = []
     for qn in questions:
         words = qn.split()
-        if len(words) > MAX_WORDS:
+        if len([w for w in _WORD_SEP.split(qn) if w.strip()]) > MAX_WORDS:   # glued words count one by one
             out.append((qn, f"parece un caso: más de {MAX_WORDS} palabras"))
         for prev, w in zip(words, words[1:]):
             name = w.strip("¿?¡!.,;:()«»\"")

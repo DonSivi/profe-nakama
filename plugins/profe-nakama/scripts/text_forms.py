@@ -19,13 +19,18 @@ Usage (inside a control):
 import re
 import unicodedata
 
-_INVISIBLE = {"­", "​", "‌", "‍", "⁠", "﻿", "᠎"}
+_INVISIBLE = {"\u00ad", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u180e",
+              "\ufe0e", "\ufe0f", "\u20e3"}   # also emoji variation selectors and the keycap: «2️⃣» is «2»
+# Cyrillic and Greek letters that look like Latin ones («dоs» with a Cyrillic «о» is «dos»).
+_LOOKALIKE = str.maketrans("аеорсухіјѕԁӏАВЕКМНОРСТХІЈЅαοιкνρυχΑΒΕΖΗΙΚΜΝΟΡΤΥΧ",
+                           "aeopcyxijsdlABEKMHOPCTXIJSaoikvpuxABEZHIKMNOPTYX")
 _DASHES = set("‐‑‒–—―−⁃﹘﹣－")
 _DOUBLE_QUOTES = set("“”„‟«»″‶❝❞＂")
 _SINGLE_QUOTES = set("‘’‚‛‹›′‵❛❜＇`´")
 
 
 def _fold_char(ch, keep_case):
+    ch = ch.translate(_LOOKALIKE)
     if ch in _INVISIBLE:
         return ""
     if ch.isspace() or unicodedata.category(ch) == "Zs":
@@ -140,6 +145,24 @@ _ORDINAL_STEMS = {"primer": 1, "segund": 2, "tercer": 3, "cuart": 4, "quint": 5,
                   "octav": 8, "noven": 9, "decim": 10, "undecim": 11, "duodecim": 12, "vigesim": 20}
 ORDINAL = (rf"(?<!\w)(?:decimo ?)?(?:{_alt(_ORDINAL_STEMS)})(?:o|a|os|as|er|ero|era|eros|eras)?(?!\w)"
            r"|(?<![\w.])\d+ ?(?:\.? ?[oa°]|\.? ?er|\.? ?ro|\.? ?ra)(?!\w)")
+
+
+# Roman numerals from 2 to 10 as a count («grupos de III estudiantes»); «i», «v» and «x» alone are too often words
+# or letters to count as numbers.
+ROMAN = r"(?<!\w)(?:ii|iii|iv|vi|vii|viii|ix)(?!\w)"
+_ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
+
+
+def roman_value(token):
+    """The value of a Roman numeral («III» 3, «ix» 9); None when it is not one."""
+    t = fold(token).strip()
+    if not t or any(c not in _ROMAN for c in t):
+        return None
+    total = 0
+    for c, nxt in zip(t, t[1:] + " "):
+        v = _ROMAN[c]
+        total += -v if nxt in _ROMAN and _ROMAN[nxt] > v else v
+    return total
 
 
 def ordinal_value(token):

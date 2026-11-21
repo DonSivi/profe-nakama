@@ -372,7 +372,8 @@ def _is_thanks(slide):
 # Data a cover never shows, on the folded text (text_forms): the labels, the level by name or number, the school year.
 COVER_EXTRA = re.compile(r"(?<!\w)(?:especialidad|nivel|subarea|seccion|grado|ano lectivo|curso lectivo|ciclo lectivo|"
                          r"periodo lectivo|setimo|septimo|octavo|noveno|decimo|undecimo|duodecimo|decimo (?:primero|"
-                         r"segundo)|1[0-2] ?\.? ?° ano|[7-9] ?\.? ?° ano)(?!\w)")
+                         r"segundo)|1[0-2] ?\.? ?° ano|[7-9] ?\.? ?° ano|(?:ano|curso) 20\d\d|"
+                         r"(?:grupo |seccion )?\d{1,2} ?- ?\d{1,2})(?!\w)")
 
 
 def check_cover(prs):
@@ -1625,7 +1626,7 @@ def norm(s):
 def scope_re(terms):
     """Regex for out-of-scope terms (each term is a regular expression, e.g. «direcci[oó]n(?:es)? IP»), read on the
     folded text (text_forms): the term's own accents are folded too and a space in it is any run of spaces."""
-    folded = [text_forms.fold(t).replace(" ", r"\s+") for t in terms]
+    folded = [text_forms.fold(t, keep_case=True).replace(" ", r"\s+") for t in terms]   # «\S» stays «\S»
     return re.compile(r"(?<![\w])(?:" + "|".join(folded) + r")(?![\w])", re.I) if terms else None
 
 

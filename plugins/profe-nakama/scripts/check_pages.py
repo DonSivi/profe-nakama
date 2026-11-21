@@ -31,9 +31,10 @@ import text_forms
 # Rubric criteria must be checkable against the evidence: no vague quantities (creator, 2026-10-14), in any spelling
 # (creator, 2026-11-20). On the folded text (text_forms): no accents, lower case, single spaces.
 VAGUE = _re_forms.compile(
-    r"(?<!\w)(?:mayoria|(?:la )?mayor parte|gran parte|buena parte|pocas?|pocos|algun[oa]s?|algun|vari[oa]s|casi|"
+    r"(?<![\w-])(?:mayoria|(?:la )?mayor parte|gran parte|buena parte|pocas?|pocos|algun[oa]s?|algun|vari[oa]s|casi|"
     r"much[oa]s|suficientes?|suficientemente|bien|adecuad[oa]s?|adecuadamente|apropiad[oa]s?|apropiadamente|"
-    r"parcialmente|bastantes?|medianamente|mas o menos)(?!\w)")
+    r"parcialmente|bastantes?|medianamente|mas o menos|un poco|cierta cantidad|ciert[oa]s|la generalidad|"
+    r"un buen numero|(?<!forma )(?<!forman )(?<!formar )parte de l[oa]s)(?![\w-])")
 
 
 def vague_words(text):

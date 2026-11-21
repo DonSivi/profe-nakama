@@ -90,7 +90,7 @@ def geography(texts):
             if any(a <= m.start() < b for a, b in schools):
                 continue
             low = m.group(1).lower()
-            if low in AMBIGUOUS_PLACES and m.group(1) != _PLACE_CASE[low]:
+            if low in AMBIGUOUS_PLACES and m.group(1) != _PLACE_CASE[low] and not m.group(1).isupper():
                 continue
             out.append(f"zona geográfica «{r.quote(m)}» en «{_short(t)}»: no se mencionan ciudades, cantones ni regiones")
     return out
@@ -132,13 +132,17 @@ def markdown(texts):
     return out
 
 
-_FIGURE = re.compile(rf"(?:figura|fig\.?) ?({text_forms.INTEGER}) ?[.:)-]")
+_FIGURE = re.compile(rf"(?:figura|fig\.?|imagen|ilustracion) ?({text_forms.INTEGER}|[ivxl]+) ?[.:)-]")
 
 
 def figure_number(text):
-    """The number of a caption («Figura 1.», «FIGURA 1:», «Figura uno.», «Fig. 1 –»), or None."""
+    """The number of a caption («Figura 1.», «FIGURA 1:», «Figura uno.», «Fig. 1 –», «FIGURA III.», «Imagen 3.»), or
+    None."""
     m = _FIGURE.match(fold(text))
-    return text_forms.number_value(m.group(1)) if m else None
+    if not m:
+        return None
+    n = text_forms.number_value(m.group(1))
+    return n if n is not None else text_forms.roman_value(m.group(1))
 
 
 def figure_numbers(texts):
@@ -159,15 +163,18 @@ def figure_numbers(texts):
 # On the folded text: «X no es Y» with its synonyms («no significa», «no equivale a», «no siempre es»), «No es lo mismo
 # X que Y», «X ≠ Y» and «X, no Y».
 _SLOGAN = re.compile(r"^[^¿?]*\S no (?:siempre )?(?:es|son|significan?|equivalen?|implican?) (?:lo mismo que |igual a )?\S"
-                     r"|^no (?:es|son) (?:lo mismo|igual)|^[^¿?,]+, no [^,]+$")
+                     r"|^no (?:es|son) (?:lo mismo|igual)|^[^¿?,]+, no [^,]+$|^[^¿?:]+: no \S"
+                     r"|^mas que [^,]+, \S|^no todo (?:es|son|lo que) ")
 
 
 def slogan_titles(titles):
     return [f"título con forma de eslogan («X no es Y»): «{_short(t)}»" for t in titles if _SLOGAN.search(fold(t)) or "≠" in t]
 
 
-_GLOSSARY = re.compile(r"(?:glosario|vocabulario)(?: (?:breve|de terminos|del tema|de la unidad|clave|tecnico|basico))?"
-                       r" ?[.:]?")
+# A glossary heading in any of its names: «Glosario…», «Vocabulario…», «Diccionario…», «Términos/Palabras/Conceptos
+# clave…», with a short complement («Glosario técnico de redes») and no sentence after it.
+_GLOSSARY = re.compile(r"(?:(?:glosario|vocabulario|diccionario)|(?:terminos|palabras|conceptos) clave)"
+                       r"(?: [^.!?]{0,40})? ?[.:]?")
 
 
 def glossary(texts):
@@ -183,14 +190,15 @@ CASE_RULES = [
     (re.compile(r"\bde l[oa]s [A-Z]"), "«de los X» (una familia por su apellido)"),
     (re.compile(rf"^{_ART}\s+\S+\s+(del|de la|de las|de los|de el|de un|de una)\s", re.I),
      "«<objeto> de(l) <lugar>»: un docente escribe el lugar mismo («El hostal», «La Agencia de Viajes»)"),
-    (re.compile(r"\b(de barrio|del barrio|del vecindario|de la esquina|pequen[oa]s?|grandes?|median[oa]s?|familiar|"
+    (re.compile(r"\b(de barrio|del barrio|del vecindario|de la esquina|pequen[oa]s?|pequenit[oa]s?|chiquit[oa]s?|"
+                r"grandes?|median[oa]s?|familiar|"
                 r"del pueblo)\b", re.I),
      "calificativo de más (tamaño, barrio): solo el lugar («Pulpería», «Gimnasio»)"),
     (re.compile(r"\bsala de belleza\b", re.I), "en Costa Rica se dice «Salón de belleza»"),
     (re.compile(r"\b(familia|casa|hogar|vivienda|apartamento|departamento|residencia)\b\s+(con|de)\b(?! huespedes)",
                 re.I),
      "hogar individualizado: si el caso es una casa, es «Una casa», sin describir a quién vive en ella"),
-    (re.compile(r"\b(conectad[oa]s?|inteligentes?)[\W_]*$|\bmisterios? del?\b|\bdetectives? del?\b", re.I),
+    (re.compile(r"\b(conectad[oa]s?|inteligentes?)[\W_]*$|\bmisterios? del?\b|\bdetectives?\b", re.I),
      "título típico de IA"),
 ]
 
@@ -215,9 +223,11 @@ def exam_cases(texts):
     out = []
     for t in texts:
         # any name of a case part («Resolución de caso», «Análisis de casos», «Casos»), points in any spelling
-        m = re.match(r"([ivxl]+) parte\. ([^(]*?) ?\((\d+) ?(?:pts?|puntos?)\.?\)", fold(t))
-        if m and re.search(r"(?<!\w)casos?(?!\w)", m.group(2)) and int(m.group(3)) > 5:
-            out.append(f"la {m.group(1).upper()} Parte (casos) vale {m.group(3)} puntos: un caso vale de 2 a 5, "
+        m = re.match(rf"([ivxl]+|{text_forms.ORDINAL}) parte ?[.:-] ?(.*?) ?[(:] ?(\d+|{text_forms.INTEGER}) ?"
+                     r"(?:pts?|puntos?)\.? ?\)?", fold(t))
+        n = text_forms.number_value(m.group(3)) if m else None
+        if m and re.search(r"(?<!\w)(?:casos?|situacion(?:es)? problemas?)(?!\w)", m.group(2)) and n and n > 5:
+            out.append(f"la {m.group(1).upper()} Parte (casos) vale {n} puntos: un caso vale de 2 a 5, "
                        "salvo un único caso muy complejo")
     return out
 
@@ -358,6 +368,53 @@ def table_rules(doc, scope=None):
 
 
 # ---------------------------------------------------------------- reading documents
+# What a source entry of «Fuentes» looks like: a year, a link, «Recuperado de», a publisher or the programme.
+_SOURCE = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)|https?:|www\.|ir a la fuente|recuperado|editorial|ministerio|"
+                     r"programa de estudio|\bmep\b|isbn|\bpp?\.|s\. ?f\.")
+
+
+def paragraph_text(el):
+    """The text of a paragraph as the reader sees it: its runs, and also those inside content controls (w:sdt), smart
+    tags, tracked insertions, fields and links; tabs and line breaks as spaces; never deleted text, field codes,
+    tab-stop definitions or the text of a text box, which is a paragraph of its own."""
+    from docx.oxml.ns import qn
+    skip = {qn("w:pPr"), qn("w:rPr"), qn("w:txbxContent"), qn("w:del"), qn("w:instrText"),
+            "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"}
+    out = []
+
+    def walk(e):
+        for c in e:
+            if c.tag in skip:
+                continue
+            if c.tag == qn("w:t"):
+                out.append(c.text or "")
+            elif c.tag == qn("w:tab"):
+                out.append("\t")
+            elif c.tag in (qn("w:br"), qn("w:cr")):
+                out.append("\n")
+            else:
+                walk(c)
+    walk(el)
+    return "".join(out)
+
+
+def _all_paragraphs(doc, scope=None):
+    """The body's paragraphs (tables, content controls and text boxes included) and, for a whole document, those of
+    every header and footer."""
+    from docx.oxml.ns import qn
+    yield from doc.element.body.iter(qn("w:p"))
+    if scope is not None:
+        return   # a scoped review reads only the plugin's units, which are in the body
+    seen = set()
+    for sec in doc.sections:
+        for part in (sec.header, sec.first_page_header, sec.even_page_header,
+                     sec.footer, sec.first_page_footer, sec.even_page_footer):
+            if part.is_linked_to_previous or id(part._element) in seen:
+                continue
+            seen.add(id(part._element))
+            yield from part._element.iter(qn("w:p"))
+
+
 def _docx_items(doc, scope=None):
     """Every paragraph of the body (cells included) as (text, is_title). A title is a heading, or a short bold
     centred line (practice, case and exam titles), or the title of a «CASO» box. With `scope`, only those units."""
@@ -366,18 +423,23 @@ def _docx_items(doc, scope=None):
     from docx.text.paragraph import Paragraph
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     items = []
-    for el in doc.element.body.iter(qn("w:p")):
+    in_sources = False
+    for el in _all_paragraphs(doc, scope):
         p = Paragraph(el, doc)
-        t = p.text
+        t = paragraph_text(el)
         if not t.strip():
             continue
+        heading = (p.style is not None and p.style.name.lower().startswith(("heading", "title", "título")))
         if t.strip() == "Fuentes":
-            break   # sources list publishers and cities: not teaching text
+            in_sources = True   # the sources list publishers and cities: not teaching text
+            continue
+        if in_sources and not heading and _SOURCE.search(fold(t)):
+            continue            # a source entry; anything else after «Fuentes» is read
+        in_sources = in_sources and not heading
         if scope is not None and ownership.paragraph_hash(el) not in scope:
             continue
         runs = [r for r in p.runs if r.text.strip()]
         bold = bool(runs) and all(r.bold for r in runs)
-        heading = (p.style is not None and p.style.name.lower().startswith(("heading", "title", "título")))
         title = heading or (bold and _alignment(p) == WD_ALIGN_PARAGRAPH.CENTER and len(t.split()) <= 10)
         items.append((t, title))
         m = re.match(r"\s*CASO\s+(.+)", t)
