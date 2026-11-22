@@ -92,6 +92,8 @@ def geography(texts):
             low = m.group(1).lower()
             if low in AMBIGUOUS_PLACES and m.group(1) != _PLACE_CASE[low] and not m.group(1).isupper():
                 continue
+            if low == "limon" and re.match(r" (?:mandarina|dulce|criollo|persa|agrio|real)(?!\w)", r.text[m.end():], re.I):
+                continue   # a kind of lemon («Limón Mandarina»), not the province
             out.append(f"zona geográfica «{r.quote(m)}» en «{_short(t)}»: no se mencionan ciudades, cantones ni regiones")
     return out
 
@@ -173,8 +175,8 @@ def slogan_titles(titles):
 
 # A glossary heading in any of its names: «Glosario…», «Vocabulario…», «Diccionario…», «Términos/Palabras/Conceptos
 # clave…», with a short complement («Glosario técnico de redes») and no sentence after it.
-_GLOSSARY = re.compile(r"(?:(?:glosario|vocabulario|diccionario)|(?:terminos|palabras|conceptos) clave)"
-                       r"(?: [^.!?]{0,40})? ?[.:]?")
+_GLOSSARY = re.compile(r"(?:glosario|vocabulario|diccionario|(?:terminos|palabras|conceptos) clave)"
+                       r"(?: (?:breve|basico|tecnico|clave|de terminos))?(?: (?:de|del|de la|de las|de los) \w+)? ?[.:]?")
 
 
 def glossary(texts):

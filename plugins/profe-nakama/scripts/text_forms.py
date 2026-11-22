@@ -113,18 +113,19 @@ def _alt(words):
 
 
 _SMALL = _alt(w for w, v in _UNITS.items() if 1 <= v <= 9)
-NUMBER = (rf"(?<![\w.,])(?:\d+(?:[.,]\d+)?|(?:{_alt(_TENS)})(?: y (?:{_SMALL}))?|{_alt(_UNITS)}|{_alt(_HUNDRED)})"
+_VEINTI = rf"veinti ?- ?(?:{_SMALL})"   # «veinti-uno», as some write it
+NUMBER = (rf"(?<![\w.,])(?:\d+(?:[.,]\d+)?|{_VEINTI}|(?:{_alt(_TENS)})(?: y (?:{_SMALL}))?|{_alt(_UNITS)}|{_alt(_HUNDRED)})"
           r"(?!\w)")
 # A whole number (no decimals): «Figura 1.2.» reads 1, as a caption is numbered.
-INTEGER = rf"(?<![\w.,])(?:\d+|(?:{_alt(_TENS)})(?: y (?:{_SMALL}))?|{_alt(_UNITS)}|{_alt(_HUNDRED)})(?!\w)"
+INTEGER = rf"(?<![\w.,])(?:\d+|{_VEINTI}|(?:{_alt(_TENS)})(?: y (?:{_SMALL}))?|{_alt(_UNITS)}|{_alt(_HUNDRED)})(?!\w)"
 # A number of two or more, written as digits or words: «un» or «una» are also articles («un integrante del grupo»).
-PLURAL_NUMBER = (rf"(?<![\w.,])(?:\d+|(?:{_alt(_TENS)})(?: y (?:{_SMALL}))?|"
+PLURAL_NUMBER = (rf"(?<![\w.,])(?:\d+|{_VEINTI}|(?:{_alt(_TENS)})(?: y (?:{_SMALL}))?|"
                  rf"{_alt(w for w, v in _UNITS.items() if v >= 2)}|{_alt(_HUNDRED)})(?!\w)")
 
 
 def number_value(token):
     """The value of a number written as digits or words (folded or not); None when it is not one."""
-    t = fold(token).strip()
+    t = re.sub(r"^veinti ?- ?", "veinti", fold(token).strip())
     if re.fullmatch(r"\d+", t):
         return int(t)
     if re.fullmatch(r"\d+[.,]\d+", t):

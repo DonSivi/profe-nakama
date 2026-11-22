@@ -34,7 +34,8 @@ VAGUE = _re_forms.compile(
     r"(?<![\w-])(?:mayoria|(?:la )?mayor parte|gran parte|buena parte|pocas?|pocos|algun[oa]s?|algun|vari[oa]s|casi|"
     r"much[oa]s|suficientes?|suficientemente|bien|adecuad[oa]s?|adecuadamente|apropiad[oa]s?|apropiadamente|"
     r"parcialmente|bastantes?|medianamente|mas o menos|un poco|cierta cantidad|ciert[oa]s|la generalidad|"
-    r"un buen numero|(?<!forma )(?<!forman )(?<!formar )parte de l[oa]s)(?![\w-])")
+    r"un buen numero|(?<!forma )(?<!forman )(?<!formar )(?<!la )(?<!cada )(?<!una )(?<!esa )(?<!esta )(?<!toda )"
+    rf"parte de l[oa]s(?! (?:\d|{text_forms.PLURAL_NUMBER})))(?![\w-])")   # «cada parte de los 3» is narrowed
 
 
 def vague_words(text):

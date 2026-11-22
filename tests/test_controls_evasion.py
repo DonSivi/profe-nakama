@@ -731,8 +731,7 @@ class ReviewFindings(Evasion):
         self.clean(pd.asks_to_draw, [
             "Observe el dibujo y responda.", "Ilustre su respuesta con un ejemplo.", "Rotule las partes del diagrama dado.",
             "Coloree las celdas de la tabla en la hoja de cálculo.", "Trace una línea para unir cada concepto.",
-            "Use el dibujo dado para responder.", "Grafique los datos en el espacio dado.",
-            "Elabore el diagrama de flujo en el espacio dado.",
+            "Use el dibujo dado para responder.",
         ])
 
     def test_inline_numbering_in_words_bullets_and_other_marks_is_caught(self):
@@ -841,11 +840,87 @@ class GroupDirectionsStateTheCount(Evasion):
 
     def test_individual_and_pairs_practices_without_group_work_pass(self):
         from test_practice_checks import SPEC
-        for said in ("Trabaje de forma individual.", "Trabajen en parejas.", "Trabajen en los grupos que indique la "
-                     "persona docente."):
+        for said in ("Trabaje de forma individual.", "Trabajen en parejas.", "Comparen en parejas sus respuestas."):
             s = copy.deepcopy(SPEC)
             s["instrucciones"] = [said]
             self.assertEqual([w for _x, w in pd.check_practice(s)], [], said)
+
+
+class RecheckFindings(Evasion):
+    """The independent recheck at 151ba12: wording that loosens the count, and the should-fix items."""
+
+    def test_wording_that_loosens_the_count_is_refused(self):
+        self.caught(lambda t: pd.stated_groups(t, [3], required=True), [
+            "Trabajo en grupos de 3 estudiantes; podrá modificarse según la asistencia.",
+            "Trabajo en grupos de 3 estudiantes, o los que indique la persona docente.",
+            "Trabajo en grupos de 3 estudiantes (a criterio de la persona docente).",
+            "Trabajo en grupos de 3 estudiantes, salvo que la persona docente indique otra cosa.",
+            "Trabajo en grupos de 3 estudiantes. Si faltan compañeros, se reorganizan.",
+            "Trabajo en grupos de 3 estudiantes, aunque puede haber excepciones.",
+            "Trabajo en grupos de 3 estudiantes en principio.", "Trabajo en grupos de 3 estudiantes como mínimo.",
+            "Trabajo en grupos de 3 estudiantes como máximo.", "Trabajo en grupos de 3 estudiantes o más.",
+            "Trabajo en grupos de 3 estudiantes o menos.", "Trabajo en grupos de 3 estudiantes. La cantidad es variable.",
+            "TRABAJO EN GRUPOS DE 3 ESTUDIANTES; PODRÁ MODIFICARSE SEGÚN LA ASISTENCIA.",
+        ])
+        found = pd.stated_groups("Trabajo en grupos de 3 estudiantes, o los que indique la persona docente.", [3], True)
+        self.assertIn("«Trabajo en grupos de 3 estudiantes»", found[0])   # the way out: only the defined count
+        self.assertEqual(pd.stated_groups("Trabajo en grupos de 3 estudiantes.", [3], True), [])
+
+    def test_ordinary_group_sentences_still_pass(self):
+        self.clean(lambda t: pd.stated_groups(t, [3], required=True), [
+            "Trabajo en grupos de 3 estudiantes. Usen una variable por grupo.",
+            "Trabajo en grupos de 3 estudiantes. Cada grupo puede cambiar de tema si la persona docente lo aprueba.",
+            "Trabajo en grupos de 3 estudiantes. Entreguen 2 páginas por grupo.",
+            "Trabajo en grupos de 3 estudiantes. El grupo 1 expone primero.",
+            "Trabajo en grupos de 3 estudiantes. Cada grupo expone 10 minutos.",
+            "Trabajo en grupos de 3 estudiantes hasta el final de la lección.",
+            "Trabajo en tríos.",
+        ])
+
+    def test_a_practice_whose_directions_talk_about_groups_is_checked(self):
+        from test_practice_checks import SPEC
+        s = copy.deepcopy(SPEC)
+        for said in ("Trabajen en grupos de 4.", "Trabajen en los grupos que indique la persona docente.",
+                     "TRABAJEN EN EQUIPOS."):
+            s["instrucciones"] = [said]
+            self.assertTrue(pd.check_practice(s), said)   # no distribution: it is asked first
+        s["instrucciones"] = ["Trabajo en grupos de 3 estudiantes."]
+        s["grupos"] = {"integrantes": [3, 3, 3]}
+        self.assertEqual([w for _x, w in pd.check_practice(s)], [])   # the way out: the distribution and its count
+        s["instrucciones"] = ["Trabajen en grupos de 4."]
+        self.assertTrue(pd.check_practice(s))
+
+    def test_a_chart_or_diagram_is_built_only_in_its_space(self):
+        charts = ["Grafique los datos.", "Represente gráficamente los datos de la tabla.", "Dibuje el gráfico.",
+                  "Dibuje el diagrama de flujo.", "Trace el diagrama de flujo.", "Construya un gráfico de barras.",
+                  "Elabore un mapa conceptual.", "Trace una línea de tiempo."]
+        self.caught(pd.asks_to_draw, charts)
+        self.clean(lambda t: pd.asks_to_draw(t, construir=True), charts + ["Construya el gráfico en el espacio."])
+        self.assertTrue(pd.asks_to_draw("Grafique los datos y coloree el mapa.", construir=True))   # the rest is read
+        from test_practice_checks import problems, spec_with
+        self.assertTrue(problems(spec_with(pregunta="Grafique los datos de la tabla.")))
+        self.assertEqual(problems(spec_with(pregunta="Construya el gráfico en el espacio.", construir=2.5)), [])
+
+    def test_narrowed_parte_de_los_is_not_vague(self):
+        import check_pages
+        self.clean(check_pages.vague_words, ["Identifica la parte de los datos que falta",
+                                             "Explica cada parte de los 3 componentes correctamente",
+                                             "Explica cada parte de los tres componentes correctamente"])
+        self.caught(check_pages.vague_words, ["Identifica parte de los datos", "Identifica un poco de todo"])
+
+    def test_only_glossary_headings_are_refused(self):
+        self.clean(lambda t: cc.glossary([t]), ["Vocabulario de la unidad: escriba tres ejemplos",
+                                                 "Términos clave en la red", "Palabras clave del tema: red, nodo"])
+        self.caught(lambda t: cc.glossary([t]), ["Vocabulario de la unidad", "Glosario técnico de redes",
+                                                  "Términos clave", "Glosario de términos:"])
+
+    def test_minor_items(self):
+        self.assertEqual(tf.number_value("veinti-uno"), 21)
+        self.assertTrue(pd.stated_groups("Trabajo en grupos de veinti-uno estudiantes.", [3]))
+        self.assertEqual(cc.geography(["Venta de jugo de Limón Mandarina"]), [])
+        self.assertTrue(cc.geography(["Una tienda en Limón"]))
+        self.assertFalse(pd.inline_numbering("Use el método A) y luego el B)."))
+        self.assertTrue(pd.inline_numbering("A) abrir B) cerrar"))
 
 
 class EveryTextIsRead(unittest.TestCase):

@@ -107,7 +107,7 @@ CASE_PAD = 5     # points between the case's box and its text
 # diagram built in its space («construir», brook practice.md) is not drawing: «grafique» and «trace el diagrama de
 # flujo» stay allowed.
 DRAW_VERB = re.compile(r"(?<!\w)(?:dibuj(?!os?(?!\w))\w*|bosquej(?!os?(?!\w))\w*|esboc\w*|esboz(?!os?(?!\w))\w*|"
-                       r"represent\w* graficamente|ilustr(?:e|en|a|ar|ad|elo|ela|enlo|enla|arlo|arla)(?!\w)"
+                       r"ilustr(?:e|en|a|ar|ad|elo|ela|enlo|enla|arlo|arla)(?!\w)"
                        r"(?! (?:su respuesta |sus respuestas |la respuesta )?con (?:un |una |unos |unas )?ejemplos?)|"
                        r"(?:pint|colore)(?:e|en|a|ar|ad|elo|ela|enlo|enla|arlo|arla|en las|e las)(?!\w))")
 DRAW_NOUN = r"(?:dibujos?|bocetos?|bosquejos?|esbozos?|croquis|ilustracion(?:es)?|planos?)"
@@ -118,11 +118,24 @@ DRAW_MAKE = re.compile(r"(?<!\w)(?:haga|hagan|haz|realice|realicen|realiza|elabo
 DRAW_PHRASE = re.compile(r"(?<!\w)vinetas (?:en blanco|vacias)(?!\w)")
 SPREADSHEET = re.compile(r"(?<!\w)(?:celdas?|hoja de calculo|relleno|filas?|columnas?)(?!\w)")   # «coloree las celdas»
 NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
+# Building a chart or a diagram («Grafique», «Represente gráficamente», «Dibuje el gráfico», «Trace el diagrama de
+# flujo», «Construya un gráfico de barras», «Elabore un mapa conceptual»): allowed only in an item that declares its
+# space to build («construir», brook practice.md); anywhere else it asks to draw. All of them are read the same way.
+CHART_BUILD = re.compile(
+    r"(?<!\w)(?:grafiqu\w*|graficar\w*|graficad[oa]s?|represent\w* graficamente|"
+    r"(?:dibuj\w*|trac\w*|construy\w*|construir\w*|elabor\w*|hag\w*|haz|realic\w*|realiz\w*) "
+    r"(?:(?:un|una|unos|unas|el|la|los|las|su|sus) )?(?:graficos?|diagramas?|esquemas?|lineas? de tiempo|"
+    r"mapas? (?:conceptual|conceptuales|mental|mentales|cognitivos?)))(?!\w)")
 
 
-def asks_to_draw(text):
-    """True when an instruction asks the student to draw, in any form it can be written."""
+def asks_to_draw(text, construir=False):
+    """True when an instruction asks the student to draw, in any form it can be written. With `construir` (the item
+    declares a space to build), building a chart or a diagram there is allowed."""
     t = text_forms.fold(text)
+    if CHART_BUILD.search(t):
+        if not construir:
+            return True
+        t = CHART_BUILD.sub(" ", t)   # the chart is built in its space; anything else is still read
     verb = DRAW_VERB.search(t)
     if verb and verb.group(0).startswith(("pint", "colore")) and SPREADSHEET.search(t):
         verb = None   # colouring cells in a spreadsheet is not drawing
@@ -132,13 +145,14 @@ def asks_to_draw(text):
 def drawing_requests(spec, where=""):
     """[(where, text)] of every instruction or item in a spec (practice, project or exam) that asks to draw."""
     out = []
+    building = isinstance(spec, dict) and bool(spec.get("construir"))
     items = spec.items() if isinstance(spec, dict) else enumerate(spec, 1) if isinstance(spec, list) else []
     for key, value in items:
         if isinstance(key, str) and text_forms.fold(key).startswith(NOT_INSTRUCTIONS):
             continue
         here = f"{where} > {key}" if where else str(key)
         if isinstance(value, str):
-            if asks_to_draw(value):
+            if asks_to_draw(value, building):
                 out.append((here, value))
         else:
             out.extend(drawing_requests(value, here))
@@ -151,7 +165,9 @@ def check_drawing(spec):
     if bad:
         # way-out: draw
         sys.exit("Consignas que piden dibujar (nunca una actividad que dependa de dibujar; rotular un diagrama dado "
-                 "sí vale):\n" + "\n".join(f"- {w}: «{t}» → pide dibujar" for w, t in bad))
+                 "sí vale; un gráfico o un diagrama se construye solo en su espacio: declare «construir» en el punto y "
+                 "escriba «Construya el gráfico en el espacio»):\n"
+                 + "\n".join(f"- {w}: «{t}» → pide dibujar" for w, t in bad))
 
 
 def case_box(p):
@@ -192,7 +208,7 @@ _MARK = r"(?:\.? ?°|\.?o(?!\w)|[.):-])"
 _STEP = r"(?:paso|punto)"
 INLINE_LIST = re.compile("|".join([
     rf"(?:^|[\s;,:])(?:\(1\)|1 ?{_MARK}) .+ (?:\(2\)|2 ?{_MARK})(?: |$)",
-    r"(?:^|[\s;,:])\(?a\) .+ \(?b\)(?: |$)",
+    r"(?:^|[;,:.] ?)\(?a\) .+ \(?b\)(?: |$)",   # «a) … b)» opening the answer or after a mark
     r"(?:^|[\s;,:])\(?i\) .+ \(?ii\)(?: |$)",
     rf"(?:^|[\s;,:(]){_STEP} (?:1|uno|primero) ?[.:)-]? .+ {_STEP} (?:2|dos|segundo)(?!\w)",
     r"(?:^|[\s;,:])(?:en )?primer(?:o|a|amente)?(?: lugar)?[,:.)] .+ (?:en )?segund(?:o|a|amente)?(?: lugar)?[,:.)] ",
@@ -242,8 +258,10 @@ def group_problems(spec):
     each group, which may differ, and the section size when known), one case per group with its own answer block, and
     directions that say the same numbers."""
     parts = [p for p in spec["partes"] if p.get("casos_grupo")]
-    if not parts:
-        return []
+    said = " ".join(spec.get("instrucciones", []) + spec.get("indicaciones", []))
+    in_groups = re.search(rf"(?<!\w)(?:sub)?(?:grupos?|equipos?)(?!\w)", text_forms.fold(said))
+    if not parts and not in_groups:
+        return []   # an individual or pairs practice: no groups to check
     dist = spec.get("grupos")
     if not dist or not dist.get("integrantes"):
         return [("grupos", "falta la distribución de los grupos que dio el docente para esta práctica")]
@@ -263,7 +281,6 @@ def group_problems(spec):
                     out.append((part["titulo"], f"el caso del grupo {c.get('grupo')} no tiene la respuesta de {item['id']}"))
                 elif inline_numbering(answer):
                     out.append((item["id"], f"respuesta del grupo {c.get('grupo')} con numeración seguida: escríbala como lista"))
-    said = " ".join(spec.get("instrucciones", []) + spec.get("indicaciones", []))
     out += [("indicaciones", x) for x in stated_groups(said, sizes, required=True)]
     return out
 
@@ -333,17 +350,40 @@ def _stated(text):
 # sentence about the groups that says they may change or that the teacher may adjust them.
 _LOOSE = re.compile(r"aproximadamente|alrededor de|mas o menos|cerca de|hasta|maximo|minimo|al menos|no mas de|"
                     r"como mucho|como poco")
+# The same, anywhere in the sentence that holds the count, before or after the number («3 estudiantes o más»,
+# «como mínimo», «en principio»).
+_LOOSE_SENTENCE = re.compile(r"(?<!\w)(?:o mas|o menos|como minimo|como maximo|en principio|por lo menos|al menos|"
+                             r"aproximadamente|alrededor de|mas o menos|idealmente|preferiblemente|en lo posible|"
+                             r"como mucho|como poco)(?!\w)")
 _GROUP_WORDS = re.compile(rf"{_GROUP}|{_MEMBER}|parejas?|trios?|cantidad")
 _CAN = r"(?<!\w)(?:podra|puede|pueden|podran|podria|podrian|se puede|se podra|se pueden|se podran)(?: \w+)? "
 _CHANGE = re.compile(
-    # «La cantidad puede variar», «los grupos podrán cambiar según…» (the groups themselves change)
+    # «La cantidad puede variar», «podrá modificarse según la asistencia» (the groups themselves change)
     _CAN + r"(?:variar|cambiar|cambiarse|modificarse|ajustarse|aumentar|disminuir|reducirse)"
-           r"(?= *(?:$|,| segun| si | en clase| durante| de acuerdo))"
+           r"(?= ?(?:$|[,;)]|segun|si |en clase|durante|de acuerdo|por ))"
     # «La persona docente podrá ajustar los grupos» (someone changes the groups, the count or the members)
     r"|" + _CAN + r"(?:variar|cambiar|modificar|ajustar|aumentar|disminuir|reducir|ampliar|reorganizar|reacomodar) "
                   r"(?:(?:l[oa]s?|el|la|su|sus) )?(?:grupos?|equipos?|integrantes|cantidad|numero|tamano|conformacion|"
                   r"distribucion)(?!\w)"
-    r"|(?<!\w)(?:variable|flexible|sujet[oa]s? a cambios?|segun (?:se )?necesite|segun convenga)(?!\w)")
+    # «variable» or «flexible» only when it describes the count («Usen una variable por grupo» is a variable)
+    r"|(?<!\w)(?:cantidad|numero|tamano|integrantes|conformacion|grupos?|equipos?)(?: \w+){0,3} "
+    r"(?:es|son|sera|seran|puede ser|pueden ser) (?:variables?|flexibles?)(?!\w)"
+    r"|(?<!\w)(?:cantidad|numero|tamano) (?:variable|flexible)(?!\w)"
+    r"|(?<!\w)(?:sujet[oa]s? a cambios?|segun (?:se )?necesite|segun convenga)(?!\w)"
+    # another count, an exception or a regrouping («o los que indique la persona docente», «a criterio de…»,
+    # «salvo que…», «aunque puede haber excepciones», «Si faltan compañeros, se reorganizan»)
+    r"|(?<!\w)(?:o (?:los|las|lo|el|la) que (?:indique|defina|diga|disponga|asigne|determine)|a criterio de|"
+    r"salvo (?:que|si)|excepto (?:que|si)|a menos que|excepcion(?:es)?|se reorganiz\w*|se reagrup\w*|"
+    r"se redistribu\w*|reorganizar\w*|reagrupar\w*)(?!\w)")
+
+
+def _sentence_of(text, at):
+    """The sentence of a folded text that holds the character at `at` (sentences end at «.», «!» or «?»; a «;» keeps
+    the sentence: «grupos de 3; podrá modificarse…» is one statement)."""
+    for m in re.finditer(r"[^.!?]+", text):
+        if m.start() <= at < m.end():
+            return m.group(0)
+    return ""
 
 
 def stated_groups(said, sizes=None, required=False):
@@ -369,7 +409,7 @@ def stated_groups(said, sizes=None, required=False):
         words = r.quote(a, b)
         if kind == "groups":
             out.append(f"las indicaciones dicen «{words}»: no digan cuántos grupos hay; {write}")
-        elif _LOOSE.search(r.text[a:b]):
+        elif _LOOSE.search(r.text[a:b]) or _LOOSE_SENTENCE.search(_sentence_of(r.text, a)):
             out.append(f"las indicaciones dicen «{words}»: la cantidad no se da como aproximada ni como límite; {write}")
         elif not want:
             out.append(f"las indicaciones dicen «{words}» y no se conoce la distribución: {write}")
@@ -377,10 +417,11 @@ def stated_groups(said, sizes=None, required=False):
             out.append(f"las indicaciones dicen «{words}» y la distribución es de {given} integrantes por grupo: {write}")
     if required and not any(kind == "members" for kind, *_ in found):
         out.append(f"las indicaciones no dicen cuántos integrantes tiene cada grupo: {write}")
-    for sentence in re.split(r"[.;:!?]", r.text):
+    for sm in re.finditer(r"[^.!?]+", r.text):
+        sentence = sm.group(0)
         m = _CHANGE.search(sentence)
         if m and _GROUP_WORDS.search(sentence):
-            start = r.text.index(sentence) + m.start()
+            start = sm.start() + m.start()
             out.append(f"las indicaciones dicen «{r.quote(start, start + len(m.group(0)))}»: no digan que los grupos "
                        f"pueden cambiar (eso lo dice la persona docente en clase); {write}")
     return out
@@ -388,7 +429,8 @@ def stated_groups(said, sizes=None, required=False):
 
 def check_practice(spec):
     """[(where, problem)] of the practice rules the build enforces (creator, 2026-11-01)."""
-    out = [(w, f"«{t}» pide dibujar") for w, t in drawing_requests(spec)]
+    out = [(w, f"«{t}» pide dibujar: rotule una figura dada o, para un gráfico o un diagrama, declare «construir» y "
+               "escriba «Construya el gráfico en el espacio»") for w, t in drawing_requests(spec)]
     cases = [("caso", spec.get("caso"))] + [(f"{part['titulo']}, caso", part.get("caso")) for part in spec["partes"]] \
         + [(f"{part['titulo']}, caso del grupo {c.get('grupo')}", c.get("caso"))
            for part in spec["partes"] for c in part.get("casos_grupo", [])]
