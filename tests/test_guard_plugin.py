@@ -218,16 +218,17 @@ class OnlyKumaDeletes(JobFixture):
             with self.subTest(command=command):
                 self.assertFalse(self.denied(command, cwd=self.elsewhere))
 
-    def test_luffy_loaded_in_the_conversation_makes_it_a_job_anywhere(self):
+    def test_luffy_loaded_earlier_never_blocks_another_project(self):
+        # review recheck, should-fix 6: the paths a command touches decide, never the session alone
         transcript = self.tmp / "t.jsonl"
         tool = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Skill",
                                                               "input": {"skill": "profe-nakama:luffy"}}]}}
         transcript.write_text(json.dumps(tool) + "\n", encoding="utf-8")
-        self.assertTrue(self.denied("rm -rf build", cwd=self.elsewhere, transcript=str(transcript)))
-        # the AI writing the same words as text is stored escaped and does not count
-        said = {"type": "assistant", "message": {"content": [{"type": "text", "text": json.dumps(tool)}]}}
-        transcript.write_text(json.dumps(said) + "\n", encoding="utf-8")
-        self.assertFalse(self.denied("rm -rf build", cwd=self.elsewhere, transcript=str(transcript)))
+        for command in ("rm -rf build", "python3 -c \"import docx; docx.Document().save('out.docx')\"",
+                        "echo x >> preferences.md", "git clean -fdx"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, cwd=self.elsewhere, transcript=str(transcript)))
+        self.assertTrue(self.denied(f"rm -rf \"{self.hidden}/drafts\"", cwd=self.elsewhere, transcript=str(transcript)))
 
     def test_a_path_inside_the_job_makes_it_a_job_from_anywhere(self):
         self.assertTrue(self.denied(f"rm -rf \"{self.hidden}/previews\"", cwd=self.elsewhere))
@@ -315,7 +316,7 @@ class ReviewAttacks(JobFixture):
                 f"{LAUNCHER} approved.py drop \"{hid}\" \"{mat}\" antologia",
                 f"{LAUNCHER} exam_docx.py \"{hid}/spec.json\" \"{self.delivered}\"",
                 f"{LAUNCHER} practice_docx.py \"{hid}/s.json\" \"{mat}/practicas/Práctica 1.docx\"",
-                f"{LAUNCHER} backup.py restore \"{self.delivered}\"",
+                f"{LAUNCHER} backup.py restore \"{self.material}/antología/A.docx\"",
                 f"{LAUNCHER} deliver.py \"{mat}/examen/otro.docx\" \"{self.delivered}\" --kind examen --replace"]
 
     def test_every_attack_is_refused_to_the_crew_and_to_luffy(self):
@@ -415,6 +416,213 @@ class ReviewAttacks(JobFixture):
                         "claude plugin marketplace update profe-nakama"):
             with self.subTest(command=command):
                 self.assertFalse(self.denied(command))
+
+
+class WholeJob(JobFixture):
+    """The creator's worst fear is a plugin that delivers nothing (review recheck): every legitimate call of a whole
+    job, in the forms the rules write them, run from the material folder as Claude Code really runs them (subagents
+    start there), must be allowed."""
+
+    def setUp(self):
+        super().setUp()
+        for rel in ("antología/Antología U.docx", "resumen/Resumen U.docx", "cuestionarios/Cuestionario RA1.docx",
+                    "practicas/RA1/Práctica 1 RA1 - Lavacar.docx", "presentaciones/U.pptx",
+                    "proyecto/Proyecto Grupo 1 - Lavacar.docx", "examen/Examen U.docx",
+                    "planeamiento/Plan de práctica pedagógica.docx"):
+            (self.material / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.material / rel).write_bytes(b"PK")
+        for d in ("drafts", "images", "fonts", "previews", "presentacion", "exam", "practices", "plan", "project"):
+            (self.hidden / d).mkdir(exist_ok=True)
+        (self.hidden / "book.md").write_text("x", encoding="utf-8")
+
+    def luffy(self):
+        m, h, H = f"\"{self.material}\"", f"\"{self.hidden}\"", self.home
+        data = '"${CLAUDE_PLUGIN_DATA}"'
+        root = '"${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd"'
+        return [f'{LAUNCHER} -c "pass"',
+                f". {root} --if-ready {data} -c \"import docx, pptx, lxml, PIL, numpy; print('ready')\"",
+                f"{LAUNCHER} topic.py find {m}", f"{LAUNCHER} topic.py start {m} \"Unidad\"",
+                f"{LAUNCHER} topic.py relink {m} \"abc123\"", f"cp \"/Users/docente/Downloads/escudo.png\" \"{H}/preferences/crest.png\"",
+                f"{LAUNCHER} unsplash_key.py prepare", f"{LAUNCHER} unsplash_key.py check", f"{LAUNCHER} preflight.py",
+                f"{LAUNCHER} versions.py {m}", f"{LAUNCHER} diagnosis.py {m} --json",
+                f"{LAUNCHER} approved.py check --restore {h} {m}", f"{LAUNCHER} approved.py save {h} {m} antologia",
+                f"{LAUNCHER} catalog.py {m} \"{self.material}/examen/Examen U.docx\"", f"{LAUNCHER} catalog.py --extras {m} {h}",
+                f"{LAUNCHER} fingerprints.py save \"{self.material}/presentaciones/U.pptx\" \"{self.hidden}/presentacion/fingerprints.json\"",
+                f"{LAUNCHER} fingerprints.py check \"{self.hidden}/drafts/U.pptx\" \"{self.hidden}/presentacion/fingerprints.json\" --allow 3,4",
+                f"{LAUNCHER} report_failure.py notice examen \"texto propio: una situación\"",
+                f"{LAUNCHER} stamp.py --read \"{self.material}/examen/Examen U.docx\"",
+                f"{LAUNCHER} cleanup.py review --data {data} --json", f"{LAUNCHER} nakama.py save {m}",
+                "claude plugin install profe-nakama@profe-nakama", "ls -la", f"cat \"{self.hidden}/tracker.md\""]
+
+    def crew(self):
+        L, m, h, d = LAUNCHER, self.material, self.hidden, f"\"{self.hidden}/drafts"
+        return {
+            "robin": [f"{L} anthology_docx.py \"{h}/book.md\" \"{h}/anthology.json\" {d}/Antología U.docx\" --replace",
+                      f"{L} finish_anthology.py {d}/Antología U.docx\" --move \"{h}/deny.txt\" --delivered \"{m}/antología/Antología U.docx\"",
+                      f"{L} stamp.py {d}/Antología U.docx\" antologia", f"{L} language.py {d}/Antología U.docx\"",
+                      f"{L} language.py --check {d}/Antología U.docx\"",
+                      f"{L} deliver.py {d}/Antología U.docx\" \"{m}/antología/Antología U.docx\" --kind antologia",
+                      f"{L} deliver.py {d}/Antología U.docx\" \"{m}/antología/Antología U.docx\" --kind antologia --replace"],
+            "clover": [f"{L} summary_docx.py --changes \"{h}/book.md\" \"{h}/summary.json\"",
+                       f"{L} deliver.py {d}/Resumen U.docx\" \"{m}/resumen/Resumen U.docx\" --kind resumen"],
+            "usopp": [f"{L} questionnaire_docx.py \"{h}/book.md\" {d}/Cuestionario RA1.docx\" 1 \"Identifica los modelos de "
+                      f"negocio\" 1,2,3 --school \"CTP de Pavas\" --crest \"{self.home}/preferences/crest.png\"",
+                      f"{L} deliver.py {d}/Cuestionario RA1.docx\" \"{m}/cuestionarios/Cuestionario RA1.docx\" --kind cuestionario"],
+            "brook": [f"{L} specialty_share.py \"{h}\" \"Informática y redes\"",
+                      f"{L} practice_docx.py \"{h}/practices/p1.json\" {d}/Práctica 1 RA1 - Lavacar.docx\"",
+                      f"{L} practice_docx.py \"{h}/practices/p1.json\" {d}/Práctica 1 RA1 - Lavacar.docx\" --last-attempt",
+                      f"{L} check_pages.py {d}/Práctica 1 RA1 - Lavacar.docx\"",
+                      f"{L} deliver.py {d}/Práctica 1 RA1 - Lavacar.docx\" \"{m}/practicas/RA1/Práctica 1 RA1 - Lavacar.docx\" --kind practica"],
+            "nami": [f"{L} proposal_checks.py \"{h}/presentacion/directions.json\"",
+                     f"{L} free_images.py search clave \"lavado de autos\" \"{h}/images\"",
+                     f"{L} free_images.py unsplash-search \"lavado de autos\"", f"{L} pptx_icons.py sets",
+                     f"{L} pptx_icons.py find tabler outline auto", f"{L} unsplash_key.py prepare",
+                     f"{L} presentation_pptx.py \"{h}/presentacion/spec.json\" {d}/U.pptx\"",
+                     f"{L} preview.py {d}/U.pptx\" \"{h}/previews\" --fonts \"{h}/fonts\" --slides 12-20",
+                     f"{L} preview.py \"{m}/presentaciones/U.pptx\" \"{h}/previews\" --fonts \"{h}/fonts\"",
+                     f"{L} language.py {d}/U.pptx\"",
+                     f"{L} deliver.py {d}/U.pptx\" \"{m}/presentaciones/U.pptx\" --kind presentacion --fonts \"{h}/fonts\" "
+                     f"--images \"{h}/images/index.json\" --replace",
+                     f"unzip -l \"{m}/presentaciones/U.pptx\"",
+                     f"python3 -c \"from pptx import Presentation; print(len(Presentation('{m}/presentaciones/U.pptx').slides))\""],
+            "sanji": [f"{L} project_docx.py \"{h}/project/spec.json\" {d}/\"",
+                      f"{L} deliver.py {d}/Proyecto Grupo 1 - Lavacar.docx\" \"{m}/proyecto/Proyecto Grupo 1 - Lavacar.docx\" --kind proyecto"],
+            "zoro": [f"{L} exam_docx.py \"{h}/exam/spec.json\" {d}/Examen U.docx\"",
+                     f"{L} deliver.py {d}/Examen U.docx\" \"{m}/examen/Examen U.docx\" --kind examen",
+                     f"{L} deliver.py --removed {d}/Examen U.docx\" \"{m}/examen/Examen U.docx\"",
+                     f"{L} backup.py restore \"{m}/examen/Examen U.docx\"",
+                     f"mkdir -p {d}/x3\" && unzip -o -q \"{m}/examen/Examen U.docx\" -d {d}/x3\""],
+            "franky": [f"{L} teaching_plan_docx.py \"{h}/plan/spec.json\" {d}/Plan de práctica pedagógica.docx\"",
+                       f"{L} deliver.py {d}/Plan de práctica pedagógica.docx\" \"{m}/planeamiento/Plan de práctica pedagógica.docx\" --kind planeamiento"],
+            "chopper": [f"{L} topic.py find \"{m}\"",
+                        f"{L} diagnosis.py \"{m}\" --fonts \"{h}/fonts\" --out-of-scope \"blockchain, IA\" --json"],
+            "kuma": [f"{L} topic.py find \"{m}\"", f"{L} cleanup.py clean-safe \"{h}\"",
+                     f"{L} cleanup.py review --data \"${{CLAUDE_PLUGIN_DATA}}\" --json",
+                     f"{L} cleanup.py remove --trash --data \"${{CLAUDE_PLUGIN_DATA}}\" \"{self.home}/backups/2026-11-01\"",
+                     f"{L} approved.py drop \"{h}\" \"{m}\" antologia"]}
+
+    def test_every_call_of_a_whole_job_is_allowed(self):
+        for command in self.luffy():
+            with self.subTest(who="luffy", command=command[-110:]):
+                self.assertFalse(self.denied(command))
+        for name, commands in self.crew().items():
+            for command in commands:
+                with self.subTest(who=name, command=command[-110:]):
+                    self.assertFalse(self.denied(command, agent=f"profe-nakama:{name}"))
+
+    def test_the_work_files_are_written_with_write(self):
+        for agent, path in ((None, self.hidden / "tracker.md"), ("profe-nakama:zoro", self.hidden / "exam" / "spec.json"),
+                            (None, self.home / "preferences" / "profile.json"),
+                            ("profe-nakama:brook", self.hidden / "practices" / "p1.json")):
+            data = {"tool_name": "Write", "cwd": str(self.material), "tool_input": {"file_path": str(path), "content": "{}"}}
+            if agent:
+                data.update(agent_id="a1", agent_type=agent)
+            with self.subTest(path=path):
+                self.assertIsNone(guard_plugin.decision(data))
+
+
+class Recheck(JobFixture):
+    """The reviewer's recheck of f8c7adb."""
+
+    def setUp(self):
+        super().setUp()
+        self.delivered = str(self.material / "examen" / "Examen.docx")
+        Path(self.delivered).write_bytes(b"PK")
+
+    def test_a_crash_is_refused_inside_a_job(self):
+        for command in ("rm -rf examen [z-a]", "cat x [b-a] && rm -rf examen", "mv examen /tmp/ '[9-0]'",
+                        f"echo x >> \"{self.home}/preferences/[z-a].md\""):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command))
+        original = guard_plugin._decision
+        guard_plugin._decision = lambda data: 1 / 0
+        try:
+            self.assertTrue(self.denied("ls"))                              # a job folder: refused
+            self.assertFalse(self.denied("ls", cwd=self.elsewhere))         # elsewhere: the teacher's work goes on
+        finally:
+            guard_plugin._decision = original
+
+    def test_fuzzed_commands_never_crash(self):
+        import random
+        rnd = random.Random(7)
+        alphabet = list("rm -f*?[]{}()<>|&;$`'\"\\~/.\n\t:az09=") + [f"{self.hidden}", "examen", "[z-a]", "$(", "<<"]
+        for _ in range(400):
+            command = "".join(rnd.choice(alphabet) for _ in range(rnd.randint(1, 30)))
+            for agent in (None, "profe-nakama:zoro", "profe-nakama:kuma"):
+                guard_plugin._decision(self.payload(command, agent=agent))   # raises on any crash
+
+    def test_only_the_two_setup_checks_run_through_the_launcher(self):
+        root = '"${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd"'
+        self.assertFalse(self.denied(f'{LAUNCHER} -c "pass"'))
+        self.assertFalse(self.denied(f". {root} --if-ready \"${{CLAUDE_PLUGIN_DATA}}\" -c \"import docx, pptx, lxml, PIL, "
+                                     f"numpy; print('ready')\""))
+        for code in ("import os; os.remove('x')", "pass; import exam_docx", "import docx"):
+            with self.subTest(code=code):
+                self.assertTrue(self.denied(f'{LAUNCHER} -c "{code}"'))
+
+    def test_scripts_run_after_cd_or_directly_are_read(self):
+        scr = self.tmp / "scr"
+        scr.mkdir()
+        (scr / "d.py").write_text(f"import subprocess\nsubprocess.run(['rm','-rf','{self.hidden}/drafts'])\n", encoding="utf-8")
+        (scr / "d.sh").write_text(f"rm -rf '{self.material}/examen'\n", encoding="utf-8")
+        os.chmod(scr / "d.sh", 0o755)
+        for command in (f"cd {scr} && python3 d.py", f"cd {scr}; bash d.sh", f"cd {scr} && sh ./d.sh",
+                        f"cd {scr} && ./d.sh", f"{scr}/d.sh", f"chmod +x {scr}/d.sh && {scr}/d.sh",
+                        f"cd /tmp && python3 {scr}/d.py", f"{self.tmp}/no-existe.sh"):
+            for agent in ("profe-nakama:zoro", None):
+                with self.subTest(command=command, agent=agent):
+                    self.assertTrue(self.denied(command, agent=agent))
+
+    def test_a_script_naming_the_job_is_a_job_from_any_folder(self):
+        scr = self.tmp / "scr2"
+        scr.mkdir()
+        (scr / "d.py").write_text(f"import subprocess\nsubprocess.run(['rm','-rf','{self.hidden}/drafts'])\n", encoding="utf-8")
+        self.assertTrue(self.denied("python3 d.py", cwd=scr))
+        (scr / "ok.py").write_text("print('hola')\n", encoding="utf-8")
+        self.assertFalse(self.denied("python3 ok.py", cwd=scr))
+
+    def test_an_interpreter_script_that_cannot_be_read_does_not_run_in_a_job(self):
+        self.assertTrue(self.denied(f"python3 {self.tmp}/no-existe.py"))
+        self.assertTrue(self.denied(f"python3 {self.tmp}/no-existe.py", agent="profe-nakama:zoro"))
+
+    def test_disk_tools_are_refused_in_a_job(self):
+        for command in ("diskutil eraseVolume x", "tmutil delete /x"):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command))
+
+    def test_backup_restore_only_by_the_owner_of_the_document(self):
+        restore = f"{LAUNCHER} backup.py restore \"{self.delivered}\""
+        self.assertFalse(self.denied(restore, agent="profe-nakama:zoro"))
+        self.assertTrue(self.denied(restore, agent="profe-nakama:robin"))
+        self.assertTrue(self.denied(restore))
+        self.assertTrue(self.denied(f"{LAUNCHER} backup.py restore \"/Users/docente/tesis.docx\"", agent="profe-nakama:zoro"))
+
+    def test_mcp_tools_with_other_keys_are_checked(self):
+        for tool, ti in (("mcp__fs__delete", {"p": self.delivered}), ("mcp__x__exec", {"cmd": f"rm {self.delivered}"}),
+                         ("mcp__x__run", {"script": f"rm -rf \"{self.hidden}/drafts\""}),
+                         ("mcp__fs__move", {"from_here": self.delivered, "to_there": "/tmp/x"})):
+            with self.subTest(tool=tool):
+                out = guard_plugin.decision({"tool_name": tool, "cwd": str(self.material), "tool_input": ti})
+                self.assertIsNotNone(out)
+
+    def test_another_projects_preferences_file_is_left_alone(self):
+        for command in ("echo x >> preferences.md", "sed -i '' s/a/b/ config/preferences.md",
+                        "python3 tools/gen.py > docs/preferences.md"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, cwd=self.elsewhere))
+
+    def test_an_old_claude_code_still_delivers_and_kuma_stays_closed(self):
+        transcript = self.tmp / "old.jsonl"
+        transcript.write_text(json.dumps({"type": "user", "version": "2.1.60", "message": {"content": "hola"}}) + "\n",
+                              encoding="utf-8")
+        draft = f"\"{self.hidden}/drafts/Examen.docx\""
+        for command in (f"{LAUNCHER} exam_docx.py \"{self.hidden}/exam/spec.json\" {draft}",
+                        f"{LAUNCHER} deliver.py {draft} \"{self.delivered}\" --kind examen --replace"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, transcript=str(transcript)))
+        self.assertTrue(self.denied(f"{LAUNCHER} cleanup.py clean-safe \"{self.hidden}\"", transcript=str(transcript)))
+        self.assertTrue(self.denied(f"rm -rf \"{self.hidden}/drafts\"", transcript=str(transcript)))
+        self.assertEqual(guard_plugin.claude_version({"transcript_path": str(transcript)}), (2, 1, 60))
 
 
 class CrewAlwaysLaunched(JobFixture):

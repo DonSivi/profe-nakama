@@ -218,6 +218,10 @@ def _code_of(args, cwd):
     return ""
 
 
+SETUP = "launcher-setup"
+SETUP_CODES = {"pass", "import docx, pptx, lxml, PIL, numpy; print('ready')"}
+
+
 def _launcher(seg):
     """(plugin script, its arguments) when a segment runs one of the plugin's own programs: the launcher
     («. <root>/scripts/launcher/pn.cmd <data> <x>.py …») or python3 on <root>/scripts/<x>.py; (None, []) otherwise."""
@@ -228,6 +232,11 @@ def _launcher(seg):
         for k, w in enumerate(rest):
             if w.endswith(".py") and "/" not in w:
                 return w, rest[k + 1:]
+        # luffy's first-use setup (SKILL.md, step 2): exactly these two checks of the launcher, nothing else (review
+        # recheck, blocker 2)
+        if "-c" in rest and rest.index("-c") + 1 < len(rest) and \
+                " ".join(rest[rest.index("-c") + 1].split()) in SETUP_CODES and len(rest) == rest.index("-c") + 2:
+            return SETUP, []
         return None, []
     if len(words) >= 2 and INTERPRETERS.match(os.path.basename(words[0])) and words[1].endswith(".py") and \
             os.path.dirname(os.path.abspath(words[1])) == str(ROOT / "scripts"):
@@ -265,7 +274,19 @@ def _mentions_preferences(tokens, cwd):
     """Whether the words name a preference file: written out (quotes, «+» and spaces dropped, so 'prefer'+'ences.md'
     counts too), or as a wildcard that matches it in a preference folder or in a folder held in a variable."""
     flat = re.sub(r"['\"+\s\\]", "", " ".join(tokens)).lower()
-    if PREFERENCES in flat:
+    homes = {re.sub(r"['\"+\s\\]", "", s).lower() for s in (str(home()), str(_real(home())), ".profe-nakama")}
+    if PREFERENCES in flat and any(h in flat for h in homes):
+        return True           # a preference file named with the plugin's folder (another project's file is not one)
+    here = Path(cwd or ".")
+    for seg in _segments(tokens):
+        if seg[0] == "cd" and len(seg) > 1:
+            here = Path(seg[1]) if os.path.isabs(seg[1]) else here / seg[1]
+            continue
+        for t in seg:
+            if PREFERENCES in re.sub(r"['\"+\s\\]", "", t).lower() and \
+                    preference_file(Path(t) if os.path.isabs(t) else here / os.path.basename(t)):
+                return True   # a plain «preferences.md» in a preference folder (after a `cd`)
+    if PREFERENCES in flat and _preference_dir(Path(cwd or ".")):
         return True
     here = Path(cwd or ".")
     for seg in _segments(tokens):
@@ -276,7 +297,11 @@ def _mentions_preferences(tokens, cwd):
             if not any(c in t for c in "*?["):
                 continue
             folder, pattern = os.path.split(t)
-            if not fnmatch.fnmatch(PREFERENCES, pattern.lower()):
+            try:
+                matches = fnmatch.fnmatch(PREFERENCES, pattern.lower())
+            except Exception:   # a malformed wildcard («[z-a]»): treated as one that may match (review recheck)
+                matches = True
+            if not matches:
                 continue
             if "$" in folder or "`" in folder or any(c in folder for c in "*?["):
                 return True
@@ -316,7 +341,7 @@ PREFERENCES_REASON = ("Las preferencias de la persona docente se guardan solo co
 KUMA = "profe-nakama:kuma"
 CREW = "profe-nakama:"
 UPDATE_NOTE = ("Si el que llama es un miembro de la tripulación y aun así ve este mensaje, Claude Code no está "
-               "informando quién llama (agent_id y agent_type): hay que actualizar Claude Code.")
+               "informando quién llama (agent_id y agent_type, desde la versión 2.1.69): hay que actualizar Claude Code.")
 
 
 def _is_crew(data):
@@ -339,7 +364,7 @@ def _cleanup_args_ok(seg):
                 not inside(a, _real(os.environ.get("CLAUDE_PLUGIN_DATA") or h)):
             return False
     return True
-DELETERS = {"rm", "rmdir", "unlink", "shred", "srm", "trash", "trash-put", "gvfs-trash"}
+DELETERS = {"rm", "rmdir", "unlink", "shred", "srm", "trash", "trash-put", "gvfs-trash", "diskutil", "tmutil", "newfs", "fdisk"}
 DELETE_CODE = re.compile(r"\bunlink\b|\brmtree\b|\bremovedirs\b|\bos\.remove\b|\bos\.rmdir\b|\.rmdir\s*\(|send2trash|"
                          r"\bto_trash\b|trashItemAtURL|removeItemAt(?:Path|URL)|\bfs\.(?:rm|rmSync|rmdir|rmdirSync)\b|"
                          r"FileUtils\.(?:rm|remove)|\bclean_safe\b|\bcleanup\.(?:remove|delete|sent)\b|"
@@ -396,7 +421,11 @@ def deletions(command, cwd):
             INTERPRETERS.match(_verb(_words(seg))[0] or "") or (_verb(_words(seg))[0] or "") in SHELLS
             for seg in _segments(tokens)):
         by_hand = True        # a heredoc fed to an interpreter: its body is the program
+    here = Path(cwd or ".")
     for seg in _segments(tokens):
+        if seg[0] == "cd" and len(seg) > 1:
+            here = Path(seg[1]) if os.path.isabs(seg[1]) else here / seg[1]
+            continue
         name, args = _launcher(seg)
         if name in ("cleanup.py", "trash.py"):
             if name == "trash.py" or (args and args[0] in CLEANUP_DELETES):
@@ -406,8 +435,15 @@ def deletions(command, cwd):
             continue          # another plugin program: building and delivering documents is never a deletion
         if any(t.endswith("cleanup.py") for t in seg) and any(a in CLEANUP_DELETES for a in seg):
             by_hand = True    # the cleanup program run some other way (a copy, another interpreter)
-        if _segment_deletes(seg, cwd):
+        if _segment_deletes(seg, str(here)):
             by_hand = True
+        raw = (_words(seg) or [""])[0]
+        base = os.path.basename(raw)
+        known = INTERPRETERS.match(base) or base in SHELLS | READ_ONLY | DELETERS | UNKNOWN_CODE | CREATE_ONLY
+        if "/" in raw and not known and not inside(Path(raw) if os.path.isabs(raw) else here / raw, ROOT):
+            text = _script_text(raw, str(here))   # a file run as the command (./d.sh): what it does (blocker 4)
+            if text and (RAW_DELETE.search(_unquoted(text)) or DELETE_CODE.search(text)):
+                by_hand = True
     return by_hand, cleanup
 
 
@@ -427,34 +463,33 @@ def _material_folder(folder):
     return _material_of(folder) is not None
 
 
-def _luffy_loaded(transcript):
-    """Whether the main conversation loaded luffy (a Skill call or the /profe-nakama:luffy command), read from the
-    transcript Claude Code writes; text the AI writes is stored as text, never as a Skill call, so it never counts."""
+AGENT_FIELDS_SINCE = (2, 1, 69)   # Claude Code changelog 2.1.69: «Added agent_id (for subagents) and agent_type … to
+                                  # hook events»
+
+
+def claude_version(data):
+    """The Claude Code version that writes this session's transcript (each entry carries «version»), read from its
+    last 64 KB; None when unknown."""
     try:
-        with open(transcript, encoding="utf-8", errors="ignore") as fh:
-            for line in fh:
-                if "profe-nakama:luffy" not in line:
-                    continue
-                try:
-                    entry = json.loads(line)
-                except ValueError:
-                    continue
-                content = (entry.get("message") or {}).get("content")
-                if entry.get("type") == "user" and isinstance(content, str) and \
-                        "<command-name>/profe-nakama:luffy</command-name>" in content:
-                    return True
-                for block in content if isinstance(content, list) else []:
-                    if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Skill" \
-                            and str((block.get("input") or {}).get("skill", "")).endswith("profe-nakama:luffy"):
-                        return True
-    except (OSError, TypeError):
-        pass
-    return False
+        with open(data.get("transcript_path") or "", "rb") as fh:
+            fh.seek(0, 2)
+            fh.seek(max(0, fh.tell() - 65536))
+            found = re.findall(rb'"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)"', fh.read())
+        return tuple(int(x) for x in found[-1]) if found else None
+    except (OSError, TypeError, ValueError):
+        return None
+
+
+def old_claude(data):
+    """A Claude Code too old to say which agent calls (no agent fields in hook input): the crew cannot be told apart
+    from the main conversation, so the crew rule degrades and delivery never stops; kuma's deletions stay refused."""
+    version = claude_version(data)
+    return version is not None and version < AGENT_FIELDS_SINCE and not data.get("agent_type")
 
 
 def in_job(data, command):
-    """Whether a call belongs to a profe-nakama job: a crew subagent, or the main conversation working in a material
-    folder or in the teacher's hidden folder, naming a path inside them, or with luffy loaded."""
+    """Whether a call belongs to a profe-nakama job: a crew subagent, or a call working in a material folder or in the
+    teacher's hidden folder, or naming a path inside them."""
     if _is_crew(data):
         return True
     cwd, h = data.get("cwd") or "", _real(home())
@@ -475,7 +510,22 @@ def in_job(data, command):
                     return True
         if seg[0] == "cd" and len(seg) > 1:
             here = Path(seg[1]) if os.path.isabs(seg[1]) else here / seg[1]
-    return bool(data.get("transcript_path")) and _luffy_loaded(data["transcript_path"])
+            continue
+        # a script the command runs (`python3 d.py`, `bash d.sh`, `./d.sh`): the paths it names count too
+        words = _words(seg)
+        verb, rest = _verb(words)
+        raw = (words or [""])[0]
+        text = ""
+        if verb and (verb in SHELLS or INTERPRETERS.match(verb)):
+            text = _code_of(rest, str(here))
+        elif "/" in raw:
+            text = _script_text(raw, str(here))
+        if text and ("/.profe-nakama" in text or str(_real(home())) in text or str(home()) in text or
+                     any(_kind(Path(p)) for p in re.findall(r"['\"](/[^'\"\n]{2,})['\"]", text)[:200])):
+            return True
+    # A session where luffy was loaded earlier does not make another project's work a job (recheck should-fix 6): the
+    # paths a command touches decide, never the session alone.
+    return False
 
 
 def deletion_refusal(data):
@@ -501,7 +551,7 @@ def deletion_refusal(data):
 # memory, the version notice, the catalog checks after a result, the approved copies, the deck fingerprints, the
 # failure notices, the preferences, the setup and the Unsplash key. Everything else that builds, checks, fixes or
 # delivers a document belongs to the crew member that owns it.
-LUFFY_RUNS = {"topic.py", "nakama.py", "job_context.py", "version_check.py", "versions.py", "diagnosis.py", "catalog.py",
+LUFFY_RUNS = {SETUP, "topic.py", "nakama.py", "job_context.py", "version_check.py", "versions.py", "diagnosis.py", "catalog.py",
               "approved.py", "fingerprints.py", "report_failure.py", "preferences.py", "preflight.py", "unsplash_key.py",
               "setup_environment.py", "cleanup.py", "stamp.py"}
 OWNERS = {"anthology_docx": "robin", "finish_anthology": "robin", "summary_docx": "clover",
@@ -550,7 +600,7 @@ def _crew_reason(name=None):
 
 def crew_refusal(data):
     """The refusal when the main conversation of a job builds, fixes or delivers a document itself, or None."""
-    if _is_crew(data):
+    if _is_crew(data) or old_claude(data):
         return None                # a crew subagent does its own work; any other agent counts as the main conversation
     tool_input = data.get("tool_input") or {}
     if "command" not in tool_input:
@@ -605,37 +655,60 @@ def _same(a, b):
     return " ".join(str(a or "").split()).casefold() == " ".join(str(b or "").split()).casefold()
 
 
-def _conversation(transcript):
-    """(answers, typed): the answers given with the question buttons, in order, as (question, label), and the
-    messages the teacher typed, read from the transcript Claude Code writes (nothing the AI writes lands there as an
-    answer or as a typed message)."""
-    answers, typed = [], []
+INJECTED = re.compile(r"<(system-reminder|task-notification|command-[\w-]+|local-command-[\w-]+|bash-[\w-]+|"
+                      r"user-prompt-submit-hook|[\w-]*hook[\w-]*)>.*?</\1>", re.S | re.I)
+
+
+@functools.lru_cache(maxsize=8)
+def _events(transcript, size, mtime):
+    """The conversation, in order: ("answer", question, label), ("typed", text) and ("save", tool_use_id) events, read
+    from the transcript Claude Code writes (cached by size and time: it is read again only when it grew)."""
+    out = []
     try:
         with open(transcript, encoding="utf-8", errors="ignore") as fh:
             for line in fh:
-                if '"type":"user"' not in line.replace(" ", ""):
+                compact = line.replace(" ", "")
+                is_user = '"type":"user"' in compact
+                if not is_user and "preferences.py" not in line:
                     continue
                 try:
                     e = json.loads(line)
                 except ValueError:
                     continue
-                if e.get("type") != "user" or e.get("isMeta") or e.get("isSidechain"):
+                if e.get("isSidechain"):
+                    continue
+                content = (e.get("message") or {}).get("content")
+                if e.get("type") == "assistant":
+                    for b in content if isinstance(content, list) else []:
+                        command = str(((b or {}).get("input") or {}).get("command") or "") if isinstance(b, dict) else ""
+                        if b.get("type") == "tool_use" and re.search(r"preferences\.py\W+(?:save|stop-asking)", command):
+                            out.append(("save", b.get("id")))
+                    continue
+                if e.get("type") != "user" or e.get("isMeta"):
                     continue
                 result = e.get("toolUseResult")
                 if isinstance(result, dict) and isinstance(result.get("answers"), dict):
-                    answers += list(result["answers"].items())
+                    out += [("answer", q, a) for q, a in result["answers"].items()]
                     continue
-                content = (e.get("message") or {}).get("content")
                 if isinstance(content, list):
                     if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
                         continue
                     content = " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-                if isinstance(content, str) and content and not content.lstrip().startswith(("<command-", "<local-command",
-                                                                                              "<task-notification")):
-                    typed.append(" ".join(content.split()).casefold())
+                if isinstance(content, str):
+                    text = " ".join(INJECTED.sub(" ", content).split())   # only what the teacher typed
+                    if text:
+                        out.append(("typed", text.casefold()))
     except (OSError, TypeError):
         pass
-    return answers, typed
+    return tuple(out)
+
+
+def _conversation(transcript):
+    try:
+        st = os.stat(transcript)
+    except (OSError, TypeError, ValueError):
+        return ()
+    return _events(transcript, st.st_size, st.st_mtime)
 
 
 def _options(args):
@@ -650,21 +723,29 @@ def _options(args):
 
 
 def consent_refusal(data, args):
-    """Why a preferences.py call is refused, or None: only the main conversation saves a preference, and only right
-    after the teacher answered the fixed preference question with that same option, with words the teacher typed."""
+    """Why a preferences.py call is refused, or None (review blocker 1 and recheck should-fix 5): only the main
+    conversation saves a preference; only with the most recent button answer, given to the fixed preference question
+    with that same option; once per answer; with words the teacher typed before that answer, as whole words, in a
+    message of their own (injected reminders and notices are not the teacher's words)."""
     if data.get("agent_id") or data.get("agent_type"):
         return "Solo luffy, en la conversación principal, guarda preferencias, después de preguntarle a la persona docente."
     opts = _options(args[1:])
-    answers, typed = _conversation(data.get("transcript_path") or "")
+    events = _conversation(data.get("transcript_path") or "")
+    answers = [k for k, e in enumerate(events) if e[0] == "answer"]
     if not answers:
         return "No hay una respuesta de la persona docente a la pregunta fija de preferencias."
-    question, label = answers[-1]
+    last = answers[-1]
+    _, question, label = events[last]
     if not _same(label, opts.get("--answer")):
         return "La última respuesta de la persona docente no es la que se pasó en --answer."
+    if any(e[0] == "save" and e[1] != data.get("tool_use_id") for e in events[last + 1:]):
+        return "Esa respuesta ya se usó para guardar una preferencia: una respuesta, una preferencia."
+    if any(e[0] == "typed" for e in events[last + 1:]):
+        return "La persona docente escribió algo después de responder: esa respuesta ya no vale para guardar."
     if args[:1] == ["stop-asking"]:
-        earlier = answers[-2] if len(answers) > 1 else ("", "")
+        earlier = events[answers[-2]] if len(answers) > 1 else ("", "", "")
         if not (_same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS)
-                and str(earlier[0]).startswith(STOP_QUESTION) and _same(earlier[1], STOP_ANSWER)):
+                and str(earlier[1]).startswith(STOP_QUESTION) and _same(earlier[2], STOP_ANSWER)):
             return "La persona docente no respondió las dos preguntas fijas de «No me pregunte más»."
         return None
     fixed = (str(question).startswith(CONTRADICTION_QUESTION) and any(_same(label, a) for a in CONTRADICTION_ANSWERS)) or \
@@ -672,18 +753,23 @@ def consent_refusal(data, args):
     if not fixed:
         return "La última pregunta respondida no es la pregunta fija de preferencias."
     words = " ".join(str(opts.get("--words") or "").split()).casefold()
-    if not words or not any(words in t for t in typed):
-        return "--words no son palabras que la persona docente escribió en esta conversación, tal cual."
+    pattern = re.compile(r"(?<!\w)" + re.escape(words) + r"(?!\w)") if words else None
+    typed = [e[1] for e in events[:last] if e[0] == "typed"]
+    if not pattern or not any(pattern.search(t) for t in typed):
+        return ("--words no son palabras enteras que la persona docente escribió, tal cual, antes de responder la "
+                "pregunta de preferencias.")
     return None
 
 
 def preferences_call_refusal(data, command):
-    for seg in _segments(_tokens(_plain(command))):
-        name, args = _launcher(seg)
-        if name == "preferences.py" and args[:1] in (["save"], ["stop-asking"]):
-            why = consent_refusal(data, args)
-            if why:
-                return _deny(why + " " + PREFERENCES_REASON)
+    calls = [(n, a) for n, a in (_launcher(seg) for seg in _segments(_tokens(_plain(command))))
+             if n == "preferences.py" and a[:1] in (["save"], ["stop-asking"])]
+    if len(calls) > 1:
+        return _deny("Una sola preferencia por orden, con su propia respuesta. " + PREFERENCES_REASON)
+    for _, args in calls:
+        why = consent_refusal(data, args)
+        if why:
+            return _deny(why + " " + PREFERENCES_REASON)
     return None
 
 
@@ -720,7 +806,7 @@ OBFUSCATED = re.compile(r"b64decode|base64|fromhex|unhexlify|codecs\.decode|rot1
 # the approved copies put back. Readers may be given a material path to read. Any other program (the generators)
 # writes only inside the hidden folder: a material path is accepted only as the input of an input option.
 MATERIAL_WRITERS = {"deliver.py", "topic.py", "nakama.py", "approved.py"}
-READERS = {"catalog.py", "versions.py", "diagnosis.py", "fingerprints.py", "report_failure.py", "preferences.py",
+READERS = {SETUP, "catalog.py", "versions.py", "diagnosis.py", "fingerprints.py", "report_failure.py", "preferences.py",
            "content_checks.py", "check_pages.py", "pptx_checks.py", "language.py", "docx_pages.py", "ownership.py",
            "job_context.py", "version_check.py", "preflight.py", "unsplash_key.py", "setup_environment.py",
            "proposal_checks.py", "specialty_share.py", "cleanup.py"}
@@ -746,22 +832,58 @@ def _protected_strings(data, command):
     return {s for s in out if len(s) > 3}
 
 
+def _pathlike(word, here):
+    """A word read as a path: absolute, with «/», «.» or «..», or naming a file or folder that exists in `here`. Plain
+    words (a learning outcome's text, a search, «1,2,3», «antologia») are not paths (review recheck, blocker 3)."""
+    if not word or word.startswith("-") or len(word) > 4096:
+        return False
+    if os.path.isabs(word) or "/" in word or word in (".", ".."):
+        return True
+    try:
+        return (here / word).exists()
+    except (OSError, ValueError):
+        return False
+
+
 def _paths_of(tokens, here):
     """Every path-like candidate in words, with «key=value» values, resolved from `here`."""
     out = []
     for t in tokens:
         for c in [t] + ([t.split("=", 1)[1]] if "=" in t else []):
-            if c and not c.startswith("-"):
+            if _pathlike(c, here):
                 out.append(Path(c) if os.path.isabs(c) else here / c)
     return out
+
+
+OWNER_FOLDERS = {"antología": "robin", "antologia": "robin", "resumen": "clover", "cuestionarios": "usopp",
+                 "practicas": "brook", "prácticas": "brook", "presentaciones": "nami", "proyecto": "sanji",
+                 "examen": "zoro", "planeamiento": "franky"}
+
+
+def _owner_restores(data, args, here):
+    """`backup.py restore <document>` from the crew member that owns that document (luffy workflow «vuelva a como
+    estaba»): one delivered document inside its own deliverable folder (review recheck, should-fix 2)."""
+    import unicodedata
+    paths = [a for a in args[1:] if not a.startswith("-")]
+    if not _is_crew(data) or len(paths) != 1:
+        return False
+    p = _real(Path(paths[0]) if os.path.isabs(paths[0]) else here / paths[0])
+    material = _material_of(p)
+    if not material or not p.is_file():
+        return False
+    folder = unicodedata.normalize("NFC", p.relative_to(material).parts[0]).lower()
+    return data.get("agent_type") == CREW + OWNER_FOLDERS.get(folder, "-")
 
 
 def _program_refusal(data, name, args, here):
     """A plugin program called with an output it may not write, or None."""
     if name == "approved.py" and args[:1] == ["drop"] and not _is_kuma(data):
         return "approved.py drop quita copias: lo hace solo kuma (luffy rule 11)."
+    if name == "backup.py" and args[:1] == ["restore"] and _owner_restores(data, args, here):
+        return None
     if name == "backup.py" and args[:1] != ["save"]:
-        return "backup.py solo guarda copias; restaurar un documento no es parte del trabajo."
+        return ("backup.py restore lo corre solo el miembro de la tripulación dueño de ese documento, con su ruta; "
+                "lo demás solo guarda copias.")
     if name == "deliver.py" and "--removed" not in args:
         positional = [a for k, a in enumerate(args) if not a.startswith("-") and
                       (k == 0 or args[k - 1] not in ("--kind", "--fonts", "--out-of-scope", "--images"))]
@@ -779,6 +901,8 @@ def _program_refusal(data, name, args, here):
     if name == "preview.py" and positional:
         positional = positional[1:]           # its first argument is the deck it looks at
     for k in positional:
+        if not _pathlike(args[k], here):
+            continue
         p = Path(args[k]) if os.path.isabs(args[k]) else here / args[k]
         if _kind(p) == "material":
             return (f"{name} escribe solo en la carpeta oculta del tema (sus borradores y carpetas de trabajo), nunca "
@@ -883,9 +1007,23 @@ def protected_refusal(data):
                 continue
             return _deny(reason)
         runs_code = verb in SHELLS or bool(INTERPRETERS.match(verb))
-        code = _code_of(rest, data.get("cwd")) if runs_code or verb in UNKNOWN_CODE else ""
+        code = _code_of(rest, str(here)) if runs_code or verb in UNKNOWN_CODE else ""
+        raw = next((w for w in words if os.path.basename(w) == verb), verb)
+        if "/" in raw and not runs_code and verb not in READ_ONLY and verb not in DELETERS and verb not in UNKNOWN_CODE \
+                and verb not in CREATE_ONLY and not inside(Path(raw) if os.path.isabs(raw) else here / raw, ROOT):
+            # a file run as the command (./d.sh, /abs/d.sh): its text is the program (review recheck, blocker 4)
+            code = _script_text(raw, str(here))
+            if not code:
+                return _deny(reason + " Un archivo que se ejecuta y no se puede leer no corre en un trabajo.")
+            runs_code = True
         if heredoc and (runs_code or verb in UNKNOWN_CODE):
             code += "\n" + plain
+        if runs_code and not code:
+            script = next((a for k, a in enumerate(rest) if not a.startswith("-") and
+                           not (k > 0 and rest[k - 1] in ("-c", "-e", "-E", "--eval", "-m", "-W", "-X"))), None)
+            if script and not any(a in ("-c", "-e", "-E", "--eval", "-m") for a in rest) and \
+                    not inside(Path(script) if os.path.isabs(script) else here / script, ROOT):
+                return _deny(reason + " Un archivo que se ejecuta y no se puede leer no corre en un trabajo.")
         if runs_code:
             # A program text is read: one that only reads (no way to write, move, delete or run anything) may name a
             # protected file; one that can write is refused when it names one, when it runs in a protected folder, or
@@ -905,7 +1043,7 @@ def protected_refusal(data):
                      or (WRITE_PRIMITIVE.search(code) and OBFUSCATED.search(code))):
             return _deny(reason)
         if _kind(here) and (verb in UNKNOWN_CODE or verb in SHELLS or verb in DELETERS or
-                            (not INTERPRETERS.match(verb) and any(not a.startswith("-") and not os.path.isabs(a)
+                            (not INTERPRETERS.match(verb) and any(_pathlike(a, here) and not os.path.isabs(a)
                                                                   for a in rest))):
             return _deny(reason)
     return None
@@ -940,12 +1078,23 @@ def _targets(tool_input):
     """The path-like values of any tool's input (Write, Edit, NotebookEdit, MCP file tools…)."""
     out = []
     for key, value in (tool_input or {}).items():
-        if not PATH_KEYS.search(str(key)):
-            continue
+        if CONTENT_KEYS.fullmatch(str(key)):
+            continue          # the text a tool writes or searches, not where it writes
         for v in value if isinstance(value, list) else [value]:
-            if isinstance(v, str) and v.strip() and ("/" in v or "\\" in v or v.startswith("~")):
+            if not isinstance(v, str) or not v.strip() or len(v) > 4096 or "\n" in v:
+                continue
+            # any key (MCP tools name them «p», «dest», «where»…): a value that is a path counts (recheck should-fix 3)
+            if PATH_KEYS.search(str(key)) and ("/" in v or "\\" in v or v.startswith("~")):
+                out.append(Path(v).expanduser())
+            elif os.path.isabs(v) or v.startswith("~/"):
                 out.append(Path(v).expanduser())
     return out
+
+
+CONTENT_KEYS = re.compile(r"content|old_string|new_string|new_source|edits|query|prompt|description|pattern|text|body|"
+                          r"message|title|questions|url|subagent_type|skill|args|code|cmd|script|shell|bash|sh|"
+                          r"commands?|run|exec", re.I)
+COMMAND_KEYS = re.compile(r"cmd|script|shell|bash|sh|commands?|run|exec|code", re.I)
 
 
 MARK_LINE = re.compile(r"^\s*(?:[-*]\s*)?\[(?:antolog[ií]a|resumen|cuestionario|pr[aá]ctica|proyecto|examen|"
@@ -1014,7 +1163,28 @@ PLUGIN_REASON = ("Los archivos de profe-nakama no se modifican desde un trabajo:
                  "workflow «Tools that fail».")
 
 
+CRASH_REASON = ("profe-nakama no pudo leer esta orden con certeza dentro de un trabajo: escribila de forma simple, sin "
+                "comodines raros ni rodeos.")
+
+
 def decision(data):
+    """The refusal for one tool call (hook input), or None. A call the guard cannot read (a crash) is refused whenever
+    it belongs to a job or names one (review recheck, blocker 1); elsewhere the teacher's work goes on."""
+    if not isinstance(data, dict):
+        return None
+    try:
+        return _decision(data)
+    except Exception:
+        try:
+            text = json.dumps(data, ensure_ascii=False, default=str)
+            job = _is_crew(data) or ".profe-nakama" in text or "Nakama" in text or \
+                bool(_kind(data.get("cwd") or ".")) or str(home()) in text
+        except Exception:
+            job = True
+        return _deny(CRASH_REASON) if job else None
+
+
+def _decision(data):
     """The refusal for one tool call (hook input), or None. Read-only tools are never looked at."""
     tool = str(data.get("tool_name") or "")
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
@@ -1035,6 +1205,11 @@ def decision(data):
             return None
         return (config_refusal(data, command) or deletion_refusal(data) or crew_refusal(data)
                 or protected_refusal(data))
+    for key, value in tool_input.items():   # an MCP tool that runs a shell command under another key
+        if COMMAND_KEYS.fullmatch(str(key)) and isinstance(value, str) and value.strip() and tool != "Write":
+            refused = _decision(dict(data, tool_input={"command": value}))
+            if refused:
+                return refused
     targets = _targets(tool_input)
     if any(inside(t, ROOT) for t in targets):
         return _deny(PLUGIN_REASON)
