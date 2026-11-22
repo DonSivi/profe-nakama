@@ -309,6 +309,17 @@ class ConsentFromTheTranscript(Fixture):
         self.assertIsNotNone(guard_plugin.decision({"tool_name": "Bash", "tool_input": {"command": command + " && " + command},
                                                     "cwd": str(self.material), "transcript_path": self.transcript(*ok)}))
 
+    def test_quotes_unicode_and_several_questions_in_one_call(self):
+        # review recheck of 3a4bfa8, should-fix 1
+        import unicodedata
+        words = "Use «comillas» y acentos: lección"
+        nfd = unicodedata.normalize("NFD", "Use “comillas” y acentos: lección")
+        several = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok",
+                                                                            "tool_use_id": "t"}]},
+                   "toolUseResult": {"answers": {QUESTION: preferences.ALL_MATERIALS, "¿Algo más?": "No"}}}
+        t = self.transcript(typed(nfd), several)
+        self.assertFalse(self.call(t, words=words))
+
     def test_the_transcript_cannot_be_forged(self):
         t = self.transcript(typed("hola"))
         for data in ({"tool_name": "Write", "tool_input": {"file_path": t, "content": "{}"}},

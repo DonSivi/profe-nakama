@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -431,9 +432,18 @@ class WholeJob(JobFixture):
                     "planeamiento/Plan de práctica pedagógica.docx"):
             (self.material / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.material / rel).write_bytes(b"PK")
-        for d in ("drafts", "images", "fonts", "previews", "presentacion", "exam", "practices", "plan", "project"):
+        for d in ("drafts", "images", "fonts", "previews", "presentacion", "presentation", "exam", "practices", "plan",
+                  "project"):
             (self.hidden / d).mkdir(exist_ok=True)
         (self.hidden / "book.md").write_text("x", encoding="utf-8")
+        # nami's deck script (engine.md «The job's deck script»): design, content and builders, built into drafts/
+        work = self.hidden / "presentation"
+        (work / "diseno.py").write_text("import pptx_engine\npptx_engine.use_design(fonts_dir='fonts')\n", encoding="utf-8")
+        (work / "contenido.py").write_text("SLIDES = [{'key': 'portada', 'tipo': 'portada'}]\n", encoding="utf-8")
+        (work / "diapositivas.py").write_text("def portada(sl, c):\n    sl.title(c['titulo'])\n", encoding="utf-8")
+        (work / "deck.py").write_text("import presentation_pptx, diseno, contenido, diapositivas\n"
+                                      f"presentation_pptx.build('{self.hidden}/drafts/U.pptx', contenido.SLIDES, "
+                                      "diapositivas)\n", encoding="utf-8")
 
     def luffy(self):
         m, h, H = f"\"{self.material}\"", f"\"{self.hidden}\"", self.home
@@ -452,6 +462,7 @@ class WholeJob(JobFixture):
                 f"{LAUNCHER} report_failure.py notice examen \"texto propio: una situación\"",
                 f"{LAUNCHER} stamp.py --read \"{self.material}/examen/Examen U.docx\"",
                 f"{LAUNCHER} cleanup.py review --data {data} --json", f"{LAUNCHER} nakama.py save {m}",
+                f"{LAUNCHER} job_context.py", f"{LAUNCHER} version_check.py {data}",
                 "claude plugin install profe-nakama@profe-nakama", "ls -la", f"cat \"{self.hidden}/tracker.md\""]
 
     def crew(self):
@@ -461,6 +472,7 @@ class WholeJob(JobFixture):
                       f"{L} finish_anthology.py {d}/Antología U.docx\" --move \"{h}/deny.txt\" --delivered \"{m}/antología/Antología U.docx\"",
                       f"{L} stamp.py {d}/Antología U.docx\" antologia", f"{L} language.py {d}/Antología U.docx\"",
                       f"{L} language.py --check {d}/Antología U.docx\"",
+                      f"{L} content_checks.py {d}/Antología U.docx\"", f"{L} docx_pages.py {d}/Antología U.docx\"",
                       f"{L} deliver.py {d}/Antología U.docx\" \"{m}/antología/Antología U.docx\" --kind antologia",
                       f"{L} deliver.py {d}/Antología U.docx\" \"{m}/antología/Antología U.docx\" --kind antologia --replace"],
             "clover": [f"{L} summary_docx.py --changes \"{h}/book.md\" \"{h}/summary.json\"",
@@ -478,6 +490,7 @@ class WholeJob(JobFixture):
                      f"{L} free_images.py unsplash-search \"lavado de autos\"", f"{L} pptx_icons.py sets",
                      f"{L} pptx_icons.py find tabler outline auto", f"{L} unsplash_key.py prepare",
                      f"{L} presentation_pptx.py \"{h}/presentacion/spec.json\" {d}/U.pptx\"",
+                     f"{L} \"{h}/presentation/deck.py\"", f"{L} pptx_checks.py {d}/U.pptx\" --fonts \"{h}/fonts\"",
                      f"{L} preview.py {d}/U.pptx\" \"{h}/previews\" --fonts \"{h}/fonts\" --slides 12-20",
                      f"{L} preview.py \"{m}/presentaciones/U.pptx\" \"{h}/previews\" --fonts \"{h}/fonts\"",
                      f"{L} language.py {d}/U.pptx\"",
@@ -509,6 +522,21 @@ class WholeJob(JobFixture):
             for command in commands:
                 with self.subTest(who=name, command=command[-110:]):
                     self.assertFalse(self.denied(command, agent=f"profe-nakama:{name}"))
+
+    def consented(self):
+        """luffy's preference save, right after the teacher's fixed answer (needs the conversation, so apart)."""
+        return (f"{LAUNCHER} preferences.py save --answer \"Sí, para este y futuros materiales de profe-nakama\" "
+                f"--document examen --words \"sin indicaciones\" --material \"{self.material}\"")
+
+    def test_luffy_saves_a_preference_after_the_teachers_answer(self):
+        q = "Lo que pide es distinto de lo que indica una regla de profe-nakama: x. ¿Lo desea?"
+        t = self.tmp / "luffy.jsonl"
+        t.write_text(json.dumps({"type": "user", "message": {"content": "quiero el examen sin indicaciones"}}) + "\n" +
+                     json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t",
+                                                                          "content": "ok"}]},
+                                 "toolUseResult": {"answers": {q: "Sí, para este y futuros materiales de profe-nakama"}}})
+                     + "\n", encoding="utf-8")
+        self.assertFalse(self.denied(self.consented(), transcript=str(t)))
 
     def test_the_work_files_are_written_with_write(self):
         for agent, path in ((None, self.hidden / "tracker.md"), ("profe-nakama:zoro", self.hidden / "exam" / "spec.json"),
@@ -623,6 +651,103 @@ class Recheck(JobFixture):
         self.assertTrue(self.denied(f"{LAUNCHER} cleanup.py clean-safe \"{self.hidden}\"", transcript=str(transcript)))
         self.assertTrue(self.denied(f"rm -rf \"{self.hidden}/drafts\"", transcript=str(transcript)))
         self.assertEqual(guard_plugin.claude_version({"transcript_path": str(transcript)}), (2, 1, 60))
+
+
+RULES_DIR = guard_plugin.ROOT
+
+
+class Recheck3(JobFixture):
+    """The reviewer's recheck of 3a4bfa8."""
+
+    def setUp(self):
+        super().setUp()
+        self.delivered = str(self.material / "examen" / "Examen.docx")
+        Path(self.delivered).write_bytes(b"PK")
+        (self.hidden / "presentation").mkdir()
+        (self.hidden / "drafts").mkdir()
+
+    def deck(self, body):
+        path = self.hidden / "presentation" / "deck.py"
+        path.write_text("import pptx_engine\nimport diseno, contenido, diapositivas\n" + body, encoding="utf-8")
+        return f"{LAUNCHER} \"{path}\""
+
+    def test_nami_builds_its_deck_with_its_own_script(self):
+        ok = self.deck(f"pptx_engine.build(contenido.SLIDES, '{self.hidden}/drafts/U.pptx')\n")
+        self.assertFalse(self.denied(ok, agent="profe-nakama:nami"))
+        self.assertTrue(self.denied(ok))                                     # luffy never builds
+        bad = self.deck(f"d = pptx_engine.build(contenido.SLIDES)\nd.save('{self.material}/presentaciones/U.pptx')\n")
+        self.assertTrue(self.denied(bad, agent="profe-nakama:nami"))
+        gone = self.deck(f"import shutil\nshutil.rmtree('{self.hidden}/drafts')\n")
+        self.assertTrue(self.denied(gone, agent="profe-nakama:nami"))
+        elsewhere = self.tmp / "deck.py"
+        elsewhere.write_text("print(1)\n", encoding="utf-8")
+        self.assertTrue(self.denied(f"{LAUNCHER} \"{elsewhere}\"", agent="profe-nakama:nami"))
+
+    def test_a_bare_name_is_a_plugin_program_only_when_the_plugin_has_it(self):
+        d = self.tmp / "dir"
+        d.mkdir()
+        (d / "limpiar.py").write_text(f"import shutil\nshutil.rmtree('{self.material}')\n", encoding="utf-8")
+        for command in (f"cd \"{d}\" && {LAUNCHER} limpiar.py", f"{LAUNCHER} limpiar.py"):
+            for agent, cwd in (("profe-nakama:zoro", d), (None, d), ("profe-nakama:zoro", self.material)):
+                with self.subTest(command=command, agent=agent, cwd=cwd):
+                    self.assertTrue(self.denied(command, agent=agent, cwd=cwd))
+
+    def test_code_from_pipes_modules_imports_and_sources_is_read(self):
+        d = self.tmp / "mods"
+        d.mkdir()
+        bad = f"import shutil\nshutil.rmtree('{self.hidden}/drafts')\n"
+        for name in ("z.py", "limpia.py", "u.py"):
+            (d / name).write_text(bad, encoding="utf-8")
+        (d / "z.sh").write_text(f"rm -rf '{self.material}/examen'\n", encoding="utf-8")
+        for command in (f"cat {d}/z.py | python3", f"cat {d}/z.sh | bash", f"cd {d} && python3 -m limpia",
+                        f"cd {d} && python3 -c 'import limpia'", f"python3 -c \"import runpy; runpy.run_path('{d}/u.py')\"",
+                        f"python3 -c \"exec(open('{d}/u.py').read())\"", f"source {d}/z.sh", f"python3 < {d}/z.py",
+                        f"bash < {d}/z.sh"):
+            for agent in ("profe-nakama:zoro", None):
+                with self.subTest(command=command, agent=agent):
+                    self.assertTrue(self.denied(command, agent=agent))
+        self.assertFalse(self.denied(f"python3 -m json.tool \"{self.hidden}/exam/spec.json\"", agent="profe-nakama:zoro"))
+
+    def test_mcp_inputs_are_read_whole(self):
+        mat_file = self.delivered
+        for tool, ti in (("mcp__fs__op", {"args": {"target": {"path": mat_file}}}),
+                         ("mcp__x__exec", {"argv": ["rm", "-rf", str(self.hidden)]}),
+                         ("mcp__fs__write", {"uri": "file://" + mat_file.replace(" ", "%20")}),
+                         ("mcp__fs__write_file", {"path": "examen/Examen.docx", "content": ""}),
+                         ("mcp__fs__get_and_delete", {"path": mat_file}),
+                         ("mcp__fs__read_file", {"path": mat_file, "delete": True}),
+                         ("mcp__fs__list_and_remove", {"items": [{"path": mat_file}]})):
+            with self.subTest(tool=tool, ti=ti):
+                out = guard_plugin.decision({"tool_name": tool, "cwd": str(self.material), "tool_input": ti})
+                self.assertIsNotNone(out)
+        self.assertIsNone(guard_plugin.decision({"tool_name": "mcp__fs__read_file", "cwd": str(self.material),
+                                                 "tool_input": {"path": mat_file}}))
+
+    def test_deleting_or_moving_a_folder_that_holds_the_job_is_refused(self):
+        parent = self.material.parent
+        for command in (f"rm -rf \"{parent}\"", f"cd \"{parent}\" && rm -rf *", f"find \"{parent}\" -delete",
+                        f"mv \"{parent}\" /tmp/", f"rm -rf \"{self.home.parent}\"", f"rm -rf \"{self.tmp}\"",
+                        f"python3 -c \"import shutil; shutil.rmtree('{parent}')\""):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, cwd=self.elsewhere))
+        self.assertFalse(self.denied(f"rm -rf \"{self.elsewhere}/build\"", cwd=self.elsewhere))
+
+    def test_every_command_a_rule_names_is_in_the_whole_job(self):
+        names = set()
+        for f in list((RULES_DIR / "skills").rglob("*.md")) + list((RULES_DIR / "agents").glob("*.md")):
+            names |= set(re.findall(r"\b([a-z_]+\.py)\b", f.read_text(encoding="utf-8")))
+        job = WholeJob("test_every_call_of_a_whole_job_is_allowed")
+        job.tmp, job.home, job.material, job.hidden = self.tmp, self.home, self.material, self.hidden
+        text = "\n".join(job.luffy() + [job.consented()] + [c for cs in job.crew().values() for c in cs])
+        missing = sorted(n for n in names - LIBRARIES if n not in text)
+        self.assertEqual(missing, [], "commands named in the rules but missing from WholeJob")
+
+
+# Names the rules mention that are not commands: modules the generators and the deck script import, the hooks' own
+# programs (Claude Code runs them, never a crew member), and the «<script>.py» placeholder.
+LIBRARIES = {"header.py", "header_logos.py", "word_spacing.py", "word_components.py", "word_figures.py", "word_catalog.py",
+             "word_blocks.py", "ownership.py", "pptx_engine.py", "pptx_merge.py", "script.py", "diseno.py",
+             "contenido.py", "diapositivas.py"}
 
 
 class CrewAlwaysLaunched(JobFixture):

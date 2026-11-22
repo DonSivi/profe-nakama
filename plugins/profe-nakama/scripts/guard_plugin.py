@@ -207,18 +207,51 @@ def _script_text(path, cwd):
 
 
 def _code_of(args, cwd):
-    """The program text an interpreter or a shell runs: its -c/-e argument, or the script file it is given (heredoc
-    bodies are already part of the command's words)."""
+    """The program text an interpreter or a shell runs: its -c/-e argument, the local module of -m, or the script file
+    it is given (heredoc bodies are already part of the command's words), with the local files it loads."""
     for k, a in enumerate(args):
         if a in ("-c", "-e", "-E", "--eval", "-p", "-pi", "-ne", "-pe") and k + 1 < len(args):
-            return args[k + 1]
+            return _expand_code(args[k + 1], cwd)
+        if a == "-m" and k + 1 < len(args):
+            return _expand_code(_module_text(args[k + 1], cwd), cwd)
     for a in args:
         if not a.startswith("-"):
-            return _script_text(a, cwd)
+            return _expand_code(_script_text(a, cwd), cwd)
     return ""
 
 
+def _module_text(name, cwd):
+    """The text of a local module (`-m name`, `import name`): name.py or the package's __main__/__init__ in the
+    working folder; '' for a module that is not local (the standard library, an installed package)."""
+    base = Path(cwd or ".") / name.replace(".", "/")
+    for f in (base.with_suffix(".py"), base / "__main__.py", base / "__init__.py"):
+        text = _script_text(str(f), cwd)
+        if text:
+            return text
+    return ""
+
+
+def _expand_code(code, cwd, depth=0):
+    """A program text with the local files it loads appended: local imports, runpy.run_path(...), exec(open(...))
+    (recheck, blocker 2), so what they do is checked too."""
+    if not code or depth > 2:
+        return code or ""
+    extra = []
+    for names in re.findall(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.,\s]+))", code, re.M):
+        for name in re.split(r"[,\s]+", names[0] or names[1]):
+            if name and not (ROOT / "scripts" / (name + ".py")).is_file():
+                extra.append(_module_text(name, cwd))
+    for path in re.findall(r"(?:run_path|run_module|open|exec_module|spec_from_file_location)\(\s*[^'\"()]*['\"]([^'\"]+)['\"]",
+                           code):
+        if path.endswith((".py", ".sh")) or "exec" in code:
+            extra.append(_script_text(path, cwd))
+    extra = [e for e in extra if e]
+    return code + ("\n" + "\n".join(_expand_code(e, cwd, depth + 1) for e in extra) if extra else "")
+
+
 SETUP = "launcher-setup"
+LOCAL = "launcher-local-script"     # a script of the job (or of anywhere) run through the launcher
+WORK_AREAS = {"presentation", "presentacion", "drafts"}   # where a crew member keeps the scripts it runs (nami engine.md)
 SETUP_CODES = {"pass", "import docx, pptx, lxml, PIL, numpy; print('ready')"}
 
 
@@ -230,8 +263,12 @@ def _launcher(seg):
             os.path.abspath(words[1]) == str(ROOT / "scripts" / "launcher" / "pn.cmd"):
         rest = words[2:]
         for k, w in enumerate(rest):
-            if w.endswith(".py") and "/" not in w:
-                return w, rest[k + 1:]
+            if w.endswith(".py"):
+                # A bare name is a plugin program only when the plugin has it; otherwise the launcher runs a file of
+                # the working folder (launcher/run.py), so it is a local script like any other (recheck, blocker 2).
+                if "/" not in w and (ROOT / "scripts" / w).is_file():
+                    return w, rest[k + 1:]
+                return LOCAL, rest[k:]
         # luffy's first-use setup (SKILL.md, step 2): exactly these two checks of the launcher, nothing else (review
         # recheck, blocker 2)
         if "-c" in rest and rest.index("-c") + 1 < len(rest) and \
@@ -242,6 +279,17 @@ def _launcher(seg):
             os.path.dirname(os.path.abspath(words[1])) == str(ROOT / "scripts"):
         return os.path.basename(words[1]), words[2:]
     return None, []
+
+
+def _local_path(args, here):
+    script = args[0] if args else ""
+    return _real(Path(script) if os.path.isabs(script) else Path(here) / script)
+
+
+def _local_text(args, here):
+    """The text of a local script run through the launcher, with the local files it loads (from its own folder)."""
+    path = _local_path(args, here)
+    return _expand_code(_script_text(str(path), str(path.parent)), str(path.parent))
 
 
 def _deny(reason):
@@ -431,6 +479,11 @@ def deletions(command, cwd):
             if name == "trash.py" or (args and args[0] in CLEANUP_DELETES):
                 cleanup.append(seg)
             continue
+        if name == LOCAL:
+            text = _local_text(args, here)
+            if RAW_DELETE.search(_unquoted(text)) or DELETE_CODE.search(text):
+                by_hand = True    # a script run through the launcher that deletes
+            continue
         if name:
             continue          # another plugin program: building and delivering documents is never a deletion
         if any(t.endswith("cleanup.py") for t in seg) and any(a in CLEANUP_DELETES for a in seg):
@@ -516,7 +569,10 @@ def in_job(data, command):
         verb, rest = _verb(words)
         raw = (words or [""])[0]
         text = ""
-        if verb and (verb in SHELLS or INTERPRETERS.match(verb)):
+        name, args = _launcher(seg)
+        if name == LOCAL:
+            text = _local_text(args, here)
+        elif verb and (verb in SHELLS or INTERPRETERS.match(verb)):
             text = _code_of(rest, str(here))
         elif "/" in raw:
             text = _script_text(raw, str(here))
@@ -651,8 +707,18 @@ SCOPE_ANSWERS = ("Solo para el material de esta carpeta", "Para este y futuros m
 STOP_ANSWER = "Sí, seguir sin preguntar"
 
 
+QUOTES = str.maketrans({c: '"' for c in "“”«»„‟″〝〞＂"} | {c: "'" for c in "‘’‚‛′＇`´"})
+
+
+def _norm(text):
+    """Comparison form (recheck of 3a4bfa8, should-fix 1): Unicode NFC, every kind of quote mark as a plain one,
+    spacing collapsed, case folded."""
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFC", str(text or "")).translate(QUOTES).split()).casefold()
+
+
 def _same(a, b):
-    return " ".join(str(a or "").split()).casefold() == " ".join(str(b or "").split()).casefold()
+    return _norm(a) == _norm(b)
 
 
 INJECTED = re.compile(r"<(system-reminder|task-notification|command-[\w-]+|local-command-[\w-]+|bash-[\w-]+|"
@@ -688,7 +754,9 @@ def _events(transcript, size, mtime):
                     continue
                 result = e.get("toolUseResult")
                 if isinstance(result, dict) and isinstance(result.get("answers"), dict):
-                    out += [("answer", q, a) for q, a in result["answers"].items()]
+                    calls = sum(1 for e in out if e[0] == "call")
+                    out.append(("call", calls))
+                    out += [("answer", q, a, calls) for q, a in result["answers"].items()]
                     continue
                 if isinstance(content, list):
                     if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
@@ -697,7 +765,7 @@ def _events(transcript, size, mtime):
                 if isinstance(content, str):
                     text = " ".join(INJECTED.sub(" ", content).split())   # only what the teacher typed
                     if text:
-                        out.append(("typed", text.casefold()))
+                        out.append(("typed", _norm(text)))
     except (OSError, TypeError):
         pass
     return tuple(out)
@@ -734,8 +802,13 @@ def consent_refusal(data, args):
     answers = [k for k, e in enumerate(events) if e[0] == "answer"]
     if not answers:
         return "No hay una respuesta de la persona docente a la pregunta fija de preferencias."
-    last = answers[-1]
-    _, question, label = events[last]
+    # the last AskUserQuestion call may hold several questions: the fixed one is found among all its answers
+    last_call = events[answers[-1]][3]
+    in_call = [k for k in answers if events[k][3] == last_call]
+    fixed_q = lambda q: str(_norm(q)).startswith(_norm(CONTRADICTION_QUESTION)) or _same(q, SCOPE_QUESTION)
+    last = next((k for k in in_call if fixed_q(events[k][1])), in_call[-1])
+    _, question, label, _ = events[last]
+    last = in_call[-1]
     if not _same(label, opts.get("--answer")):
         return "La última respuesta de la persona docente no es la que se pasó en --answer."
     if any(e[0] == "save" and e[1] != data.get("tool_use_id") for e in events[last + 1:]):
@@ -743,16 +816,18 @@ def consent_refusal(data, args):
     if any(e[0] == "typed" for e in events[last + 1:]):
         return "La persona docente escribió algo después de responder: esa respuesta ya no vale para guardar."
     if args[:1] == ["stop-asking"]:
-        earlier = events[answers[-2]] if len(answers) > 1 else ("", "", "")
+        before = [k for k in answers if events[k][3] < last_call]
+        earlier = events[before[-1]] if before else ("", "", "", 0)
         if not (_same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS)
-                and str(earlier[1]).startswith(STOP_QUESTION) and _same(earlier[2], STOP_ANSWER)):
+                and _norm(earlier[1]).startswith(_norm(STOP_QUESTION)) and _same(earlier[2], STOP_ANSWER)):
             return "La persona docente no respondió las dos preguntas fijas de «No me pregunte más»."
         return None
-    fixed = (str(question).startswith(CONTRADICTION_QUESTION) and any(_same(label, a) for a in CONTRADICTION_ANSWERS)) or \
+    fixed = (_norm(question).startswith(_norm(CONTRADICTION_QUESTION)) and
+             any(_same(label, a) for a in CONTRADICTION_ANSWERS)) or \
         (_same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS))
     if not fixed:
         return "La última pregunta respondida no es la pregunta fija de preferencias."
-    words = " ".join(str(opts.get("--words") or "").split()).casefold()
+    words = _norm(opts.get("--words"))
     pattern = re.compile(r"(?<!\w)" + re.escape(words) + r"(?!\w)") if words else None
     typed = [e[1] for e in events[:last] if e[0] == "typed"]
     if not pattern or not any(pattern.search(t) for t in typed):
@@ -800,6 +875,8 @@ WRITE_PRIMITIVE = re.compile(r"open\([^,()]*,\s*(?!['\"]r[bt]?['\"]\s*\))|\.writ
                              r"\bfs\.|FileUtils|File\.(?:write|delete|open|new)|IO\.write|tofile|to_csv|to_excel|"
                              r"print\s*>|do shell script|getattr\(|__import__|import_module|Sync\(|\.rm\(|delete|"
                              r"erase|removeItem|trash", re.I)
+SHELL_WRITE = re.compile(r"(?:^|[\s;&|(`])(?:rm|rmdir|mv|cp|tee|dd|truncate|ln|install|ditto|unlink|shred|touch|mkdir|"
+                         r"chmod|rsync|tar|zip)\s|>|sed\s+-i|perl\s+-p?i|-delete")
 OBFUSCATED = re.compile(r"b64decode|base64|fromhex|unhexlify|codecs\.decode|rot13|\bchr\(|\\x[0-9a-f]{2}|\\u[0-9a-f]{4}",
                         re.I)
 # Plugin programs that may write inside a material folder (their own job): delivery, the job's folders and memory, and
@@ -873,6 +950,31 @@ def _owner_restores(data, args, here):
         return False
     folder = unicodedata.normalize("NFC", p.relative_to(material).parts[0]).lower()
     return data.get("agent_type") == CREW + OWNER_FOLDERS.get(folder, "-")
+
+
+def _local_refusal(data, args, here):
+    """Through the launcher, only a crew member's own work script runs besides the plugin's programs: a script in a
+    work area of the topic's hidden folder (nami's deck script, engine.md), whose protected writes all stay inside the
+    hidden folder: it never deletes, never names Claude's configuration or a preference file, and never writes a
+    material folder (recheck, blockers 1 and 2)."""
+    path = _local_path(args, here)
+    topics = _real(home()) / "topics"
+    in_work_area = inside(path, topics) and len(path.relative_to(topics).parts) >= 3 and \
+        path.relative_to(topics).parts[1] in WORK_AREAS
+    if not (_is_crew(data) and in_work_area):
+        return ("Por el lanzador corren solo los programas del plugin y el guion de trabajo de un miembro de la "
+                "tripulación, dentro de la carpeta oculta del tema (presentation/ o drafts/).")
+    text = _local_text(args, here)
+    if not text:
+        return "El guion de trabajo no se puede leer: no corre."
+    if DELETE_CODE.search(text) or RAW_DELETE.search(_unquoted(text)) or CONFIG.search(text) or \
+            PREFERENCES in text.lower():
+        return "El guion de trabajo no borra nada, no toca la configuración de Claude ni las preferencias."
+    for line in text.splitlines():
+        for p in re.findall(r"['\"](/[^'\"\n]{2,})['\"]", line):
+            if _kind(Path(p)) == "material" and WRITE_PRIMITIVE.search(line):
+                return "El guion de trabajo nunca escribe en la carpeta del material: entrega con deliver.py."
+    return None
 
 
 def _program_refusal(data, name, args, here):
@@ -952,16 +1054,24 @@ def protected_refusal(data):
     reason = ("En un trabajo de profe-nakama la carpeta del material y la carpeta oculta del tema se cambian solo con los "
               "programas del plugin (los generadores escriben sus borradores, deliver.py entrega, kuma limpia): ninguna "
               "orden de la terminal escribe, vacía, mueve ni borra nada ahí. Para los archivos de trabajo, usá Write.")
-    segments = _segments(_tokens(plain))
+    tokens = _tokens(plain)
+    segments = _segments(tokens)
     heredoc = "<<" in plain
-    for seg in segments:
+    piped, k = set(), 0                       # the segments that read what a pipe sends them
+    for i, t in enumerate(tokens):
+        if t in OPERATORS:
+            if t in ("|", "|&"):
+                piped.add(k + 1)
+            if i > 0 and tokens[i - 1] not in OPERATORS:
+                k += 1
+    for seg_index, seg in enumerate(segments):
         if seg[0] == "cd":
             target = seg[1] if len(seg) > 1 else str(Path.home())
             here = Path(target) if os.path.isabs(target) else here / target
             continue
         name, args = _launcher(seg)
         if name:
-            why = _program_refusal(data, name, args, here)
+            why = _local_refusal(data, args, here) if name == LOCAL else _program_refusal(data, name, args, here)
             if why:
                 return _deny(why)
             continue
@@ -1018,6 +1128,16 @@ def protected_refusal(data):
             runs_code = True
         if heredoc and (runs_code or verb in UNKNOWN_CODE):
             code += "\n" + plain
+        stdin = [seg[k + 1] for k, t in enumerate(seg[:-1]) if t == "<"]
+        if (runs_code or verb in ("source", ".")) and stdin:
+            code += "\n" + _expand_code(_script_text(stdin[0], str(here)), str(here))   # `python3 < z.py`
+        if runs_code and not code and not heredoc and seg_index in piped and \
+                not any(a in ("-c", "-e", "-E", "--eval", "-m") for a in rest) and \
+                not any(not a.startswith("-") for a in rest):
+            return _deny(reason + " Un programa que llega por una tubería (`… | python3`, `… | bash`) no se puede "
+                                  "leer: no corre en un trabajo.")
+        if verb in ("source", ".") and not code:
+            return _deny(reason + " Un guion que se carga y no se puede leer no corre en un trabajo.")
         if runs_code and not code:
             script = next((a for k, a in enumerate(rest) if not a.startswith("-") and
                            not (k > 0 and rest[k - 1] in ("-c", "-e", "-E", "--eval", "-m", "-W", "-X"))), None)
@@ -1028,7 +1148,8 @@ def protected_refusal(data):
             # A program text is read: one that only reads (no way to write, move, delete or run anything) may name a
             # protected file; one that can write is refused when it names one, when it runs in a protected folder, or
             # when it hides what it touches.
-            writes = WRITE_PRIMITIVE.search(code) or WRITE_PRIMITIVE.search(" ".join(rest))
+            writes = WRITE_PRIMITIVE.search(code) or WRITE_PRIMITIVE.search(" ".join(rest)) or \
+                (verb in SHELLS and SHELL_WRITE.search(code))
             if writes and (flat_names(code + " " + " ".join(rest)) or _kind(here) or OBFUSCATED.search(code)):
                 return _deny(reason)
             pathish = [a for k, a in enumerate(rest) if not re.search(r"\s", a) and not
@@ -1046,6 +1167,96 @@ def protected_refusal(data):
                             (not INTERPRETERS.match(verb) and any(_pathlike(a, here) and not os.path.isabs(a)
                                                                   for a in rest))):
             return _deny(reason)
+    return None
+
+
+def protected_roots(cwd=None):
+    """The folders a deletion or a move may never take with it: the teacher's hidden folder and every material folder
+    this computer knows (the topics' records, «Nakama.txt» above the working folder)."""
+    roots = {_real(home())}
+    try:
+        for record in (_real(home()) / "topics").glob("*/topic.json"):
+            try:
+                folder = json.loads(record.read_text(encoding="utf-8")).get("folder")
+            except (ValueError, OSError):
+                continue
+            if folder:
+                roots.add(_real(folder))
+    except OSError:
+        pass
+    m = _material_of(cwd or ".")
+    if m:
+        roots.add(m)
+    return roots
+
+
+def _job_below(folder, depth=4, budget=3000):
+    """Whether a material folder («Nakama.txt») lies below a folder, looking a few levels down within a bounded number
+    of entries, for a material this computer has no record of."""
+    stack = [(folder, 0)]
+    while stack and budget > 0:
+        current, level = stack.pop()
+        try:
+            entries = list(os.scandir(current))
+        except OSError:
+            continue
+        budget -= len(entries)
+        for e in entries:
+            if e.name in ("Nakama.txt", ".profe-nakama") and (e.is_file() or e.name == ".profe-nakama"):
+                return True
+            if level < depth and e.is_dir(follow_symlinks=False) and not e.name.startswith((".git", "node_modules")):
+                stack.append((e.path, level + 1))
+    return False
+
+
+def _holds_protected(path, roots):
+    p = _real(path)
+    return any(r == p or inside(r, p) for r in roots) or (p.is_dir() and _job_below(str(p)))
+
+
+ANCESTOR_REASON = ("Esa orden borraría o movería una carpeta que contiene un material de profe-nakama o su carpeta "
+                   "oculta: nunca se hace.")
+
+
+def ancestor_refusal(data, command):
+    """The refusal of a deletion or a move whose target is, or holds, a material folder or the hidden folder, from any
+    folder and in any session (recheck, blocker 4): `rm -rf <parent>`, `rm -rf *` in the parent, `find <parent>
+    -delete`, `mv <parent> …`, a script that deletes the parent."""
+    roots = protected_roots(data.get("cwd"))
+    here = Path(data.get("cwd") or ".")
+    plain = _plain(command)
+    for seg in _segments(_tokens(plain)):
+        if seg[0] == "cd" and len(seg) > 1:
+            here = Path(seg[1]) if os.path.isabs(seg[1]) else here / seg[1]
+            continue
+        words = _words(seg)
+        verb, rest = _verb(words)
+        if not verb:
+            continue
+        targets = []
+        plain_args = [a for a in rest if not a.startswith("-")]
+        removes = (verb == "rsync" and any(a.startswith(("--delete", "--remove-source-files")) for a in rest)) or \
+            (verb == "tar" and "--remove-files" in rest) or (verb == "zip" and any(a.startswith("-m") for a in rest))
+        if verb in DELETERS or removes or (verb == "git" and "clean" in rest):
+            targets = plain_args or ["."]
+        elif verb in ("mv", "gmv", "ditto"):
+            targets = plain_args[:-1]
+        elif verb == "find" and any(a in ("-delete", "-exec", "-execdir") for a in rest):
+            targets = plain_args[:1] or ["."]
+        elif verb == "xargs":
+            targets = ["."]
+        elif verb in SHELLS or INTERPRETERS.match(verb) or _launcher(seg)[0] == LOCAL:
+            code = _local_text(_launcher(seg)[1], here) if _launcher(seg)[0] == LOCAL else _code_of(rest, str(here))
+            if "<<" in plain:
+                code += "\n" + plain
+            if DELETE_CODE.search(code) or RAW_DELETE.search(_unquoted(code)) or WRITE_PRIMITIVE.search(code):
+                targets = re.findall(r"['\"]((?:/|~/|\.\.?/?)[^'\"\n]*)['\"]", code)
+        for t in targets:
+            if any(c in t for c in "*?["):
+                t = os.path.dirname(t) or "."      # a wildcard may take anything in its folder
+            p = Path(os.path.expanduser(t)) if os.path.isabs(os.path.expanduser(t)) else here / t
+            if _holds_protected(p, roots):
+                return _deny(ANCESTOR_REASON)
     return None
 
 
@@ -1074,21 +1285,84 @@ def config_refusal(data, command=None, targets=()):
     return None
 
 
-def _targets(tool_input):
-    """The path-like values of any tool's input (Write, Edit, NotebookEdit, MCP file tools…)."""
+def _walk(value, key="", depth=0):
+    """Every (key, string) inside a tool's input, however deep (dictionaries, lists, argv lists)."""
+    if depth > 8:
+        return
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from _walk(v, str(k), depth + 1)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            yield from _walk(v, key, depth + 1)
+    elif isinstance(value, str):
+        yield key, value
+
+
+def _as_path(value, cwd):
+    """A string read as a path: `file://` decoded, `~` expanded, a relative one resolved from the working folder when
+    it names something there or carries «/»; None when it is not a path."""
+    from urllib.parse import unquote, urlparse
+    v = value.strip()
+    if not v or len(v) > 4096 or "\n" in v:
+        return None
+    if v.lower().startswith("file://"):
+        v = unquote(urlparse(v).path)
+    if v.startswith("~"):
+        return Path(v).expanduser()
+    if os.path.isabs(v):
+        return Path(v)
+    if cwd and ("/" in v or "\\" in v) and not re.match(r"^[a-z][\w+.-]*://", v, re.I):
+        return Path(cwd) / v
+    return None
+
+
+def _targets(tool_input, cwd=None):
+    """The paths in any tool's input (Write, Edit, NotebookEdit, MCP file tools with any key, nested values, file://
+    links, paths relative to the working folder; recheck, blocker 3)."""
     out = []
-    for key, value in (tool_input or {}).items():
-        if CONTENT_KEYS.fullmatch(str(key)):
+    for key, value in _walk(tool_input or {}):
+        if CONTENT_KEYS.fullmatch(key):
             continue          # the text a tool writes or searches, not where it writes
-        for v in value if isinstance(value, list) else [value]:
-            if not isinstance(v, str) or not v.strip() or len(v) > 4096 or "\n" in v:
-                continue
-            # any key (MCP tools name them «p», «dest», «where»…): a value that is a path counts (recheck should-fix 3)
-            if PATH_KEYS.search(str(key)) and ("/" in v or "\\" in v or v.startswith("~")):
-                out.append(Path(v).expanduser())
-            elif os.path.isabs(v) or v.startswith("~/"):
-                out.append(Path(v).expanduser())
+        p = _as_path(value, cwd)
+        if p is not None:
+            out.append(p)
     return out
+
+
+def _commands(tool_input):
+    """The shell commands inside a tool's input: a command-like key holding a string, or an argv list."""
+    out = []
+    for key, value in (tool_input or {}).items() if isinstance(tool_input, dict) else []:
+        if isinstance(value, dict):
+            out += _commands(value)
+        elif COMMAND_KEYS.fullmatch(str(key)) or str(key).lower() in ("argv", "args"):
+            if isinstance(value, str) and value.strip():
+                out.append(value)
+            elif isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+                out.append(" ".join(shlex.quote(v) for v in value))
+    return out
+
+
+READ_VERB = re.compile(r"^(?:read|get|list|search|query|fetch|find|view|show|describe|stat|info)(?:_|$)", re.I)
+WRITE_WORD = re.compile(r"write|delete|remove|move|create|update|put|set|save|exec|run|rename|upload|trash|modify|"
+                        r"edit|append|insert|patch|post|send|share|copy|drop|clear|erase|replace|unlink|mkdir|purge",
+                        re.I)
+
+
+def read_only_mcp(tool, tool_input):
+    """An MCP tool counts as read-only only when its own name starts with a read verb, nothing in its full name is a
+    write word, and its input carries no write or delete flag (recheck, blocker 3)."""
+    name = tool.split("__")[-1]
+    if not READ_VERB.match(name) or WRITE_WORD.search(tool.split("__", 1)[-1]):
+        return False
+    for key, value in _walk(tool_input or {}):
+        if WRITE_WORD.search(key):
+            return False
+    for k, v in (tool_input or {}).items() if isinstance(tool_input, dict) else []:
+        if WRITE_WORD.search(str(k)) and v not in (False, None, "", 0):
+            return False
+    return True
 
 
 CONTENT_KEYS = re.compile(r"content|old_string|new_string|new_source|edits|query|prompt|description|pattern|text|body|"
@@ -1126,7 +1400,7 @@ def file_tool_refusal(data):
     """Write, Edit and the other tools that write a file: never in a material folder (documents arrive only through
     deliver.py), never a preference store other than the program's, never a deliverable at the hidden folder's top
     level, and never Claude's own configuration inside a job."""
-    targets = _targets(data.get("tool_input"))
+    targets = _targets(data.get("tool_input"), data.get("cwd"))
     if not targets:
         return None
     job = _is_crew(data) or any(_kind(t) for t in targets) or in_job(data, "")
@@ -1188,7 +1462,7 @@ def _decision(data):
     """The refusal for one tool call (hook input), or None. Read-only tools are never looked at."""
     tool = str(data.get("tool_name") or "")
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    if tool in READ_TOOLS or (tool.startswith("mcp__") and READ_MCP.search(tool.split("__")[-1])):
+    if tool in READ_TOOLS or (tool.startswith("mcp__") and read_only_mcp(tool, tool_input)):
         return None
     if (REPO / ".claude-plugin" / "marketplace.json").exists() and inside(data.get("cwd") or "", REPO):
         return None                # the creator maintaining the plugin in its repository
@@ -1201,16 +1475,23 @@ def _decision(data):
         refused = preferences_call_refusal(data, command)
         if refused or writes_preferences(command, data.get("cwd")):
             return refused or _deny(PREFERENCES_REASON)
+        refused = ancestor_refusal(data, command)
+        if refused:
+            return refused
         if not in_job(data, command):
             return None
         return (config_refusal(data, command) or deletion_refusal(data) or crew_refusal(data)
                 or protected_refusal(data))
-    for key, value in tool_input.items():   # an MCP tool that runs a shell command under another key
-        if COMMAND_KEYS.fullmatch(str(key)) and isinstance(value, str) and value.strip() and tool != "Write":
-            refused = _decision(dict(data, tool_input={"command": value}))
-            if refused:
-                return refused
-    targets = _targets(tool_input)
+    for command in (_commands(tool_input) if tool != "Write" else []):   # a tool that runs a shell command
+        refused = _decision(dict(data, tool_input={"command": command}))
+        if refused:
+            return refused
+    targets = _targets(tool_input, data.get("cwd"))
+    if targets and WRITE_WORD.search(tool) and re.search(r"delete|remove|move|rename|trash|unlink|purge|erase|drop",
+                                                         tool, re.I):
+        roots = protected_roots(data.get("cwd"))
+        if any(_holds_protected(t, roots) for t in targets):
+            return _deny(ANCESTOR_REASON)
     if any(inside(t, ROOT) for t in targets):
         return _deny(PLUGIN_REASON)
     if any(preference_file(t) for t in targets):
