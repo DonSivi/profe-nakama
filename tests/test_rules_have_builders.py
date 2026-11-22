@@ -2,27 +2,32 @@
 instrumento que nombran las reglas de cada documento con lo que su programa sabe armar, y falla si falta alguno»; note
 84: «que no pase como con crucigramas y sopas de letras»; 2026-11-20: «el programa debe hacer todo»).
 
-How it works, per document:
-1. The names are read from the rule files themselves, by their structure: the exam's numbered instruments
-   (zoro exam.md «Structure»), every format of brook's activity repertoire (table rows, bold patterns and bullets), the
-   component table of luffy components.md, the project's part types (sanji project.md) and every backticked spec key
-   of the rule files. A name a rule adds tomorrow is read too.
-2. Each name must be in its MAPPING (rule name → what the program builds it with). A name without an entry fails: add
-   its builder, or take the name out of the rules.
-3. Each builder key is proven by building a real document with the program and finding the built thing in it.
-4. A mapping entry whose name is no longer in the rules fails too, so the mapping never drifts from the rules.
+How it works:
+1. Every rule file of the plugin (skills/**/*.md and agents/*.md) is scanned, whole, for a broad vocabulary of
+   instruments, formats, figures, puzzles, organisers, item types and grading instruments, in Spanish and English and
+   however they are written (VOCAB). A name is found wherever it is: a list of any kind, a table, a heading, prose.
+2. Each rule file belongs to a document (DOCUMENTS); files shared by every document (luffy, chopper, kuma, franky and
+   their agents) may name what any program builds. A name the file's document does not build fails, unless that
+   mention says the format is NOT used (NEGATIVE, with its reason).
+3. What a document builds is proven, key by key, by building a real document with its program and finding in the
+   docx the structure that format needs (a grid of numbered cells and its solved grid for a crossword, numbered blanks
+   and their answers for a figure, the part heading, its questions and its answers for an exam instrument…).
+4. Structured names (the exam's instruments, brook's repertoire, luffy's component table) must also be accounted for:
+   with a vocabulary term, or, for plain written formats without one, a generic printable capability that is itself
+   proven. A name with a vocabulary term may never be mapped to a generic capability (a crossword is never «lines»).
+5. A test adds sixteen new names to a copy of the rules, in every place a rule can hide one, and requires each to fail.
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
 import contextlib
 import copy
 import io
-import json
 import os
 import re
-import subprocess
+import shutil
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -46,39 +51,157 @@ def read(rel):
     return (SKILLS / rel).read_text(encoding="utf-8")
 
 
+def fold(text):
+    """Lower case without accents: a name is found however it is written («Línea de Tiempo», «linea de tiempo»)."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(text).lower()) if not unicodedata.combining(c))
+
+
 def clean(head):
     """A format's name: parentheticals and closing punctuation dropped."""
     return re.sub(r"\s*\([^)]*\)", "", head).strip().rstrip(".:").strip()
 
 
-# ---------------------------------------------------------------- reading the names from the rules
-def exam_names():
+# ---------------------------------------------------------------- the vocabulary
+# Each key is one thing a document can print (folded regular expressions). A key no document builds is a format no
+# program makes: a rule that names it fails until it is built or taken out of the rules.
+VOCAB = {
+    "crucigrama": [r"crucigramas?", r"crosswords?"],
+    "sopa_letras": [r"sopas? de letras", r"word ?search(?:es)?", r"pupiletras"],
+    "mapa_conceptual": [r"mapas? conceptual(?:es)?", r"concept maps?", r"mapas? mental(?:es)?", r"mind maps?",
+                        r"mapas? cognitivos?", r"cognitive maps?", r"organizador(?:es)? graficos?",
+                        r"graphic organi[sz]ers?", r"telaranas?", r"correlaciones"],
+    "linea_tiempo": [r"lineas? de tiempo", r"timelines?", r"friso", r"tendedero"],
+    "diagrama_flujo": [r"diagramas? de flujo", r"flujogramas?", r"flow ?charts?", r"flow diagrams?"],
+    "espina_pescado": [r"espinas? de pescado", r"fishbones?", r"ishikawa", r"diagramas? de causa[- ]efecto",
+                       r"cause[- ]and[- ]effect"],
+    "arbol_problemas": [r"arbol(?:es)? de (?:problemas|ideas)", r"problem trees?", r"diagrama del por que"],
+    "cuadro_sinoptico": [r"cuadros? sinopticos?", r"synoptic (?:tables?|charts?)"],
+    "diagrama_rotular": [r"rotul(?:e|en|ar)", r"labels? (?:a|the|on a) (?:simple |given )?diagrams?",
+                         r"diagramas? para rotular"],
+    "correspondencia": [r"correspondencias?", r"matching (?:items?|exercises?|columns?)", r"asocie", r"pareos?",
+                        r"match (?:term|example|cause)", r"collaborative match", r"\(matching"],
+    "seleccion": [r"seleccion de respuesta", r"seleccion unica", r"multiple[- ]choice", r"opcion multiple"],
+    "identificacion": [r"identificacion(?! del)"],
+    "respuesta_corta": [r"respuestas? (?:corta|breve)s?", r"short[- ]answers?"],
+    "respuesta_restringida": [r"respuestas? restringidas?", r"restricted answers?"],
+    "ejercicios": [r"resolucion de ejercicios"],
+    "caso": [r"resolucion de casos", r"estudios? de casos?", r"case stud(?:y|ies)", r"metodo del caso"],
+    "ejecucion": [r"examen(?:es)? de ejecucion", r"performance exams?"],
+    "examen_escrito": [r"examen(?:es)? escritos?", r"written exams?"],
+    "verdadero_falso": [r"verdadero (?:o|y) falso", r"falso (?:o|y) verdadero", r"true (?:or|and) false",
+                        r"fact or fiction"],
+    "completar": [r"completamiento de frases", r"fill (?:in )?(?:the|a) (?:blanks?|short passage)"],
+    "cuadro_comparativo": [r"cuadros? comparativos?", r"comparison charts?", r"cuadro t", r"matriz de (?:clasificacion|induccion)",
+                           r"pni", r"sqa", r"qqq", r"scamper"],
+    "anagrama": [r"anagramas?", r"anagrams?", r"coded message", r"mensajes? (?:cifrados?|codificados?)"],
+    "rubrica": [r"rubricas?", r"rubrics?", r"escalas? de desempeno", r"performance scales?", r"listas? de cotejo"],
+    "infografia": [r"infografias?", r"infographics?"],
+    "diagrama_venn": [r"diagramas? de venn", r"venn diagrams?"],
+    # Formats no program builds today.
+    "laberinto": [r"laberintos?", r"mazes?"],
+    "acrostico": [r"acrosticos?", r"acrostics?"],
+    "bingo": [r"bingos?"],
+    "domino": [r"dominos?"],
+    "memoria": [r"juegos? de memoria", r"memory games?"],
+    "ruleta": [r"ruletas?"],
+    "trivia": [r"trivias?", r"jeopardy"],
+    "tangram": [r"tangrams?"],
+    "ensayo": [r"ensayos?", r"essays?", r"produccion escrita"],
+    "debate": [r"debates?", r"dramatizacion(?:es)?", r"role[- ]plays?", r"juegos? de roles?"],
+}
+
+
+def vocab_hits(text):
+    """{vocabulary key: [terms found]} in a text."""
+    folded = fold(text)
+    out = {}
+    for key, terms in VOCAB.items():
+        for term in terms:
+            for m in re.finditer(rf"(?<![a-z]){term}(?![a-z])", folded):
+                out.setdefault(key, []).append(m.group(0))
+    return out
+
+
+# ---------------------------------------------------------------- what each document builds
+DOCUMENTS = {
+    "examen": {"files": ("skills/zoro/", "agents/zoro.md"),
+               "builds": {"seleccion", "correspondencia", "identificacion", "respuesta_corta", "respuesta_restringida",
+                          "ejercicios", "caso", "ejecucion", "examen_escrito", "rubrica"}},
+    "practica": {"files": ("skills/brook/", "agents/brook.md"),
+                 "builds": {"crucigrama", "sopa_letras", "mapa_conceptual", "linea_tiempo", "diagrama_flujo",
+                            "espina_pescado", "arbol_problemas", "cuadro_sinoptico", "diagrama_rotular",
+                            "correspondencia", "caso", "completar", "cuadro_comparativo", "anagrama", "verdadero_falso",
+                            "respuesta_corta", "rubrica"}},
+    "cuestionario": {"files": ("skills/usopp/", "agents/usopp.md"), "builds": {"respuesta_corta"}},
+    "proyecto": {"files": ("skills/sanji/", "agents/sanji.md"), "builds": {"rubrica", "infografia"}},
+    "antologia": {"files": ("skills/robin/", "agents/robin.md", "agents/clover.md"),
+                  "builds": {"linea_tiempo", "mapa_conceptual", "diagrama_venn", "caso"}},
+    "presentacion": {"files": ("skills/nami/", "agents/nami.md"), "builds": {"linea_tiempo"}},
+}
+UNION = set().union(*(d["builds"] for d in DOCUMENTS.values()))
+# Mentions that say a format is NOT used: (file, key) → the rule's words.
+NEGATIVE = {
+    ("skills/zoro/references/exam.md", "ensayo"): "«Producción escrita (essay…) is not used»",
+    ("skills/brook/references/activity-repertoire.md", "debate"): "«Never role-plays, dramatizations or debates»",
+    ("skills/brook/references/activity-repertoire.md", "infografia"): "«Not for practices: … infografía»",
+    ("skills/brook/references/practice.md", "debate"): "«Never role-plays, dramatizations or debates»",
+    ("skills/brook/SKILL.md", "debate"): "«No drawing, no dramatization or role play»",
+}
+
+
+def document_of(rel):
+    for name, doc in DOCUMENTS.items():
+        if rel.startswith(doc["files"]):
+            return name
+    return None   # shared by every document
+
+
+def rule_files(root):
+    return sorted(list((root / "skills").rglob("*.md")) + list((root / "agents").glob("*.md")))
+
+
+def scan(root=PLUGIN):
+    """[(rule file, vocabulary key, terms)] of every format a rule file names that its document does not build."""
+    out = []
+    for path in rule_files(root):
+        rel = str(path.relative_to(root))
+        doc = document_of(rel)
+        allowed = DOCUMENTS[doc]["builds"] if doc else UNION
+        for key, terms in vocab_hits(path.read_text(encoding="utf-8")).items():
+            if key not in allowed and (rel, key) not in NEGATIVE:
+                out.append((rel, key, sorted(set(terms))))
+    return out
+
+
+# ---------------------------------------------------------------- structured names
+def exam_names(text=None):
     """The instruments of zoro exam.md «Structure» (numbered, in bold) and the two exam kinds of its heading."""
-    text = read("zoro/references/exam.md")
+    text = text or read("zoro/references/exam.md")
     block = text[text.index("## Structure"):text.index("### Grading instruments")]
     names = [m.group(1) for m in re.finditer(r"^\d+\. \*\*(.+?)\*\*", block, re.M)]
     heading = next(line for line in text.splitlines() if line.startswith("## Written or performance exam"))
     return names + re.findall(r"«([^»]+)»", heading)
 
 
-def repertoire_names():
-    """Every format of brook activity-repertoire.md: table rows, numbered patterns in bold and bullets."""
+def repertoire_names(text=None):
+    """Every format of brook activity-repertoire.md: table rows, numbered patterns and bullets of any kind."""
     names = []
-    for line in read("brook/references/activity-repertoire.md").splitlines():
-        if line.startswith("| ") and not line.startswith(("| Format", "| ---")):
-            names.append(clean(line.strip("|").split("|")[0]))
-        elif re.match(r"^\d+\. \*\*", line):
-            names.append(clean(re.match(r"^\d+\. \*\*(.+?)\*\*", line).group(1)))
-        elif line.startswith("- "):
-            body = line[2:]
+    for line in (text or read("brook/references/activity-repertoire.md")).splitlines():
+        s = line.strip()
+        if s.startswith("| ") and not s.startswith(("| Format", "| ---")):
+            names.append(clean(s.strip("|").split("|")[0]))
+        elif re.match(r"^\d+[.)] ", s):
+            body = re.sub(r"^\d+[.)] ", "", s).replace("**", "")
+            names.append(clean(body.split(":")[0] if ":" in body else body))
+        elif re.match(r"^[-*+] ", s):
+            body = s[2:]
             names.append(clean(body.split(":")[0] if ":" in body else body))
     return names
 
 
 def component_names():
     """The «tipo» column of luffy components.md (the Antología's catalog, built by word_blocks.py)."""
-    text = read("luffy/references/components.md")
-    return re.findall(r"^\| `([a-z-]+)` \|", text, re.M)
+    return re.findall(r"^\| `([a-z-]+)` \|", read("luffy/references/components.md"), re.M)
 
 
 def project_part_types():
@@ -87,6 +210,49 @@ def project_part_types():
     return re.findall(r"`([a-z_]+)`", line.split("every part has `tipo`:", 1)[1].split(";")[0])
 
 
+# Repertoire formats with no vocabulary term: plain written or class formats, each printed with a generic capability
+# that the practice probe proves. A name with a vocabulary term never goes here (the vocabulary decides it).
+GENERIC = {
+    "Sort into categories": "lista", "Order steps": "lista", "Explain in two sentences": "lineas",
+    "Short everyday case": "caso", "Choose and justify": "opciones", "Choose an action": "opciones",
+    "Compare two cases": "caso", "Cartel": "sin_escritura", "One-source microresearch": "consigna",
+    "Find evidence in a text": "consigna", "Read a small table": "tabla", "Simple arithmetic check": "construir",
+    "Mimed concepts": "sin_escritura", "Guess from clues": "sin_escritura", "Quick roundtable": "lineas",
+    "Paired teach-back": "sin_escritura", "Stand-up poll or hand vote": "sin_escritura", "Team question relay": "lineas",
+    "Cooperative error hunt": "consigna", "Silent arrange then discuss": "lista", "Charade plus explanation": "lineas",
+    "Group cartel": "sin_escritura", "Exit ticket circle": "lineas", "Find and fix an error": "consigna",
+    "Error detective": "consigna", "Short real news analysis": "consigna", "New parallel case": "caso",
+    "Concept, terminology or association review": "correspondencia", "Cartel, presented by each group": "sin_escritura",
+    "Gallery with presentation": "sin_escritura", "Expert jigsaw": "sin_escritura", "Paper design": "construir",
+    "Paper escape room": "consigna", "Decision traffic light": "tabla", "Step-by-step protocol": "lineas",
+    "Charades": "sin_escritura", "Who am I?": "sin_escritura", "Four corners / opinion line": "sin_escritura",
+    "Stations circuit": "sin_escritura", "Response cards": "sin_escritura", "Team rally": "lineas",
+    "Analogías, ecuación de colores, mnemotecnia": "lineas", "La plantilla rota": "lineas",
+    "Lápices al centro": "lineas", "Cabezas numeradas": "sin_escritura", "Folio giratorio": "lineas",
+    "Rompecabezas": "sin_escritura", "Júntate, piensa y comparte": "lineas", "El tour de bases": "sin_escritura",
+    "Galería de aprendizaje": "sin_escritura", "El semáforo": "tabla",
+    "Método 635, 4x4x4 and lluvia de ideas or escritura de ideas": "lineas", "Phillips 66": "lineas",
+    "Charadas": "sin_escritura",
+}
+
+
+def structured_problems(names, allowed):
+    """Names with neither a vocabulary term the document builds nor a generic capability; and generic entries that
+    hide a vocabulary term."""
+    out = []
+    for name in names:
+        keys = set(vocab_hits(name))
+        if keys and name in GENERIC:
+            out.append(f"«{name}» names {sorted(keys)} and is mapped to «{GENERIC[name]}»: the vocabulary decides it")
+        elif keys - allowed:
+            out.append(f"«{name}» names {sorted(keys - allowed)}, which the document does not build")
+        elif not keys and name not in GENERIC:
+            out.append(f"«{name}» has no builder: add its format to VOCAB and build it, or map a plain written format "
+                       "in GENERIC")
+    return out
+
+
+# ---------------------------------------------------------------- spec keys
 SPEC_KEY = re.compile(r'^"?([a-z][a-z_]*)"?(?::.*)?$')
 
 
@@ -100,110 +266,6 @@ def spec_keys(rel):
     return sorted(set(out))
 
 
-# ---------------------------------------------------------------- the mapping
-EXAM = {   # exam.md name → exam_docx part «tipo»
-    "Selección de respuesta": "seleccion",
-    "Correspondencia": "correspondencia",
-    "Identificación": "identificacion",
-    "Respuesta corta": "respuesta_corta",
-    "Respuesta restringida": "respuesta_restringida",
-    "Resolución de ejercicios": "ejercicios",
-    "Resolución de casos": "caso",
-    "examen escrito": "seleccion",          # the written exam: every written part type (seleccion stands for them)
-    "examen de ejecución": "ejecucion",
-}
-
-# activity-repertoire.md name → the practice_docx capabilities that print it (every one must build). A format done in
-# class without writing on the sheet is «sin_escritura»; a text the student reads is the part's «consigna».
-PRACTICE = {
-    "New parallel case": ("caso", "lineas"),
-    "Concept, terminology or association review": ("correspondencia",),
-    "Match term to meaning": ("correspondencia",),
-    "Match example to concept": ("correspondencia",),
-    "Fill a short passage": ("palabras", "lineas"),
-    "Choose and justify": ("opciones", "lineas"),
-    "Sort into categories": ("lista", "tabla"),
-    "Order steps": ("lista", "tabla"),
-    "Find and fix an error": ("consigna", "lineas"),
-    "Fact or fiction": ("tabla",),
-    "Complete a concept map": ("mapa_conceptual",),
-    "Label a simple diagram": ("diagrama_rotular",),
-    "Explain in two sentences": ("lineas",),
-    "Short everyday case": ("caso", "lineas"),
-    "Choose an action": ("opciones", "lineas"),
-    "Compare two cases": ("caso", "tabla"),
-    "Cartel": ("sin_escritura",),
-    "One-source microresearch": ("consigna", "lineas"),
-    "Find evidence in a text": ("consigna", "lineas"),
-    "Put labels on a timeline": ("linea_tiempo",),
-    "Read a small table": ("tabla", "lineas"),
-    "Simple arithmetic check": ("lineas", "construir"),
-    "Match cause to effect": ("correspondencia",),
-    "Mimed concepts": ("sin_escritura",),
-    "Guess from clues": ("sin_escritura",),
-    "Collaborative match": ("correspondencia",),
-    "Quick roundtable": ("sin_escritura", "lineas"),
-    "Paired teach-back": ("sin_escritura",),
-    "Stand-up poll or hand vote": ("sin_escritura",),
-    "Team question relay": ("lineas",),
-    "Cooperative error hunt": ("consigna", "lineas"),
-    "Silent arrange then discuss": ("lista", "sin_escritura"),
-    "Charade plus explanation": ("sin_escritura", "lineas"),
-    "Group cartel": ("sin_escritura",),
-    "Exit ticket circle": ("lineas",),
-    "Concept map to complete or build": ("mapa_conceptual",),
-    "Comparison chart": ("tabla",),
-    "Timeline": ("linea_tiempo",),
-    "Flowchart to complete": ("diagrama_flujo",),
-    "Crossword or word search with definitions": ("crucigrama", "sopa_letras"),
-    "Error detective": ("consigna", "lineas"),
-    "Coded message": ("consigna", "lineas"),
-    "Short real news analysis": ("consigna", "lineas"),
-    "Problem tree / cause and effect": ("arbol_problemas", "espina_pescado"),
-    "PNI": ("tabla",),
-    "Case study with a short presentation of how they approached it": ("caso", "lineas", "sin_escritura"),
-    "Cartel, presented by each group": ("sin_escritura",),
-    "Gallery with presentation": ("sin_escritura",),
-    "Expert jigsaw": ("sin_escritura",),
-    "Paper design": ("construir",),
-    "Paper escape room": ("consigna", "lineas"),
-    "Decision traffic light": ("tabla",),
-    "Step-by-step protocol": ("lineas",),
-    "Charades": ("sin_escritura",),
-    "Who am I?": ("sin_escritura",),
-    "Four corners / opinion line": ("sin_escritura", "lineas"),
-    "Stations circuit": ("sin_escritura",),
-    "Response cards": ("sin_escritura",),
-    "Team rally": ("lineas",),
-    "QQQ": ("tabla",),
-    "SQA and RA-P-RP": ("tabla",),
-    "Cuadro T": ("tabla",),
-    "Matriz de clasificación and matriz de inducción": ("tabla",),
-    "Cuadro sinóptico, cuadro comparativo, mapa conceptual, mapa mental": ("cuadro_sinoptico", "tabla", "mapa_conceptual"),
-    "Mapas cognitivos": ("mapa_conceptual",),
-    "Diagrama de causa-efecto, árbol de ideas, diagrama del por qué, correlaciones": ("espina_pescado", "arbol_problemas",
-                                                                                     "mapa_conceptual"),
-    "Analogías, ecuación de colores, mnemotecnia": ("lineas",),
-    "Anagramas and crucigramas": ("lineas", "crucigrama"),
-    "Fichas de trabajo, completamiento de frases, del minuto en la cuartilla": ("palabras", "lineas"),
-    "Scamper": ("tabla",),
-    "Estudio de casos and método del caso": ("caso", "lineas"),
-    "La plantilla rota": ("sin_escritura", "lineas"),
-    "Lápices al centro": ("lineas",),
-    "Cabezas numeradas": ("sin_escritura",),
-    "Folio giratorio": ("lineas",),
-    "Rompecabezas": ("sin_escritura",),
-    "Júntate, piensa y comparte": ("lineas",),
-    "El tour de bases": ("sin_escritura",),
-    "Galería de aprendizaje": ("sin_escritura",),
-    "El semáforo": ("tabla",),
-    "La línea de tiempo, friso, el tendedero": ("linea_tiempo", "sin_escritura"),
-    "Método 635, 4x4x4 and lluvia de ideas or escritura de ideas": ("lineas",),
-    "Phillips 66": ("lineas",),
-    "Charadas": ("sin_escritura",),
-}
-
-# Spec keys a rule file names → the program sources that must read them (as a quoted key or a function).
 SPEC_SOURCES = {
     "zoro/references/exam.md": ("exam_docx.py",),
     "zoro/SKILL.md": ("exam_docx.py",),
@@ -212,12 +274,8 @@ SPEC_SOURCES = {
     "robin/references/summary.md": ("summary_docx.py",),
 }
 PROFILE_KEYS = {"school", "teacher", "crest"}   # keys of the teacher's profile (preferences/profile.json), not of a spec
-NOT_SPEC = {"tipo"}   # names a rule uses for the field itself, whose values are checked by their own mapping
-
-# Rule texts outside this task's edit surface that do not match their program yet (found by this test, 2026-11-20).
-# Each entry must still fail: when the rule is fixed, the test asks to remove it, so the list only shrinks.
-# Empty since the sanji project.md field names were fixed (2026-11-21): `document_kind`, `directions`, `groups`.
-KNOWN_GAPS = {}
+NOT_SPEC = {"tipo"}   # the field itself, whose values are checked by their own mapping
+KNOWN_GAPS = {}   # rule texts that do not match their program yet; each must still fail (empty since 2026-11-21)
 
 
 def source(names):
@@ -229,17 +287,23 @@ def reads_key(text, key):
 
 
 class NamesHaveBuilders(unittest.TestCase):
-    def test_every_exam_instrument_named_in_the_rules_has_a_part_type(self):
+    def test_every_format_any_rule_file_names_is_built_by_its_document(self):
+        self.assertEqual(scan(), [], "formats the rules name and their document's program does not build")
+
+    def test_the_negative_mentions_still_say_not_used(self):
+        for (rel, key), words in NEGATIVE.items():
+            self.assertIn(key, vocab_hits((PLUGIN / rel).read_text(encoding="utf-8")), (rel, key, words))
+
+    def test_every_exam_instrument_named_in_the_rules_is_built(self):
         names = exam_names()
         self.assertGreaterEqual(len(names), 9)
-        self.assertEqual([n for n in names if n not in EXAM], [], "exam instruments without a builder")
-        self.assertEqual([n for n in EXAM if n not in names], [], "mapping entries the rules no longer name")
+        self.assertEqual(structured_problems(names, DOCUMENTS["examen"]["builds"]), [])
 
-    def test_every_practice_format_named_in_the_rules_has_a_builder(self):
+    def test_every_practice_format_named_in_the_repertoire_is_built(self):
         names = repertoire_names()
         self.assertGreaterEqual(len(names), 80)
-        self.assertEqual([n for n in names if n not in PRACTICE], [], "practice formats without a builder")
-        self.assertEqual([n for n in PRACTICE if n not in names], [], "mapping entries the rules no longer name")
+        self.assertEqual(structured_problems(names, DOCUMENTS["practica"]["builds"]), [])
+        self.assertEqual([n for n in GENERIC if n not in names], [], "GENERIC entries the rules no longer name")
 
     def test_every_catalog_component_is_a_kind_word_blocks_builds(self):
         import word_blocks
@@ -266,187 +330,340 @@ class NamesHaveBuilders(unittest.TestCase):
         import project_docx
         types = project_part_types()
         self.assertGreaterEqual(len(types), 4)
-        unknown = [t for t in types if t not in project_docx.PART_ORDER
-                   and ("sanji/references/project.md", t) not in KNOWN_GAPS]
-        self.assertEqual(unknown, [])
-        self.assertEqual([t for t in types if t in project_docx.PART_ORDER
-                          and ("sanji/references/project.md", t) in KNOWN_GAPS], [], "remove it from KNOWN_GAPS")
-
-    def test_the_known_gaps_are_still_in_the_rules(self):
-        # A gap whose rule text disappeared is removed from the list too.
-        for (rel, key) in KNOWN_GAPS:
-            self.assertIn(f"`{key}`", read(rel), (rel, key))
+        self.assertEqual([t for t in types if t not in project_docx.PART_ORDER], [])
 
 
-# ---------------------------------------------------------------- proving each builder key with real documents
+# ---------------------------------------------------------------- the scan catches a name wherever it hides
+ADDITIONS = [   # (rule file, text appended): each names a format its document does not build
+    ("skills/zoro/references/exam.md", "\nEach exam may close with a crossword about the unit.\n"),
+    ("skills/zoro/references/exam.md", "\n* Laberinto de conceptos para repasar.\n"),
+    ("skills/zoro/references/exam.md", "\n  - Diagrama de flujo para completar\n"),
+    ("skills/zoro/references/exam.md", "\n10) Sopa de letras con los términos.\n"),
+    ("skills/zoro/references/exam.md", "\n8. Mapa conceptual para completar\n"),
+    ("skills/zoro/references/exam.md", "\n## Extra\n\nA veces se usa un acróstico.\n"),
+    ("skills/brook/references/practice.md", "\n- a bingo of the unit's terms;\n"),
+    ("skills/brook/references/activity-repertoire.md", "\nStudents may also play dominó with the terms.\n"),
+    ("skills/brook/references/activity-repertoire.md", "\n| Trivia game | Retrieval | 10 min | Ten questions. |\n"),
+    ("skills/usopp/references/questions.md", "\n- Some questions come as a sopa de letras.\n"),
+    ("skills/usopp/references/questions.md", "\nAdd a mapa conceptual at the end of each theme.\n"),
+    ("skills/sanji/references/project.md", "\nEach group also solves a crucigrama about its topic.\n"),
+    ("skills/sanji/references/project.md", "\nThe written document includes a línea de tiempo of the business.\n"),
+    ("skills/nami/references/slide-design.md", "\nEnd each deck with a crossword slide.\n"),
+    ("skills/robin/references/anthology.md", "\nEach theme closes with a word search.\n"),
+    ("agents/nami.md", "\nThe deck may include a juego de memoria.\n"),
+]
+NEW_STRUCTURED = "\n| Labyrinth walk | Retrieval | 10 min | A path drawn on the floor. |\n"
+
+
+class TheScanCatchesNewNames(unittest.TestCase):
+    def test_each_new_name_fails_wherever_it_is_written(self):
+        base = tempfile.mkdtemp()
+        copy_root = Path(base) / "profe-nakama"
+        shutil.copytree(PLUGIN / "skills", copy_root / "skills")
+        shutil.copytree(PLUGIN / "agents", copy_root / "agents")
+        before = set((r, k) for r, k, _ in scan(copy_root))
+        self.assertEqual(before, set())
+        missed = []
+        for rel, text in ADDITIONS:
+            path = copy_root / rel
+            original = path.read_text(encoding="utf-8")
+            path.write_text(original + text, encoding="utf-8")
+            if not [x for x in scan(copy_root) if x[0] == rel]:
+                missed.append((rel, text.strip()))
+            path.write_text(original, encoding="utf-8")
+        self.assertEqual(missed, [], "new names the test did not catch")
+
+    def test_a_new_repertoire_format_without_a_known_term_fails(self):
+        text = read("brook/references/activity-repertoire.md") + NEW_STRUCTURED
+        self.assertTrue(structured_problems(repertoire_names(text), DOCUMENTS["practica"]["builds"]))
+
+    def test_a_named_format_can_never_be_mapped_to_lines(self):
+        saved = dict(GENERIC)
+        try:
+            GENERIC["Crossword or word search with definitions"] = "lineas"
+            names = repertoire_names()
+            self.assertTrue(any("the vocabulary decides it" in x
+                                for x in structured_problems(names, DOCUMENTS["practica"]["builds"])))
+        finally:
+            GENERIC.clear()
+            GENERIC.update(saved)
+
+
+# ---------------------------------------------------------------- proving each build with real documents
 RUBRIC = ["Escribe correctamente los 3 datos", "Escribe correctamente de 1 a 2 datos",
           "No escribe ningún dato o todos son erróneos"]
 LONG_CASE = ("Una soda vende almuerzos a trabajadores de oficinas cercanas. La dueña anota cada pedido en un cuaderno y al "
              "final del día suma a mano lo vendido. Muchas veces los números no coinciden con el dinero de la caja y no "
              "sabe qué platos se venden más. Quiere saber qué datos conviene anotar y cómo ordenarlos para decidir.")
 H = lambda text: {"texto": text, "hueco": True}  # noqa: E731
-FIGURE_DATA = {
-    "mapa_conceptual": {"centro": "Red", "ramas": ["Equipos", H("Enlaces"), "Reglas"]},
-    "linea_tiempo": {"eventos": [{"fecha": "1969", "texto": "Primera red"}, {"fecha": "1991", "texto": "La web",
-                                                                              "hueco": "texto"},
-                                 {"fecha": "2007", "texto": "Teléfonos inteligentes"}]},
-    "diagrama_flujo": {"pasos": [{"texto": "Inicio", "tipo": "inicio"}, H("Leer el dato"),
-                                 {"texto": "Fin", "tipo": "fin"}]},
-    "espina_pescado": {"efecto": "Retrasos", "categorias": [{"nombre": "Personal", "causas": [H("Poca capacitación")]},
-                                                            {"nombre": "Equipo", "causas": ["Motos averiadas"]}]},
-    "arbol_problemas": {"problema": "Basura en el río", "efectos": ["Malos olores", H("Peces muertos")],
-                        "causas": ["Poca recolección", H("Desagües al río")]},
-    "cuadro_sinoptico": {"tema": "Materia", "ramas": [{"titulo": "Sustancias puras", "detalles": [H("Elementos")]},
-                                                      {"titulo": "Mezclas", "detalles": ["Homogéneas"]}]},
+CW = [{"palabra": "Mercado", "pista": "Donde se compra y se vende."}, {"palabra": "Oferta", "pista": "Lo que se pone a la venta."},
+      {"palabra": "Precio", "pista": "Lo que se paga."}]
+SEARCH = ["Núcleo", "Célula", "Tejido"]
+FIGURES = {
+    "mapa_conceptual": ({"centro": "Red", "ramas": ["Equipos", H("Enlaces"), {"texto": "Reglas", "enlace": H("ordenan")}]},
+                        ["Enlaces", "ordenan"]),
+    "linea_tiempo": ({"eventos": [{"fecha": "1969", "texto": "Primera red"}, {"fecha": "1991", "texto": "La web",
+                                                                               "hueco": "texto"},
+                                  {"fecha": "2007", "texto": "Teléfonos inteligentes"}]}, ["La web"]),
+    "diagrama_flujo": ({"pasos": [{"texto": "Inicio", "tipo": "inicio"}, H("Leer el dato"),
+                                  {"texto": "Fin", "tipo": "fin"}]}, ["Leer el dato"]),
+    "espina_pescado": ({"efecto": "Retrasos", "categorias": [{"nombre": "Personal", "causas": [H("Poca capacitación")]},
+                                                             {"nombre": "Equipo", "causas": ["Motos averiadas"]}]},
+                       ["Poca capacitación"]),
+    "arbol_problemas": ({"problema": "Basura en el río", "efectos": ["Malos olores", H("Peces muertos")],
+                         "causas": ["Poca recolección", H("Desagües al río")]}, ["Peces muertos", "Desagües al río"]),
+    "cuadro_sinoptico": ({"tema": "Materia", "ramas": [{"titulo": "Sustancias puras", "detalles": [H("Elementos")]},
+                                                       {"titulo": "Mezclas", "detalles": ["Homogéneas"]}]}, ["Elementos"]),
 }
-FIGURE_ANSWERS = {"mapa_conceptual": "Enlaces", "linea_tiempo": "La web", "diagrama_flujo": "Leer el dato",
-                  "espina_pescado": "Poca capacitación", "arbol_problemas": "Peces muertos",
-                  "cuadro_sinoptico": "Elementos", "diagrama_rotular": "Teclado"}
 
 
-def capability_items(picture):
-    """{capability: (part extras, item)} with one item per thing the practice program prints."""
+def practice_items(tmp):
+    """{key: (part extras, item)}: one item per thing the practice program prints."""
+    from PIL import Image
+    picture = Path(tmp) / "figura.png"
+    Image.new("RGB", (600, 300), (255, 255, 255)).save(picture)
     items = {
         "lineas": ({}, {"lineas": 2}),
+        "respuesta_corta": ({}, {"lineas": 3}),
         "tabla": ({}, {"tabla": {"encabezados": ["Dato", "Uso"], "filas": [["Precio"], ["Cantidad"]], "anchos": [2.0, 4.9],
                                  "escribe": {"Uso": "frase"}}}),
+        "cuadro_comparativo": ({}, {"tabla": {"encabezados": ["Aspecto", "Ventaja", "Desventaja"],
+                                              "filas": [["Costo"], ["Velocidad"]], "anchos": [2.0, 2.45, 2.45],
+                                              "escribe": {"Ventaja": "frase", "Desventaja": "frase"}}}),
+        "verdadero_falso": ({}, {"tabla": {"encabezados": ["Afirmación", "V o F"],
+                                           "filas": [["Una red comparte recursos."], ["Un cable es inalámbrico."]],
+                                           "anchos": [5.4, 1.5], "escribe": {"V o F": "letra"}}}),
         "correspondencia": ({}, {"correspondencia": [["Red", "Equipos conectados"], ["Nodo", "Equipo de la red"]]}),
         "opciones": ({}, {"opciones": [["A", "Sí"], ["B", "No"]]}),
-        "palabras": ({}, {"palabras": ["red", "nodo"], "lineas": 2}),
+        "completar": ({}, {"palabras": ["red", "nodo"], "lineas": 2}),
         "lista": ({}, {"lista": ["Router", "Cable"], "tabla": {"encabezados": ["Equipo", "Medio"], "filas": [[], []],
                                                              "anchos": [3.45, 3.45]}}),
         "construir": ({}, {"construir": 1.0}),
         "sin_escritura": ({}, {"sin_escritura": True}),
         "caso": ({"caso": LONG_CASE}, {"lineas": 2}),
         "consigna": ({"consigna": "CONSIGNA-PRUEBA: lea el texto antes de responder."}, {"lineas": 2}),
-        "crucigrama": ({}, {"crucigrama": [{"palabra": "Mercado", "pista": "Donde se compra y se vende."},
-                                           {"palabra": "Oferta", "pista": "Lo que se pone a la venta."},
-                                           {"palabra": "Precio", "pista": "Lo que se paga."}]}),
-        "sopa_letras": ({}, {"sopa_letras": ["Núcleo", "Célula", "Tejido"]}),
-        "diagrama_rotular": ({}, {"diagrama_rotular": {"imagen": picture, "rotulos": ["Monitor", "Teclado"]}}),
+        "anagrama": ({"consigna": "ANAGRAMA-PRUEBA: ordene las letras de «DRE» y de «DOON»."}, {"lineas": 2}),
+        "crucigrama": ({}, {"crucigrama": CW}),
+        "sopa_letras": ({}, {"sopa_letras": SEARCH}),
+        "diagrama_rotular": ({}, {"diagrama_rotular": {"imagen": str(picture), "rotulos": [
+            {"nombre": "Monitor", "x": 0.3, "y": 0.4}, {"nombre": "Teclado", "x": 0.7, "y": 0.7}]}}),
+        "rubrica": ({}, {"lineas": 2}),
     }
-    items.update({k: ({}, {k: v}) for k, v in FIGURE_DATA.items()})
+    items.update({k: ({}, {k: v[0]}) for k, v in FIGURES.items()})
     return items
 
 
 def probe_practice():
-    """Builds one practice with every capability (one part each) and returns {capability: problem or ""}."""
-    from PIL import Image
-    tmp = Path(tempfile.mkdtemp())
-    picture = tmp / "figura.png"
-    Image.new("RGB", (600, 300), (255, 255, 255)).save(picture)
-    items = capability_items(str(picture))
+    """Builds one practice with every key (one part each) and returns {key: problem or ""}, checking the structure each
+    format needs in the docx."""
+    import word_puzzles
+    tmp = tempfile.mkdtemp()
+    items = practice_items(tmp)
     parts = []
-    for n, (cap, (extras, item)) in enumerate(items.items(), 1):
-        it = dict(item, id=f"{n}.1.", pregunta=f"PREGUNTA-{cap}: resuelva lo que se pide.", aspecto=f"Aspecto {cap}",
+    for n, (key, (extras, item)) in enumerate(items.items(), 1):
+        it = dict(item, id=f"{n}.1.", pregunta=f"PREGUNTA-{key}: resuelva lo que se pide.", aspecto=f"Aspecto {key}",
                   respuesta="Respuesta de prueba.")
-        it["rubrica_grupos"] = [] if n > 1 else None
         if n == 1:
-            it.pop("rubrica_grupos")
             it["rubrica"] = RUBRIC
-        parts.append(dict(extras, titulo=f"Parte {n} – {cap}", items=[it]))
+        else:
+            it["rubrica_grupos"] = []
+        parts.append(dict(extras, titulo=f"Parte {n} – {key}", items=[it]))
     spec = {"colegio": "Colegio Técnico Profesional de Pavas", "docente": "Nombre del docente", "numero": 1, "ra": 1,
             "unidad": "Prueba", "titulo": "La soda", "instrucciones": ["Trabaje de forma individual."], "partes": parts}
-    out = tmp / "practica.docx"
+    out = Path(tmp) / "practica.docx"
     practice_docx.build(copy.deepcopy(spec), str(out))
     doc = Document(str(out))
     body = [el for el in doc.element.body if el.tag in (qn("w:p"), qn("w:tbl"))]
     text = lambda el: "".join(t.text or "" for t in el.iter(qn("w:t")))  # noqa: E731
+    cells = lambda el: [["".join(t.text or "" for t in tc.iter(qn("w:t"))) for tc in tr.iter(qn("w:tc"))]  # noqa: E731
+                        for tr in el.iter(qn("w:tr"))]
     answers = next(i for i, el in enumerate(body) if text(el) == "Respuestas correctas")
+
+    def block(start, stop_words):
+        end = next((i for i in range(start + 1, len(body)) if text(body[i]).startswith(stop_words)), len(body))
+        return body[start + 1:end]
     result = {}
-    for cap in items:
-        start = next(i for i, el in enumerate(body) if text(el).startswith(f"PREGUNTA-{cap}"))
-        nxt = body[start + 1]
-        after = body[start + 1:next(i for i in range(start + 1, len(body)) if text(body[i]).startswith("Parte ")
-                                    or text(body[i]) == "Rúbricas")]
+    for key in items:
+        start = next(i for i, el in enumerate(body[:answers]) if text(el).startswith(f"PREGUNTA-{key}"))
+        after = block(start, ("Parte ", "Rúbricas"))
+        key_at = next(i for i, el in enumerate(body) if i > answers and f"PREGUNTA-{key}" in text(el))
+        answer = block(key_at, ("Parte ",)) if key_at < len(body) - 1 else []
         lines = [el for el in after if el.tag == qn("w:p") and el.find(".//" + qn("w:pBdr")) is not None
                  and not text(el).strip()]
         tables = [el for el in after if el.tag == qn("w:tbl")]
-        key_text = " ".join(text(el) for el in body[answers:])
-        checks = {
-            "lineas": len(lines) == 2,
-            "tabla": bool(tables) and "Precio" in text(tables[0]),
-            "correspondencia": bool(tables) and "Columna A" in text(tables[0]),
+        heads = cells(tables[0])[0] if tables else []
+        ok = {
+            "lineas": len(lines) == 2, "respuesta_corta": len(lines) == 3,
+            "tabla": heads == ["Dato", "Uso"], "cuadro_comparativo": heads == ["Aspecto", "Ventaja", "Desventaja"],
+            "verdadero_falso": heads == ["Afirmación", "V o F"],
+            "correspondencia": bool(tables) and heads[0] == "Columna A" and len(cells(tables[0])) == 3,
             "opciones": bool(tables) and "A)" in text(tables[0]),
-            "palabras": bool(tables) and "red" in text(tables[0]) and len(lines) == 2,
-            "lista": text(nxt).startswith("1. Router") and bool(tables),
-            "construir": len(tables) == 1 and not lines,
+            "completar": bool(tables) and "red" in text(tables[0]) and len(lines) == 2,
+            "lista": bool(after) and text(after[0]).startswith("1. Router") and bool(tables),
+            "construir": len(tables) == 1 and not lines and not text(tables[0]).strip(),
             "sin_escritura": not lines and not tables,
-            "caso": any(text(el).startswith("Caso:") for el in body[:start]),
-            "consigna": any(text(el).startswith("CONSIGNA-PRUEBA") for el in body[:start]),
-            "crucigrama": bool(tables) and any(text(el) == "Horizontales" for el in after) and "MERCADO" in key_text,
-            "sopa_letras": bool(tables) and len(Document(str(out)).tables) and "NUCLEO" in key_text.replace("Ú", "U"),
-            "diagrama_rotular": nxt.find(".//" + qn("w:drawing")) is not None and bool(tables)
-            and FIGURE_ANSWERS["diagrama_rotular"] in key_text,
+            "caso": any(text(el).startswith("Caso:") for el in body[start - 3:start]),
+            "consigna": any(text(el).startswith("CONSIGNA-PRUEBA") for el in body[start - 3:start]),
+            "anagrama": any(text(el).startswith("ANAGRAMA-PRUEBA") for el in body[start - 3:start]) and len(lines) == 2,
+            "rubrica": any("Logrado" in text(el) and "(3 pts)" in text(el) and "No logrado" in text(el)
+                           for el in body if el.tag == qn("w:tbl")),
         }
-        for k in FIGURE_DATA:
-            checks[k] = bool(tables) and FIGURE_ANSWERS[k] in key_text and FIGURE_ANSWERS[k] not in text(tables[0])
-        result[cap] = "" if checks[cap] else f"«{cap}» no aparece como se espera en la práctica armada"
+        if key == "crucigrama":
+            grid, solved = cells(tables[0]), [r for t in answer if t.tag == qn("w:tbl") for r in [cells(t)]][0]
+            numbers = [c for row in grid for c in row if c]
+            runs = []
+            for lines_ in (solved, [list(col) for col in zip(*solved)]):
+                for row in lines_:
+                    runs += [w for w in "".join(c or " " for c in row).split() if len(w) > 1]
+            ok[key] = (all(c.isdigit() for c in numbers) and len(numbers) >= 2
+                       and sorted(runs) == sorted(word_puzzles.letters(e["palabra"]) for e in CW)
+                       and any(text(el) == "Horizontales" for el in after))
+        if key == "sopa_letras":
+            grid = cells(tables[0])
+            square = len(grid) == len(grid[0]) >= 8 and all(len(c) == 1 for row in grid for c in row)
+            ok[key] = square and all(word_puzzles._occurrences(grid, word_puzzles.letters(w)) == 1 for w in SEARCH)
+        if key in FIGURES:
+            student = " ".join(c for row in cells(tables[0]) for c in row) if tables else ""
+            key_text = " ".join(" ".join(c for row in cells(t) for c in row) if t.tag == qn("w:tbl") else text(t)
+                                for t in answer)
+            wanted = FIGURES[key][1]
+            ok[key] = bool(tables) and all(f"({n})" in student and w not in student and f"({n}) {w}" in key_text
+                                           for n, w in enumerate(wanted, 1))
+        if key == "diagrama_rotular":
+            ok[key] = (bool(after) and after[0].find(".//" + qn("w:drawing")) is not None and bool(tables)
+                       and len(cells(tables[0])) == 3 and "Teclado" in " ".join(text(t) for t in answer))
+        result[key] = "" if ok[key] else f"«{key}» no aparece como se espera en la práctica armada"
     return result
+
+
+def probe_exam():
+    """Builds one exam with every part type and returns {key: problem or ""} (heading, question, answer, rubric)."""
+    import exam_docx
+    from test_exam_docx import BASE, EJECUCION, build, paragraphs
+    from test_exam_short_answer import CORR, THEMES, antologia, picture, practice_with
+    tmp = tempfile.mkdtemp()
+    shown = picture(tmp, "partes.png")
+    material = [str(antologia(tmp, THEMES)), str(practice_with(tmp, shown))]
+    parts = {
+        "seleccion": {"tipo": "seleccion", "instrumento": "Selección de respuesta", "instruccion": "Marque la opción.",
+                      "items": [{"ra": 1, "pregunta": "Q-seleccion ¿Qué es una red?",
+                                 "opciones": ["A-seleccion", "Un dato", "Un cable"], "correcta": 0}]},
+        "correspondencia": dict(CORR, instruccion="Q-correspondencia Relacione cada concepto con su descripción."),
+        "identificacion": {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "imagen": str(shown),
+                           "instruccion": "Q-identificacion Escriba el nombre de cada parte.",
+                           "respuestas": ["A-identificacion", "Teclado"]},
+        "respuesta_corta": {"tipo": "respuesta_corta", "instrumento": "Respuesta corta", "ra": 1,
+                            "instruccion": "Responda de forma breve.",
+                            "items": [{"pregunta": "Q-respuesta_corta Cite dos equipos de red.",
+                                       "respuesta": ["A-respuesta_corta", "Switch"]}]},
+        "respuesta_restringida": {"tipo": "respuesta_restringida", "instrumento": "Respuesta restringida", "ra": 1,
+                                  "instruccion": "Responda con oraciones completas.",
+                                  "items": [{"pregunta": "Q-respuesta_restringida Explique una razón de compartir.",
+                                             "puntos": 2, "respuesta": "A-respuesta_restringida",
+                                             "criterios": [["CRIT-restringida explica la razón", 2]]}]},
+        "ejercicios": {"tipo": "ejercicios", "instrumento": "Resolución de ejercicios", "ra": 1, "instruccion": "Resuelva.",
+                       "items": [{"puntos": 2, "enunciado": "Q-ejercicios Sume 1 + 1 en binario.", "criterio": "Procedimiento",
+                                  "niveles": [["Logrado", 2, "Correcto"], ["No logrado", 0, "Erróneo"]],
+                                  "respuesta": "A-ejercicios 10"}]},
+        "caso": {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1, "instruccion": "Lea el caso.",
+                 "titulo": "La soda", "texto": LONG_CASE, "rubrica": [["Analiza los datos", 2]],
+                 "items": [{"letra": "a", "pregunta": "Q-caso ¿Qué dato falta?", "puntos": 2, "respuesta": "A-caso"}]},
+        "ejecucion": dict(EJECUCION, tareas=["Q-ejecucion Liste los productos."], respuesta="A-ejecucion"),
+    }
+    assert sorted(parts) == sorted(exam_docx.PART_TYPES)
+    spec = dict(BASE, partes=list(parts.values()), material_aprobado=material)
+    spec["total"] = sum(exam_docx.part_points(p) for p in spec["partes"])
+    result, out = build(spec)
+    if result.returncode:
+        return {k: f"el examen no se armó: {result.stderr[-300:]}" for k in list(parts) + ["rubrica"]}
+    texts = paragraphs(out)
+    tables = [c.text for t in Document(str(out)).tables for r in t.rows for c in r.cells]
+    sheet = texts[texts.index("Hoja de respuestas"):]
+    out_ = {}
+    for n, (kind, part) in enumerate(parts.items()):
+        heading = any(t.startswith(f"{exam_docx.ROMAN[n]} Parte. {part['instrumento']}") for t in texts)
+        question = any(f"Q-{kind}" in t for t in texts + tables)
+        answer = kind == "correspondencia" or any(f"A-{kind}" in t for t in sheet)   # the matching answer is symbols
+        out_[kind] = "" if heading and question and answer else f"«{kind}»: falta su encabezado, su pregunta o su respuesta"
+    rubric = "Rúbrica de evaluación" in texts and "CRIT-restringida explica la razón" in tables
+    out_["rubrica"] = "" if rubric else "la rúbrica no se imprime con su parte"
+    out_["examen_escrito"] = "" if "Utilizar lapicero de tinta negra o azul." in " ".join(texts) else "sin examen escrito"
+    return out_
+
+
+def probe_others():
+    """{(document, key): problem or ""} for the questionnaire, the project, the Antología and the deck."""
+    out = {}
+    tmp = Path(tempfile.mkdtemp())
+    import questionnaire_docx
+    md = tmp / "book.md"
+    md.write_text("# Prueba\n\n# Redes\n\nUna red conecta equipos.\n\n### Preguntas del tema 1\n\n"
+                  "1. ¿Qué conecta una red?\n   **Respuesta:** Equipos.\n", encoding="utf-8")
+    questionnaire_docx.build(str(md), str(tmp / "c.docx"), 1, "Describir las redes.", [1],
+                             school="Colegio Técnico Profesional de Pavas")
+    q = " ".join(t.text or "" for t in Document(str(tmp / "c.docx")).element.body.iter(qn("w:t")))
+    out[("cuestionario", "respuesta_corta")] = "" if "¿Qué conecta una red?" in q and "Respuesta:" in q else "sin preguntas"
+    import project_docx
+    spec = {"colegio": "Colegio Técnico Profesional de Pavas", "unidad": "Prueba", "indicaciones": ["Trabajen en grupo."],
+            "partes": [{"tipo": "elaboracion", "titulo": "Infografía", "intro": "INTRO-elaboracion: el grupo elabora una "
+                        "infografía digital."}],
+            "rubrica": [{"aspecto": "Infografía", "rubrica": RUBRIC}]}
+    project_docx.build(spec, {"numero": 1, "tema": "La soda", "descripcion": "Una soda.", "campo": "la soda"},
+                       str(tmp / "p.docx"))
+    pdoc = Document(str(tmp / "p.docx"))
+    ptext = [Paragraph(p, None).text for p in pdoc.element.body.iter(qn("w:p"))]
+    out[("proyecto", "infografia")] = "" if any(t.startswith("INTRO-elaboracion") for t in ptext) else "sin parte"
+    out[("proyecto", "rubrica")] = "" if any("Logrado" in c.text for t in pdoc.tables for r in t.rows
+                                             for c in r.cells) else "sin rúbrica"
+    from test_word_blocks import BLOCKS, FIGURES as BLOCK_FIGURES, build, source_with
+    result, aout = build(source_with({"linea-de-tiempo": BLOCK_FIGURES["linea-de-tiempo"],
+                                      "mapa-conceptual": BLOCK_FIGURES["mapa-conceptual"],
+                                      "venn": BLOCK_FIGURES["venn"], "caso": BLOCKS["caso"]}))
+    from test_anthology_docx import paragraphs
+    atext = paragraphs(aout) if result.returncode == 0 else []
+    drawings = Document(str(aout)).inline_shapes if result.returncode == 0 else []
+    for key, mark in (("linea_tiempo", BLOCK_FIGURES["linea-de-tiempo"]["pie"]),
+                      ("mapa_conceptual", BLOCK_FIGURES["mapa-conceptual"]["pie"]),
+                      ("diagrama_venn", BLOCK_FIGURES["venn"]["pie"]), ("caso", "CASO  El taller")):
+        out[("antologia", key)] = "" if any(mark in t for t in atext) and len(drawings) >= 3 else f"sin {key}"
+    import pptx_engine as m
+    from pptx import Presentation
+    from test_pptx_engine import FONTS
+    m.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial", body_bold_font="Arial",
+                 ink="101820", soft_ink="2A2F3A", accent="0A84FF", background="F4F6FA")
+    prs = Presentation()
+    shapes = prs.slides.add_slide(prs.slide_layouts[6]).shapes
+    m.arrow(shapes, 80, 360, 1200, 360, head=False, name="~Riel")   # a timeline: the rail, its stops and labels
+    for k, year in enumerate(("1969", "1991", "2007")):
+        m.box(shapes, 200 + 400 * k, 348, 24, 24, "ellipse", fill="0A84FF", name=f"Hito {year}")
+        m.text(shapes, 140 + 400 * k, 390, 160, [m.body(year)], name=f"Año {year}")
+    names = [s.name for s in shapes]
+    out[("presentacion", "linea_tiempo")] = "" if "~Riel" in names and sum(n.startswith("Hito") for n in names) == 3 \
+        and sum(n.startswith("Año") for n in names) == 3 else "sin línea de tiempo"
+    return out
 
 
 class BuildersReallyBuild(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         with contextlib.redirect_stdout(io.StringIO()):
-            cls.practice = probe_practice()
+            cls.proven = {("practica", k): v for k, v in probe_practice().items()}
+            cls.proven.update({("examen", k): v for k, v in probe_exam().items()})
+            cls.proven.update(probe_others())
 
-    def test_every_practice_capability_the_mapping_uses_is_printed(self):
-        used = sorted({cap for caps in PRACTICE.values() for cap in caps})
-        self.assertEqual([c for c in used if c not in self.practice], [], "capabilities without a probe")
-        self.assertEqual({c: self.practice[c] for c in used if self.practice[c]}, {})
+    def test_every_key_each_document_builds_is_proven_by_a_real_document(self):
+        unproven = [(d, k) for d, doc in DOCUMENTS.items() for k in sorted(doc["builds"]) if (d, k) not in self.proven]
+        self.assertEqual(unproven, [], "keys a document claims to build without a probe")
+        failed = {dk: why for dk, why in self.proven.items() if why}
+        self.assertEqual(failed, {})
+
+    def test_every_generic_capability_is_proven(self):
+        for cap in sorted(set(GENERIC.values())):
+            self.assertEqual(self.proven.get(("practica", cap)), "", cap)
 
     def test_every_figure_and_puzzle_field_of_the_program_is_proven(self):
         for field in practice_docx.FIGURE_FIELDS + ("crucigrama", "sopa_letras"):
-            self.assertEqual(self.practice.get(field), "", field)
-
-    def test_every_exam_part_type_builds_with_its_questions_and_answers(self):
-        from PIL import Image
-        import exam_docx
-        from test_exam_docx import BASE, EJECUCION, build, paragraphs
-        tmp = Path(tempfile.mkdtemp())
-        Image.new("RGB", (600, 300), (255, 255, 255)).save(tmp / "fig.png")
-        sel = {"tipo": "seleccion", "instrumento": "Selección de respuesta", "instruccion": "Marque la opción correcta.",
-               "items": [{"ra": 1, "pregunta": "Q-seleccion ¿Qué es una red?", "opciones": ["A-seleccion", "Un dato", "Un cable"],
-                          "correcta": 0}]}
-        parts = {
-            "seleccion": sel,
-            "correspondencia": {"tipo": "correspondencia", "instrumento": "Correspondencia", "ra": 1,
-                                "instruccion": "Relacione cada concepto con su descripción.",
-                                "filas": [["Q-correspondencia", "Equipos conectados"], ["Nodo", "Un equipo"]]},
-            "identificacion": {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "imagen": str(tmp / "fig.png"),
-                               "instruccion": "Q-identificacion Escriba el nombre de cada parte numerada.", "respuestas": ["A-identificacion", "Teclado"]},
-            "respuesta_corta": {"tipo": "respuesta_corta", "instrumento": "Respuesta corta", "ra": 1,
-                                "instruccion": "Responda de forma breve.",
-                                "items": [{"pregunta": "Q-respuesta_corta Cite dos equipos de red.", "respuesta": ["A-respuesta_corta", "Switch"]}]},
-            "respuesta_restringida": {"tipo": "respuesta_restringida", "instrumento": "Respuesta restringida", "ra": 1,
-                                      "instruccion": "Responda con oraciones completas.",
-                                      "items": [{"pregunta": "Q-respuesta_restringida Explique por qué una red comparte recursos.",
-                                                 "puntos": 2, "respuesta": "A-respuesta_restringida",
-                                                 "criterios": [["Explica la razón", 2]]}]},
-            "ejercicios": {"tipo": "ejercicios", "instrumento": "Resolución de ejercicios", "ra": 1,
-                           "instruccion": "Resuelva.", "items": [{"puntos": 2, "enunciado": "Q-ejercicios Sume 1 + 1 en binario.",
-                                                                  "criterio": "Procedimiento", "niveles": [["Logrado", 2, "Correcto"], ["No logrado", 0, "Erróneo"]],
-                                                                  "respuesta": "A-ejercicios 10"}]},
-            "caso": {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1, "instruccion": "Lea el caso.",
-                     "titulo": "La soda", "texto": LONG_CASE, "rubrica": [["Analiza los datos", 2]],
-                     "items": [{"letra": "a", "pregunta": "Q-caso ¿Qué dato falta?", "puntos": 2, "respuesta": "A-caso"}]},
-            "ejecucion": dict(EJECUCION, tareas=["Q-ejecucion Liste los productos."], respuesta="A-ejecucion"),
-        }
-        self.assertEqual(sorted(parts), sorted(exam_docx.PART_TYPES))
-        self.assertEqual(sorted(set(EXAM.values())), sorted(exam_docx.PART_TYPES))
-        spec = dict(BASE, partes=list(parts.values()))
-        spec["total"] = sum(exam_docx.part_points(p) for p in spec["partes"])
-        result, out = build(spec)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        texts = paragraphs(out) + [c.text for t in Document(str(out)).tables for r in t.rows for c in r.cells]
-        sheet = paragraphs(out)
-        sheet = sheet[sheet.index("Hoja de respuestas"):]
-        for n, (kind, part) in enumerate(parts.items()):
-            self.assertTrue(any(t.startswith(f"{exam_docx.ROMAN[n]} Parte. {part['instrumento']}") for t in texts), kind)
-            self.assertTrue(any(f"Q-{kind}" in t for t in texts), f"{kind}: its question is not printed")
-            if kind != "correspondencia":   # the matching answer is the symbols, drawn at random
-                self.assertTrue(any(f"A-{kind}" in t for t in sheet), f"{kind}: its answer is not on the answer sheet")
+            self.assertEqual(self.proven.get(("practica", field)), "", field)
 
     def test_the_exam_sections_the_rules_name_are_printed(self):
         from test_exam_docx import BASE, SELECCION, build, paragraphs
@@ -459,17 +676,17 @@ class BuildersReallyBuild(unittest.TestCase):
             self.assertIn(printed, texts)
 
     def test_every_catalog_component_renders(self):
-        from test_word_blocks import BLOCKS, FIGURES, build, source_with
+        from test_word_blocks import BLOCKS, FIGURES as BLOCK_FIGURES, build, source_with
         from PIL import Image
         tmp = Path(tempfile.mkdtemp())
         Image.new("RGB", (400, 200), (90, 90, 90)).save(tmp / "foto.png")
-        samples = dict(BLOCKS, **FIGURES, imagen={"imagen": str(tmp / "foto.png"), "pie": "Figura. Foto."})
+        samples = dict(BLOCKS, **BLOCK_FIGURES, imagen={"imagen": str(tmp / "foto.png"), "pie": "Figura. Foto."})
         names = component_names()
         self.assertEqual([n for n in names if n not in samples], [], "components without a sample to prove them")
         result, out = build(source_with({n: samples[n] for n in names}))
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_the_antologia_and_summary_and_questionnaire_sections_are_printed(self):
+    def test_the_antologia_summary_and_questionnaire_sections_are_printed(self):
         from test_anthology_docx import build, paragraphs
         for phrase in ("«Contenido»", "«Fuentes»"):
             self.assertIn(phrase, read("robin/references/anthology.md"))
@@ -478,7 +695,6 @@ class BuildersReallyBuild(unittest.TestCase):
         texts = paragraphs(out)
         self.assertIn("Contenido", texts)
         self.assertIn("Fuentes", texts)
-        # Summary: the RA banner, a table, a card grid and a key-idea callout (robin summary.md «Format», «Content»).
         rules = read("robin/references/summary.md")
         for phrase in ("«Resultado de aprendizaje» banner", "a table", "a card grid", "a callout for the key idea"):
             self.assertIn(phrase, rules)
@@ -493,26 +709,14 @@ class BuildersReallyBuild(unittest.TestCase):
         body = " ".join(t.text or "" for t in Document(str(tmp / "Resumen.docx")).element.body.iter(qn("w:t")))
         for printed in ("RESULTADO DE APRENDIZAJE", "LAN", "Equipos", "IDEA-PRUEBA"):
             self.assertIn(printed.lower(), body.lower())
-        # Questionnaire: the RA banner, the theme «<n>. <Título>» and each question with its «Respuesta:».
         rules = read("usopp/references/questions.md")
         for phrase in ("«Respuesta:»", "«Resultado de aprendizaje» banner", "«<n>. <Título>»"):
             self.assertIn(phrase, rules)
-        import questionnaire_docx
-        md = tmp / "book.md"
-        md.write_text("# Prueba\n\n# Redes\n\nUna red conecta equipos.\n\n### Preguntas del tema 1\n\n"
-                      "1. ¿Qué conecta una red?\n   **Respuesta:** Equipos.\n", encoding="utf-8")
-        questionnaire_docx.build(str(md), str(tmp / "Cuestionario.docx"), 1, "Describir las redes.", [1],
-                                 school="Colegio Técnico Profesional de Pavas")
-        body = [t.text or "" for t in Document(str(tmp / "Cuestionario.docx")).element.body.iter(qn("w:t"))]
-        joined = " ".join(body)
-        for printed in ("1. Redes", "Respuesta:", "Equipos."):
-            self.assertIn(printed, joined)
-        self.assertIn("resultado de aprendizaje", joined.lower())
 
     def test_every_project_part_type_builds(self):
         import project_docx
         tmp = Path(tempfile.mkdtemp())
-        types = [t for t in project_part_types() if ("sanji/references/project.md", t) not in KNOWN_GAPS]
+        types = project_part_types()
         spec = {"colegio": "Colegio Técnico Profesional de Pavas", "unidad": "Prueba", "indicaciones": ["Trabajen en grupo."],
                 "partes": [{"tipo": t, "titulo": f"TITULO-{t}", "intro": "Introducción de la parte."} for t in types],
                 "rubrica": [{"aspecto": "Investigación", "rubrica": RUBRIC}]}

@@ -32,7 +32,7 @@ import word_puzzles as wp  # noqa: E402
 from test_page_check import ARIAL  # noqa: E402
 
 WORDS = ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente", "Competencia", "Publicidad"]
-CLUES = [{"palabra": w, "pista": f"Pista de {w.lower()}."} for w in WORDS]
+CLUES = [{"palabra": w, "pista": f"Definición número {k} del tema estudiado."} for k, w in enumerate(WORDS, 1)]
 SEARCH = ["Núcleo", "Membrana", "Citoplasma", "Mitocondria", "Ribosoma", "Vacuola", "Lisosoma", "Cloroplasto"]
 RUBRIC = ["Escribe correctamente las 8 palabras", "Escribe correctamente de 1 a 7 palabras",
           "No escribe ninguna palabra o todas son erróneas"]
@@ -192,56 +192,152 @@ class PracticeBuild(unittest.TestCase):
 
 
 class WayOuts(unittest.TestCase):
-    def test_puzzle_way_out(self):
-        r, out = run(spec_with({"crucigrama": [{"palabra": "Abc", "pista": "x"}, {"palabra": "Xyz", "pista": "y"}]}))
+    def assert_way_out(self, bad, fix, needle):
+        """`bad` is refused with `needle` and nothing is saved; `fix(bad)` (the way out applied to it) builds."""
+        r, out = run(bad)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("no se pueden cruzar", r.stderr)
+        self.assertIn(needle, r.stderr)
         self.assertFalse(out.exists())
-        r, _ = run(spec_with({"crucigrama": CLUES}))   # words that share letters
+        r, _ = run(fix(copy.deepcopy(bad)))
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_puzzle_way_out(self):
+        bad = spec_with({"crucigrama": [{"palabra": "Abc", "pista": "Primera."}, {"palabra": "Xyz", "pista": "Segunda."},
+                                        {"palabra": "Mercado", "pista": "Donde se compra."}]}, [SECOND])
+
+        def fix(spec):   # «Xyz» changed for a word that shares letters
+            spec["partes"][0]["items"][0]["crucigrama"][1] = {"palabra": "Cama", "pista": "Mueble para dormir."}
+            return spec
+        self.assert_way_out(bad, fix, "no se pueden cruzar")
+
+    def test_the_clue_never_holds_its_answer_and_sizes_say_the_limit(self):
+        with self.assertRaises(wp.PuzzleError) as e:
+            wp.crossword([{"palabra": "Mercado", "pista": "El MERCADO es donde se compra."},
+                          {"palabra": "Oferta", "pista": "Lo que se vende."}])
+        self.assertIn("contiene la misma palabra", str(e.exception))
+        wp.crossword([{"palabra": "Sol", "pista": "Estrella que da luz a la consola del soldado."},
+                      {"palabra": "Oso", "pista": "Animal grande."}])   # «sol» inside other words is not the answer
+        with self.assertRaises(wp.PuzzleError) as e:
+            wp.word_search([chr(65 + k) * 15 for k in range(10)])
+        self.assertIn("caben 112 como máximo", str(e.exception))
 
     def test_puzzlemake_way_out(self):
         for asked in ("Elabore un crucigrama con los conceptos.", "CREE una sopa de letras con diez palabras.",
                       "Inventen un crucigrama para sus compañeros.", "Diseñe una sopa de letras.",
-                      "Arme un crucigrama con las palabras del tema."):
+                      "Escriba un crucigrama con ocho términos.", "Cada estudiante hará un crucigrama.",
+                      "Escriba diez palabras del tema y ubíquelas cruzadas en una cuadrícula con sus definiciones.",
+                      "Con diez términos, el estudiante debe elaborar su propio crucigrama."):
             spec = spec_with({"pregunta": asked, "crucigrama": CLUES})
             self.assertTrue(any("haga el juego" in why for _, why in p.check_practice(spec)), asked)
-        spec = spec_with({"crucigrama": CLUES})
-        spec["instrucciones"] = ["Elaboren una sopa de letras en parejas."]
-        self.assertTrue(any("haga el juego" in why for _, why in p.check_practice(spec)))
-        r, _ = run(spec_with({"pregunta": "Resuelva el crucigrama con las pistas.", "crucigrama": CLUES}))
-        self.assertEqual(r.returncode, 0, r.stderr)   # handed already made, to solve
+            spec = spec_with({"crucigrama": CLUES})
+            spec["partes"][0]["consigna"] = asked
+            self.assertTrue(any("haga el juego" in why for _, why in p.check_practice(spec)), asked)
+            spec = spec_with({"crucigrama": CLUES})
+            spec["instrucciones"] = [asked]
+            self.assertTrue(any("haga el juego" in why for _, why in p.check_practice(spec)), asked)
+        for solving in ("Lea cada pista y escriba la palabra en las casillas del crucigrama.", "Resuelva el crucigrama."):
+            self.assertFalse(p.check_practice(spec_with({"pregunta": solving, "crucigrama": CLUES})), solving)
+
+        def fix(spec):   # handed already made, to solve
+            spec["partes"][0]["items"][0]["pregunta"] = "Resuelva el crucigrama con las pistas."
+            return spec
+        self.assert_way_out(spec_with({"pregunta": "Escriba un crucigrama con ocho términos.", "crucigrama": CLUES},
+                                      [SECOND]), fix, "haga el juego")
 
     def test_puzzlemissing_way_out(self):
-        spec = spec_with({"pregunta": "Resuelva la sopa de letras.", "lineas": 2, "respuesta": "x"})
-        self.assertTrue(any("que el punto no trae" in why for _, why in p.check_practice(spec)))
-        r, _ = run(spec_with({"pregunta": "Resuelva la sopa de letras.", "sopa_letras": SEARCH}, [SECOND]))
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(any("que el punto no trae" in why for _, why in p.check_practice(
+            spec_with({"pregunta": "Resuelva la sopa de letras.", "lineas": 2, "respuesta": "x"}))))
+        spec = spec_with({"lineas": 2, "respuesta": "x"})
+        spec["partes"][0]["consigna"] = "Resuelva el crucigrama de esta parte."
+        self.assertTrue(any("que la parte no trae" in why for _, why in p.check_practice(spec)))
+        spec = spec_with({"lineas": 2, "respuesta": "x"})
+        spec["instrucciones"] = ["Al final hay una sopa de letras."]
+        self.assertTrue(any("que la práctica no trae" in why for _, why in p.check_practice(spec)))
+        bad = spec_with({"pregunta": "Resuelva la sopa de letras.", "lineas": 2, "respuesta": "x"}, [SECOND])
+
+        def fix(spec):
+            item = spec["partes"][0]["items"][0]
+            item.pop("lineas")
+            item["sopa_letras"] = SEARCH
+            return spec
+        self.assert_way_out(bad, fix, "que el punto no trae")
 
     def test_figure_way_out(self):
-        bad = {"mapa_conceptual": {"centro": "Red", "ramas": ["Equipos", "Enlaces"]}}   # nothing to complete
-        r, out = run(spec_with(dict(bad, aspecto="Mapa")))
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("no tiene ningún hueco", r.stderr)
+        bad = spec_with({"mapa_conceptual": {"centro": "Red", "ramas": ["Equipos", "Enlaces"]}})   # nothing to complete
+
+        def fix(spec):
+            spec["partes"][0]["items"][0]["mapa_conceptual"]["ramas"][1] = {"texto": "Enlaces", "hueco": True}
+            return spec
+        self.assert_way_out(bad, fix, "no tiene ningún hueco")
+
+    def test_a_text_too_long_for_its_box_is_refused_with_the_length_to_reach(self):
+        long = ("Falta de capacitación del personal en el manejo seguro de las motocicletas de reparto y en el servicio "
+                "al cliente durante las horas de mayor demanda del negocio")
+        events = [{"fecha": str(1900 + k), "texto": f"Hecho {k}", "hueco": "texto" if k % 2 else None} for k in range(6)]
+        events[0]["texto"] = long
+        with self.assertRaises(wf.FigureSpecError) as e:
+            wf.prepare("linea_tiempo", {"eventos": events})
+        self.assertRegex(str(e.exception), r"acórtelo a unos \d+ caracteres")
+        events[0]["texto"] = "Hecho inicial"   # the way out: shortened
+        wf.prepare("linea_tiempo", {"eventos": events})
+        events[1]["texto"] = long
+        with self.assertRaises(wf.FigureSpecError) as e:
+            wf.prepare("linea_tiempo", {"eventos": events})
+        self.assertRegex(str(e.exception), r"no cabe escrita a mano en su casilla: acórtela a unos \d+ caracteres")
+        with self.assertRaises(wf.FigureSpecError) as e:
+            wf.prepare("cuadro_sinoptico", {"tema": "Electroencefalografistas", "ramas": [
+                {"titulo": "A", "detalles": [H("x")]}, {"titulo": "B", "detalles": ["y"]}]})
+        self.assertIn("más ancha que su casilla", str(e.exception))
+
+    def test_a_blank_is_as_tall_as_its_answer(self):
+        short, long = ("Sol", "1"), ("La energía del sol que llega a las hojas de la planta y la hace crecer", "1")
+        self.assertGreater(wf.need(long, 1.5), wf.need(short, 1.5))
+        self.assertEqual(wf.need(short, 1.5), wf.BLANK_HIGH)
+
+    def test_figpuzzle_way_out(self):
+        bad = spec_with({"mapa_conceptual": {"centro": "Red", "ramas": [H("Enlaces"), "Equipos"]}, "sopa_letras": ["Dato", "Tabla", "Campo", "Clave"]})
+
+        def fix(spec):   # the puzzle moves to an item of its own
+            item = spec["partes"][0]["items"][0]
+            words = item.pop("sopa_letras")
+            spec["partes"].append({"titulo": "Parte 2 – Sopa de letras", "items": [
+                {"id": "2.1.", "pregunta": "Busque las palabras de la lista.", "sopa_letras": words, "aspecto": "Sopa",
+                 "rubrica": RUBRIC}]})
+            return spec
+        r, out = run(bad)
+        self.assertIn("un juego y una figura a la vez", r.stderr)
         self.assertFalse(out.exists())
-        good = {"mapa_conceptual": {"centro": "Red", "ramas": ["Equipos", {"texto": "Enlaces", "hueco": True}]}}
-        r, _ = run(spec_with(good))
-        self.assertEqual(r.returncode, 0, r.stderr)
+        # The fixed spec builds, figure and puzzle each in its own item (its page layout is the page controls' matter).
+        fixed = fix(copy.deepcopy(bad))
+        self.assertEqual(p.check_practice(fixed), [])
+        doc = raw_build(fixed)
+        texts = body_texts(doc)
+        self.assertIn("Palabras para buscar:", texts)
+        self.assertTrue(any("(1) Enlaces" in c.text for t in doc.tables for r in t.rows for c in r.cells))
 
     def test_figuremissing_way_out(self):
         for said in ("Complete el mapa conceptual.", "Complete la LÍNEA DE TIEMPO.", "Complete el diagrama de flujo.",
-                     "Complete la espina de pescado.", "Complete el árbol de problemas.", "Complete el cuadro sinóptico."):
+                     "Complete la espina de pescado.", "Complete el árbol de problemas.", "Complete el cuadro sinóptico.",
+                     "Elabore un esquema de causas (diagrama de Ishikawa).", "Complete el organizador gráfico."):
             spec = spec_with({"pregunta": said, "lineas": 2, "respuesta": "x"})
             self.assertTrue(any("el punto no la trae" in why for _, why in p.check_practice(spec)), said)
-        spec = spec_with({"pregunta": "Complete el mapa conceptual.",
-                          "mapa_conceptual": {"centro": "Red", "ramas": ["Equipos", {"texto": "Enlaces", "hueco": True}]}})
-        self.assertFalse(p.check_practice(spec))
+        bad = spec_with({"pregunta": "Complete el mapa conceptual.", "lineas": 2, "respuesta": "x"})
+
+        def fix(spec):
+            item = spec["partes"][0]["items"][0]
+            item.pop("lineas")
+            item["mapa_conceptual"] = {"centro": "Red", "ramas": ["Equipos", H("Enlaces")]}
+            return spec
+        self.assertFalse(p.check_practice(fix(copy.deepcopy(bad))))
+        r, _ = run(bad)
+        self.assertIn("el punto no la trae", r.stderr)
+        self.assertEqual(run(fix(copy.deepcopy(bad)))[0].returncode, 0)
 
 
 H = lambda text: {"texto": text, "hueco": True}  # noqa: E731
 FIGURES = {
-    "mapa_conceptual": {"centro": "Ecosistema", "ramas": ["Productores", H("Consumidores"), {"texto": "Descomponedores",
-                                                                                            "enlace": "reciclan"}]},
+    "mapa_conceptual": {"centro": "Ecosistema", "ramas": ["Productores", H("Consumidores"),
+                                                         {"texto": "Descomponedores", "enlace": H("reciclan")}]},
     "linea_tiempo": {"eventos": [{"fecha": "1821", "texto": "Independencia"}, {"fecha": "1848", "texto": "República",
                                                                                 "hueco": "texto"},
                                  {"fecha": "1856", "texto": "Campaña Nacional", "hueco": "fecha"}]},
@@ -259,12 +355,22 @@ FIGURES = {
 }
 
 
+def labelled_picture():
+    from PIL import Image
+    picture = Path(tempfile.mkdtemp()) / "partes.png"
+    Image.new("RGB", (800, 400), (255, 255, 255)).save(picture)
+    return {"imagen": str(picture), "rotulos": [{"nombre": "Monitor", "x": 0.25, "y": 0.3},
+                                                {"nombre": "Teclado", "x": 0.7, "y": 0.8}]}
+
+
 class Figures(unittest.TestCase):
     def test_blanks_are_numbered_in_reading_order_with_their_answers(self):
         fig = wf.prepare("diagrama_flujo", FIGURES["diagrama_flujo"])
         self.assertEqual(fig["respuestas"], ["Leer el monto", "Avisar saldo insuficiente"])
         fig = wf.prepare("linea_tiempo", FIGURES["linea_tiempo"])
         self.assertEqual(fig["respuestas"], ["República", "1856"])
+        fig = wf.prepare("mapa_conceptual", FIGURES["mapa_conceptual"])
+        self.assertEqual(fig["respuestas"], ["Consumidores", "reciclan"])   # a link can be a blank
 
     def test_every_figure_prints_blanks_for_the_student_and_answers_in_the_key(self):
         for kind, data in FIGURES.items():
@@ -291,38 +397,76 @@ class Figures(unittest.TestCase):
             ("mapa_conceptual", {"centro": "Red", "ramas": [H(str(k)) for k in range(9)]}, "de 2 a 8"),
             ("mapa_conceptual", {"centro": "Red", "ramas": [H("a"), ""]}, "no tiene texto"),
             ("mapa_conceptual", {"ramas": [H("a"), "b"]}, "falta «centro»"),
+            ("mapa_conceptual", {"centro": "Red", "ramas": [{"texto": "Equipos", "ramas": ["Router", H("Switch")]},
+                                                            H("Enlaces")]}, "un solo nivel de ramas"),
+            ("mapa_conceptual", {"centro": "Red", "ramas": [{"texto": "A", "hueco": "true"}, "B"]}, "«hueco» es true"),
+            ("mapa_conceptual", {"centro": "Red", "ramas": [H("a"), "b"], "titulo": "x"}, "trae «titulo»"),
+            ("arbol_problemas", {"problema": "Basura", "efectos": [H("Olor"), H("Olor")], "causas": ["a", "b"]},
+             "se repite"),
             ("linea_tiempo", {"eventos": [{"fecha": "1900", "texto": "a", "hueco": "texto"}, {"fecha": "1850", "texto": "b"},
                                           {"fecha": "1950", "texto": "c"}]}, "no van en orden"),
+            ("linea_tiempo", {"eventos": [{"fecha": "Siglo XX", "texto": "a", "hueco": "texto"},
+                                          {"fecha": "Siglo XV", "texto": "b"}, {"fecha": "Año 1991", "texto": "c"}]},
+             "no van en orden"),
             ("linea_tiempo", {"eventos": [{"fecha": "1900", "texto": "a", "hueco": "todo"}, {"fecha": "1950", "texto": "b"},
                                           {"fecha": "1990", "texto": "c"}]}, "«hueco» es"),
             ("diagrama_flujo", {"pasos": ["Inicio", {"texto": "¿Hay?", "tipo": "decision"}, H("Fin")]}, "«No»"),
             ("diagrama_flujo", {"pasos": ["Inicio", {"texto": "Hay saldo", "tipo": "decision", "no": "x"}, H("Fin")]},
              "como pregunta"),
+            ("diagrama_flujo", {"pasos": ["Inicio", H("Leer"), {"texto": "¿Seguir?", "tipo": "decision", "no": "Fin"}]},
+             "es el último"),
             ("diagrama_flujo", {"pasos": ["Inicio", {"texto": "x", "tipo": "bucle"}, H("Fin")]}, "«tipo»"),
             ("espina_pescado", {"efecto": "E", "categorias": [{"nombre": "A", "causas": [H("x")]}]}, "de 2 a 6"),
-            ("arbol_problemas", {"problema": "P", "efectos": ["a", H("b")], "causas": [H("c")] * 6}, "de 2 a 5"),
-            ("cuadro_sinoptico", {"tema": "T", "ramas": [{"titulo": "A", "detalles": [H("x")] * 5},
+            ("arbol_problemas", {"problema": "P", "efectos": ["a", H("b")], "causas": [H(f"c{k}") for k in range(6)]},
+             "de 2 a 5"),
+            ("cuadro_sinoptico", {"tema": "T", "ramas": [{"titulo": "A", "detalles": [H(f"x{k}") for k in range(5)]},
                                                          {"titulo": "B", "detalles": ["y"]}]}, "de 1 a 4"),
             ("diagrama_rotular", {"imagen": "/no/existe.png", "rotulos": ["a", "b"]}, "no se encuentra la imagen"),
+            ("diagrama_rotular", dict(labelled_picture(), rotulos=["Monitor", "Teclado"]), "el programa dibuja el número"),
+            ("diagrama_rotular", dict(labelled_picture(), rotulos=[{"nombre": "A", "x": 0.5, "y": 0.5},
+                                                                    {"nombre": "B", "x": 0.52, "y": 0.5}]),
+             "tan cerca"),
+            ("diagrama_rotular", dict(labelled_picture(), rotulos=[{"nombre": "A", "x": 1.4, "y": 0.5},
+                                                                    {"nombre": "B", "x": 0.2, "y": 0.5}]),
+             "van de 0,03 a 0,97"),
         ]
         for kind, data, needle in cases:
             with self.assertRaises(wf.FigureSpecError, msg=kind) as e:
                 wf.prepare(kind, data)
             self.assertIn(needle, str(e.exception), kind)
 
+    @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+    def test_an_inline_blank_never_overflows_its_cell(self):
+        # Real output, 2026-11-21: «palabra cortada en una celda: «________________________»» beside a decision.
+        import check_pages
+        data = {"pasos": [{"texto": "Inicio", "tipo": "inicio"}, {"texto": "¿El saldo alcanza para el monto?",
+                          "tipo": "decision", "no": H("Mostrar «Saldo insuficiente» en la pantalla")},
+                          {"texto": "Entregar el dinero"}, {"texto": "Fin", "tipo": "fin"}]}
+        out = Path(tempfile.mkdtemp()) / "flujo.docx"
+        p.build(copy.deepcopy(spec_with({"diagrama_flujo": data})), str(out))
+        with contextlib.redirect_stdout(io.StringIO()):
+            problems = check_pages.check(str(out), "practica")[1]
+        self.assertFalse([x for x in problems if "palabra cortada" in x], problems)
+
     def test_an_item_with_two_figures_is_refused(self):
         with self.assertRaises(wf.FigureSpecError):
             wf.prepare_all({"partes": [{"items": [{"id": "1.1.", "mapa_conceptual": FIGURES["mapa_conceptual"],
                                                    "linea_tiempo": FIGURES["linea_tiempo"]}]}]})
 
-    def test_a_given_picture_is_labelled_in_a_table(self):
-        from PIL import Image
-        picture = Path(tempfile.mkdtemp()) / "partes.png"
-        Image.new("RGB", (800, 400), (255, 255, 255)).save(picture)
-        doc = raw_build(spec_with({"diagrama_rotular": {"imagen": str(picture), "rotulos": ["Monitor", "Teclado"]}}))
+    def test_the_program_draws_the_numbered_markers_on_the_picture(self):
+        data = labelled_picture()
+        doc = raw_build(spec_with({"diagrama_rotular": data}))
         self.assertEqual([c.text for c in doc.tables[0].columns[1].cells], ["Nombre de la parte", "", ""])
         self.assertIn("Teclado", [c.text for c in doc.tables[2].columns[1].cells])
-        self.assertTrue(doc.inline_shapes)
+        import io
+        from PIL import Image
+        blob = doc.inline_shapes[0]._inline.graphic.graphicData.pic.blipFill.blip.embed
+        image = Image.open(io.BytesIO(doc.part.related_parts[blob].blob)).convert("L")
+        w, h = image.size
+        for x, y in ((0.25, 0.3), (0.7, 0.8)):   # a dark marker where each part is; the given picture was white
+            ring = [image.getpixel((int(x * w) + dx, int(y * h))) for dx in (-12, 12)]
+            self.assertTrue(all(v < 60 for v in ring), (x, y, ring))
+        self.assertEqual(image.getpixel((5, 5)), 255)
 
 
 if __name__ == "__main__":

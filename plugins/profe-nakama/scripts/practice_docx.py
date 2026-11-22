@@ -171,7 +171,8 @@ def figure_kind(item):
 # A figure named in an item is printed by the program (creator, 2026-11-20: «el programa debe hacer todo»).
 FIGURE_WORD = re.compile(r"mapas?\s+(?:conceptual(?:es)?|cognitivos?|mental(?:es)?)|l[ií]neas?\s+de\s+tiempo|"
                          r"diagramas?\s+de\s+flujo|flujogramas?|espinas?\s+de\s+pescado|diagramas?\s+de\s+ishikawa|"
-                         r"[aá]rbol(?:es)?\s+de\s+problemas|cuadros?\s+sin[oó]ptico", re.I)
+                         r"ishikawa|[aá]rbol(?:es)?\s+de\s+(?:problemas|ideas)|cuadros?\s+sin[oó]ptico|"
+                         r"organizador(?:es)?\s+gr[aá]ficos?|telara[ñn]as?", re.I)
 
 
 def puzzle_kind(item):
@@ -179,29 +180,59 @@ def puzzle_kind(item):
     return next((k for k in ("crucigrama", "sopa_letras") if item.get(k) is not None), None)
 
 
+def fold(text):
+    """Lower case without accents: a check reads the idea however it is written."""
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(text).lower()) if not unicodedata.combining(c))
+
+
 # A puzzle is always handed already made: the student solves it, never makes one (creator, note 84: «no quiero que el
-# estudiante invente un crucigrama o una sopa de letras, debemos darselo ya hecho y el resolver el puzzle»).
-PUZZLE_WORD = re.compile(r"crucigramas?|sopas?\s+de\s+letras|pupiletras", re.I)
-MAKE_PUZZLE = re.compile(r"(?<![\wáéíóúñ])(elabor|cre[ae]n?\b|crear|constru|invent|diseñ|disen|hag|hacer|arm[ae]n?\b|armar|"
-                         r"prepar|redact|propong|proponer)[\wáéíóúñ]*(?:(?![.;:!?]).){0,60}?(crucigrama|sopas?\s+de\s+letras|"
-                         r"pupiletras)", re.I)
+# estudiante invente un crucigrama o una sopa de letras, debemos darselo ya hecho y el resolver el puzzle»). Read on
+# folded text (no accents, lower case).
+PUZZLE_WORD = re.compile(r"crucigramas?|sopas?\s+de\s+letras|pupiletras|palabras?\s+cruzadas?|"
+                         r"cruzad\w*\s+en\s+(?:una|la)\s+cuadricula|crosswords?|word\s?search")
+MAKE_VERB = (r"(?<![a-z])(elabor|cre[ae]n?(?![a-z])|crear|constru|invent|disen|hag|hac|har[aá]n?(?![a-z])|arm[ae]n?(?![a-z])|"
+             r"armar|prepar|redact|propong|propon|escrib|ubiqu|ubic|plante|gener|mont|organic|form[ae]n?(?![a-z])|"
+             r"desarroll|realic|realiz|traz|dibuj)[a-z]*")
+# A making verb, then (within the sentence) a puzzle introduced as something new: «un/una/su (propio) …».
+MAKE_PUZZLE = re.compile(MAKE_VERB + r"(?:(?![.;:!?]).){0,80}?(?<![a-z])(?:un|una|su|sus|propio|propia|nuevo|nueva)\s+"
+                         r"(?:propio\s+|propia\s+|nuevo\s+|nueva\s+)?(?:crucigrama|sopa\s+de\s+letras|pupiletras)")
+# Words laid crossed in a grid by the student, without naming the puzzle.
+MAKE_GRID = re.compile(MAKE_VERB + r"(?:(?![.;!?]).){0,120}?cruzad\w*\s+en\s+(?:una|la)\s+cuadricula")
+
+
+def asks_to_make_puzzle(text):
+    t = fold(text or "")
+    return bool(MAKE_PUZZLE.search(t) or MAKE_GRID.search(t))
 
 
 def puzzle_problems(spec):
-    """[(where, problem)]: a direction or item that asks the student to make a puzzle, or that names one the item does
-    not bring in «crucigrama» or «sopa_letras»."""
+    """[(where, problem)]: a direction or item that asks the student to make a puzzle, or that names one the practice
+    does not bring in «crucigrama» or «sopa_letras» (the item itself, or for directions its part or the practice)."""
     out = []
-    for where, text in [("indicaciones", t) for t in spec.get("instrucciones", []) + spec.get("indicaciones", [])] + \
-            [(part.get("titulo", ""), part.get("consigna") or "") for part in spec["partes"]]:
-        if MAKE_PUZZLE.search(text or ""):
+    parts = spec["partes"]
+    any_puzzle = any(puzzle_kind(it) for part in parts for it in part.get("items", []))
+    for where, text in [("indicaciones", t) for t in spec.get("instrucciones", []) + spec.get("indicaciones", [])]:
+        if asks_to_make_puzzle(text):
             out.append((where, f"«{text}» pide que la persona estudiante haga el juego: désele hecho, para resolverlo"))
-    for part in spec["partes"]:
-        for item in part.get("items", []):
+        elif PUZZLE_WORD.search(fold(text)) and not any_puzzle:
+            out.append((where, f"«{text}» nombra un crucigrama o una sopa de letras que la práctica no trae: póngalo en "
+                               "«crucigrama» o «sopa_letras» del punto que lo resuelve"))
+    for part in parts:
+        items = part.get("items", [])
+        text = part.get("consigna") or ""
+        if asks_to_make_puzzle(text):
+            out.append((part.get("titulo", ""), f"«{text}» pide que la persona estudiante haga el juego: désele hecho, "
+                                                "para resolverlo"))
+        elif PUZZLE_WORD.search(fold(text)) and not any(puzzle_kind(it) for it in items):
+            out.append((part.get("titulo", ""), "la consigna nombra un crucigrama o una sopa de letras que la parte no "
+                                                "trae: póngalo en «crucigrama» o «sopa_letras» del punto que lo resuelve"))
+        for item in items:
             text = item.get("pregunta", "")
-            if MAKE_PUZZLE.search(text):
+            if asks_to_make_puzzle(text):
                 out.append((item["id"], f"«{text}» pide que la persona estudiante haga el juego: désele hecho, para "
                                         "resolverlo"))
-            elif PUZZLE_WORD.search(text) and not puzzle_kind(item):
+            elif PUZZLE_WORD.search(fold(text)) and not puzzle_kind(item):
                 out.append((item["id"], "nombra un crucigrama o una sopa de letras que el punto no trae: póngalo en "
                                         "«crucigrama» o «sopa_letras»"))
             if FIGURE_WORD.search(text) and not figure_kind(item):
@@ -745,6 +776,11 @@ def build(spec, out, air=1.0, last_attempt=False):
     if bad and not last_attempt:
         # way-out: draw, caselines, groups, grpnum, grpans, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines, puzzlemake, puzzlemissing, figuremissing
         sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
+    both = [it["id"] for part in spec["partes"] for it in part["items"] if puzzle_kind(it) and figure_kind(it)]
+    if both:
+        # way-out: figpuzzle
+        sys.exit("Puntos con un juego y una figura a la vez: " + ", ".join(both) + ". Cada punto lleva una sola cosa "
+                 "para resolver: deje el juego o la figura en ese punto y pase la otra a un punto nuevo.")
     import word_puzzles
     try:
         puzzles = word_puzzles.prepare(spec)

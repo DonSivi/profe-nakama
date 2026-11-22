@@ -126,6 +126,12 @@ class ExamPercentage(unittest.TestCase):
         self.assertIn("Valor porcentual: 25%", paragraphs(out))
 
 
+def seen_in_class(image):
+    """The approved practice that showed the picture: an exam only uses figures seen in class (creator, 2026-11-21)."""
+    from test_exam_short_answer import practice_with
+    return [str(practice_with(tempfile.mkdtemp(), image))]
+
+
 class IdentificationPart(unittest.TestCase):
     def test_the_figure_has_air_below_the_instructions(self):
         from PIL import Image
@@ -135,7 +141,7 @@ class IdentificationPart(unittest.TestCase):
         part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": 4.0, "imagen": str(image),
                 "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
                 "respuestas": ["Preparación", "Incubación"]}
-        result, out = build(dict(BASE, total=3, partes=[SELECCION, part]))
+        result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=seen_in_class(image)))
         self.assertEqual(result.returncode, 0, result.stderr)
         _, problems = check_pages.check(out)
         self.assertFalse([p for p in problems if "pegado" in p], problems)
@@ -148,7 +154,7 @@ class IdentificationPart(unittest.TestCase):
         part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": ancho, "imagen": str(image),
                 "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
                 "respuestas": ["Preparación", "Incubación"]}
-        result, out = build(dict(BASE, total=3, partes=[SELECCION, part]))
+        result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=seen_in_class(image)))
         self.assertEqual(result.returncode, 0, result.stderr)
         doc = Document(str(out))
         sec = doc.sections[0]

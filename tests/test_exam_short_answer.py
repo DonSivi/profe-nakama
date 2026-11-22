@@ -1,13 +1,17 @@
 """The exam's «Respuesta corta» and «Respuesta restringida» parts (zoro exam.md, MEP 11.4 and 11.5; creator, note 77:
-«nunca un caso para respuesta breve, ni rubricas ni nada, no corresponde en esa sección»).
+«nunca un caso para respuesta breve, ni rubricas ni nada, no corresponde en esa sección»; 2026-11-21: «La respuesta
+restringida debe llevar su rubrica en efecto! como dice el MEP!»), and the exam's mix of instruments: correspondences
+(at most two, one topic each), one case part, and pictures seen in class (creator, 2026-11-21).
 
-Each way-out test builds what the control refuses, checks it is refused, applies the way out and checks it passes.
+Each way-out test builds what the control refuses, checks it is refused, applies the way out to that same spec and
+checks the result passes.
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
 import copy
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -26,25 +30,95 @@ RESTRICTED = {"tipo": "respuesta_restringida", "instrumento": "Respuesta restrin
               "items": [{"pregunta": "Explique dos ventajas de la fibra óptica frente al cable de cobre.", "puntos": 4,
                          "respuesta": ["Transmite a mayor velocidad.", "No la afectan las interferencias eléctricas."],
                          "criterios": [["Explica la primera ventaja", 2], ["Explica la segunda ventaja", 2]]}]}
+# The reviewer's disguised case (independent review, 2026-11-21): a situation told inside the question.
+SCENARIO = ("Una soda anota cada mañana en un cuaderno los almuerzos vendidos, el dinero recibido y lo que compró en la "
+            "feria. Al final de la semana nunca le cuadran los números y no sabe qué platos se venden más. ")
 
 
-def exam(*parts):
-    spec = dict(BASE, partes=[copy.deepcopy(p) for p in parts])
-    spec["total"] = sum(exam_docx.part_points(p) for p in spec["partes"])
+def exam(*parts, **extra):
+    spec = dict(BASE, partes=[copy.deepcopy(p) for p in parts], **extra)
+    try:
+        spec["total"] = sum(exam_docx.part_points(p) for p in spec["partes"])
+    except (KeyError, TypeError, AttributeError):   # a malformed part the build refuses before counting
+        spec["total"] = 0
     return spec
 
 
 def ids(spec):
-    return {i for _, _, i in exam_docx.written_answer_problems(spec)}
+    return {i for _, _, i in exam_docx.written_answer_problems(spec) + exam_docx.instrument_problems(spec)}
 
 
 def with_item(part, **changes):
     p = copy.deepcopy(part)
-    p["items"][0].update(changes)
     for k, v in changes.items():
         if v is None:
-            p["items"][0].pop(k)
+            p["items"][0].pop(k, None)
+        else:
+            p["items"][0][k] = v
     return p
+
+
+# ---------------------------------------------------------------- approved material of a job
+def antologia(folder, themes):
+    """A small Antología: one numbered theme heading and its text per (title, text)."""
+    from docx import Document
+    doc = Document()
+    doc.core_properties.title = "Antología - Redes"
+    doc.add_heading("Resultado de aprendizaje 1", level=1)
+    for k, (title, text) in enumerate(themes, 1):
+        doc.add_heading(f"{k}. {title}", level=1)
+        doc.add_paragraph(text)
+    doc.add_heading("Fuentes", level=1)
+    path = Path(folder) / "Antología.docx"
+    doc.save(path)
+    return path
+
+
+def picture(folder, name, shade=90, size=(600, 300)):
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", size, (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.rectangle((40, 40, size[0] // 2, size[1] - 40), fill=(shade, shade, shade))
+    d.ellipse((size[0] // 2 + 40, 60, size[0] - 60, size[1] - 60), outline=(0, 0, 0), width=8)
+    path = Path(folder) / name
+    img.save(path)
+    return path
+
+
+def practice_with(folder, image):
+    """An approved practice (its title starts with «Práctica») that shows the picture."""
+    from docx import Document
+    from docx.shared import Inches
+    doc = Document()
+    doc.core_properties.title = "Práctica 1 - Las partes"
+    doc.add_paragraph("Parte 1 – Rotular")
+    doc.add_picture(str(image), width=Inches(4))
+    path = Path(folder) / "Práctica 1 RA1.docx"
+    doc.save(path)
+    return path
+
+
+def deck_with(folder, image):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.shapes.add_picture(str(image), Inches(1), Inches(1), width=Inches(5))
+    path = Path(folder) / "Presentación.pptx"
+    prs.save(path)
+    return path
+
+
+THEMES = [("Seguridad de la información", "La confidencialidad protege los datos de miradas ajenas. La integridad evita "
+           "cambios no autorizados. La disponibilidad mantiene el servicio. La autenticación comprueba quién entra. "
+           "El cifrado vuelve ilegible un mensaje."),
+          ("Redes", "Un enrutador une redes distintas. Un conmutador une equipos de una red local. La fibra óptica "
+           "transmite con luz. El cable de cobre transmite con electricidad. Un punto de acceso da red inalámbrica.")]
+CORR = {"tipo": "correspondencia", "instrumento": "Correspondencia", "ra": 1, "tema": "Seguridad de la información",
+        "instruccion": "Relacione cada concepto con su descripción.",
+        "filas": [["Confidencialidad", "Protege los datos de miradas ajenas"], ["Integridad", "Evita cambios no autorizados"],
+                  ["Disponibilidad", "Mantiene el servicio"], ["Autenticación", "Comprueba quién entra"],
+                  ["Cifrado", "Vuelve ilegible un mensaje"]]}
 
 
 class Builds(unittest.TestCase):
@@ -61,24 +135,28 @@ class Builds(unittest.TestCase):
         self.assertIn("II Parte. Respuesta corta (3pts)", self.text)
         self.assertIn("III Parte. Respuesta restringida (4pts)", self.text)
 
-    def test_parts_print_direct_questions_without_case_or_rubric(self):
-        sheet = self.text.index("Distribución de puntos")
-        part = self.text[self.text.index("II Parte. Respuesta corta (3pts)"):sheet]
+    def test_the_short_answer_prints_direct_questions_without_case_or_rubric(self):
+        part = self.text[self.text.index("II Parte. Respuesta corta (3pts)"):self.text.index("III Parte. Respuesta "
+                                                                                              "restringida (4pts)")]
         self.assertIn("1. Cite dos medios de transmisión. (2 pts)", part)
         self.assertFalse([t for t in part if t.startswith("Caso") or "Rúbrica" in t or "Criterio" in t])
         self.assertTrue(any(t.startswith("2. El equipo que une dos redes distintas se llama ____") and t.endswith("(1 pt)")
                             for t in part))
 
-    def test_the_restricted_criteria_are_only_on_the_answer_sheet(self):
-        sheet = self.text.index("Hoja de respuestas")
-        self.assertNotIn("Criterios de calificación", self.text[:sheet])
-        self.assertIn("Criterios de calificación", self.text[sheet:])
-        self.assertIn("Explica la primera ventaja", self.text[sheet:])
+    def test_the_restricted_answer_prints_its_rubric_with_the_item(self):
+        part = self.text[self.text.index("III Parte. Respuesta restringida (4pts)"):self.text.index("Distribución de puntos")]
+        self.assertIn("Rúbrica de evaluación", part)
+        from docx import Document
+        tables = [[c.text for c in r.cells] for t in Document(str(self.out)).tables for r in t.rows]
+        self.assertIn(["Explica la primera ventaja", "2"], tables)
+        self.assertIn(["Total", "4"], tables)
 
-    def test_answers_and_distribution_include_the_new_parts(self):
+    def test_answers_are_numbered_once_and_the_distribution_has_the_new_parts(self):
         sheet = self.text[self.text.index("Hoja de respuestas"):]
-        for answer in ("1. Cable de cobre", "2. Fibra óptica", "1. Enrutador", "– Router", "1. Transmite a mayor velocidad."):
+        for answer in ("a) Cable de cobre", "b) Fibra óptica", "2. Enrutador (también se acepta: Router)",
+                       "a) Transmite a mayor velocidad."):
             self.assertIn(answer, sheet)
+        self.assertFalse([t for t in sheet if t.startswith("1. 1.")])
         per_ra = exam_docx.Counter()
         for p in exam(SHORT, RESTRICTED)["partes"]:
             per_ra.update(exam_docx.ra_points(p))
@@ -98,67 +176,225 @@ class LinesFollowTheAnswer(unittest.TestCase):
 
 
 class WayOuts(unittest.TestCase):
+    def assert_way_out(self, bad, fix, wid, needle):
+        """`bad` is refused with `wid` (and the build stops with `needle`); `fix(bad)` is that spec with the way out."""
+        self.assertIn(wid, ids(bad))
+        r, out = build(bad)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(needle, r.stderr)
+        fixed = fix(copy.deepcopy(bad))
+        fixed["total"] = sum(exam_docx.part_points(p) for p in fixed["partes"])
+        self.assertEqual(ids(fixed), set())
+        r, _ = build(fixed)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_extipo_way_out(self):
-        r, _ = build(exam(SELECCION) | {"partes": [SELECCION, dict(SHORT, tipo="respuesta_breve")], "total": 4})
+        bad = dict(BASE, total=4, partes=[copy.deepcopy(SELECCION), dict(copy.deepcopy(SHORT), tipo="respuesta_breve")])
+        r, _ = build(bad)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("«respuesta_breve»", r.stderr)
-        r, _ = build(exam(SELECCION, SHORT))
-        self.assertEqual(r.returncode, 0, r.stderr)   # the type the message lists
+        bad["partes"][1]["tipo"] = "respuesta_corta"   # a type the message lists
+        self.assertEqual(build(bad)[0].returncode, 0)
 
     def test_shortcase_way_out(self):
-        for bad in (dict(SHORT, caso="Una soda vende almuerzos."), dict(SHORT, rubrica=[["Criterio", 2]]),
-                    dict(SHORT, instruccion="Lea el CASO y responda."), dict(SHORT, texto="Situación larga."),
+        for bad in (dict(SHORT, caso="Una soda vende almuerzos."), dict(SHORT, situacion=SCENARIO),
+                    dict(SHORT, instruccion="Lea el CASO y responda."), with_item(SHORT, escenario=SCENARIO),
+                    with_item(SHORT, puntaje=[["Escribe 2", 2]]), with_item(SHORT, puntos=2),
                     with_item(SHORT, pregunta="Según la rúbrica, cite dos medios de transmisión."),
-                    with_item(SHORT, criterio="Procedimiento"),
-                    dict(RESTRICTED, titulo="La soda"), with_item(RESTRICTED, rubrica=[["Criterio", 4]]),
+                    dict(RESTRICTED, titulo="La soda"), dict(RESTRICTED, rubrica=[["Criterio", 4]]),
                     with_item(RESTRICTED, pregunta="Lea el caso anterior y explique dos ventajas.")):
             self.assertIn("shortcase", ids(exam(bad)), bad)
-        r, _ = build(exam(dict(SHORT, caso="Una soda vende almuerzos.")))
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("sin caso ni rúbrica", r.stderr)
-        # The way out: direct questions; «en caso de» is not a case.
+
+        def fix(spec):
+            spec["partes"][0].pop("situacion")
+            spec["partes"][0]["items"][0].pop("escenario")
+            return spec
+        self.assert_way_out(exam(with_item(dict(SHORT, situacion=SCENARIO), escenario=SCENARIO)), fix, "shortcase",
+                            "«situacion»")
         ok = with_item(SHORT, pregunta="Cite dos medidas que se toman en caso de un corte de energía.")
-        self.assertNotIn("shortcase", ids(exam(ok)))
-        self.assertEqual(build(exam(SHORT, RESTRICTED))[0].returncode, 0)
+        self.assertNotIn("shortcase", ids(exam(ok)))   # «en caso de» is not a case
+
+    def test_shortfields_way_out(self):
+        for bad in (dict(SHORT, items=[]), dict(SHORT, items=["Cite dos cosas."]), with_item(SHORT, respuesta=None),
+                    with_item(SHORT, pregunta=None), with_item(SHORT, respuesta=["Cobre", ""])):
+            self.assertIn("shortfields", ids(exam(bad)), bad)
+
+        def fix(spec):
+            spec["partes"][0]["items"] = [{"pregunta": "Cite dos cosas.", "respuesta": ["Cobre", "Fibra"]}]
+            return spec
+        self.assert_way_out(exam(dict(SHORT, items=["Cite dos cosas."])), fix, "shortfields", "texto suelto")
+
+    def test_shortlong_way_out(self):
+        disguised = with_item(SHORT, pregunta=SCENARIO + "¿Qué dos datos debería anotar además del precio?",
+                              respuesta=["Fecha", "Cantidad"])
+        self.assertIn("shortlong", ids(exam(disguised)))
+        long = with_item(SHORT, pregunta="Cite dos medios de transmisión que una empresa pequeña con varias oficinas "
+                                         "repartidas en distintos pisos de un mismo edificio podría usar para unir "
+                                         "todos sus equipos de trabajo y sus impresoras compartidas sin perder velocidad.")
+        self.assertIn("shortlong", ids(exam(long)))
+        self.assertIn("shortlong", ids(exam(with_item(RESTRICTED, pregunta=SCENARIO + "Explique dos ventajas de anotar "
+                                                                                      "en una hoja de cálculo."))))
+
+        def fix(spec):   # one direct question, the situation left out
+            spec["partes"][0]["items"][0]["pregunta"] = "Cite dos datos que conviene anotar en una venta, además del precio."
+            return spec
+        self.assert_way_out(exam(disguised), fix, "shortlong", "una sola pregunta directa")
 
     def test_shortpoints_way_out(self):
         six = with_item(SHORT, pregunta="Cite seis medios.", respuesta=["a", "b", "c", "d", "e", "f"])
         self.assertIn("shortpoints", ids(exam(six)))
-        self.assertIn("shortpoints", ids(exam(with_item(SHORT, puntos=4))))
-        self.assertIn("shortpoints", ids(exam(with_item(RESTRICTED, puntos=1, criterios=[["Explica", 1]]))))
-        self.assertIn("shortpoints", ids(exam(dict(SHORT, items=[]))))
-        self.assertNotIn("shortpoints", ids(exam(with_item(SHORT, puntos=2))))   # puntos = number of answers
-        self.assertEqual(ids(exam(SHORT, RESTRICTED)), set())
+        for pts in (1, 20, True, 2.5, -1, "4"):
+            self.assertIn("shortpoints", ids(exam(with_item(RESTRICTED, puntos=pts))), pts)
+
+        def fix(spec):
+            spec["partes"][0]["items"][0]["respuesta"] = ["a", "b", "c", "d", "e"]
+            spec["partes"][0]["items"][0]["pregunta"] = "Cite cinco medios."
+            return spec
+        self.assert_way_out(exam(six), fix, "shortpoints", "como máximo 5")
 
     def test_shortend_way_out(self):
         for ending in ("El equipo que une dos redes se llama el", "La velocidad se mide en", "El enrutador ESTÁ",
                        "Los datos viajan SEGÚN", "La red que cubre una ciudad es…"):
             self.assertIn("shortend", ids(exam(with_item(SHORT, pregunta=ending, completar=True, respuesta="x"))), ending)
         self.assertIn("shortend", ids(exam(with_item(SHORT, completar=True))))   # two answers in one blank
-        self.assertIn("shortend", ids(exam(with_item(SHORT, pregunta="¿Qué une dos redes?", completar=True, respuesta="x"))))
-        # The way out: end on the word before the blank, one answer.
-        self.assertNotIn("shortend", ids(exam(with_item(SHORT, pregunta="La unidad de velocidad de una red se llama",
-                                                        completar=True, respuesta="Bit por segundo"))))
+
+        def fix(spec):
+            spec["partes"][0]["items"][0]["pregunta"] = "La unidad de velocidad de una red se llama"
+            return spec
+        bad = exam(with_item(SHORT, pregunta="La velocidad se mide en", completar=True, respuesta="Bit por segundo"))
+        self.assert_way_out(bad, fix, "shortend", "termina en «en»")
 
     def test_shortcount_way_out(self):
         self.assertIn("shortcount", ids(exam(with_item(SHORT, pregunta="Cite medios de transmisión."))))
         self.assertIn("shortcount", ids(exam(with_item(RESTRICTED, pregunta="Explique las ventajas de la fibra."))))
         self.assertIn("shortcount", ids(exam(with_item(SHORT, pregunta="Cite 12 medios."))))   # 12 is not 2
+        wrong = exam(with_item(SHORT, pregunta="Cite tres medios de transmisión."))
+        self.assertTrue(any("pide tres y «respuesta» trae 2" in why for _, why, _ in exam_docx.written_answer_problems(wrong)))
         for said in ("Cite dos medios.", "Cite 2 medios.", "CITE DOS MEDIOS.", "Cite los (2) medios."):
             self.assertNotIn("shortcount", ids(exam(with_item(SHORT, pregunta=said))), said)
 
+        def fix(spec):
+            spec["partes"][0]["items"][0]["pregunta"] = "Cite dos medios de transmisión."
+            return spec
+        self.assert_way_out(wrong, fix, "shortcount", "iguale el número")
+
     def test_restrverbs_way_out(self):
         for bad in ("Cite y explique dos ventajas de la fibra.", "Mencione y justifique dos ventajas.",
-                    "Según su opinión, explique dos ventajas.", "¿QUÉ PIENSA USTED de las dos ventajas? Explíquelas.",
+                    "Según su opinión, explique dos ventajas.", "¿QUÉ PIENSA USTED de las dos ventajas?",
                     "En su opinión, compare dos ventajas."):
             self.assertIn("restrverbs", ids(exam(with_item(RESTRICTED, pregunta=bad))), bad)
-        self.assertNotIn("restrverbs", ids(exam(RESTRICTED)))
+
+        def fix(spec):
+            spec["partes"][0]["items"][0]["pregunta"] = "Explique dos ventajas de la fibra óptica."
+            return spec
+        self.assert_way_out(exam(with_item(RESTRICTED, pregunta="Cite y explique dos ventajas de la fibra.")), fix,
+                            "restrverbs", "junta «cite»")
 
     def test_restrcriteria_way_out(self):
-        self.assertIn("restrcriteria", ids(exam(with_item(RESTRICTED, criterios=None))))
-        self.assertIn("restrcriteria", ids(exam(with_item(RESTRICTED, criterios=[["Explica", 3]]))))
-        self.assertIn("restrcriteria", ids(exam(with_item(RESTRICTED, criterios=[["", 4]]))))
-        self.assertNotIn("restrcriteria", ids(exam(RESTRICTED)))
+        for crit in (None, [["Explica", 3]], [["", 4]], [["A", 3], ["B", -1]], [["A", 2.0], ["B", 2.0]], [["A", True]]):
+            self.assertIn("restrcriteria", ids(exam(with_item(RESTRICTED, criterios=crit))), crit)
+
+        def fix(spec):
+            spec["partes"][0]["items"][0]["criterios"] = [["Explica la primera ventaja", 2], ["Explica la segunda", 2]]
+            return spec
+        self.assert_way_out(exam(with_item(RESTRICTED, criterios=[["Explica", 3]])), fix, "restrcriteria", "suman 3")
+
+    def test_excases_way_out(self):
+        case = {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1, "instruccion": "Lea el caso y responda.",
+                "titulo": "La soda", "texto": "Una soda anota sus pedidos en un cuaderno y pierde ventas cada semana.",
+                "rubrica": [["Propone una mejora con los datos del caso", 2]],
+                "items": [{"letra": "a", "pregunta": "¿Qué conviene anotar?", "puntos": 2, "respuesta": "Plato y precio."}]}
+
+        def fix(spec):   # the second case becomes short answer
+            spec["partes"][2] = copy.deepcopy(SHORT)
+            return spec
+        self.assert_way_out(exam(SELECCION, case, dict(case, titulo="El taller")), fix, "excases", "como máximo un caso")
+
+
+class Correspondences(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.material = [str(antologia(self.folder, THEMES))]
+
+    def test_excorr_way_out(self):
+        three = exam(SELECCION, CORR, CORR, CORR, material_aprobado=self.material)
+        self.assertIn("excorr", ids(three))
+        six = exam(SELECCION, dict(CORR, filas=CORR["filas"] + [["Firewall", "Filtra el tráfico"]]),
+                   material_aprobado=self.material)
+        self.assertIn("excorr", ids(six))
+
+        def fix(spec):
+            spec["partes"] = spec["partes"][:3]   # two correspondences at most
+            return spec
+        WayOuts.assert_way_out(self, three, fix, "excorr", "como máximo 2")
+
+    def test_two_correspondences_of_one_topic_each_pass(self):
+        redes = dict(CORR, tema="2. Redes", filas=[["Enrutador", "Une redes distintas"], ["Conmutador", "Une equipos"],
+                                                   ["Fibra óptica", "Transmite con luz"]])
+        spec = exam(SELECCION, CORR, redes, material_aprobado=self.material)
+        self.assertEqual(ids(spec), set())
+        self.assertEqual(build(spec)[0].returncode, 0)
+
+    def test_excorrtema_way_out(self):
+        mixed = dict(CORR, filas=CORR["filas"][:3] + [["Enrutador", "Une redes distintas"], ["Conmutador", "Une equipos"]])
+        bad = exam(SELECCION, mixed, material_aprobado=self.material)
+        self.assertTrue(any("mezcla temas" in why for _, why, _ in exam_docx.instrument_problems(bad)))
+        self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema=None), material_aprobado=self.material)))
+        self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema="Bases de datos"), material_aprobado=self.material)))
+        self.assertIn("excorrtema", ids(exam(SELECCION, CORR)))   # no Antología to check against
+
+        def fix(spec):   # split it in two, one per topic
+            spec["partes"][1]["filas"] = CORR["filas"][:3]
+            spec["partes"].append(dict(copy.deepcopy(CORR), tema="Redes", filas=[["Enrutador", "Une redes distintas"],
+                                                                                 ["Conmutador", "Une equipos"]]))
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "excorrtema", "mezcla temas")
+
+    def test_the_real_antologia_gives_its_theme_sections(self):
+        from test_anthology_docx import build as build_antologia
+        r, out = build_antologia()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sections = exam_docx.antologia_sections({"material_aprobado": [str(out)]})
+        self.assertEqual(sorted(sections), ["conceptos de red", "topologias"])
+        self.assertIn("enlaces", sections["conceptos de red"])
+
+
+class PicturesSeenInClass(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.shown = picture(self.folder, "partes.png")
+
+    def part(self, image):
+        return {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "imagen": str(image),
+                "instruccion": "Escriba el nombre de cada parte numerada.", "respuestas": ["Monitor", "Teclado"]}
+
+    def test_exseen_way_out(self):
+        other = picture(self.folder, "otra.png", shade=20, size=(300, 600))
+        material = [str(practice_with(self.folder, self.shown))]
+        bad = exam(SELECCION, self.part(other), material_aprobado=material)
+
+        def fix(spec):   # the picture the practice showed
+            spec["partes"][1]["imagen"] = str(self.shown)
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "exseen", "no aparece en la presentación ni en las prácticas")
+
+    def test_the_same_picture_in_the_deck_passes_even_resized(self):
+        from PIL import Image
+        material = [str(deck_with(self.folder, self.shown))]
+        small = Path(self.folder) / "pequena.jpg"
+        Image.open(self.shown).resize((300, 150)).save(small, quality=80)
+        self.assertNotIn("exseen", ids(exam(SELECCION, self.part(small), material_aprobado=material)))
+
+    def test_a_picture_only_in_the_antologia_or_with_no_material_is_refused(self):
+        self.assertIn("exseen", ids(exam(SELECCION, self.part(self.shown))))
+        from docx import Document
+        from docx.shared import Inches
+        doc = Document()
+        doc.add_heading("1. Tema", level=1)
+        doc.add_picture(str(self.shown), width=Inches(3))
+        doc.save(Path(self.folder) / "Antología.docx")
+        material = [str(Path(self.folder) / "Antología.docx")]
+        self.assertIn("exseen", ids(exam(SELECCION, self.part(self.shown), material_aprobado=material)))
 
 
 class ExistingPartsUnchanged(unittest.TestCase):

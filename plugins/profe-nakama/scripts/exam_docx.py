@@ -4,9 +4,9 @@ Usage: pn exam_docx.py spec.json out.docx
 Clean header (no institutional block), parts titled «I Parte. <Instrumento> (N pts)», a distribution page
 (instrument -> learning outcomes and points) and the solved answer sheet at the end.
 Part types: seleccion, correspondencia, identificacion, respuesta_corta, respuesta_restringida, ejercicios, caso,
-ejecucion. «respuesta_corta» and «respuesta_restringida» are direct questions with answer lines: never a case, and no
-rubric printed with them (creator, 2026-11-19: «nunca un caso para respuesta breve, ni rubricas ni nada, no corresponde
-en esa sección»); the restricted answer's grading criteria («criterios») go only on the answer sheet.
+ejecucion. «respuesta_corta» and «respuesta_restringida» are direct questions with answer lines, never a case. The short
+answer has no rubric (creator, note 77: «nunca un caso para respuesta breve, ni rubricas ni nada, no corresponde en esa
+sección»); the restricted answer prints its rubric («criterios») with the item, as the MEP defines it (creator, 2026-11-21).
 Spec «modalidad»: «escrito» (default) or «ejecucion» (performance exam: tasks done in a tool, delivered as files;
 skills/zoro/references/exam.md). «instrucciones_generales» (list) replaces the default general instructions;
 the two «El examen consta de…» lines are always added.
@@ -83,9 +83,17 @@ def plain(text):
     return "".join(c for c in unicodedata.normalize("NFD", str(text).lower()) if not unicodedata.combining(c))
 
 
-COUNT_WORDS = {2: "dos", 3: "tres", 4: "cuatro", 5: "cinco", 6: "seis", 7: "siete", 8: "ocho", 9: "nueve", 10: "diez"}
-# What a short or restricted answer never carries (creator, 2026-11-19): a case or a rubric, as fields or in its text.
-NO_CASE_KEYS = ("caso", "texto", "titulo", "contexto", "rubrica", "criterio", "niveles", "rubrica_grupos")
+COUNT_WORDS = {1: "una", 2: "dos", 3: "tres", 4: "cuatro", 5: "cinco", 6: "seis", 7: "siete", 8: "ocho", 9: "nueve",
+               10: "diez"}
+WORD_COUNTS = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
+# The fields each part and question may carry (creator, 2026-11-19: «nunca un caso para respuesta breve, ni rubricas ni
+# nada, no corresponde en esa sección»): anything else, a case or a rubric by whatever name, is refused.
+PART_FIELDS = {"tipo", "instrumento", "ra", "instruccion", "items"}
+ITEM_FIELDS = {"respuesta_corta": {"pregunta", "respuesta", "ra", "lineas", "completar"},
+               "respuesta_restringida": {"pregunta", "respuesta", "ra", "lineas", "puntos", "criterios"}}
+# One direct sentence, short enough to read at once: a longer statement is a situation or a case in disguise.
+MAX_WORDS = {"respuesta_corta": 30, "respuesta_restringida": 45}
+MAX_POINTS = 5   # every block-2 item of exam.md stays within 1 to 5 points (short answer 1–5, a case 2–5)
 # «en caso de» / «en todo caso» are not a case.
 CASE_WORDS = re.compile(r"(?<![a-z])(?<!en )(?<!todo )(casos?|rubricas?|escalas? de desempeno)(?![a-z])")
 # A completion statement never ends in an article, «ser»/«estar» or an ambiguous preposition (exam.md, MEP 11.4).
@@ -100,10 +108,27 @@ HIGH_VERBS = re.compile(r"(?<![a-z])(explique|expliquen|justifique|justifiquen|a
 OPINION = re.compile(r"que piensan? (?:usted|ustedes)|(?:segun|en) su opinion|que opinan?|cual es su opinion|que le parece")
 
 
+def stated_count(text):
+    """The number of answers a statement asks for («Cite tres…», «Explique 2…»), or None when it names none."""
+    t = plain(text)
+    found = [(m.start(), int(m.group(1))) for m in re.finditer(r"(?<![\d,.])(10|[1-9])(?![\d,.])", t)]
+    found += [(m.start(), WORD_COUNTS[m.group(0)]) for m in re.finditer(r"[a-z]+", t) if m.group(0) in WORD_COUNTS]
+    return min(found)[1] if found else None
+
+
 def states_count(text, n):
     """True when the statement says how many answers it expects, in digits or in words."""
-    t = plain(text)
-    return bool(re.search(rf"(?<!\d){n}(?!\d)", t) or re.search(rf"(?<![a-z]){COUNT_WORDS.get(n, '@')}(?![a-z])", t))
+    return stated_count(text) == n
+
+
+def sentences(text):
+    """How many sentences a statement has: a sentence ends in «.», «?» or «!» followed by more text."""
+    return len([s for s in re.split(r"(?<=[.?!…])\s+(?=\S)", str(text).strip()) if s.strip()])
+
+
+def points_value(value):
+    """An integer number of points (never a boolean or a fraction), or None."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def written_answer_problems(spec):
@@ -111,37 +136,58 @@ def written_answer_problems(spec):
     «Respuesta restringida»)."""
     out = []
     for n, part in enumerate(spec["partes"]):
-        t = part["tipo"]
+        t = part.get("tipo")
         if t not in WRITTEN_ANSWER:
             continue
         name = f"{ROMAN[n]} Parte ({part.get('instrumento', t)})"
-        allowed = ("criterios",) if t == "respuesta_restringida" else ()
-        items = part.get("items") or []
-        for where, fields in [(name, part)] + [(f"{name}, pregunta {k}", it) for k, it in enumerate(items, 1)]:
-            keys = [k for k in NO_CASE_KEYS if fields.get(k) not in (None, "", []) and k not in allowed]
-            if keys:
-                out.append((where, "trae " + ", ".join(f"«{k}»" for k in keys) + ": esta parte son preguntas directas, "
-                                   "sin caso ni rúbrica", "shortcase"))
-        for where, text in [(name, part.get("instruccion", ""))] + \
-                [(f"{name}, pregunta {k}", it.get("pregunta", "")) for k, it in enumerate(items, 1)]:
-            m = CASE_WORDS.search(plain(text))
+        extra = sorted(k for k in part if k not in PART_FIELDS)
+        if extra:
+            out.append((name, "trae " + ", ".join(f"«{k}»" for k in extra) + ": quítelo; la parte solo lleva «tipo», "
+                              "«instrumento», «ra», «instruccion» e «items», sin caso, situación ni rúbrica", "shortcase"))
+        items = part.get("items")
+        if not isinstance(items, list) or not items:
+            out.append((name, "no tiene preguntas: «items» es una lista de preguntas", "shortfields"))
+            items = []
+        m = CASE_WORDS.search(plain(part.get("instruccion", "")))
+        if m:
+            out.append((name, f"la instrucción dice «{m.group(0)}»: esta parte son preguntas directas, sin caso ni "
+                              "rúbrica", "shortcase"))
+        for k, it in enumerate(items, 1):
+            where = f"{name}, pregunta {k}"
+            if not isinstance(it, dict):
+                out.append((where, "cada pregunta va como {\"pregunta\": …, \"respuesta\": …}, no como texto suelto",
+                            "shortfields"))
+                continue
+            extra = sorted(f for f in it if f not in ITEM_FIELDS[t])
+            if extra:
+                out.append((where, "trae " + ", ".join(f"«{f}»" for f in extra) + ": quítelo; la pregunta solo lleva "
+                                   + ", ".join(f"«{f}»" for f in sorted(ITEM_FIELDS[t])) + ", sin caso, situación ni "
+                                   "rúbrica", "shortcase"))
+            q = it.get("pregunta")
+            if not isinstance(q, str) or not q.strip():
+                out.append((where, "no tiene «pregunta»", "shortfields"))
+                continue
+            answer = it.get("respuesta")
+            if answer in (None, "", []) or (isinstance(answer, list) and not all(answer)):
+                out.append((where, "no tiene «respuesta»: escriba la respuesta esperada (una entrada por respuesta)",
+                            "shortfields"))
+                continue
+            m = CASE_WORDS.search(plain(q))
             if m:
                 out.append((where, f"dice «{m.group(0)}»: esta parte son preguntas directas, sin caso ni rúbrica",
                             "shortcase"))
-        if not items:
-            out.append((name, "no tiene preguntas («items»)", "shortpoints"))
-        for k, it in enumerate(items, 1):
-            where, q = f"{name}, pregunta {k}", it.get("pregunta", "")
+            words = len(q.split())
+            if sentences(q) > 1 or words > MAX_WORDS[t]:
+                out.append((where, f"tiene {sentences(q)} oración(es) y {words} palabras: reescríbala como una sola "
+                                   f"pregunta directa de {MAX_WORDS[t]} palabras o menos, sin contar una situación antes",
+                            "shortlong"))
             count = answer_count(it)
             if t == "respuesta_corta":
                 if count > 5:
                     out.append((where, f"pide {count} respuestas: como máximo 5 (1 a 5 puntos, uno por respuesta)",
                                 "shortpoints"))
-                if it.get("puntos") is not None and it["puntos"] != count:
-                    out.append((where, f"vale {it['puntos']} pts y pide {count} respuestas: en respuesta corta cada "
-                                       "respuesta vale 1 punto", "shortpoints"))
-                words = plain(q.rstrip(" .…_:")).split()
-                if it.get("completar") and words and words[-1] in BAD_ENDINGS:
+                tail = plain(q.rstrip(" .…_:")).split()
+                if it.get("completar") and tail and tail[-1] in BAD_ENDINGS:
                     out.append((where, f"la frase para completar termina en «{q.rstrip(' .…_:').split()[-1]}»: "
                                        "termínela en la idea que precede al espacio", "shortend"))
                 if it.get("completar") and (count > 1 or q.rstrip().endswith("?")):
@@ -149,9 +195,10 @@ def written_answer_problems(spec):
                                        "final: una sola respuesta; para varias respuestas, haga una pregunta",
                                 "shortend"))
             else:
-                if not isinstance(it.get("puntos"), int) or it["puntos"] < count:
-                    out.append((where, f"vale {it.get('puntos')} pts y pide {count} respuestas: dé al menos 1 punto por "
-                                       "respuesta («puntos»)", "shortpoints"))
+                pts = points_value(it.get("puntos"))
+                if pts is None or not count <= pts <= MAX_POINTS:
+                    out.append((where, f"vale {it.get('puntos')!r} pts y pide {count} respuestas: «puntos» es un número "
+                                       f"entero de {count} a {MAX_POINTS} (al menos 1 por respuesta)", "shortpoints"))
                 p = plain(q)
                 if SHORT_VERBS.search(p) and HIGH_VERBS.search(p):
                     out.append((where, f"junta «{SHORT_VERBS.search(p).group(0)}» con «{HIGH_VERBS.search(p).group(0)}»: "
@@ -160,17 +207,176 @@ def written_answer_problems(spec):
                     out.append((where, f"pide una opinión («{OPINION.search(p).group(0)}»): pida explicar o justificar "
                                        "con lo estudiado", "restrverbs"))
                 crit = it.get("criterios")
-                if not crit or not all(isinstance(c, list) and len(c) == 2 and str(c[0]).strip()
-                                       and isinstance(c[1], int) for c in crit):
-                    out.append((where, "le faltan sus criterios de calificación («criterios»: [[criterio, puntos]…]), "
-                                       "que van solo en la hoja de respuestas", "restrcriteria"))
-                elif sum(c[1] for c in crit) != it.get("puntos"):
-                    out.append((where, f"sus criterios suman {sum(c[1] for c in crit)} pts y la pregunta vale "
-                                       f"{it.get('puntos')}", "restrcriteria"))
-            if count > 1 and not states_count(q, count):
+                if not isinstance(crit, list) or not crit or not all(
+                        isinstance(c, list) and len(c) == 2 and str(c[0]).strip() and (points_value(c[1]) or 0) > 0
+                        for c in crit):
+                    out.append((where, "sus criterios de calificación van como «criterios»: [[criterio, puntos]…], "
+                                       "cada uno con su texto y un número entero de puntos mayor que 0; se imprimen con la "
+                                       "pregunta como su rúbrica", "restrcriteria"))
+                elif pts is not None and sum(c[1] for c in crit) != pts:
+                    out.append((where, f"sus criterios suman {sum(c[1] for c in crit)} pts y la pregunta vale {pts}",
+                                "restrcriteria"))
+            said = stated_count(q)
+            if count > 1 and said is None:
                 out.append((where, f"espera {count} respuestas y el enunciado no dice cuántas: escriba el número "
                                    f"(«{COUNT_WORDS.get(count, count)}»)", "shortcount"))
+            elif said is not None and said != count and count > 1:
+                out.append((where, f"el enunciado pide {COUNT_WORDS.get(said, said)} y «respuesta» trae {count}: "
+                                   "iguale el número del enunciado y el de las respuestas", "shortcount"))
     return out
+
+
+def material_files(spec):
+    """The job's approved files the spec lists in «material_aprobado» (the Antología, the deck, the practices)."""
+    from pathlib import Path
+    return [Path(p) for p in spec.get("material_aprobado") or [] if isinstance(p, str)]
+
+
+def _docx_kind(path):
+    """«antologia», «practica» or None for a Word file, from its title and its headings."""
+    try:
+        doc = Document(str(path))
+    except Exception:   # not a Word file: it is reported as unreadable by the caller
+        return None
+    title = plain(doc.core_properties.title or "")
+    if title.startswith("practica"):
+        return "practica"
+    if any(p.style is not None and p.style.name.lower().startswith("heading") for p in doc.paragraphs):
+        return "antologia"
+    return None
+
+
+def class_images(spec):
+    """{dhash: path} of every picture of the approved deck and practices: what the students already saw in class."""
+    import io
+    import zipfile
+    from PIL import Image
+    out = {}
+    for path in material_files(spec):
+        if not path.is_file():
+            continue
+        if path.suffix.lower() == ".pptx":
+            media = "ppt/media/"
+        elif path.suffix.lower() == ".docx" and _docx_kind(path) == "practica":
+            media = "word/media/"
+        else:
+            continue
+        with zipfile.ZipFile(path) as z:
+            for name in z.namelist():
+                if name.startswith(media):
+                    try:
+                        with Image.open(io.BytesIO(z.read(name))) as im:
+                            out[dhash(im)] = path.name
+                    except OSError:   # an EMF or another format Pillow cannot read: it cannot match a picture
+                        continue
+    return out
+
+
+def dhash(im):
+    """A 64-bit difference hash of a picture: the same picture resized or re-encoded keeps (almost) the same hash."""
+    g = im.convert("L").resize((9, 8))
+    px = list(g.getdata())
+    return sum(1 << i for i in range(64) if px[(i // 8) * 9 + i % 8] < px[(i // 8) * 9 + i % 8 + 1])
+
+
+SAME_PICTURE = 6   # bits of difference two hashes may have and still be the same picture
+
+
+def antologia_sections(spec):
+    """{folded theme title without its number: folded text} of the approved Antología in «material_aprobado»."""
+    for path in material_files(spec):
+        if path.suffix.lower() == ".docx" and path.is_file() and _docx_kind(path) == "antologia":
+            sections, current = {}, None
+            for p in Document(str(path)).paragraphs:
+                heading = p.style is not None and p.style.name.lower().startswith("heading")
+                if heading and re.match(r"\s*\d+\.\s", p.text):
+                    current = plain(re.sub(r"^\s*\d+\.\s*", "", p.text)).strip()
+                    sections[current] = ""
+                elif heading and (p.text.strip() == "Fuentes" or plain(p.text).startswith("resultado de aprendizaje")):
+                    current = None
+                elif current is not None:
+                    sections[current] += " " + plain(p.text)
+            return sections
+    return None
+
+
+def instrument_problems(spec):
+    """[(where, problem, way-out id)] of the exam's mix of instruments: at most two correspondences (ideally one), each
+    of at most 5 points and built on one topic (creator, 2026-11-21); at most one case or development part, with short
+    answer instead of a second one (creator, note 77); every picture already seen in the deck or a practice (creator,
+    2026-11-21)."""
+    out = []
+    parts = spec["partes"]
+    corr = [n for n, p in enumerate(parts) if p.get("tipo") == "correspondencia"]
+    if len(corr) > 2:
+        out.append((", ".join(f"{ROMAN[n]} Parte" for n in corr), f"hay {len(corr)} correspondencias: como máximo 2 "
+                    "(lo ideal es una); deje las que mejor miden su contenido y quite las demás (si un resultado de "
+                    "aprendizaje queda sin cubrir, páselo a otra parte que ya exista)", "excorr"))
+    sections = antologia_sections(spec) if corr else None
+    for n in corr:
+        part, where = parts[n], f"{ROMAN[n]} Parte (correspondencia)"
+        rows = part.get("filas") or []
+        if len(rows) > 5:
+            out.append((where, f"tiene {len(rows)} conceptos: como máximo 5 (5 puntos); quite pares hasta que sean 5 o "
+                               "menos", "excorr"))
+        topic = part.get("tema")
+        if not isinstance(topic, str) or not topic.strip():
+            out.append((where, "no dice de qué tema es («tema»): cada correspondencia se basa en un solo tema; escriba "
+                               "en «tema» el título del tema de la Antología", "excorrtema"))
+            continue
+        if sections is None:
+            out.append((where, "no se puede comprobar su tema: agregue la Antología aprobada a «material_aprobado»",
+                        "excorrtema"))
+            continue
+        key = plain(re.sub(r"^\s*\d+\.\s*", "", topic)).strip()
+        if key not in sections:
+            out.append((where, f"«{topic}» no es un tema de la Antología: escriba en «tema» el título tal como está en la "
+                               "Antología (" + ", ".join(sorted(sections)) + ")", "excorrtema"))
+            continue
+        foreign = [r[0] for r in rows if isinstance(r, list) and r and plain(r[0]).strip() not in sections[key]]
+        if foreign:
+            out.append((where, "mezcla temas: " + ", ".join(f"«{c}»" for c in foreign) + f" no está en el tema «{topic}» "
+                               "de la Antología; use solo conceptos de ese tema, o divida la correspondencia en dos, una "
+                               "por tema (como máximo 2 por examen)", "excorrtema"))
+    cases = [n for n, p in enumerate(parts) if p.get("tipo") == "caso"]
+    if len(cases) > 1:
+        out.append((", ".join(f"{ROMAN[n]} Parte" for n in cases), f"hay {len(cases)} partes de caso: el examen lleva "
+                    "como máximo un caso o desarrollo; deje uno y pase lo demás a una parte de respuesta corta "
+                    "(«respuesta_corta»); si el contenido es muy práctico, corresponde un examen de ejecución", "excases"))
+    pictures = [n for n, p in enumerate(parts) if p.get("tipo") == "identificacion"]
+    if pictures:
+        seen = class_images(spec)
+        from PIL import Image
+        for n in pictures:
+            where = f"{ROMAN[n]} Parte (identificación)"
+            try:
+                with Image.open(parts[n]["imagen"]) as im:
+                    h = dhash(im)
+            except (OSError, KeyError):
+                out.append((where, "su imagen no se puede abrir: dé la ruta de la imagen («imagen»)", "exseen"))
+                continue
+            if not any(bin(h ^ s).count("1") <= SAME_PICTURE for s in seen):
+                out.append((where, "su imagen no aparece en la presentación ni en las prácticas aprobadas de este trabajo "
+                                   "(«material_aprobado»): el examen solo usa figuras que se vieron tal cual en clase; "
+                                   "use la misma imagen de la presentación o de una práctica, o quite la parte y pase sus "
+                                   "puntos a otra", "exseen"))
+    return out
+
+
+def written_answer(doc, k, answer):
+    """A short or restricted answer on the sheet, numbered once: «1. Herbívoro (también se acepta: …)» for one answer,
+    or the number alone above «a) …», «b) …» for several (no number inside another number)."""
+    def one(entry):
+        text, alts = (entry[0], entry[1:]) if isinstance(entry, list) else (entry, [])
+        return text + (f" (también se acepta: {', '.join(alts)})" if alts else "")
+    entries = answer if isinstance(answer, list) else [answer]
+    if len(entries) == 1:
+        para(doc, f"**{k}.** {one(entries[0])}", align=L, after=2)
+        return
+    para(doc, f"**{k}.**", align=L, after=2)
+    for letter, entry in zip("abcdefghij", entries):
+        p = para(doc, f"{letter}) {one(entry)}", align=L, after=2)
+        p.paragraph_format.left_indent = Inches(0.3)
 
 
 def written_lines(answer):
@@ -290,10 +496,10 @@ def build(spec, out, narrower=0.0):
         # way-out: extipo
         sys.exit("Tipo de parte que el programa no arma: " + ", ".join(f"«{u}»" for u in unknown)
                  + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
-    bad = written_answer_problems(spec)
+    bad = written_answer_problems(spec) + instrument_problems(spec)
     if bad:
-        # way-out: shortcase, shortpoints, shortend, shortcount, restrverbs, restrcriteria
-        sys.exit("Respuesta corta o restringida que no cumple las reglas:\n"
+        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen
+        sys.exit("El examen no cumple las reglas de sus partes:\n"
                  + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
         [part.get("respuesta") for part in spec["partes"] if part["tipo"] == "ejecucion"]
@@ -428,6 +634,14 @@ def build(spec, out, narrower=0.0):
                     continue
                 keep(para(doc, f"**{k}.** {question} ({'1 pt' if pts_ == 1 else f'{pts_} pts'})", before=12, after=2))
                 answer_lines(doc, max(it.get("lineas", 0), written_lines(it["respuesta"])))
+                if t == "respuesta_restringida":
+                    # Its rubric goes with the item, as the MEP defines it (creator, 2026-11-21: «La respuesta
+                    # restringida debe llevar su rubrica en efecto! como dice el MEP! Hazlo asi!»).
+                    doc.paragraphs[-1].paragraph_format.keep_with_next = True
+                    keep(para(doc, "**Rúbrica de evaluación**", before=8, after=TABLE_AIR))
+                    answer_table(doc, {"encabezados": ["Criterio", "Puntos"],
+                                       "filas": [[c_, str(p_)] for c_, p_ in it["criterios"]]
+                                       + [["**Total**", f"**{it['puntos']}**"]], "anchos": [6.0, 0.9]})
         elif t == "ejecucion":
             # Performance part: the student does the tasks in a tool and delivers a file (exam.md).
             if part.get("contexto"):
@@ -482,14 +696,7 @@ def build(spec, out, narrower=0.0):
                 exam_answer(doc, f"**{it['letra']})**", it["respuesta"])
         elif t in WRITTEN_ANSWER:
             for k, it in enumerate(part["items"], 1):
-                exam_answer(doc, f"**{k}.**", it["respuesta"])
-                if t == "respuesta_restringida":
-                    # The grading criteria, for the teacher only: never printed with the question.
-                    keep(para(doc, "**Criterios de calificación**", before=4, after=TABLE_AIR))
-                    answer_table(doc, {"encabezados": ["Criterio", "Puntos"],
-                                       "filas": [[c_, str(p_)] for c_, p_ in it["criterios"]]
-                                       + [["**Total**", f"**{it['puntos']}**"]], "anchos": [6.0, 0.9]})
-                    para(doc, after=6)
+                written_answer(doc, k, it["respuesta"])
         elif t == "ejecucion":
             exam_answer(doc, "", part["respuesta"])
     doc.core_properties.title = f"Examen - {spec['unidad']}"

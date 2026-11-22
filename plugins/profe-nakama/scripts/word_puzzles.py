@@ -52,6 +52,15 @@ def letters(word):
     return text
 
 
+def letters_loose(text):
+    """The grid letters of any text, every other sign turned into a space (to find a word inside a clue)."""
+    out = []
+    for ch in str(text).upper():
+        base = ch if ch == "Ñ" else "".join(c for c in unicodedata.normalize("NFD", ch) if not unicodedata.combining(c))
+        out.append(base if base and base in ALPHABET else " ")
+    return "".join(out)
+
+
 def _words(raw, what):
     """[(spelling, letters)] of the spec's words, with the checks every puzzle shares."""
     if not isinstance(raw, list) or len(raw) < 2:
@@ -128,6 +137,11 @@ def crossword(entries):
                               "persona estudiante lee para encontrarla")
     words = _words([e.get("palabra") for e in entries], "crucigrama")
     clues = {grid: e["pista"].strip() for (_, grid), e in zip(words, entries)}
+    for (spelling, grid), e in zip(words, entries):
+        if {grid, grid + "S", grid + "ES"} & set(letters_loose(e["pista"]).split()):
+            # way-out: puzzle
+            raise PuzzleError(f"crucigrama: la pista de «{spelling}» contiene la misma palabra: reescríbala sin la "
+                              "respuesta (con su definición o su uso)")
     by_length = sorted(range(len(words)), key=lambda i: (-len(words[i][1]), i))
     # Each word in turn opens the grid (the rest longest first): the layout with every word placed, the fewest rows
     # (the page is taller than wide but holds other parts too) and the smallest area wins; ties keep the first.
@@ -251,8 +265,9 @@ def word_search(raw):
     total = sum(len(w) for _, w in words)
     if total > MAX_SIDE * MAX_SIDE // 2:
         # way-out: puzzle
-        raise PuzzleError(f"sopa de letras: {total} letras en total no caben en {MAX_SIDE} × {MAX_SIDE} casillas: "
-                          "quite palabras o use palabras más cortas")
+        raise PuzzleError(f"sopa de letras: {total} letras en total y caben {MAX_SIDE * MAX_SIDE // 2} como máximo "
+                          f"(la mitad de {MAX_SIDE} × {MAX_SIDE} casillas): quite palabras o use palabras más cortas "
+                          f"hasta sumar {MAX_SIDE * MAX_SIDE // 2} letras o menos")
     rng = random.Random(hashlib.sha256("|".join(w for _, w in words).encode()).hexdigest())
     start = max(max(len(w) for _, w in words), math.ceil(math.sqrt(total * 2)), 8)
     order = sorted(range(len(words)), key=lambda i: (-len(words[i][1]), i))
