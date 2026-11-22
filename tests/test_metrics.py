@@ -938,7 +938,7 @@ class NoAlfaAndNoMeasurements(unittest.TestCase):
             self.assertEqual(metrics.main(["report", "--results", str(results), "--html", str(html),
                                            "--readme", str(readme)]), 0)
         page = html.read_text(encoding="utf-8")
-        self.assertIn("const D = null;", page)
+        self.assertEqual(json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])["versions"], [])
         self.assertIn("Todavía no hay mediciones", page)
         self.assertIn("_Todavía no hay mediciones._", readme.read_text(encoding="utf-8"))
 
@@ -1748,8 +1748,36 @@ class Results(unittest.TestCase):
         self.assertTrue(all(s["icon"]["d"] and s["does"] and s["makes"] and s["op"] and s["talks"] for s in skills))
         self.assertEqual(set(benchmark_report.CREW) - {"otros"}, set(metrics.COMPONENTS))
 
-    def test_the_dashboard_says_when_there_are_no_measurements(self):
-        self.assertIn("const D = null;", benchmark_report.page([]))
+    def test_with_no_measurement_every_view_has_its_empty_state(self):
+        page = benchmark_report.page([], {})
+        data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
+        self.assertEqual(data["versions"], [])                                   # no figure at all
+        self.assertEqual(len(data["measures"]), 6)                               # the questions the empty tiles ask
+        for text in ("Todavía no hay mediciones", "Sin medir todavía", "Se llena con la primera medición.",
+                     "Todavía no hay versiones medidas. Cada gráfico se llena", "Primera versión",
+                     "Todavía no hay versiones descritas", "Modelo y esfuerzo"):
+            self.assertIn(text, page)
+
+    def test_the_page_has_a_dark_palette(self):
+        page = benchmark_report.page([], {})
+        self.assertIn("@media (prefers-color-scheme: dark)", page)
+        self.assertIn(':root[data-theme="dark"]', page)
+
+
+class CommittedPage(unittest.TestCase):
+    """The published page and README carry no measurement: both thrown-away runs are gone (S1.1)."""
+
+    def test_the_committed_page_holds_no_measurement_data(self):
+        page = (metrics.ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+        data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
+        history = json.loads(page.split("const H = ", 1)[1].split(";\n", 1)[0])
+        self.assertEqual((data["versions"], history), ([], []))
+        for figure in ("cost_usd", "active_seconds", "wall_seconds", "Beta", "unidad-completa"):
+            self.assertNotIn(figure, page)
+
+    def test_the_committed_page_is_what_report_writes_today(self):
+        self.assertEqual((metrics.ROOT / "docs" / "index.html").read_text(encoding="utf-8"),
+                         benchmark_report.page([benchmark_report.fair(r) for r in metrics.load(metrics.RESULTS)["runs"]]))
 
 
 if __name__ == "__main__":

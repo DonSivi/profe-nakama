@@ -508,13 +508,11 @@ def _history(runs, highlights):
 def page(runs, highlights=None):
     """The benchmarks dashboard: the current version on its own, the last five versions side by side, and the crew."""
     highlights = _highlights() if highlights is None else highlights
-    versions = _versions(runs, highlights)
-    data = None
-    if versions:
-        data = {"versions": versions, "crew": CREW, "roles": ROLES,
-                "measures": [{"key": k, "name": n, "q": q, "unit": u, "more": m, "explain": e}
-                             for k, n, q, u, m, e in MEASURES],
-                "kinds": [{"key": k, "name": n, "explain": e} for k, n, _, e in TOKEN_KINDS]}
+    # the page's fixed texts always travel, so with no measurement each view shows its questions in empty cards
+    data = {"versions": _versions(runs, highlights), "crew": CREW, "roles": ROLES,
+            "measures": [{"key": k, "name": n, "q": q, "unit": u, "more": m, "explain": e}
+                         for k, n, q, u, m, e in MEASURES],
+            "kinds": [{"key": k, "name": n, "explain": e} for k, n, _, e in TOKEN_KINDS]}
     skills = [dict(s, name=CREW[s["key"]], icon={"box": ICONS[s["key"]][1], "d": ICONS[s["key"]][2],
                                                   "stroke": STROKED.get(s["key"])}) for s in SKILLS]
     logo = _logo()
@@ -551,6 +549,27 @@ PAGE = r"""<!doctype html>
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --rank-0: var(--red); --rank-1: var(--ink-2); --rank-2: var(--ink-3); --rank-3: #b0b0ac; --rank-4: var(--tone); --rank-5: var(--tone-2);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121211; --panel: #1b1b1a; --ink: #f1f1ed; --ink-2: #c4c4bf; --ink-3: #8e8e89; --tone: #454542; --tone-2: #2a2a28;
+    --red: #ff5b4d; --mark-ink: #f1f1ed; --mark-paper: #121211; --rank-3: #6b6b67; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121211; --panel: #1b1b1a; --ink: #f1f1ed; --ink-2: #c4c4bf; --ink-3: #8e8e89; --tone: #454542; --tone-2: #2a2a28;
+  --red: #ff5b4d; --mark-ink: #f1f1ed; --mark-paper: #121211; --rank-3: #6b6b67; color-scheme: dark;
+}
+/* empty states: skeleton blocks where the measured figures will go */
+.sk { display: block; background: var(--tone-2); border-radius: 2px; }
+.sk-v { height: 30px; width: 58%; margin: 8px 0 6px; }
+.sk-c { height: 12px; width: 64%; margin-left: auto; }
+.sk-bars { display: grid; gap: 14px; margin: 4px 0 6px; } .sk-bar { height: 10px; }
+.sk-chart { height: 150px; margin: 4px 0 14px; }
+.sk-line { height: 14px; width: 92%; margin-top: 14px; } .sk-line.short { width: 60%; margin-top: 10px; }
+.sk-note { margin: 12px 0 0; font-size: 14.5px; }
+.tile.empty, .card.empty { cursor: default; }
+@media (prefers-reduced-motion: no-preference) { .sk { animation: sk-pulse 1.6s ease-in-out infinite; } }
+@keyframes sk-pulse { 50% { opacity: .5; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--ink-3) var(--paper); }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 "Zen Kaku Gothic New", system-ui, sans-serif;
@@ -624,6 +643,7 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
   stroke-linejoin: round; opacity: 0; transform: translate(-3px, 3px); transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
   .tile:hover, .card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--ink); }
+  .tile.empty:hover, .card.empty:hover { transform: none; box-shadow: none; }
   .tile:hover .open-ic { opacity: 1; transform: none; }
   .card:hover .more span { text-decoration: underline; }
   .card:hover .more svg { transform: translateX(3px); }
@@ -1235,9 +1255,20 @@ const CARDS = [
 
 function home() {
   if (!cur) {
+    // Nothing measured yet: the same layout, each tile, card and row empty, saying what it will show
     document.getElementById("h-home").textContent = "Todavía no hay mediciones";
-    document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai.";
-    document.querySelectorAll("#detail, #crew-block, #tiles, #sec-detail, #checks").forEach(e => e.hidden = true);
+    document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai. " +
+      "Mientras tanto, cada tarjeta muestra la pregunta que va a responder.";
+    document.getElementById("checks").hidden = true;
+    document.getElementById("tiles").innerHTML = M.map(m => `<div class="tile pending empty">${icon(m.key)}<div>` +
+      `<span class="tq">${m.q}</span><span class="sk sk-v" aria-hidden="true"></span><span class="tn">Sin medir todavía</span></div></div>`).join("");
+    document.getElementById("detail").innerHTML = CARDS.map((c, i) => `<div class="card empty"><div class="card-h">${icon(c.ic, "ic sm")}` +
+      `<h2>${c.q}</h2></div><div class="card-b"><div class="sk-bars" aria-hidden="true">${[78, 54, 36, 22].map(x => `<span class="sk sk-bar" style="width:${x - (i % 3) * 6}%"></span>`).join("")}</div></div>` +
+      `<p class="cap sk-note">Se llena con la primera medición.</p></div>`).join("");
+    document.getElementById("crew").innerHTML = "<thead><tr><th>Integrante</th><th class='model'>Modelo y esfuerzo</th><th>Costo estimado</th>" +
+      "<th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
+      SK.list.map(s => `<tr><td><b>${s.name}</b><small>${who(s.key)}</small></td><td class="model">Sin medir</td>` +
+        Array.from({length: 5}, () => `<td><span class="sk sk-c" aria-hidden="true"></span></td>`).join("") + "</tr>").join("") + "</tbody>";
     return;
   }
   const w = W(), p = prev ? at(prev) : null;
@@ -1297,7 +1328,12 @@ function compare() {
   const body = document.getElementById("c-body"), lead = document.getElementById("c-lead");
   vs = cur ? POOL.filter(v => same(v, cur)).slice(-5) : [];
   const left = cur ? POOL.filter(v => !same(v, cur)).map(vname) : [];
-  if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; built = true; return; }
+  if (!vs.length) {         // nothing measured yet: one empty chart per measure, saying what it will compare
+    lead.textContent = "Todavía no hay versiones medidas. Cada gráfico se llena cuando se mide la primera versión, y compara hasta las últimas cinco.";
+    body.innerHTML = `<div class="charts">` + M.map(m => `<div class="card empty"><div class="card-h">${icon(m.key, "ic sm")}<h2>${m.name}</h2></div>` +
+      `<span class="sk sk-chart" aria-hidden="true"></span><p class="cap sk-note">${m.q} Sin medir todavía.</p></div>`).join("") + `</div>`;
+    built = true; return;
+  }
   // Every version at every N: the RAs a version did not measure take its own average per RA.
   const ws = vs.map(v => at(v)), single = vs.length < 2;
   const val = (i, k) => ws[i] ? ws[i][k] : null;
@@ -1411,7 +1447,10 @@ function timeline() {
   const day = d => { const [y, m, n] = d.split("-").map(Number); return `${n} de ${MONTHS[m - 1]} de ${y}`; };
   document.getElementById("timeline").innerHTML = H.length ? H.map((h, i) => `<li class="${i === 0 ? "now" : ""}"><span class="dot" aria-hidden="true"></span>` +
     `<div class="tl-h"><h2 class="disp">${h.version}</h2>${h.date ? `<span class="tl-d">${day(h.date)}</span>` : ""}</div>` +
-    h.text.map(x => `<p>${x}</p>`).join("") + `</li>`).join("") : `<li><p>Todavía no hay versiones descritas.</p></li>`;
+    h.text.map(x => `<p>${x}</p>`).join("") + `</li>`).join("") :
+    `<li class="empty"><span class="dot" aria-hidden="true"></span><div class="tl-h"><h2 class="disp">Primera versión</h2></div>` +
+    `<p>Todavía no hay versiones descritas: la primera aparece aquí cuando se publique, con lo que aporta.</p>` +
+    `<span class="sk sk-line" aria-hidden="true"></span><span class="sk sk-line short" aria-hidden="true"></span></li>`;
 }
 
 if (!VIEWS[location.hash]) history.replaceState(null, "", "#version");
