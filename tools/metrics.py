@@ -40,7 +40,10 @@ no es un número, es la capacidad real de poder saber cuándo se está trabajand
       - the model writing its next message (after a tool result, a prompt or its own previous message);
       - a tool running, from its call to its result, when Claude Code recorded that the settings allowed it
         (permissionDecision.source «config», «hook»…), however long it ran;
-      - the work before the teacher pressed Esc («[Request interrupted by user…]») and a compaction summary;
+      - the work before the teacher pressed Esc («[Request interrupted by user…]»);
+      - a compaction, for the seconds its compact_boundary record says it took (compactMetadata.durationMs); the rest
+        of the gap before it is idle time (an automatic compaction lands when the next turn starts). With no recorded
+        length it is work in the middle of a turn and unclassified after the turn ended;
       - a subagent the session waited for (Agent or Task called in the foreground, or a blocking TaskOutput) when no
         subagent transcript worked meanwhile; with a transcript, its work is counted there, once (see below);
     a wait, never counted:
@@ -51,6 +54,8 @@ no es un número, es la capacidad real de poder saber cuándo se está trabajand
       - a tool the teacher had to allow or refused (permissionDecision.source «user_…», or the result «The user doesn't
         want to proceed…»): the wait for the click and the tool's run cannot be told apart, so both are left out;
       - a subagent the session waited for while a subagent transcript worked: that transcript holds the work;
+      - anything after Claude Code wrote the end of the thread's turn (turn_duration, stop_hook_summary,
+        away_summary) until a new message proves work («idle»);
     unclassified, never counted and never a stop: a tool result with no permission record at all (an older Claude Code),
       where nothing proves whether the tool ran or the teacher decided. Each such gap longer than zero is listed as
       «tiempo sin clasificar» (seconds, transcript, start, end) in collect, on the page and in the README, to look at.
@@ -58,8 +63,11 @@ no es un número, es la capacidad real de poder saber cuándo se está trabajand
   something to act on, never a stop. Records of other kinds (attachments, hooks, turn durations, summaries) are not
   messages. Claude Code's turn_duration is never used: it includes the wait for a question's answer. A record copied
   into several session files (a resumed or forked session) counts once, by its uuid.
+  Teacher messages (teacher_messages, iterations) are only what the teacher typed or answered: never the harness's
+  messages, a compaction summary or the mark Esc leaves.
   The real hours (wall_seconds, the page's and README's «Tiempo») are the clock time during which at least one thread
-  worked; active_seconds is the sum of each component's own work (subagents working at the same time add up), which
+  worked; each moment of it goes in equal shares to the parts (arranque, each RA, cierre) working at that moment, so
+  the parts' clocks add up exactly to it; active_seconds is the sum of each component's own work (subagents working at the same time add up), which
   is what each component shows; span_seconds runs from the first to the last message.
 
 REWORK RULE (the same for every version; creator, 2026-11-20: «como en una cuentas rehechos mios y en otra no?»)
@@ -70,8 +78,8 @@ REWORK RULE (the same for every version; creator, 2026-11-20: «como en una cuen
       to change or redo it (verdict --redo-requests <moment> …).
   The creator's own edits to the document (verdict --hand-edits <moment> …: each message in which he said he fixed it
   by hand) are never reworks: they are kept and shown apart. Each moment must be a teacher message or answer of the
-  measured sessions (the run keeps them in teacher_messages) and counts once in the whole run, so the count can always
-  be checked against the sessions. Every verdict writes --redo-requests, --hand-edits (with no moment when there was
+  measured sessions (the run keeps them in teacher_messages), come after that component first worked (first_work),
+  and count once in the whole run, so the count can always be checked against the sessions. Every verdict writes --redo-requests, --hand-edits (with no moment when there was
   none) and --issues; «approved at the first try» means no redo request and no hand edit.
 
 STOPS: collect and report stop, and nothing is kept or published, only for numbers that cannot be: a negative figure,
@@ -245,8 +253,9 @@ def _prompt_text(r):
 
 
 def _human(r):
-    text = None if r.get("isMeta") else _prompt_text(r)
-    return bool(text) and not SYSTEM_PROMPT.match(text)
+    """A message the teacher typed: never the harness's, a compaction summary or the mark Esc leaves."""
+    text = None if r.get("isMeta") or r.get("isCompactSummary") else _prompt_text(r)
+    return bool(text) and not SYSTEM_PROMPT.match(text) and not INTERRUPTED.match(text)
 
 
 # Tools whose result comes back when the teacher answers (TIME RULE).
@@ -268,7 +277,9 @@ LONG_TASK = 30 * 60
 TOLERANCE_SECONDS = 1.0
 # The way of measuring: a run measured another way is never compared (creator: «o ambas se miden igual o no sirve»).
 METHOD = 3
-WAIT_KINDS = ("message", "question", "permission", "subagent")
+WAIT_KINDS = ("message", "question", "permission", "subagent", "idle")
+# What Claude Code writes when a turn ends: after it, nothing the session does is work until a new message proves it.
+TURN_ENDS = {"turn_duration", "stop_hook_summary", "away_summary"}
 
 
 def _text_of(content):
@@ -426,6 +437,12 @@ def measure(timeline, everything=None):
     unknown = []                    # gaps nothing proves to be work or a wait: listed, never counted
     teacher = []                    # when the teacher wrote or answered a question, in the session itself
     thread_owner = {}               # a helper subagent (not of the crew): the owner of the documents it last touched
+    ended = {}                      # threads whose turn ended since their last message
+    boundaries = defaultdict(list)  # each thread's compactions: (when, the seconds Claude Code says it took)
+    for r in timeline:
+        took = (r.get("compactMetadata") or {}).get("durationMs") if r.get("subtype") == "compact_boundary" else None
+        if isinstance(took, (int, float)) and not isinstance(took, bool) and took >= 0:
+            boundaries[r.get("_thread") or r.get("_session")].append((_time(r), took / 1000))
     first_seen, last_seen = float("inf"), float("-inf")
     session = None
     for r in timeline:
@@ -492,6 +509,18 @@ def measure(timeline, everything=None):
                 teacher.append(_iso(_time(r)))
             if prev is not None:
                 gap, start = _time(r) - _time(prev), _time(prev)
+                took = _compaction_seconds(boundaries.get(thread, ()), _time(r)) if r.get("isCompactSummary") else None
+                if took is not None:
+                    # A compaction is work only for as long as Claude Code says it took; the rest of the gap was the
+                    # session sitting idle (an automatic compaction lands when the next turn starts)
+                    took = min(gap, took)
+                    waits["idle"] += gap - took
+                    start, gap = _time(r) - took, took
+                elif r.get("isCompactSummary") and ended.get(thread):
+                    waited = "unclassified"          # a compaction after the turn ended, with no recorded length
+                elif waited is None and ended.get(thread):
+                    # the turn had ended (Claude Code wrote its end) and nothing proves work since: a wait
+                    waited = "idle"
                 if waited in ("subagent?", "blocking?"):
                     called = next((tool_args.get(b.get("tool_use_id")) for b in msg.get("content") or []
                                    if isinstance(b, dict) and b.get("type") == "tool_result"), None) or {}
@@ -507,7 +536,10 @@ def measure(timeline, everything=None):
                     here["active_seconds"] += gap
                     work.append((start, _time(r), thread, segment, owner))
             last[thread] = r
+            ended.pop(thread, None)
             first_seen, last_seen = min(first_seen, _time(r)), max(last_seen, _time(r))
+        elif kind == "system" and r.get("subtype") in TURN_ENDS:
+            ended[thread] = True
         if _human(r):
             here["iterations"] += 1
             continue
@@ -604,16 +636,12 @@ def measure(timeline, everything=None):
             who = called if called != OTHER else who
         parts[(seg, who)]["active_seconds"] += end - start
         work.append((start, end, thread, seg, who))
-    # Work shared among several RAs (a tuple segment) goes to each of them in equal shares, clock time included.
-    shared_walls = defaultdict(float)
+    # Work shared among several RAs (a tuple segment) goes to each of them in equal shares (its clock time too).
     for key in [k for k in parts if isinstance(k[0], tuple)]:
         many, name = key[0], key[1]
         for n in many:
             _merge(parts[(n, name)], _scaled(parts[key], 1 / len(many)))
         del parts[key]
-    for many in {w[3] for w in work if isinstance(w[3], tuple)}:
-        for n in many:
-            shared_walls[n] += _union([w for w in work if w[3] == many]) / len(many)
     comps = defaultdict(_blank)
     for (_, name), c in parts.items():
         _merge(comps[name], c)
@@ -629,9 +657,12 @@ def measure(timeline, everything=None):
         c["wall_seconds"] = round(_union(own), 1)          # its own clock time
         c["threads"] = len({w[2] for w in own})            # how many conversations did its work
     ras = sorted({s for s, _ in parts if isinstance(s, int)})
-    walls = {"arranque": round(_union([w for w in work if w[3] == "arranque"]), 1),
-             "ras": [round(_union([w for w in work if w[3] == n]) + shared_walls[n], 1) for n in ras],
-             "cierre": round(_union([w for w in work if w[3] == "cierre"]), 1)}
+    clock = _clock_by_part(work)
+    walls = {"arranque": round(clock["arranque"], 1), "ras": [round(clock[n], 1) for n in ras],
+             "cierre": round(clock["cierre"], 1)}
+    first_work = {}                         # when each component first worked: a verdict moment cannot come before
+    for w in work:
+        first_work[w[4]] = min(first_work.get(w[4], w[0]), w[0])
 
     def slim(seg):
         return {name: {k: round(c[k], 1) if isinstance(c[k], float) else c[k] for k in SEGMENT_FIGURES}
@@ -662,7 +693,35 @@ def measure(timeline, everything=None):
             "segments": {"arranque": slim("arranque"),
                          "ras": [{"n": n, "components": slim(n)} for n in ras],
                          "cierre": slim("cierre"), "wall_seconds": walls},
-            "teacher_messages": sorted(set(teacher))}
+            "teacher_messages": sorted(set(teacher)),
+            "first_work": {name: _iso(t) for name, t in sorted(first_work.items())}}
+
+
+def _compaction_seconds(boundaries, when):
+    """How long the compaction whose summary is written at `when` took, from its compact_boundary record (written
+    within a few seconds of the summary, before or after it), or None when there is none."""
+    near = [(abs(t - when), took) for t, took in boundaries if abs(t - when) <= 5]
+    return min(near)[1] if near else None
+
+
+def _clock_by_part(stretches):
+    """The session's clock time shared out among the parts (arranque, each RA, cierre): each moment something worked
+    goes in equal shares to the parts working at that moment (a part shared by several RAs splits its share among
+    them), so the parts add up exactly to the session's clock."""
+    events = sorted([(w[0], 1, w[3]) for w in stretches if w[1] > w[0]] + [(w[1], -1, w[3]) for w in stretches if w[1] > w[0]],
+                    key=lambda e: (e[0], e[1]))
+    active, clock, at = defaultdict(int), defaultdict(float), None
+    for when, step, part in events:
+        if at is not None and when > at and active:
+            share = (when - at) / len(active)
+            for p in active:
+                for n in (p if isinstance(p, tuple) else (p,)):
+                    clock[n] += share / (len(p) if isinstance(p, tuple) else 1)
+        at = when
+        active[part] += step
+        if not active[part]:
+            del active[part]
+    return clock
 
 
 def _iso(seconds):
@@ -748,11 +807,13 @@ def moment(text):
     return _iso(when.timestamp())
 
 
-def verdict_problem(name, verdict, teacher_messages, used=None):
+def verdict_problem(name, verdict, teacher_messages, used=None, first_work=None):
     """Why a kept verdict does not follow today's REWORK RULE, or None: each redo request and each hand edit is the
-    moment of a teacher message or answer in the measured sessions, and no message counts twice. `used` collects
-    the moments already counted by other verdicts of the same run."""
+    moment of a teacher message or answer in the measured sessions, after that component first worked, and no message
+    counts twice. `used` collects the moments already counted by other verdicts of the same run; `first_work` is when
+    each component first worked."""
     used = set() if used is None else used
+    began = (first_work or {}).get(name)
     moments = [verdict.get(k) for k in ("redo_requests", "hand_edits")]
     issues = verdict.get("issues")
     if set(verdict) != VERDICT_FIELDS or not all(isinstance(m, list) for m in moments) or \
@@ -766,6 +827,10 @@ def verdict_problem(name, verdict, teacher_messages, used=None):
                     "del docente en las sesiones medidas")
         if when in used:
             return f"el veredicto de {name} cuenta otra vez el mensaje de las {when}, que ya cuenta en otro lado"
+        if began is None or when < began:
+            return (f"el veredicto de {name} nombra el momento {when}, antes de que {name} hiciera nada "
+                    f"({'nunca trabajó en las sesiones medidas' if began is None else 'empezó ' + began}): ese mensaje "
+                    "no puede pedir que se rehaga")
         used.add(when)
     if verdict["first_try"] != (not moments[0] and not moments[1]):
         return f"el veredicto de {name} dice «a la primera» sin coincidir con sus pedidos y arreglos a mano"
@@ -803,12 +868,10 @@ def plausibility_problems(run):
     if not isinstance(walls, dict):
         problems.append("no tiene el reloj de trabajo de cada parte (arranque, cada RA, cierre)")
     else:
-        # A subagent of one part still working when the next one starts counts in both parts' clocks, so their sum
-        # can pass the session's clock, but never the summed work.
+        # each moment of the session's clock belongs to the parts working then, in shares: the parts add up to it
         parted = walls["arranque"] + sum(walls["ras"]) + walls["cierre"]
-        if parted + TOLERANCE_SECONDS < wall or parted > active + TOLERANCE_SECONDS:
-            problems.append(f"el reloj de sus partes ({_span(parted)}) no cuadra con el de la sesión ({_span(wall)}) "
-                            f"ni con la suma del trabajo ({_span(active)})")
+        if abs(parted - wall) > TOLERANCE_SECONDS:
+            problems.append(f"el reloj de sus partes ({_span(parted)}) no coincide con el de la sesión ({_span(wall)})")
     for name, c in components.items():
         own, threads = c.get("wall_seconds"), c.get("threads")
         if own is None or threads is None:
@@ -827,7 +890,7 @@ def plausibility_problems(run):
         problems.append("no guarda los momentos en que el docente escribió o respondió")
     used = set()
     for name, verdict in (run.get("quality") or {}).items():
-        problem = verdict_problem(name, verdict, teacher, used)
+        problem = verdict_problem(name, verdict, teacher, used, run.get("first_work"))
         if problem:
             problems.append(problem)
     return problems
@@ -873,7 +936,8 @@ def record(session, version, scenario, path=RESULTS, exclude=()):
     run = {"version": version, "scenario": scenario, "mode": mode,
            "date": timeline[0]["timestamp"][:10] if timeline else None,
            "session": measured["session"], "components": measured["components"],
-           "segments": measured["segments"], "teacher_messages": measured["teacher_messages"], "quality": {}}
+           "segments": measured["segments"], "teacher_messages": measured["teacher_messages"],
+           "first_work": measured["first_work"], "quality": {}}
     data = load(path)
     for old in data["runs"]:
         if (old["version"], old["scenario"], old["mode"]) == (version, scenario, mode):
@@ -916,7 +980,7 @@ def set_verdict(version, scenario, component_name, redo_requests, hand_edits, is
     for other, kept in run["quality"].items():
         if other != component_name:
             used.update(kept.get("redo_requests", []) + kept.get("hand_edits", []))
-    problem = verdict_problem(component_name, verdict, run.get("teacher_messages"), used)
+    problem = verdict_problem(component_name, verdict, run.get("teacher_messages"), used, run.get("first_work"))
     if problem:
         raise BadVerdict(problem)
     run["quality"][component_name] = verdict

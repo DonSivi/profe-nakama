@@ -1022,6 +1022,62 @@ class ReviewerCases(unittest.TestCase):
         self.assertEqual(out["components"]["luffy"]["active_seconds"], 5 + 1 + 5)   # the launch is unclassified
 
 
+class TurnEndsAndCompactions(unittest.TestCase):
+    """After Claude Code writes the end of a turn nothing is work until a message proves it, and a compaction counts
+    only the seconds Claude Code says it took (the reviewer's case K; the 2.1.310 session b8a30f58)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def measure(self, m):
+        return metrics.measure(*metrics.read_session(write_session(self.tmp / "s", m)))["session"]
+
+    def test_k_two_idle_hours_before_an_automatic_compaction_are_not_work(self):
+        session = ReviewerCases().measure("K_idle_before_compaction")["session"]
+        self.assertEqual(session["active_seconds"], 10 + 60 + 10)      # the reply, the compaction, the next reply
+        self.assertEqual(session["waits_left_out_seconds"]["idle"], 2 * 3600 - 10 - 60)
+        self.assertEqual(session["long_tasks"], [])
+
+    def test_the_compaction_summary_written_before_its_boundary_still_counts_only_its_length(self):
+        m = Thread()
+        m.say(0, "profe-nakama:luffy")
+        m.say(10)
+        m.system(11, "stop_hook_summary")
+        m.text(3600, "This session is being continued…", compact=True)       # Claude Code 2.1.3xx order
+        m.system(3600.4, "compact_boundary", compactMetadata={"trigger": "auto", "durationMs": 73000})
+        m.say(3605)
+        self.assertEqual(self.measure(m)["active_seconds"], 10 + 73 + 5)
+
+    def test_a_compaction_with_no_recorded_length_after_the_turn_ended_is_listed_not_counted(self):
+        m = Thread()
+        m.say(0, "profe-nakama:luffy")
+        m.system(1, "turn_duration", durationMs=1000)
+        m.text(1800, "This session is being continued…", compact=True)
+        m.say(1805)
+        session = self.measure(m)
+        self.assertEqual((session["active_seconds"], session["unclassified"]["seconds"]), (5, 1800))
+
+    def test_a_compaction_in_the_middle_of_a_turn_is_work(self):
+        m = Thread()
+        m.say(0, "profe-nakama:luffy")
+        m.text(90, "This session is being continued…", compact=True)          # no turn end in between
+        m.say(95)
+        self.assertEqual(self.measure(m)["active_seconds"], 90 + 5)
+
+    def test_nothing_after_the_end_of_a_turn_is_work_until_a_message_proves_it(self):
+        m = Thread()
+        m.say(0, "profe-nakama:luffy")
+        m.say(4)
+        m.system(5, "turn_duration", durationMs=4000)
+        m.say(4000)                                       # a message with no prompt before it, an hour later
+        m.say(4006)
+        session = self.measure(m)
+        self.assertEqual((session["active_seconds"], session["waits_left_out_seconds"]["idle"]), (4 + 6, 3996))
+
+
 class Evidence(unittest.TestCase):
     """Every gap is classified by evidence, never by its length (creator, 2026-11-21): proven work counts however
     long, a gap nothing proves is listed and not counted, and neither stops the report."""
@@ -1281,6 +1337,30 @@ class RealHours(unittest.TestCase):
         problems = self.tampered(lambda r: r["segments"]["wall_seconds"].update(arranque=0, cierre=0, ras=[]))
         self.assertTrue(any("reloj de sus partes" in p for p in problems))
 
+    def test_parts_working_at_the_same_time_share_the_clock_and_add_up_to_the_sessions(self):
+        m, a, b = Thread(), Thread(100), Thread(200)
+        m.text(0, "profe-nakama, seguimos")
+        m.say(5, "profe-nakama:luffy")
+        a.text(10, "Antología del RA 1")
+        a.say(10)
+        a.say(110)
+        b.text(60, "Cuestionario del RA 2")
+        b.say(60)
+        b.say(160)
+        path = write_session(self.tmp / "p", m, [(a, "profe-nakama:robin", "Antología RA 1"),
+                                                 (b, "profe-nakama:usopp", "Cuestionario RA 2")])
+        run = metrics.record(path, "1.1.0", "prueba", self.results)
+        walls = run["segments"]["wall_seconds"]
+        self.assertEqual(walls, {"arranque": 5, "ras": [50 + 25, 25 + 50], "cierre": 0})     # 50 s shared, half each
+        self.assertEqual(walls["arranque"] + sum(walls["ras"]) + walls["cierre"], run["session"]["wall_seconds"])
+        run["mode"] = "gentle-ai"
+        version = json.loads(benchmark_report.page([run], {}).split("const D = ", 1)[1]
+                             .split(";\nconst css", 1)[0])["versions"][0]
+        self.assertAlmostEqual(version["tiempo"], run["session"]["wall_seconds"] / 60, places=2)   # minutes, to 0.01
+        tampered = json.loads(json.dumps(run))
+        tampered["segments"]["wall_seconds"]["ras"] = [100, 100]                                # the old overlap
+        self.assertTrue(any("no coincide con el de la sesión" in p for p in metrics.plausibility_problems(tampered)))
+
     def test_the_real_run_has_no_problem(self):
         self.assertEqual(metrics.plausibility_problems(self.run_), [])
 
@@ -1297,11 +1377,44 @@ class VerdictMoments(unittest.TestCase):
         ask = m.say(4, tool=("AskUserQuestion", {"questions": []}))
         m.result(600, ask, permission="user_temporary")          # 14:10:00, answered with a button
         m.text(1200, "Cambiá el título del capítulo 2")           # 14:20:00
+        m.text(1500, "[Request interrupted by user]")             # 14:25:00, the mark Esc leaves
         m.text(1800, "Ya arreglé la tabla a mano")                # 14:30:00
-        metrics.record(write_session(self.tmp / "s", m), "Beta", "prueba", self.results)
+        robin, usopp = Thread(100), Thread(200)
+        robin.text(5, "Escribí la Antología del RA 1")
+        robin.say(10)
+        robin.say(60)                                             # robin works from 14:00:05
+        usopp.text(1300, "Escribí el cuestionario del RA 1")
+        usopp.say(1310)                                           # usopp works only from 14:21:40
+        path = write_session(self.tmp / "s", m, [(robin, "profe-nakama:robin", "Antología RA 1"),
+                                                 (usopp, "profe-nakama:usopp", "Cuestionario RA 1")])
+        metrics.record(path, "Beta", "prueba", self.results)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_an_interruption_is_neither_a_teacher_message_nor_an_iteration_and_no_verdict_can_name_it(self):
+        run = metrics.load(self.results)["runs"][0]
+        self.assertNotIn("2026-11-11T14:25:00Z", run["teacher_messages"])
+        self.assertEqual(sum(c["iterations"] for c in run["components"].values()), 3)    # the three typed messages
+        code, err = self.verdict("robin", "--redo-requests", "2026-11-11T14:25:00Z", "--hand-edits", "--issues", "0")
+        self.assertEqual(code, 4)
+        self.assertIn("no hay ningún mensaje", err)
+
+    def test_a_compaction_summary_is_no_teacher_message(self):
+        m = Thread()
+        m.say(0, "profe-nakama:luffy")
+        m.text(40, "This session is being continued…", compact=True)
+        out = metrics.measure(*metrics.read_session(write_session(self.tmp / "c", m)))
+        self.assertEqual((out["teacher_messages"], sum(c["iterations"] for c in out["components"].values())), ([], 0))
+
+    def test_a_request_before_the_component_did_anything_is_refused(self):
+        code, err = self.verdict("usopp", "--redo-requests", "2026-11-11T14:20:00Z", "--hand-edits", "--issues", "0")
+        self.assertEqual(code, 4)
+        self.assertIn("antes de que usopp hiciera nada", err)
+        code, err = self.verdict("zoro", "--redo-requests", "2026-11-11T14:30:00Z", "--hand-edits", "--issues", "0")
+        self.assertIn("nunca trabajó", err)
+        code, _ = self.verdict("usopp", "--redo-requests", "2026-11-11T14:30:00Z", "--hand-edits", "--issues", "0")
+        self.assertEqual(code, 0)
 
     def verdict(self, component, *extra):
         err = io.StringIO()
