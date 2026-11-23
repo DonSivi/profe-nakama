@@ -83,111 +83,126 @@ class Reading(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- stated: practice and project directions
-class StatedGroups(Evasion):
-    """practice_docx.stated_groups (used by practice and project): the directions never say how many groups, and say
-    the members only as the teacher's distribution gives them (nota 82); without a distribution, no count at all.
-    Note 82 also showed the evasion: «Trabajo en grupos de tres estudiantes» slipped past with the word."""
+class Modality(Evasion):
+    """The modality is the program's (creator: «el programa debe hacer todo»; 2026-11-21: «se debe indicar la cantidad de
+    personas por grupo … solo se dice cuantos son los integrantes definidos»): the spec says «modalidad», the generator
+    writes its line, and the AI's directions never talk about how the groups are formed, their size or that they may
+    change, in any spelling."""
 
-    def test_every_way_to_say_the_numbers_is_caught(self):
-        self.caught(pd.stated_groups, [
-            "Trabajo en grupos de 3 estudiantes.", "Trabajo en grupos de tres estudiantes.",
-            "Trabajo en grupos de TRES estudiantes.", "Trabajo en grupos de trés estudiantes.",
-            f"Trabajo en grupos{NBSP}de{NBSP}tres.", f"Trabajo en grupos de{NL}tres.", f"grupos de t{ZW}res",
-            "Trabajen en grupos de: tres.", "Trabajen en grupos de (3).", "Trabajen en grupos de «tres».",
-            "Trabajen en grupos de 3-4 personas.", "Trabajen en grupos de tres o cuatro.",
-            "Trabajen en grupos de entre tres y cuatro estudiantes.", "Grupos de hasta cuatro integrantes.",
-            "Grupos de máximo 4.", "Formen grupos de un máximo de cinco personas.", "Grupos de no más de cuatro.",
-            "Trabajen en un grupo de cuatro.", "Equipos de cuatro.", "Subgrupos de 2.", "Trabajen en 3 grupos.",
-            "Trabajen en tres grupos.", "Se forman cinco equipos.", "Cada grupo tiene 4 integrantes.",
-            "Cada grupo tiene cuatro integrantes.", "Cada grupo con cuatro miembros.", "cuatro INTEGRANTES por grupo",
-            "Tres estudiantes por grupo.", "3 personas por equipo.", "Tres alumnos en cada grupo.",
-            "Cuatro por grupo.", "Grupos conformados por tres estudiantes.", "Equipos integrados por 4 personas.",
-            "Grupos formados de cinco estudiantes.", "Trabajen en parejas.", "Trabajen en pareja.",
-            "Trabajen en tríos.", "Trabajen en trios.", "Trabajen por parejas.", "Trabajen en ternas.",
-            "Trabajen de a tres.", "Trabajen de a dos.", "Trabajen en grupos de dieciséis.",
-            "Trabajen en grupos de veintiún estudiantes.", decomposed("Trabajen en grupos de trés."),
-            "GRUPOS DE 3", "grupos de ３",
-        ])
+    @staticmethod
+    def refused(text):
+        return pd.stated_groups([text])
 
-    def test_directions_without_the_numbers_pass(self):
-        self.clean(pd.stated_groups, [
-            "Trabajen en los grupos que indique la persona docente.",
-            "La persona docente indica los grupos y sus integrantes.",
-            "A cada grupo se le asignará un tema distinto.",
-            "Cada grupo responde 2 preguntas de la persona docente.",
-            "Un integrante del grupo presenta el trabajo.", "Una persona del grupo expone.",
-            "Parte 1: el grupo investiga el negocio que le fue asignado.",
-            "El grupo entrega el trabajo en 3 días.", "Cada grupo presenta en 10 minutos.",
-            "Respondan las 4 preguntas en grupo.", "Asocien cada concepto con su pareja.",
-            "Grupo 1: la soda.", "Lean el caso de su grupo y respondan los puntos 1.1 a 1.3.",
-            "Entreguen el trabajo en grupo el día 3.",
-            "Respondan los puntos 1 y 2. Grupos que terminen antes ayudan a otros.",
-            "Respondan 3 preguntas por grupo.",
-        ])
-
-    def test_the_project_uses_the_same_control(self):
+    def test_the_program_writes_the_modality_line(self):
+        self.assertEqual(pd.modality_line({"modalidad": "individual"}), "Trabajo individual.")
+        self.assertEqual(pd.modality_line({"modalidad": "parejas"}), "Trabajo en parejas.")
+        self.assertEqual(pd.modality_line({"modalidad": "grupos", "grupos": {"integrantes": [3, 3, 4]}}),
+                         "Trabajo en grupos de 3 o 4 estudiantes.")
         import project_docx
-        from test_way_outs import PROJECT   # distribution: one group of 3
-        s = copy.deepcopy(PROJECT)
-        for wrong in ("Trabajo en grupos de cuatro estudiantes.", "Trabajo en grupos de 4 estudiantes.",
-                      "Trabajo en parejas.", "Trabajen en tres grupos."):
-            s["indicaciones"] = [wrong]
-            self.assertTrue(any("la persona docente" in p for p in project_docx.group_problems(s)), wrong)
-        for right in ("Trabajo en grupos de 3 estudiantes.", "Trabajo en grupos de tres estudiantes."):
-            s["indicaciones"] = [right]
-            self.assertEqual(project_docx.group_problems(s), [], right)
+        from test_way_outs import PROJECT
+        self.assertEqual(pd.modality_line(PROJECT, "distribucion"), "Trabajo en grupos de 3 estudiantes.")
 
-    def test_the_distributions_member_count_passes_in_any_spelling(self):
-        # creator, nota 82: «La primera indicación cámbiala a "Trabajo en grupos de 3 estudiantes" que fue lo que
-        # definimos»
-        for sizes, said in (
-                ([3], "Trabajo en grupos de 3 estudiantes."), ([3], "Trabajo en grupos de tres estudiantes."),
-                ([3, 3], "Trabajo en grupos de TRES estudiantes."), ([3], f"Trabajo en grupos{NBSP}de{NL}trés."),
-                ([3], "Cada grupo tiene tres integrantes."), ([3], "Tres estudiantes por grupo."),
-                ([3], "Trabajen en tríos."), ([2, 2, 2], "Trabajen en parejas."), ([2], "Trabajen de a dos."),
-                ([3, 3, 4], "Trabajo en grupos de 3 o 4 estudiantes."), ([3, 3, 4], "Grupos de tres a cuatro."),
-                ([4, 3], "Grupos de entre tres y cuatro integrantes.")):
-            self.assertEqual(pd.stated_groups(said, sizes), [], (sizes, said))
+    def test_the_line_is_printed_first_in_the_directions(self):
+        import json
+        import subprocess
+        from test_practice_checks import SPEC, group_spec
+        from docx import Document as D
+        for spec, line in ((SPEC, "Trabajo individual."), (group_spec(), "Trabajo en grupos de 3 o 4 estudiantes.")):
+            tmp = Path(tempfile.mkdtemp())
+            (tmp / "s.json").write_text(json.dumps(spec), encoding="utf-8")
+            r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(tmp / "s.json"), str(tmp / "o.docx")],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            texts = [p_.text for p_ in D(str(tmp / "o.docx")).paragraphs]
+            k = texts.index("Indicaciones generales")
+            self.assertTrue(texts[k + 1].endswith(line), texts[k + 1])   # a bullet
+            shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_a_count_that_differs_from_the_distribution_is_refused_in_any_spelling(self):
-        for sizes, said in (
-                ([3], "Trabajo en grupos de cuatro estudiantes."), ([3], "Trabajo en grupos de 4 estudiantes."),
-                ([3], "Trabajo en grupos de CUATRO."), ([3], f"Trabajo en grupos de{NBSP}cuatro."),
-                ([3], decomposed("Trabajo en grupos de dós.")), ([3], "Grupos de dos o tres."),
-                ([3], "Trabajen en parejas."), ([3], "Cuatro integrantes por grupo."), ([3], "Trabajen de a dos."),
-                ([3], "Grupos conformados por cuatro estudiantes."), ([3], "Trabajen en cuartetos."),
-                ([3, 3, 4], "Trabajo en grupos de 3 estudiantes."), ([3, 3, 4], "Trabajo en grupos de cuatro."),
-                ([3], "Trabajen en tres grupos."), ([3], "Formen 5 grupos de 3."), ([3], "Se forman cinco equipos.")):
-            self.assertTrue(pd.stated_groups(said, sizes), (sizes, said))
+    def test_a_spec_without_modality_is_refused_with_its_way_out(self):
+        from test_practice_checks import SPEC
+        s = copy.deepcopy(SPEC)
+        del s["modalidad"]
+        found = [w for _x, w in pd.check_practice(s)]
+        self.assertTrue(any("falta «modalidad»" in w and "luffy le pregunta" in w for w in found), found)
+        s["modalidad"] = "individual"   # the way out: luffy asks the teacher and adds it
+        self.assertEqual([w for _x, w in pd.check_practice(s)], [])
+        s["modalidad"] = "grupos"       # groups need the teacher's distribution
+        self.assertIn("falta la distribución", " ".join(w for _x, w in pd.check_practice(s)))
+        s["grupos"] = {"integrantes": [3, 3, 3]}
+        self.assertEqual([w for _x, w in pd.check_practice(s)], [])
+        import project_docx
+        from test_way_outs import PROJECT
+        p2 = copy.deepcopy(PROJECT)
+        del p2["modalidad"]
+        self.assertTrue(any("falta «modalidad»" in w for w in project_docx.group_problems(p2)))
+        p2["modalidad"] = "grupos"
+        self.assertEqual(project_docx.group_problems(p2), [])
+
+    def test_directions_about_forming_the_groups_are_refused(self):
+        self.caught(self.refused, [
+            "Trabajo en grupos de 3 estudiantes.", "Trabajo en grupos de tres estudiantes.", "TRABAJO EN GRUPOS DE TRES",
+            "Trabajen en los grupos que indique la persona docente.", "Formen grupos de 4.", "Formen equipos.",
+            "Trabajen en parejas.", "Trabajen en tríos.", "Organícense en grupos.", "Trabajen de a dos.",
+            "Cada grupo tiene cuatro integrantes.", "Trabajen en 3 grupos.", "Grupos de 2 a 3 estudiantes.",
+            "Trabajen en grupos de d\u043es.", "Trabajo en grupos de III estudiantes.", "Trabajen en grupos (2 personas).",
+            "Trabajo en grupos de 3 estudiantes (o 4, si la persona docente lo indica).",
+            "Trabajo en grupos de 3 estudiantes; eventualmente, de 4.",
+        ])
+
+    def test_wording_that_the_groups_or_their_size_change_is_refused_in_any_tense(self):
+        self.caught(self.refused, [
+            "La cantidad varía.", "La cantidad cambiará según la asistencia.", "Los grupos se ajustarán.",
+            "Los grupos fueron modificados.", "En caso de ausencias, se ajusta el grupo.", "La docente decidirá cambios.",
+            "La cantidad podría variar.", "LA CANTIDAD PUEDE CAMBIAR.", "La persona docente puede variar los grupos.",
+            "Si faltan compañeros, se reorganizan los grupos.", "El número de integrantes puede cambiar.",
+            "La conformación de los grupos se modificará.",
+        ])
+
+    def test_softening_the_programs_line_is_refused(self):
+        for first in ("Esto puede cambiar.", "Lo anterior es orientativo.", "De preferencia.", "Normalmente, así.",
+                      "Generalmente se respeta.", "Sugeridos.", "Como referencia.", "O según lo indique la persona docente."):
+            self.assertTrue(pd.stated_groups([first, "Lean el caso."]), first)
+        self.assertEqual(pd.stated_groups(["Lean el caso.", "Al final, y escriban en principio la introducción."]), [])
+
+    def test_ordinary_uses_of_grupo_pass(self):
+        self.clean(self.refused, [
+            "Ordene los equipos de red según su capa.", "Lea el grupo de datos y responda.",
+            "Identifique el grupo funcional de cada compuesto.", "Clasifique los elementos en cada grupo de la tabla.",
+            "Trabajo individual. Al final, compartan con el grupo.", "Responda; el subgrupo de alimentos aparece en la tabla.",
+            "Agrupen las respuestas por tema.", "Cada grupo puede cambiar de tema con permiso.",
+            "Revisen si la variable cambia.", "Usen una variable por grupo.", "Usen al menos dos fuentes.",
+            "Escriban como mínimo dos párrafos.", "Salvo que se indique otra cosa, usen Python.",
+            "El programa puede cambiar de estado si el usuario lo pide.", "La excepción de división por cero se explica.",
+            "Más o menos a la mitad de la clase, entreguen el avance.", "Cada grupo entrega un informe.",
+            "Cada grupo expone 10 minutos.", "El grupo 1 expone primero.", "Entreguen 2 páginas por grupo.",
+            "Identifique los elementos que forman parte de los grupos funcionales.", "La cantidad de datos cambia en cada fila.",
+            "Lea el caso de su grupo antes de responder.",
+        ])
+
+    def test_the_way_out_is_to_remove_the_phrase(self):
+        from test_practice_checks import group_spec
+        found = [w for _x, w in pd.group_problems(group_spec(said="Trabajo en grupos de 3 o 4 estudiantes."))]
+        self.assertTrue(found)
+        self.assertIn("quiten esa frase: la modalidad la escribe el programa", found[0])
+        self.assertEqual(pd.group_problems(group_spec(said="Lea el caso de su grupo antes de responder.")), [])
 
     def test_stated_way_out(self):
-        # the way out (way-outs.md «stated»): only the member count the teacher defined, in any spelling (creator,
-        # 2026-11-21: «solo se dice cuantos son los integrantes definidos»)
+        # way-outs.md «stated»: remove the phrase; the program writes «Trabajo en grupos de 3 estudiantes»
         import project_docx
-        from test_way_outs import PROJECT   # distribution: 3
+        from test_way_outs import PROJECT
         s = copy.deepcopy(PROJECT)
-        for refused in ("Trabajo en grupos de cuatro estudiantes.", "Trabajo en grupos de 3 estudiantes; la cantidad "
-                        "puede variar.", "Trabajo en grupos de aproximadamente 3 estudiantes."):
-            s["indicaciones"] = [refused]
-            found = project_docx.group_problems(s)
-            self.assertTrue(found, refused)
-            self.assertIn("«Trabajo en grupos de 3 estudiantes»", found[0])   # the message gives the exact words
-            s["indicaciones"] = ["Trabajo en grupos de 3 estudiantes."]       # applied: it passes
-            self.assertEqual(project_docx.group_problems(s), [])
-        from test_practice_checks import group_spec   # sizes 3, 3 and 4
-        found = pd.group_problems(group_spec(said="Trabajo en grupos de tres estudiantes."))
-        self.assertIn("«Trabajo en grupos de 3 o 4 estudiantes»", " ".join(w for _x, w in found))
-        self.assertEqual(pd.group_problems(group_spec(said="Trabajo en grupos de 3 o 4 estudiantes.")), [])
+        s["indicaciones"] = ["Trabajo en grupos de 3 estudiantes.", "Lean las indicaciones de cada parte."]
+        self.assertTrue(project_docx.group_problems(s))
+        s["indicaciones"] = ["Lean las indicaciones de cada parte."]
+        self.assertEqual(project_docx.group_problems(s), [])
 
-    def test_without_a_distribution_the_way_out_asks_for_the_teachers_count(self):
-        found = pd.stated_groups("Trabajo en grupos de 3 estudiantes.")
-        self.assertTrue(found)
-        self.assertIn("pidan a luffy la cantidad de integrantes que definió la persona docente", found[0])
-        self.assertNotIn("indica los grupos", found[0])
-        self.assertEqual(pd.stated_groups("Trabajo en grupos de 3 estudiantes.", [3]), [])
-
-    def test_the_message_quotes_the_teachers_words(self):
-        self.assertIn("«grupos de tres»", pd.stated_groups("Trabajo en grupos de tres estudiantes.")[0])
+    def test_pairs_and_individual_practices_pass(self):
+        from test_practice_checks import SPEC
+        for modality in ("individual", "parejas"):
+            s = copy.deepcopy(SPEC)
+            s["modalidad"] = modality
+            s["instrucciones"] = ["Comparen sus respuestas al final." if modality == "parejas" else "Lean el caso."]
+            self.assertEqual([w for _x, w in pd.check_practice(s)], [], modality)
 
 
 # ---------------------------------------------------------------- draw: practice, project and exam
@@ -686,42 +701,6 @@ class AllowedValues(Evasion):
 class ReviewFindings(Evasion):
     """Each blocker and should-fix of the independent review, as evasions to catch and correct texts to keep."""
 
-    def test_ordinary_sentences_with_un_or_una_near_grupo_pass(self):
-        self.clean(lambda t: pd.stated_groups(t, [3]), [
-            "Trabajen en grupos con un tema distinto.", "Respondan en grupos con una sola hoja.",
-            "Los grupos de una misma sección.", "Cada grupo analiza un grupo de tres variables.",
-            "A cada grupo se le asignará un tema distinto.", "Cada grupo elige un tema.",
-            "Trabajen en grupos con una computadora.", "Cada grupo entrega un informe.", "Un grupo presenta por día.",
-            "Grupos de una misma especialidad.", "Trabajen en grupos de una forma ordenada.",
-            "Investiguen tres pasos por grupo.", "Trabajo en grupos de 3 estudiantes.",
-            "Trabajo en grupos de 3 estudiantes. Cada grupo puede cambiar el color de su presentación.",
-            "Dediquen aproximadamente 20 minutos a la lectura.", "Cada grupo puede elegir el formato.",
-        ])
-
-    def test_more_ways_to_state_the_members_are_caught(self):
-        self.caught(lambda t: pd.stated_groups(t, [3]), [
-            "Trabajen en grupos (2 personas).", "Trabajen en grupos pequeños de dos.", "Trabajen de dos en dos.",
-            "Trabajen en un par.", "Trabajen en pares.", "Trabajen en grupos de d\u043es.", "Trabajen en grupos de 2\ufe0f\u20e3.",
-            "Trabajen en grupos de II estudiantes.", "Trabajen en grupos de un estudiante.",
-        ])
-        self.assertTrue(pd.stated_groups("Trabajo en grupos de III estudiantes.", [2, 2]))
-        self.assertEqual(pd.stated_groups("Trabajo en grupos de III estudiantes.", [3]), [])
-
-    def test_saying_the_size_may_change_is_refused(self):
-        # creator, 2026-11-21: «Si el docente luego elige aumentar o disminuir la cantidad de un grupo lo hara en clase
-        # y verbalmente, pero eso no se debe indicar textualmente»
-        self.caught(lambda t: pd.stated_groups(t, [3]), [
-            "Trabajo en grupos de 3 estudiantes; la cantidad puede variar.",
-            "Trabajo en grupos de 3 estudiantes. La persona docente podrá ajustar los grupos.",
-            "Trabajo en grupos de 3 estudiantes. Los grupos podrán cambiar según la asistencia.",
-            "Trabajo en grupos de 3 estudiantes. La cantidad de integrantes PODRÁ VARIAR.",
-            "Trabajo en grupos de 3 estudiantes. El docente puede modificar la conformación de los grupos.",
-            "Trabajo en grupos de aproximadamente 3 estudiantes.", "Trabajo en grupos de más o menos tres.",
-            "Trabajo en grupos de alrededor de 3 estudiantes.", "Trabajo en grupos de hasta 3 estudiantes.",
-            "Trabajo en grupos de entre 3 y 4 estudiantes.", "La conformación de los grupos es flexible.",
-            "Grupos de 3 integrantes, sujetos a cambios.",
-        ])
-
     def test_every_way_to_ask_to_draw_found_by_the_review_is_caught(self):
         self.caught(pd.asks_to_draw, [
             "Represente gráficamente el proceso.", "Ilustre el proceso.", "Pinte las partes.", "Coloree el mapa.",
@@ -812,83 +791,8 @@ class ReviewFindings(Evasion):
         self.assertEqual(c.check_scope(["Escriba a correo @ ejemplo"], [r"\S+@\S+"]), [])
 
 
-class GroupDirectionsStateTheCount(Evasion):
-    """Creator, 2026-11-21: «se debe indicar la cantidad de personas por grupo»: directions for group work without a
-    member count are refused, whatever their wording; practices without group work are not touched."""
-
-    def test_group_directions_without_a_count_are_refused(self):
-        from test_practice_checks import group_spec   # sizes 3, 3 and 4
-        no_count = lambda said: any("no dicen cuántos integrantes" in w for _x, w in pd.group_problems(group_spec(said=said)))
-        self.caught(no_count, ["Trabajen en los grupos que indique la persona docente.",
-                               "TRABAJEN EN LOS GRUPOS QUE INDIQUE LA PERSONA DOCENTE",
-                               "Trabajo en grupos, según la cantidad de integrantes que indique la persona docente.",
-                               "La persona docente indica los grupos y sus integrantes.", "Trabajen en grupo.",
-                               "Lean el caso de su grupo y respondan."])
-        self.clean(no_count, ["Trabajo en grupos de 3 o 4 estudiantes.", "Trabajo en grupos de tres o cuatro."])
-
-    def test_the_way_out_states_the_count(self):
-        import project_docx
-        from test_way_outs import PROJECT   # distribution: 3
-        s = copy.deepcopy(PROJECT)
-        s["indicaciones"] = ["Trabajen en los grupos que indique la persona docente."]
-        found = project_docx.group_problems(s)
-        self.assertTrue(any("«Trabajo en grupos de 3 estudiantes»" in f for f in found), found)
-        s["indicaciones"] = ["Trabajo en grupos de 3 estudiantes."]
-        self.assertEqual(project_docx.group_problems(s), [])
-        unknown = pd.stated_groups("Trabajen en los grupos que indique la persona docente.", None, required=True)
-        self.assertTrue(any("pidan a luffy" in f for f in unknown))
-
-    def test_individual_and_pairs_practices_without_group_work_pass(self):
-        from test_practice_checks import SPEC
-        for said in ("Trabaje de forma individual.", "Trabajen en parejas.", "Comparen en parejas sus respuestas."):
-            s = copy.deepcopy(SPEC)
-            s["instrucciones"] = [said]
-            self.assertEqual([w for _x, w in pd.check_practice(s)], [], said)
-
-
 class RecheckFindings(Evasion):
     """The independent recheck at 151ba12: wording that loosens the count, and the should-fix items."""
-
-    def test_wording_that_loosens_the_count_is_refused(self):
-        self.caught(lambda t: pd.stated_groups(t, [3], required=True), [
-            "Trabajo en grupos de 3 estudiantes; podrá modificarse según la asistencia.",
-            "Trabajo en grupos de 3 estudiantes, o los que indique la persona docente.",
-            "Trabajo en grupos de 3 estudiantes (a criterio de la persona docente).",
-            "Trabajo en grupos de 3 estudiantes, salvo que la persona docente indique otra cosa.",
-            "Trabajo en grupos de 3 estudiantes. Si faltan compañeros, se reorganizan.",
-            "Trabajo en grupos de 3 estudiantes, aunque puede haber excepciones.",
-            "Trabajo en grupos de 3 estudiantes en principio.", "Trabajo en grupos de 3 estudiantes como mínimo.",
-            "Trabajo en grupos de 3 estudiantes como máximo.", "Trabajo en grupos de 3 estudiantes o más.",
-            "Trabajo en grupos de 3 estudiantes o menos.", "Trabajo en grupos de 3 estudiantes. La cantidad es variable.",
-            "TRABAJO EN GRUPOS DE 3 ESTUDIANTES; PODRÁ MODIFICARSE SEGÚN LA ASISTENCIA.",
-        ])
-        found = pd.stated_groups("Trabajo en grupos de 3 estudiantes, o los que indique la persona docente.", [3], True)
-        self.assertIn("«Trabajo en grupos de 3 estudiantes»", found[0])   # the way out: only the defined count
-        self.assertEqual(pd.stated_groups("Trabajo en grupos de 3 estudiantes.", [3], True), [])
-
-    def test_ordinary_group_sentences_still_pass(self):
-        self.clean(lambda t: pd.stated_groups(t, [3], required=True), [
-            "Trabajo en grupos de 3 estudiantes. Usen una variable por grupo.",
-            "Trabajo en grupos de 3 estudiantes. Cada grupo puede cambiar de tema si la persona docente lo aprueba.",
-            "Trabajo en grupos de 3 estudiantes. Entreguen 2 páginas por grupo.",
-            "Trabajo en grupos de 3 estudiantes. El grupo 1 expone primero.",
-            "Trabajo en grupos de 3 estudiantes. Cada grupo expone 10 minutos.",
-            "Trabajo en grupos de 3 estudiantes hasta el final de la lección.",
-            "Trabajo en tríos.",
-        ])
-
-    def test_a_practice_whose_directions_talk_about_groups_is_checked(self):
-        from test_practice_checks import SPEC
-        s = copy.deepcopy(SPEC)
-        for said in ("Trabajen en grupos de 4.", "Trabajen en los grupos que indique la persona docente.",
-                     "TRABAJEN EN EQUIPOS."):
-            s["instrucciones"] = [said]
-            self.assertTrue(pd.check_practice(s), said)   # no distribution: it is asked first
-        s["instrucciones"] = ["Trabajo en grupos de 3 estudiantes."]
-        s["grupos"] = {"integrantes": [3, 3, 3]}
-        self.assertEqual([w for _x, w in pd.check_practice(s)], [])   # the way out: the distribution and its count
-        s["instrucciones"] = ["Trabajen en grupos de 4."]
-        self.assertTrue(pd.check_practice(s))
 
     def test_a_chart_or_diagram_is_built_only_in_its_space(self):
         charts = ["Grafique los datos.", "Represente gráficamente los datos de la tabla.", "Dibuje el gráfico.",
@@ -897,6 +801,11 @@ class RecheckFindings(Evasion):
         self.caught(pd.asks_to_draw, charts)
         self.clean(lambda t: pd.asks_to_draw(t, construir=True), charts + ["Construya el gráfico en el espacio."])
         self.assertTrue(pd.asks_to_draw("Grafique los datos y coloree el mapa.", construir=True))   # the rest is read
+        for free in ("Construya un diagrama de un perro.", "Elabore un mapa mental con dibujos.",
+                     "Grafique los datos y dibuje un paisaje.", "Trace el diagrama de flujo y luego haga un dibujo de la casa."):
+            self.assertTrue(pd.asks_to_draw(free, construir=True), free)
+        for chart in ("Construya un diagrama de flujo.", "Elabore un diagrama de red.", "Construya un diagrama de clases."):
+            self.assertFalse(pd.asks_to_draw(chart, construir=True), chart)
         from test_practice_checks import problems, spec_with
         self.assertTrue(problems(spec_with(pregunta="Grafique los datos de la tabla.")))
         self.assertEqual(problems(spec_with(pregunta="Construya el gráfico en el espacio.", construir=2.5)), [])

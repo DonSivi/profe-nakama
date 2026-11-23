@@ -118,6 +118,14 @@ DRAW_MAKE = re.compile(r"(?<!\w)(?:haga|hagan|haz|realice|realicen|realiza|elabo
 DRAW_PHRASE = re.compile(r"(?<!\w)vinetas (?:en blanco|vacias)(?!\w)")
 SPREADSHEET = re.compile(r"(?<!\w)(?:celdas?|hoja de calculo|relleno|filas?|columnas?)(?!\w)")   # «coloree las celdas»
 NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
+# A diagram or a map «de» something that is not a technical subject is a free drawing even in a space to build
+# («Construya un diagrama de un perro»), and so is one «con dibujos».
+_TECHNICAL = (r"(?:flujo|red(?:es)?|bloques|clases|entidad\w*|barras|pastel|sectores|lineas|dispersion|gantt|venn|arbol|"
+              r"procesos?|casos de uso|secuencia|estados|actividades|bases? de datos|circuitos?|conexion\w*|topologia|"
+              r"ishikawa|pareto|causa\w*|datos|tablas|componentes|capas|despliegue|contexto|objetos|paquetes)")
+FREE_DRAWING = re.compile(r"(?<!\w)(?:diagramas?|esquemas?|mapas? (?:conceptual|conceptuales|mental|mentales|"
+                          rf"cognitivos?)) de (?!{_TECHNICAL}(?!\w))(?:(?:un|una|el|la|los|las) )?\w+"
+                          r"|(?<!\w)con (?:\w+ )?(?:dibujos?|ilustraciones|bocetos?)(?!\w)")
 # Building a chart or a diagram («Grafique», «Represente gráficamente», «Dibuje el gráfico», «Trace el diagrama de
 # flujo», «Construya un gráfico de barras», «Elabore un mapa conceptual»): allowed only in an item that declares its
 # space to build («construir», brook practice.md); anywhere else it asks to draw. All of them are read the same way.
@@ -132,6 +140,8 @@ def asks_to_draw(text, construir=False):
     """True when an instruction asks the student to draw, in any form it can be written. With `construir` (the item
     declares a space to build), building a chart or a diagram there is allowed."""
     t = text_forms.fold(text)
+    if FREE_DRAWING.search(t):
+        return True
     if CHART_BUILD.search(t):
         if not construir:
             return True
@@ -254,18 +264,23 @@ def answer_block(doc, answer, indent=0.3):
 
 
 def group_problems(spec):
-    """A practice in groups (creator, 2026-11-01): the teacher's distribution for THIS practice («grupos»: members of
-    each group, which may differ, and the section size when known), one case per group with its own answer block, and
-    directions that say the same numbers."""
+    """The modality and the groups of a practice (creator, 2026-11-01 and 2026-11-21): «modalidad» says how the
+    students work, and for groups the teacher's distribution for THIS practice («grupos»: members of each group, which
+    may differ, and the section size when known), one case per group with its own answer block. The directions never
+    talk about the groups: the program writes the modality line."""
+    out = [("modalidad", x) for x in modality_problems(spec)]
     parts = [p for p in spec["partes"] if p.get("casos_grupo")]
-    said = " ".join(spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    in_groups = re.search(rf"(?<!\w)(?:sub)?(?:grupos?|equipos?)(?!\w)", text_forms.fold(said))
-    if not parts and not in_groups:
-        return []   # an individual or pairs practice: no groups to check
+    said = list(spec.get("instrucciones", [])) + list(spec.get("indicaciones", []))
+    out += [("indicaciones", x) for x in stated_groups(said)]
+    if parts and spec.get("modalidad") not in (None, "grupos"):
+        out.append(("modalidad", "hay casos por grupo y la modalidad no es «grupos»: escriba «modalidad»: «grupos» "
+                                 "con la distribución, o quite los casos por grupo"))
+    if spec.get("modalidad") != "grupos":
+        return out
     dist = spec.get("grupos")
     if not dist or not dist.get("integrantes"):
-        return [("grupos", "falta la distribución de los grupos que dio el docente para esta práctica")]
-    sizes, out = dist["integrantes"], []
+        return out + [("grupos", "falta la distribución de los grupos que dio el docente para esta práctica")]
+    sizes = dist["integrantes"]
     if dist.get("seccion") and sum(sizes) != dist["seccion"]:
         out.append(("grupos", f"los grupos suman {sum(sizes)} estudiantes y la sección tiene {dist['seccion']}"))
     for part in parts:
@@ -281,7 +296,6 @@ def group_problems(spec):
                     out.append((part["titulo"], f"el caso del grupo {c.get('grupo')} no tiene la respuesta de {item['id']}"))
                 elif inline_numbering(answer):
                     out.append((item["id"], f"respuesta del grupo {c.get('grupo')} con numeración seguida: escríbala como lista"))
-    out += [("indicaciones", x) for x in stated_groups(said, sizes, required=True)]
     return out
 
 
@@ -344,86 +358,84 @@ def _stated(text):
     return out
 
 
-# Wording that says the size is not fixed (creator, 2026-11-21: «Si el docente luego elige aumentar o disminuir la
-# cantidad de un grupo lo hara en clase y verbalmente, pero eso no se debe indicar textualmente, solo se dice cuantos
-# son los integrantes definidos»): a qualifier before the count («aproximadamente 3», «hasta 4», «al menos 2»), or a
-# sentence about the groups that says they may change or that the teacher may adjust them.
-_LOOSE = re.compile(r"aproximadamente|alrededor de|mas o menos|cerca de|hasta|maximo|minimo|al menos|no mas de|"
-                    r"como mucho|como poco")
-# The same, anywhere in the sentence that holds the count, before or after the number («3 estudiantes o más»,
-# «como mínimo», «en principio»).
-_LOOSE_SENTENCE = re.compile(r"(?<!\w)(?:o mas|o menos|como minimo|como maximo|en principio|por lo menos|al menos|"
-                             r"aproximadamente|alrededor de|mas o menos|idealmente|preferiblemente|en lo posible|"
-                             r"como mucho|como poco)(?!\w)")
-_GROUP_WORDS = re.compile(rf"{_GROUP}|{_MEMBER}|parejas?|trios?|cantidad")
-_CAN = r"(?<!\w)(?:podra|puede|pueden|podran|podria|podrian|se puede|se podra|se pueden|se podran)(?: \w+)? "
-_CHANGE = re.compile(
-    # «La cantidad puede variar», «podrá modificarse según la asistencia» (the groups themselves change)
-    _CAN + r"(?:variar|cambiar|cambiarse|modificarse|ajustarse|aumentar|disminuir|reducirse)"
-           r"(?= ?(?:$|[,;)]|segun|si |en clase|durante|de acuerdo|por ))"
-    # «La persona docente podrá ajustar los grupos» (someone changes the groups, the count or the members)
-    r"|" + _CAN + r"(?:variar|cambiar|modificar|ajustar|aumentar|disminuir|reducir|ampliar|reorganizar|reacomodar) "
-                  r"(?:(?:l[oa]s?|el|la|su|sus) )?(?:grupos?|equipos?|integrantes|cantidad|numero|tamano|conformacion|"
-                  r"distribucion)(?!\w)"
-    # «variable» or «flexible» only when it describes the count («Usen una variable por grupo» is a variable)
-    r"|(?<!\w)(?:cantidad|numero|tamano|integrantes|conformacion|grupos?|equipos?)(?: \w+){0,3} "
-    r"(?:es|son|sera|seran|puede ser|pueden ser) (?:variables?|flexibles?)(?!\w)"
-    r"|(?<!\w)(?:cantidad|numero|tamano) (?:variable|flexible)(?!\w)"
-    r"|(?<!\w)(?:sujet[oa]s? a cambios?|segun (?:se )?necesite|segun convenga)(?!\w)"
-    # another count, an exception or a regrouping («o los que indique la persona docente», «a criterio de…»,
-    # «salvo que…», «aunque puede haber excepciones», «Si faltan compañeros, se reorganizan»)
-    r"|(?<!\w)(?:o (?:los|las|lo|el|la) que (?:indique|defina|diga|disponga|asigne|determine)|a criterio de|"
-    r"salvo (?:que|si)|excepto (?:que|si)|a menos que|excepcion(?:es)?|se reorganiz\w*|se reagrup\w*|"
-    r"se redistribu\w*|reorganizar\w*|reagrupar\w*)(?!\w)")
+# The modality is the program's (creator, «el programa debe hacer todo»): the spec says «modalidad» (individual,
+# parejas or grupos, with the teacher's distribution for groups) and the generator writes its line in the directions
+# («Trabajo en grupos de 3 estudiantes»: creator, 2026-11-21, «solo se dice cuantos son los integrantes definidos»).
+# The AI's own directions never talk about how the groups are formed, their size, or that they may change.
+MODALITIES = ("individual", "parejas", "grupos")
+_ASK = ("luffy le pregunta a la persona docente cómo trabajan los estudiantes (individual, en parejas o en grupos, y "
+        "para grupos cuántos integrantes) y lo agrega a la especificación; el programa escribe la línea de la modalidad")
 
 
-def _sentence_of(text, at):
-    """The sentence of a folded text that holds the character at `at` (sentences end at «.», «!» or «?»; a «;» keeps
-    the sentence: «grupos de 3; podrá modificarse…» is one statement)."""
-    for m in re.finditer(r"[^.!?]+", text):
-        if m.start() <= at < m.end():
-            return m.group(0)
-    return ""
+def modality_line(spec, dist_key="grupos"):
+    """The modality line the generator writes first in the directions."""
+    m = spec.get("modalidad")
+    if m == "individual":
+        return "Trabajo individual."
+    if m == "parejas":
+        return "Trabajo en parejas."
+    sizes = sorted(set((spec.get(dist_key) or {}).get("integrantes") or []))
+    return f"Trabajo en grupos de {' o '.join(str(n) for n in sizes)} estudiantes."
 
 
-def stated_groups(said, sizes=None, required=False):
-    """The directions never say how many groups there are, and say how many members each group has exactly as the
-    teacher defined them (creator, nota 82: «La primera indicación cámbiala a "Trabajo en grupos de 3 estudiantes" que
-    fue lo que definimos»; 2026-11-21: «se debe indicar la cantidad de personas por grupo … solo se dice cuantos son
-    los integrantes definidos»). `sizes` are the distribution's members per group: the counts stated must be exactly
-    its sizes («grupos de 3 o 4» for 3, 3 and 4), with no qualifier («aproximadamente», «hasta») and no sentence saying
-    the groups may change. Without a distribution, any count is refused until the teacher's count is known. The number
-    counts in any form: «3», «tres», «TRÉS», «parejas» (creator, 2026-11-20). With `required` (a document in groups),
-    directions that give no member count at all («Trabajen en los grupos que indique la persona docente») are refused
-    too: «se debe indicar la cantidad de personas por grupo»."""
-    r = text_forms.Reading(said)
-    want = set(sizes or [])
-    given = " o ".join(str(n) for n in sorted(want))
-    write = (f"escriban solo la cantidad que definió la persona docente: «Trabajo en grupos de {given} estudiantes»"
-             if want else
-             "pidan a luffy la cantidad de integrantes que definió la persona docente y escriban solo esa: «Trabajo en "
-             "grupos de <cantidad> estudiantes»")
+def modality_problems(spec, allowed=MODALITIES):
+    """The spec's «modalidad» is missing or not one of `allowed` (a spec from an older version has none)."""
+    if spec.get("modalidad") not in allowed:
+        return [f"falta «modalidad» ({', '.join(allowed)}) en la especificación: {_ASK}"]
+    return []
+
+
+# How the groups are formed («Trabajen en grupos…», «Formen equipos de…», «Organícense en parejas»).
+_FORMING = re.compile(r"(?<!\w)(?:formen|conformen|armen|hagan|organicen) (?:(?:los|sus|unos|unas) )?"
+                      r"(?:grupos|equipos|subgrupos|parejas|trios|ternas)(?!\w)|(?<!\w)(?:trabaj\w*|form(?:en|an|aran|ar)(?! parte)|conform\w*|organic\w*|organiz\w*|reun\w*|"
+                      r"agrup\w*se|se agrup\w*|divid\w*se|se divid\w*|se form\w*) (?:\w+ ){0,2}?(?:en|de|por) "
+                      r"(?:(?:los|las|sus|unos|unas) )?(?:grupos|equipos|subgrupos|parejas|trios|ternas|pares)(?!\w)")
+_SIZE_NOUN = (r"(?:(?:l[oa]s|el|la|cada|sus?) )(?:grupos?|equipos?|subgrupos?|integrantes|"
+              r"cantidad(?! de (?!integrantes|estudiantes|personas|miembros))(?: de (?:integrantes|estudiantes|personas|"
+              r"miembros))?|numero de (?:integrantes|estudiantes|personas|grupos|miembros)|"
+              r"(?:tamano|conformacion|distribucion|organizacion)(?: de (?:los|cada) grupos?)?)")
+_STEM = r"(?:vari|cambi|modific|ajust|reorganiz|reagrup|redistribu)\w*"
+# The groups or their size change, in any tense or voice («La cantidad varía», «Los grupos se ajustarán», «fueron
+# modificados», «se ajusta el grupo», «puede variar los grupos»); «Cada grupo puede cambiar de tema» is not the size.
+_CHANGES = re.compile(rf"(?<!\w){_SIZE_NOUN}(?: \w+){{0,3}}? (?:se )?{_STEM}(?!\w)(?! de )"
+                      rf"|(?<!\w){_STEM} (?:\w+ ){{0,2}}?{_SIZE_NOUN}(?!\w)(?! de )"
+                      r"|(?<!\w)(?:docente|profesor\w*) (?:\w+ ){0,2}(?:decid\w*|har\w*|indicar\w*|podr\w*|"
+                      r"realizar\w*) (?:\w+ )?cambios?(?!\w)"
+                      r"|(?<!\w)(?:los|las) (?:grupos|equipos|parejas) que (?:indique|defina|asigne|determine|forme)")
+# Right after the program's modality line, its first sentence may not soften or reopen it («Esto puede cambiar.»,
+# «Lo anterior es orientativo.», «De preferencia…», «Normalmente…»).
+_AFTER_LINE = re.compile(r"^(?:esto|eso|lo anterior|esta (?:cantidad|modalidad|distribucion)|la modalidad)"
+                         rf"(?: \w+){{0,2}} {_STEM}"
+                         r"|^(?:esto|eso|lo anterior|la modalidad) es (?:orientativ|referencial|aproximad|flexible|"
+                         r"provisional|tentativ|sugerid)\w*"
+                         r"|^(?:de preferencia|preferiblemente|normalmente|generalmente|en principio|como referencia|"
+                         r"sugerid\w*|aproximadamente|o segun lo indique)(?!\w)")
+
+
+def stated_groups(said, *_old):
+    """What the AI's directions say about how the groups are formed or how many members they have, which the program
+    writes itself: [message] for every such phrase, each with its way out («quiten esa frase: la modalidad la escribe
+    el programa»). `said` is the list of directions (a single text is one direction). Ordinary uses of «grupo» pass:
+    «Lea el grupo de datos», «Ordene los equipos de red», «compartan con el grupo»."""
+    directions = [said] if isinstance(said, str) else list(said)
     out = []
-    found = _stated(r.text)
-    for kind, a, b, nums in found:
-        words = r.quote(a, b)
-        if kind == "groups":
-            out.append(f"las indicaciones dicen «{words}»: no digan cuántos grupos hay; {write}")
-        elif _LOOSE.search(r.text[a:b]) or _LOOSE_SENTENCE.search(_sentence_of(r.text, a)):
-            out.append(f"las indicaciones dicen «{words}»: la cantidad no se da como aproximada ni como límite; {write}")
-        elif not want:
-            out.append(f"las indicaciones dicen «{words}» y no se conoce la distribución: {write}")
-        elif nums != want:
-            out.append(f"las indicaciones dicen «{words}» y la distribución es de {given} integrantes por grupo: {write}")
-    if required and not any(kind == "members" for kind, *_ in found):
-        out.append(f"las indicaciones no dicen cuántos integrantes tiene cada grupo: {write}")
-    for sm in re.finditer(r"[^.!?]+", r.text):
-        sentence = sm.group(0)
-        m = _CHANGE.search(sentence)
-        if m and _GROUP_WORDS.search(sentence):
-            start = sm.start() + m.start()
-            out.append(f"las indicaciones dicen «{r.quote(start, start + len(m.group(0)))}»: no digan que los grupos "
-                       f"pueden cambiar (eso lo dice la persona docente en clase); {write}")
+    for k, text in enumerate(directions):
+        r = text_forms.Reading(str(text))
+        spans = [(a, b) for _kind, a, b, _nums in _stated(r.text)]
+        spans += [m.span() for rx in (_FORMING, _CHANGES) for m in rx.finditer(r.text)]
+        if k == 0:
+            first = re.match(r"[^.!?]*", r.text)
+            m = _AFTER_LINE.search(first.group(0).strip())
+            if m:
+                lead = len(first.group(0)) - len(first.group(0).lstrip())
+                spans.append((lead + m.start(), lead + m.end()))
+        seen = []
+        for a, b in sorted(spans):
+            if any(a < y and x < b for x, y in seen):
+                continue
+            seen.append((a, b))
+            out.append(f"las indicaciones dicen «{r.quote(a, b)}»: quiten esa frase: la modalidad la escribe el "
+                       "programa")
     return out
 
 
@@ -906,7 +918,7 @@ def build(spec, out, air=1.0, last_attempt=False):
         + spec["instrucciones"]
         + ["Lea con atención las indicaciones de cada parte antes de responder.",
            "Material de apoyo: el libro de la unidad y los apuntes de clase."])
-    for line in directions:
+    for line in [modality_line(spec)] + list(directions):   # the modality line is the program's
         bullet(doc, line)
     para(doc, after=6)
     part_case = any(part.get("caso") for part in spec["partes"])

@@ -34,7 +34,7 @@ RUBRIC = ["Escribe correctamente los 3 datos", "Escribe correctamente de 1 a 2 d
 
 SPEC = {
     "colegio": "Colegio Técnico Profesional de Pavas", "docente": "Nombre del docente", "numero": 1, "ra": 1,
-    "unidad": "Ofimática", "titulo": "La soda", "instrucciones": ["Trabaje de forma individual."],
+    "unidad": "Ofimática", "titulo": "La soda", "modalidad": "individual", "instrucciones": [],
     "partes": [{"titulo": "Parte 1 – Los datos de la soda", "caso": LONG_CASE, "items": [
         {"id": "1.1.", "pregunta": "Escriba tres datos que la dueña debería anotar.", "lineas": 3,
          "aspecto": "Datos", "rubrica": RUBRIC, "respuesta": "Plato, cantidad y precio."},
@@ -138,10 +138,10 @@ class AnswerLines(unittest.TestCase):
 
 
 def group_spec(sizes=(3, 3, 4), cases=3, section=10, said=None):
-    # the directions state the defined member count (creator, 2026-11-21: «se debe indicar la cantidad de personas por
-    # grupo»)
-    said = said or f"Trabajo en grupos de {' o '.join(str(n) for n in sorted(set(sizes)))} estudiantes."
+    # the program writes the modality line from «modalidad» and «grupos»; the directions say nothing about the groups
+    said = said or "Lea el caso de su grupo antes de responder."
     s = copy.deepcopy(SPEC)
+    s["modalidad"] = "grupos"
     s["grupos"] = {"integrantes": list(sizes), "seccion": section}
     s["instrucciones"] = [said]
     part = s["partes"][0]
@@ -174,10 +174,10 @@ class Groups(unittest.TestCase):
         self.assertIn("el caso del grupo 2 no tiene la respuesta de 1.2.", " ".join(problems(s)))
 
     def test_directions_never_say_how_many_groups_or_members(self):
-        # Beta 2026-11-03: «Siempre es mejor que indiques que la docente es la que indica la cantidad por grupo …
-        # Lo que te dije es solo para lo que se escribe en las indicaciones del documento.»
+        # the modality line is the program's (creator: «el programa debe hacer todo»; 2026-11-21: «se debe indicar la
+        # cantidad de personas por grupo»): the AI's directions say nothing about the groups
         for said in ("Trabajen en 3 grupos.", "Trabajo en grupos de 3 integrantes.", "Grupos de 4."):
-            self.assertTrue(any("la persona docente" in w for w in problems(group_spec(said=said))), said)
+            self.assertTrue(any("la modalidad la escribe el programa" in w for w in problems(group_spec(said=said))), said)
         self.assertEqual(problems(group_spec()), [])
 
     def test_group_cases_without_the_distribution_are_refused(self):
@@ -295,8 +295,8 @@ class OtherDocuments(unittest.TestCase):
 
 class ProjectGroups(unittest.TestCase):
     def spec(self, sizes=(3, 3, 3, 3, 4), section=16, numbers=(1,), said=None):
-        said = said or f"Trabajo en grupos de {' o '.join(str(n) for n in sorted(set(sizes)))} estudiantes."
-        return {"distribucion": {"integrantes": list(sizes), "seccion": section}, "instrucciones": [said],
+        said = said or "Lean las indicaciones de cada parte."
+        return {"modalidad": "grupos", "distribucion": {"integrantes": list(sizes), "seccion": section}, "instrucciones": [said],
                 "grupos": [{"numero": n, "tema": f"Tema {n}"} for n in numbers]}
 
     def test_the_first_group_of_a_coherent_distribution_passes(self):
@@ -305,21 +305,18 @@ class ProjectGroups(unittest.TestCase):
 
     def test_a_missing_distribution_and_mismatches_are_reported(self):
         import project_docx
-        self.assertEqual(project_docx.group_problems({"grupos": []}),
+        self.assertEqual(project_docx.group_problems({"modalidad": "grupos", "grupos": []}),
                          ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"])
         self.assertEqual(project_docx.group_problems(self.spec(section=18, numbers=(1, 6), said="Son 4 grupos.")),
-                         ["los grupos suman 16 estudiantes y la sección tiene 18",
-                          "el grupo 6 no está en la distribución de 5 grupos",
-                          "las indicaciones dicen «4 grupos»: no digan cuántos grupos hay; escriban solo la cantidad "
-                          "que definió la persona docente: «Trabajo en grupos de 3 o 4 estudiantes»",
-                          "las indicaciones no dicen cuántos integrantes tiene cada grupo: escriban solo la cantidad que "
-                          "definió la persona docente: «Trabajo en grupos de 3 o 4 estudiantes»"])
+                         ["las indicaciones dicen «4 grupos»: quiten esa frase: la modalidad la escribe el programa",
+                          "los grupos suman 16 estudiantes y la sección tiene 18",
+                          "el grupo 6 no está en la distribución de 5 grupos"])
 
 
 class ProjectCases(unittest.TestCase):
     def test_a_case_that_narrows_the_context_is_reported(self):
         import project_docx
-        spec = {"distribucion": {"integrantes": [3, 3]}, "indicaciones": ["Trabajo en grupos de 3 estudiantes."], "grupos": [
+        spec = {"modalidad": "grupos", "distribucion": {"integrantes": [3, 3]}, "indicaciones": [], "grupos": [
             {"numero": 1, "tema": "Soda", "descripcion": "Una soda para los jóvenes del barrio."},
             {"numero": 2, "tema": "Taller", "descripcion": "Un taller que repara bicicletas."}]}
         self.assertEqual(project_docx.group_problems(spec),

@@ -586,7 +586,7 @@ def run(script, *args):
 
 PROJECT = {
     "colegio": "Colegio Técnico Profesional de Pavas", "docente": "Nombre del docente", "unidad": "Oportunidades de prueba",
-    "indicaciones": ["Trabajo en grupos de 3 estudiantes."],
+    "modalidad": "grupos", "indicaciones": ["Lean las indicaciones de cada parte."],
     "partes": [{"tipo": "investigacion", "titulo": "Investigación",
                 "intro": "En esta parte el grupo investiga qué necesita un negocio de {campo}.",
                 "preguntas": [{"titulo": "Emprendimiento", "items": ["¿Qué trámites requiere un negocio de {campo}?"]}]}],

@@ -19,7 +19,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 from header import base_document, set_crest
-from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, stated_groups, student_block
+from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, stated_groups, student_block, modality_line, modality_problems
 from language import spanish
 from table_style import center_all
 from stamp import apply
@@ -53,7 +53,7 @@ def build(spec, group, out):
 
     # Short general indications: what belongs to one component is explained inside its own part (creator, 2026-10-14).
     para(doc, "Indicaciones generales", align=L, after=4)
-    for line in spec["indicaciones"]:
+    for line in [modality_line(spec, "distribucion")] + list(spec["indicaciones"]):   # the modality line is the program's
         bullet(doc, line)
     para(doc, after=6)
     para(doc, f"Grupo {group['numero']}: {group['tema']}", bold=True, size=14, align=C, after=4)
@@ -109,10 +109,12 @@ def group_problems(spec):
     """The teacher's distribution for this project («distribucion»: members of each group, which may differ, and the
     section size when known; creator, 2026-11-01): one topic per group, no group beyond the distribution, the groups
     cover the section, and the directions say the same numbers."""
+    said = [str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", [])]
+    out = modality_problems(spec, ("grupos", "parejas")) + stated_groups(said)
     dist = spec.get("distribucion")
     if not dist or not dist.get("integrantes"):
-        return ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"]
-    sizes, out = dist["integrantes"], []
+        return out + ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"]
+    sizes = dist["integrantes"]
     if dist.get("seccion") and sum(sizes) != dist["seccion"]:
         out.append(f"los grupos suman {sum(sizes)} estudiantes y la sección tiene {dist['seccion']}")
     for g in spec["grupos"]:
@@ -128,8 +130,7 @@ def group_problems(spec):
     topics = [text_forms.key(g["tema"]) for g in spec["grupos"]]   # «Repostería» and «reposteria.» are one topic
     if len(set(topics)) != len(topics):
         out.append("dos grupos tienen el mismo tema: un tema por grupo")
-    said = " ".join(str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    return out + stated_groups(said, sizes, required=True)
+    return out
 
 
 if __name__ == "__main__":
