@@ -126,6 +126,16 @@ class ExamPercentage(unittest.TestCase):
         self.assertIn("Valor porcentual: 25%", paragraphs(out))
 
 
+def drawn(img):
+    """A picture with shapes on it: a blank one cannot be compared with the class pictures (creator, 2026-11-21)."""
+    from PIL import ImageDraw
+    d = ImageDraw.Draw(img)
+    w, h = img.size
+    d.rectangle((w // 10, h // 10, w // 2, h // 2), fill=(60, 60, 60))
+    d.ellipse((w // 2, h // 2, w - w // 10, h - h // 10), outline=(0, 0, 0), width=max(4, w // 60))
+    return img
+
+
 def seen_in_class(image):
     """The approved practice that showed the picture: an exam only uses figures seen in class (creator, 2026-11-21)."""
     from test_exam_short_answer import practice_with
@@ -137,8 +147,9 @@ class IdentificationPart(unittest.TestCase):
         from PIL import Image
         import check_pages
         image = Path(tempfile.mkdtemp()) / "figura.png"
-        Image.new("RGB", (600, 300), "white").save(image)
+        drawn(Image.new("RGB", (600, 300), "white")).save(image)
         part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": 4.0, "imagen": str(image),
+                "marcas": [[0.3, 0.4], [0.7, 0.6]],
                 "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
                 "respuestas": ["Preparación", "Incubación"]}
         result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=seen_in_class(image)))
@@ -150,8 +161,9 @@ class IdentificationPart(unittest.TestCase):
     def figure(self, size, ancho=4.0):
         from PIL import Image
         image = Path(tempfile.mkdtemp()) / "figura.png"
-        Image.new("RGB", size, "white").save(image)
+        drawn(Image.new("RGB", size, "white")).save(image)
         part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": ancho, "imagen": str(image),
+                "marcas": [[0.3, 0.4], [0.7, 0.6]],
                 "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
                 "respuestas": ["Preparación", "Incubación"]}
         result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=seen_in_class(image)))

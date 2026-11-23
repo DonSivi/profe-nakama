@@ -108,12 +108,18 @@ HIGH_VERBS = re.compile(r"(?<![a-z])(explique|expliquen|justifique|justifiquen|a
 OPINION = re.compile(r"que piensan? (?:usted|ustedes)|(?:segun|en) su opinion|que opinan?|cual es su opinion|que le parece")
 
 
+NOT_NOUNS = {"de", "del", "la", "el", "los", "las", "en", "y", "o", "a", "por", "para", "con", "que", "mas", "menos"}
+
+
 def stated_count(text):
-    """The number of answers a statement asks for («Cite tres…», «Explique 2…»), or None when it names none."""
+    """The number of answers a statement asks for: the number right before a plural noun («cite dos clases», «Explique
+    3 razones»), not any number of the sentence («la capa 7», «la versión 4 del protocolo»); None when it names none."""
     t = plain(text)
-    found = [(m.start(), int(m.group(1))) for m in re.finditer(r"(?<![\d,.])(10|[1-9])(?![\d,.])", t)]
-    found += [(m.start(), WORD_COUNTS[m.group(0)]) for m in re.finditer(r"[a-z]+", t) if m.group(0) in WORD_COUNTS]
-    return min(found)[1] if found else None
+    for m in re.finditer(r"(?<![\w,.])(10|[2-9]|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\)?\s+([a-z]+)", t):
+        noun = m.group(2)
+        if noun not in NOT_NOUNS and noun.endswith("s"):
+            return int(m.group(1)) if m.group(1).isdigit() else WORD_COUNTS[m.group(1)]
+    return None
 
 
 def states_count(text, n):
@@ -121,9 +127,15 @@ def states_count(text, n):
     return stated_count(text) == n
 
 
+ABBREVIATIONS = re.compile(r"\b(p\. ?ej|etc|sr|sra|srta|dr|dra|lic|ing|prof|n\.?º|aprox|pág|cap)\.", re.I)
+
+
 def sentences(text):
-    """How many sentences a statement has: a sentence ends in «.», «?» or «!» followed by more text."""
-    return len([s for s in re.split(r"(?<=[.?!…])\s+(?=\S)", str(text).strip()) if s.strip()])
+    """How many sentences a statement has: a sentence ends in «.», «?», «!» or «;» followed by more text, with or
+    without a space («Vende almuerzos.Anota…»); «p. ej.», «etc.», «Sr.» and decimals («255.255») are not ends."""
+    t = ABBREVIATIONS.sub(lambda m: m.group(0).replace(".", "§"), str(text).strip())
+    t = re.sub(r"(?<=\d)\.(?=\d)", "§", t)
+    return len([x for x in re.split(r"(?<=[.?!…;])\s*(?=\S)", t) if x.strip()])
 
 
 def points_value(value):
@@ -241,6 +253,8 @@ def _docx_kind(path):
     title = plain(doc.core_properties.title or "")
     if title.startswith("practica"):
         return "practica"
+    if title.startswith(("resumen", "cuestionario", "examen", "proyecto", "plan")):
+        return None
     if any(p.style is not None and p.style.name.lower().startswith("heading") for p in doc.paragraphs):
         return "antologia"
     return None
@@ -266,20 +280,58 @@ def class_images(spec):
                 if name.startswith(media):
                     try:
                         with Image.open(io.BytesIO(z.read(name))) as im:
-                            out[dhash(im)] = path.name
+                            out[fingerprint(im)] = path.name
                     except OSError:   # an EMF or another format Pillow cannot read: it cannot match a picture
                         continue
     return out
 
 
-def dhash(im):
-    """A 64-bit difference hash of a picture: the same picture resized or re-encoded keeps (almost) the same hash."""
-    g = im.convert("L").resize((9, 8))
+def dhash(im, size=8):
+    """A difference hash of size×size bits: the same picture resized or re-encoded keeps (almost) the same hash."""
+    g = im.convert("L").resize((size + 1, size))
     px = list(g.getdata())
-    return sum(1 << i for i in range(64) if px[(i // 8) * 9 + i % 8] < px[(i // 8) * 9 + i % 8 + 1])
+    return sum(1 << i for i in range(size * size)
+               if px[(i // size) * (size + 1) + i % size] < px[(i // size) * (size + 1) + i % size + 1])
 
 
-SAME_PICTURE = 6   # bits of difference two hashes may have and still be the same picture
+SAME_PICTURE = 6      # of 64 bits: two pictures this close are candidates
+SAME_PICTURE_BIG = 30  # of 256 bits: the larger hash that confirms the match
+SAME_RATIO = 0.03     # the same picture keeps its width/height ratio
+
+
+def fingerprint(im):
+    return dhash(im), dhash(im, 16), im.width / im.height
+
+
+def same_picture(a, b):
+    return (bin(a[0] ^ b[0]).count("1") <= SAME_PICTURE and bin(a[1] ^ b[1]).count("1") <= SAME_PICTURE_BIG
+            and abs(a[2] - b[2]) <= SAME_RATIO * max(a[2], b[2]))
+
+
+STOPWORDS = {"de", "del", "la", "el", "los", "las", "y", "o", "en", "un", "una", "a", "por", "para", "con", "al", "se"}
+
+
+def forms(text):
+    """Every word of a text with its singular forms («redes» → «redes», «rede», «red»): plurals match either way."""
+    out = set()
+    for w in re.findall(r"[a-z0-9ñ]+", plain(text)):
+        out.add(w)
+        if w.endswith("s") and len(w) > 3:
+            out.add(w[:-1])
+        if w.endswith("es") and len(w) > 4:
+            out.add(w[:-2])
+    return out
+
+
+def content_words(text):
+    return [w for w in re.findall(r"[a-z0-9ñ]+", plain(text)) if w not in STOPWORDS]
+
+
+def closest(words, section):
+    """The section's words closest to the missing ones, to show how the Antología names the concept."""
+    import difflib
+    pool = sorted(set(re.findall(r"[a-z0-9ñ]{3,}", section)))
+    return sorted({m for w in words for m in difflib.get_close_matches(w, pool, n=2, cutoff=0.6)})
 
 
 def antologia_sections(spec):
@@ -298,6 +350,12 @@ def antologia_sections(spec):
                     sections[current] += " " + plain(p.text)
             return sections
     return None
+
+
+def marked_picture(part):
+    """The identification picture with the program's numbered markers at «marcas» (the practice's drawing)."""
+    import word_figures_practice
+    return word_figures_practice.marked_picture({"imagen": part["imagen"], "partes": [tuple(m) for m in part["marcas"]]})
 
 
 def instrument_problems(spec):
@@ -333,11 +391,17 @@ def instrument_problems(spec):
             out.append((where, f"«{topic}» no es un tema de la Antología: escriba en «tema» el título tal como está en la "
                                "Antología (" + ", ".join(sorted(sections)) + ")", "excorrtema"))
             continue
-        foreign = [r[0] for r in rows if isinstance(r, list) and r and plain(r[0]).strip() not in sections[key]]
-        if foreign:
-            out.append((where, "mezcla temas: " + ", ".join(f"«{c}»" for c in foreign) + f" no está en el tema «{topic}» "
-                               "de la Antología; use solo conceptos de ese tema, o divida la correspondencia en dos, una "
-                               "por tema (como máximo 2 por examen)", "excorrtema"))
+        known = forms(sections[key])
+        for row in rows:
+            concept = row[0] if isinstance(row, list) and row else ""
+            missing = [w for w in content_words(concept) if not forms(w) & known]
+            if missing:
+                near = closest(missing, sections[key])
+                out.append((where, f"«{concept}» no aparece en el tema «{topic}» de la Antología"
+                                   + (f" (la Antología dice: {', '.join(near)})" if near else "")
+                                   + ": use el concepto con las palabras del tema, cámbielo por uno de ese tema, o pase "
+                                   "los conceptos de otro tema a una segunda correspondencia (como máximo 2 por examen)",
+                            "excorrtema"))
     cases = [n for n, p in enumerate(parts) if p.get("tipo") == "caso"]
     if len(cases) > 1:
         out.append((", ".join(f"{ROMAN[n]} Parte" for n in cases), f"hay {len(cases)} partes de caso: el examen lleva "
@@ -348,14 +412,29 @@ def instrument_problems(spec):
         seen = class_images(spec)
         from PIL import Image
         for n in pictures:
-            where = f"{ROMAN[n]} Parte (identificación)"
+            part, where = parts[n], f"{ROMAN[n]} Parte (identificación)"
             try:
-                with Image.open(parts[n]["imagen"]) as im:
-                    h = dhash(im)
+                with Image.open(part["imagen"]) as im:
+                    plain_print = fingerprint(im)
             except (OSError, KeyError):
-                out.append((where, "su imagen no se puede abrir: dé la ruta de la imagen («imagen»)", "exseen"))
+                out.append((where, "su imagen no se puede abrir: dé la ruta de la imagen sin números («imagen»)", "exseen"))
                 continue
-            if not any(bin(h ^ s).count("1") <= SAME_PICTURE for s in seen):
+            marks = part.get("marcas")
+            if not isinstance(marks, list) or len(marks) != len(part.get("respuestas") or []) or not all(
+                    isinstance(m, list) and len(m) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                                 and 0.03 <= v <= 0.97 for v in m) for m in marks):
+                out.append((where, "le faltan las posiciones de sus partes: «marcas» [[x, y], …], una por respuesta, con x e "
+                                   "y de 0,03 a 0,97 desde la esquina de arriba a la izquierda de la imagen sin números; el "
+                                   "programa dibuja los números", "exseen"))
+                continue
+            ones = bin(plain_print[0]).count("1")
+            if ones < 6 or ones > 58:
+                out.append((where, "su imagen es casi lisa y no se puede comprobar que se vio en clase: use una figura con "
+                                   "contenido visible, la misma de la presentación o de una práctica", "exseen"))
+                continue
+            with Image.open(marked_picture(part)) as im:
+                marked_print = fingerprint(im)
+            if not any(same_picture(plain_print, s_) or same_picture(marked_print, s_) for s_ in seen):
                 out.append((where, "su imagen no aparece en la presentación ni en las prácticas aprobadas de este trabajo "
                                    "(«material_aprobado»): el examen solo usa figuras que se vieron tal cual en clase; "
                                    "use la misma imagen de la presentación o de una práctica, o quite la parte y pase sus "
@@ -590,7 +669,7 @@ def build(spec, out, narrower=0.0):
         elif t == "identificacion":
             picture = keep(para(doc, align=C, after=0))
             width = max(part.get("ancho", 0), figure_width(doc, part) - narrower)
-            picture.add_run().add_picture(part["imagen"], width=Inches(width))
+            picture.add_run().add_picture(str(marked_picture(part)), width=Inches(width))
             if part.get("lista"):   # only at easy difficulty (exam.md)
                 keep(para(doc, part["pregunta_lista"], before=6, after=6))
                 word_box(doc, part["lista"])

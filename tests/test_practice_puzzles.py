@@ -226,7 +226,9 @@ class WayOuts(unittest.TestCase):
                       "Inventen un crucigrama para sus compañeros.", "Diseñe una sopa de letras.",
                       "Escriba un crucigrama con ocho términos.", "Cada estudiante hará un crucigrama.",
                       "Escriba diez palabras del tema y ubíquelas cruzadas en una cuadrícula con sus definiciones.",
-                      "Con diez términos, el estudiante debe elaborar su propio crucigrama."):
+                      "Con diez términos, el estudiante debe elaborar su propio crucigrama.",
+                      "Diseñe un pupiletra con los conceptos.",
+                      "Ubique en una cuadrícula diez palabras del tema cruzándolas entre sí."):
             spec = spec_with({"pregunta": asked, "crucigrama": CLUES})
             self.assertTrue(any("haga el juego" in why for _, why in p.check_practice(spec)), asked)
             spec = spec_with({"crucigrama": CLUES})
@@ -288,6 +290,24 @@ class WayOuts(unittest.TestCase):
             wf.prepare("cuadro_sinoptico", {"tema": "Electroencefalografistas", "ramas": [
                 {"titulo": "A", "detalles": [H("x")]}, {"titulo": "B", "detalles": ["y"]}]})
         self.assertIn("más ancha que su casilla", str(e.exception))
+
+    def test_sizes_are_refused_with_their_exact_limit(self):
+        with self.assertRaises(wf.FigureSpecError) as e:
+            wf.prepare("mapa_conceptual", {"centro": "Red", "ramas": [H("Electroencefalografista")] + list("BCDEFGH")})
+        self.assertRegex(str(e.exception), r"palabra de la respuesta .* es más ancha que su casilla .* \d+ letras o menos")
+        long = "Causa escrita con varias palabras para su hueco"
+        cats = [{"nombre": f"Categoría {k}", "causas": [H(f"{long} {k}{j}") for j in range(3)]} for k in range(6)]
+        with self.assertRaises(wf.FigureSpecError) as e:
+            wf.prepare("espina_pescado", {"efecto": "Retrasos", "categorias": cats})
+        self.assertRegex(str(e.exception), r"mide unas [\d.]+ pulgadas de alto .* caben 7\.6")
+
+    def test_months_go_in_calendar_order(self):
+        ev = lambda *dates: {"eventos": [{"fecha": d, "texto": f"Hecho {k}", "hueco": "texto" if k == 1 else None}
+                                         for k, d in enumerate(dates)]}
+        wf.prepare("linea_tiempo", ev("enero", "marzo", "setiembre"))
+        wf.prepare("linea_tiempo", ev("15 de marzo de 2020", "abril de 2020", "enero de 2021"))
+        with self.assertRaises(wf.FigureSpecError):
+            wf.prepare("linea_tiempo", ev("marzo", "enero", "diciembre"))
 
     def test_a_blank_is_as_tall_as_its_answer(self):
         short, long = ("Sol", "1"), ("La energía del sol que llega a las hojas de la planta y la hace crecer", "1")

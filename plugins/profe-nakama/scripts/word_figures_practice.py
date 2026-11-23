@@ -161,6 +161,13 @@ class Texts:
             if width is None:
                 continue
             if blank:
+                widest = max(_width(w, True) for w in text.split())   # the answer key prints it in bold
+                if widest > width - PAD:
+                    # way-out: figure
+                    raise FigureSpecError(f"{self.what}: en {where}, una palabra de la respuesta «{text}» es más ancha "
+                                          f"que su casilla ({width:.1f} pulgadas): use palabras de unos "
+                                          f"{int((width - PAD) / _width('m', True) * 1.4)} letras o menos, o menos "
+                                          "elementos en esa fila")
                 lines = hand_lines(text, width)
                 if lines > MAX_LINES:
                     keep = int(len(text) * MAX_LINES / lines)
@@ -213,6 +220,12 @@ def date_value(text):
     t = fold(text).strip()
     before = re.search(r"\ba\.? ?c\.?$|antes de cristo$", t)
     t = re.sub(r"\s*(a\.? ?c\.?|d\.? ?c\.?|antes de cristo|despues de cristo)$", "", t).strip()
+    months = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "septiembre",
+              "octubre", "noviembre", "diciembre")
+    m = re.fullmatch(r"(?:(\d{1,2}) de )?(" + "|".join(months) + r")(?: (?:de|del) (\d{4}))?", t)
+    if m:   # «marzo», «15 de marzo», «marzo de 2020»: in calendar order (setiembre and septiembre are the same month)
+        month = [x for x in months if x != "septiembre"].index(m.group(2).replace("septiembre", "setiembre")) + 1
+        return int(m.group(3) or 0) * 10000 + month * 100 + int(m.group(1) or 0)
     m = re.fullmatch(r"(?:ano |año )?(\d{1,4})", t)
     if m:
         value = int(m.group(1))
@@ -332,9 +345,60 @@ def layout(kind, data, what):
     else:
         fig = labelled_picture(data, what, t)
     t.done()
+    tall = figure_height(kind, fig)
+    if tall > MAX_FIG_H:
+        # way-out: figure
+        raise FigureSpecError(f"{what}: mide unas {tall:.1f} pulgadas de alto y en una hoja, con su consigna, caben "
+                              f"{MAX_FIG_H:.1f}: quite elementos o acorte los textos más largos hasta bajar unas "
+                              f"{tall - MAX_FIG_H:.1f} pulgadas")
     fig["respuestas"] = t.answers
     fig["tipo"] = kind
     return fig
+
+
+MAX_FIG_H = 7.6   # inches: a page's text height (8.99 in) less the part heading and its question
+
+
+def figure_height(kind, fig):
+    """Inches the drawn figure takes at full size: the sum of its rows as the drawing makes them."""
+    def row(pairs, default):
+        return max([default] + [need(n, w) for n, w in pairs if n is not None])
+    if kind == "mapa_conceptual":
+        top = fig["ramas"][:(len(fig["ramas"]) + 1) // 2]
+        bottom = fig["ramas"][len(top):]
+        box = (TEXT_W - 0.12 * (len(top) - 1)) / len(top)
+        h = row([(fig["centro"], TEXT_W)], BOX_HIGH)
+        for group in (top, bottom):
+            if group:
+                h += row([(n, box) for n, _ in group], BOX_HIGH) + row([(lk, box) for _, lk in group], 0.3)
+        return h
+    if kind == "linea_tiempo":
+        width = TEXT_W / len(fig["eventos"])
+        return row([(d, width) for d, _ in fig["eventos"]], BOX_HIGH) + 0.3 + \
+            row([(x, width) for _, x in fig["eventos"]], BLANK_HIGH)
+    if kind == "diagrama_flujo":
+        side = (TEXT_W - 3.0) / 2
+        return sum(row([(x, 3.0), (no, side - 0.5)], BOX_HIGH) for _, x, no in fig["pasos"]) + \
+            0.3 * (len(fig["pasos"]) - 1)
+    if kind == "espina_pescado":
+        cats = fig["categorias"]
+        top = cats[:(len(cats) + 1) // 2]
+        bottom = cats[len(top):]
+        width = (TEXT_W - 1.5) / len(top)
+        deepest = max(len(c) for _, c in cats)
+        h = 0.3
+        for group in (top, bottom):
+            if group:
+                h += row([(n, width) for n, _ in group], BOX_HIGH)
+                h += sum(row([(cs[i], width) for _, cs in group if i < len(cs)], BOX_HIGH) for i in range(deepest))
+        return h
+    if kind == "arbol_problemas":
+        width = (TEXT_W - 1.1) / max(len(fig["causas"]), len(fig["efectos"]))
+        return row([(n, width) for n in fig["efectos"]], BOX_HIGH) + row([(n, width) for n in fig["causas"]], BOX_HIGH) \
+            + row([(fig["problema"], TEXT_W - 1.1)], BOX_HIGH) + 0.6
+    if kind == "cuadro_sinoptico":
+        return sum(row([(d, TEXT_W - 3.9)], BOX_HIGH) for _, ds in fig["ramas"] for d in ds)
+    return 3.0 + 0.35 * (len(fig["partes"]) + 1)   # the picture (a third of the page) and its table
 
 
 MARKER_GAP = 0.08   # the least distance between two markers, as a fraction of the picture's width

@@ -224,6 +224,23 @@ class WayOuts(unittest.TestCase):
             return spec
         self.assert_way_out(exam(dict(SHORT, items=["Cite dos cosas."])), fix, "shortfields", "texto suelto")
 
+    def test_sentences_split_at_semicolons_and_unspaced_periods_but_not_abbreviations(self):
+        self.assertEqual(exam_docx.sentences("Vende almuerzos; anota todo; ¿qué dos datos debe anotar?"), 3)
+        self.assertEqual(exam_docx.sentences("Vende almuerzos.Anota todo.¿Qué dos datos debe anotar?"), 3)
+        self.assertEqual(exam_docx.sentences("Cite dos dispositivos, p. ej. los de la capa 2, etc. según el Sr. Pérez."), 1)
+        self.assertEqual(exam_docx.sentences("¿Cuál es la máscara 255.255.255.0 en decimal?"), 1)
+        for case in ("Doña Marta vende almuerzos frente al colegio; anota todo en un cuaderno y no le cuadra; ¿qué dos "
+                     "datos debe anotar?", "Doña Marta vende almuerzos.Anota todo en un cuaderno.No le cuadra.¿Qué dos "
+                     "datos debe anotar?"):
+            self.assertIn("shortlong", ids(exam(with_item(SHORT, pregunta=case, respuesta=["Fecha", "Cantidad"]))), case)
+
+    def test_the_count_is_the_number_before_the_plural_noun(self):
+        self.assertEqual(exam_docx.stated_count("En la versión 4 del protocolo IP, cite dos clases de direcciones."), 2)
+        self.assertEqual(exam_docx.stated_count("¿Qué dos protocolos usa el puerto 80 de la capa 7?"), 2)
+        self.assertIsNone(exam_docx.stated_count("¿Qué hace la capa 7?"))
+        ok = with_item(SHORT, pregunta="En la versión 4 del protocolo IP, cite dos clases de direcciones.", respuesta=["A", "B"])
+        self.assertNotIn("shortcount", ids(exam(ok)))
+
     def test_shortlong_way_out(self):
         disguised = with_item(SHORT, pregunta=SCENARIO + "¿Qué dos datos debería anotar además del precio?",
                               respuesta=["Fecha", "Cantidad"])
@@ -338,7 +355,8 @@ class Correspondences(unittest.TestCase):
     def test_excorrtema_way_out(self):
         mixed = dict(CORR, filas=CORR["filas"][:3] + [["Enrutador", "Une redes distintas"], ["Conmutador", "Une equipos"]])
         bad = exam(SELECCION, mixed, material_aprobado=self.material)
-        self.assertTrue(any("mezcla temas" in why for _, why, _ in exam_docx.instrument_problems(bad)))
+        self.assertTrue(any("«Enrutador» no aparece en el tema «Seguridad de la información»" in why
+                            for _, why, _ in exam_docx.instrument_problems(bad)))
         self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema=None), material_aprobado=self.material)))
         self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema="Bases de datos"), material_aprobado=self.material)))
         self.assertIn("excorrtema", ids(exam(SELECCION, CORR)))   # no Antología to check against
@@ -348,7 +366,27 @@ class Correspondences(unittest.TestCase):
             spec["partes"].append(dict(copy.deepcopy(CORR), tema="Redes", filas=[["Enrutador", "Une redes distintas"],
                                                                                  ["Conmutador", "Une equipos"]]))
             return spec
-        WayOuts.assert_way_out(self, bad, fix, "excorrtema", "mezcla temas")
+        WayOuts.assert_way_out(self, bad, fix, "excorrtema", "no aparece en el tema")
+
+    def test_the_topic_check_reads_whole_words_with_plurals_and_skips_a_summary(self):
+        plural = dict(CORR, tema="Redes", filas=[["Enrutadores", "Unen redes"], ["Fibras ópticas", "Transmiten con luz"]])
+        self.assertNotIn("excorrtema", ids(exam(SELECCION, plural, material_aprobado=self.material)))
+        part_word = dict(CORR, tema="Redes", filas=[["Red", "Une equipos"], ["Luz", "Viaja por la fibra"]])
+        self.assertNotIn("excorrtema", ids(exam(SELECCION, part_word, material_aprobado=self.material)))
+        inside = dict(CORR, tema="Redes", filas=[["Ruta", "x"], ["Enrutador", "Une redes distintas"]])   # «ruta» ⊄ «enrutador»
+        problems = exam_docx.instrument_problems(exam(SELECCION, inside, material_aprobado=self.material))
+        self.assertTrue(any("«Ruta» no aparece" in why for _, why, _ in problems))
+        two_words = dict(CORR, tema="Redes", filas=[["Fibra plástica", "x"], ["Enrutador", "Une redes"]])
+        problems = exam_docx.instrument_problems(exam(SELECCION, two_words, material_aprobado=self.material))
+        self.assertTrue(any("«Fibra plástica» no aparece" in why and "la Antología dice" in why for _, why, _ in problems))
+        from docx import Document
+        summary = Document()
+        summary.core_properties.title = "Resumen - Redes"
+        summary.add_heading("1. Redes", level=1)
+        summary.add_paragraph("Resumen breve.")
+        summary.save(Path(self.folder) / "Resumen.docx")
+        first = [str(Path(self.folder) / "Resumen.docx")] + self.material
+        self.assertNotIn("excorrtema", ids(exam(SELECCION, plural, material_aprobado=first)))
 
     def test_the_real_antologia_gives_its_theme_sections(self):
         from test_anthology_docx import build as build_antologia
@@ -366,6 +404,7 @@ class PicturesSeenInClass(unittest.TestCase):
 
     def part(self, image):
         return {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "imagen": str(image),
+                "marcas": [[0.3, 0.4], [0.75, 0.6]],
                 "instruccion": "Escriba el nombre de cada parte numerada.", "respuestas": ["Monitor", "Teclado"]}
 
     def test_exseen_way_out(self):
@@ -384,6 +423,37 @@ class PicturesSeenInClass(unittest.TestCase):
         small = Path(self.folder) / "pequena.jpg"
         Image.open(self.shown).resize((300, 150)).save(small, quality=80)
         self.assertNotIn("exseen", ids(exam(SELECCION, self.part(small), material_aprobado=material)))
+
+    def test_a_deck_picture_with_five_markers_drawn_by_the_program_passes(self):
+        material = [str(deck_with(self.folder, self.shown))]
+        part = dict(self.part(self.shown), respuestas=["A", "B", "C", "D", "E"],
+                    marcas=[[0.1, 0.2], [0.3, 0.5], [0.5, 0.2], [0.75, 0.5], [0.9, 0.8]])
+        spec = exam(SELECCION, part, material_aprobado=material)
+        self.assertEqual(ids(spec), set())
+        r, out = build(spec)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        import io
+        from docx import Document
+        from PIL import Image
+        doc = Document(str(out))
+        blob = doc.inline_shapes[0]._inline.graphic.graphicData.pic.blipFill.blip.embed
+        image = Image.open(io.BytesIO(doc.part.related_parts[blob].blob)).convert("L")
+        w, h = image.size
+        self.assertLess(image.getpixel((int(0.1 * w) + 10, int(0.2 * h))), 60)   # a marker the program drew
+
+    def test_two_different_white_diagrams_never_match(self):
+        from PIL import Image, ImageDraw
+        def sparse(name, xy, letter):
+            img = Image.new("RGB", (800, 500), "white")
+            ImageDraw.Draw(img).text(xy, letter, fill="black")
+            img.save(Path(self.folder) / name)
+            return Path(self.folder) / name
+        material = [str(deck_with(self.folder, sparse("blank1.png", (10, 10), "A")))]
+        problems = exam_docx.instrument_problems(exam(SELECCION, self.part(sparse("blank2.png", (700, 480), "Z")),
+                                                      material_aprobado=material))
+        self.assertTrue(any("casi lisa" in why for _, why, _ in problems))
+        other = picture(self.folder, "otra.png", shade=200, size=(600, 300))
+        self.assertIn("exseen", ids(exam(SELECCION, self.part(other), material_aprobado=material)))
 
     def test_a_picture_only_in_the_antologia_or_with_no_material_is_refused(self):
         self.assertIn("exseen", ids(exam(SELECCION, self.part(self.shown))))

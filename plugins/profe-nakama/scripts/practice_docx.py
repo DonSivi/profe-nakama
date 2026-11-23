@@ -189,16 +189,16 @@ def fold(text):
 # A puzzle is always handed already made: the student solves it, never makes one (creator, note 84: «no quiero que el
 # estudiante invente un crucigrama o una sopa de letras, debemos darselo ya hecho y el resolver el puzzle»). Read on
 # folded text (no accents, lower case).
-PUZZLE_WORD = re.compile(r"crucigramas?|sopas?\s+de\s+letras|pupiletras|palabras?\s+cruzadas?|"
+PUZZLE_WORD = re.compile(r"crucigramas?|sopas?\s+de\s+letras|pupiletras?|cuadricula\s+de\s+palabras|palabras?\s+cruzadas?|"
                          r"cruzad\w*\s+en\s+(?:una|la)\s+cuadricula|crosswords?|word\s?search")
 MAKE_VERB = (r"(?<![a-z])(elabor|cre[ae]n?(?![a-z])|crear|constru|invent|disen|hag|hac|har[aá]n?(?![a-z])|arm[ae]n?(?![a-z])|"
              r"armar|prepar|redact|propong|propon|escrib|ubiqu|ubic|plante|gener|mont|organic|form[ae]n?(?![a-z])|"
              r"desarroll|realic|realiz|traz|dibuj)[a-z]*")
 # A making verb, then (within the sentence) a puzzle introduced as something new: «un/una/su (propio) …».
 MAKE_PUZZLE = re.compile(MAKE_VERB + r"(?:(?![.;:!?]).){0,80}?(?<![a-z])(?:un|una|su|sus|propio|propia|nuevo|nueva)\s+"
-                         r"(?:propio\s+|propia\s+|nuevo\s+|nueva\s+)?(?:crucigrama|sopa\s+de\s+letras|pupiletras)")
+                         r"(?:propio\s+|propia\s+|nuevo\s+|nueva\s+)?(?:crucigrama|sopa\s+de\s+letras|pupiletras?)")
 # Words laid crossed in a grid by the student, without naming the puzzle.
-MAKE_GRID = re.compile(MAKE_VERB + r"(?:(?![.;!?]).){0,120}?cruzad\w*\s+en\s+(?:una|la)\s+cuadricula")
+MAKE_GRID = re.compile(MAKE_VERB + r"(?:(?![.;!?]).){0,120}?(?:cruzad\w*\s+en\s+(?:una|la)\s+cuadricula|cuadricula(?:(?![.;!?]).){0,80}?cruz[a-z]*)")
 
 
 def asks_to_make_puzzle(text):

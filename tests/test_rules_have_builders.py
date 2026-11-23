@@ -108,6 +108,17 @@ VOCAB = {
     "tangram": [r"tangrams?"],
     "ensayo": [r"ensayos?", r"essays?", r"produccion escrita"],
     "debate": [r"debates?", r"dramatizacion(?:es)?", r"role[- ]plays?", r"juegos? de roles?"],
+    "jeroglifico": [r"jeroglificos?", r"rebus(?:es)?"],
+    "escalera_palabras": [r"escaleras? de palabras", r"word ladders?"],
+    "podcast": [r"podcasts?"],
+    "comic": [r"comics?", r"historietas?", r"comic strips?"],
+    "rueda_atributos": [r"ruedas? de atributos", r"attribute wheels?"],
+    "mural": [r"murales?", r"periodicos? murales?"],
+    "portafolio": [r"portafolios?", r"portfolios?"],
+    "tarjetas_memoria": [r"flash ?cards?", r"tarjetas? de memoria"],
+    "pictionary": [r"pictionary", r"pictograma"],
+    "linea_numerica": [r"rectas? numericas?", r"number lines?"],
+    "grafico_estadistico": [r"graficos? de (?:barras|pastel|lineas)", r"bar charts?", r"pie charts?", r"histogramas?"],
 }
 
 
@@ -135,42 +146,86 @@ DOCUMENTS = {
     "cuestionario": {"files": ("skills/usopp/", "agents/usopp.md"), "builds": {"respuesta_corta"}},
     "proyecto": {"files": ("skills/sanji/", "agents/sanji.md"), "builds": {"rubrica", "infografia"}},
     "antologia": {"files": ("skills/robin/", "agents/robin.md", "agents/clover.md"),
-                  "builds": {"linea_tiempo", "mapa_conceptual", "diagrama_venn", "caso"}},
+                  "builds": {"linea_tiempo", "mapa_conceptual", "diagrama_venn", "caso", "grafico_estadistico"}},
     "presentacion": {"files": ("skills/nami/", "agents/nami.md"), "builds": {"linea_tiempo"}},
 }
 UNION = set().union(*(d["builds"] for d in DOCUMENTS.values()))
-# Mentions that say a format is NOT used: (file, key) → the rule's words.
-NEGATIVE = {
-    ("skills/zoro/references/exam.md", "ensayo"): "«Producción escrita (essay…) is not used»",
-    ("skills/brook/references/activity-repertoire.md", "debate"): "«Never role-plays, dramatizations or debates»",
-    ("skills/brook/references/activity-repertoire.md", "infografia"): "«Not for practices: … infografía»",
-    ("skills/brook/references/practice.md", "debate"): "«Never role-plays, dramatizations or debates»",
-    ("skills/brook/SKILL.md", "debate"): "«No drawing, no dramatization or role play»",
-}
+# A sentence that says a format is NOT used names it without asking any program to build it (the scan reads each
+# sentence on its own; a negation counts only inside that sentence).
+NEGATION = re.compile(r"(?<![a-z])(never|nunca|not used|is not used|are not used|no se usa|no se usan|not for|no drawing|"
+                      r"prohibid[oa]s?|jamas|ni siquiera)(?![a-z])")
+# The words that name a document inside a sentence of a shared file.
+DOC_WORDS = {"examen": r"exam(?:en)?s?", "practica": r"practic(?:a|e)s?", "cuestionario": r"(?:cuestionarios?|questionnaires?)",
+             "proyecto": r"(?:proyectos?|projects?)", "antologia": r"(?:antologias?|book|libro|summary|resumen)",
+             "presentacion": r"(?:presentacion(?:es)?|decks?|slides?)"}
+# Inside shared files, files that hold one document's rules.
+SHARED_AS = {"skills/luffy/references/components.md": "antologia",
+             # The plan names the didactic techniques of the practices it lists (franky teaching-plan.md).
+             "skills/franky/references/teaching-plan.md": "practica", "skills/franky/SKILL.md": "practica",
+             "agents/franky.md": "practica"}
+# Grading instruments every graded document builds (exam, practice, project): shared files speak of them generally.
+GRADING = {"rubrica"}
 
 
 def document_of(rel):
     for name, doc in DOCUMENTS.items():
         if rel.startswith(doc["files"]):
             return name
-    return None   # shared by every document
+    return SHARED_AS.get(rel)   # None: shared by every document
 
 
 def rule_files(root):
     return sorted(list((root / "skills").rglob("*.md")) + list((root / "agents").glob("*.md")))
 
 
+def rule_sentences(line):
+    """The sentences of one line of a rule: split at «. », «; », «! » and «? »."""
+    return [x for x in re.split(r"(?<=[.;!?])\s+", line) if x.strip()]
+
+
 def scan(root=PLUGIN):
-    """[(rule file, vocabulary key, terms)] of every format a rule file names that its document does not build."""
+    """[(rule file, vocabulary key, terms)] of every format a rule file names that its document does not build. A
+    sentence that negates the format names nothing to build. In a file shared by every document, the sentence must
+    name a document that builds the format (or every document builds it)."""
     out = []
+    every = set.intersection(*(d["builds"] for d in DOCUMENTS.values())) | GRADING
     for path in rule_files(root):
         rel = str(path.relative_to(root))
         doc = document_of(rel)
-        allowed = DOCUMENTS[doc]["builds"] if doc else UNION
-        for key, terms in vocab_hits(path.read_text(encoding="utf-8")).items():
-            if key not in allowed and (rel, key) not in NEGATIVE:
-                out.append((rel, key, sorted(set(terms))))
+        found = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            # In a shared file, the documents a line (a bullet, a table row) names say whose format it is.
+            named = [d for d, w in DOC_WORDS.items() if re.search(rf"(?<![a-z]){w}(?![a-z])", fold(line))]
+            for sentence in rule_sentences(line):
+                if NEGATION.search(fold(sentence)):
+                    continue
+                for key, terms in vocab_hits(sentence).items():
+                    if doc is not None:
+                        ok = key in DOCUMENTS[doc]["builds"]
+                    else:
+                        ok = key in every or any(key in DOCUMENTS[d]["builds"] for d in named)
+                    if not ok:
+                        found.setdefault(key, set()).update(terms)
+        out += [(rel, key, sorted(terms)) for key, terms in found.items()]
     return out
+
+
+FORMAT_NOUNS = re.compile(r"(?<![a-z])(mapa|diagrama|cuadro|organizador|juego|rueda|escalera|grafico|esquema|matriz|"
+                          r"plantilla|ficha|map|diagram|chart|game|puzzle|wheel|organizer|grid|cuadricula)(?![a-z])")
+
+
+def unknown_bold_formats(root=PLUGIN):
+    """Bold terms that look like a format («**Rueda de atributos**») and no vocabulary key names."""
+    out = []
+    for path in rule_files(root):
+        for term in re.findall(r"\*\*([^*]{3,60})\*\*", path.read_text(encoding="utf-8")):
+            if FORMAT_NOUNS.search(fold(term)) and not vocab_hits(term) and fold(term) not in KNOWN_BOLD:
+                out.append((str(path.relative_to(root)), term))
+    return out
+
+
+# Bold terms with a format noun that are not formats (labels and headings of the rules themselves).
+KNOWN_BOLD = set()
 
 
 # ---------------------------------------------------------------- structured names
@@ -290,9 +345,35 @@ class NamesHaveBuilders(unittest.TestCase):
     def test_every_format_any_rule_file_names_is_built_by_its_document(self):
         self.assertEqual(scan(), [], "formats the rules name and their document's program does not build")
 
-    def test_the_negative_mentions_still_say_not_used(self):
-        for (rel, key), words in NEGATIVE.items():
-            self.assertIn(key, vocab_hits((PLUGIN / rel).read_text(encoding="utf-8")), (rel, key, words))
+    def test_a_sentence_that_says_never_names_nothing_to_build(self):
+        base = Path(tempfile.mkdtemp()) / "profe-nakama"
+        (base / "agents").mkdir(parents=True)
+        (base / "skills" / "zoro").mkdir(parents=True)
+        (base / "skills" / "zoro" / "x.md").write_text("Never a crossword in an exam. The essay is not used.\n",
+                                                       encoding="utf-8")
+        self.assertEqual(scan(base), [])
+        (base / "skills" / "zoro" / "x.md").write_text("Never a crossword in an exam.\nAdd a crossword at the end.\n",
+                                                       encoding="utf-8")
+        self.assertEqual([k for _, k, _ in scan(base)], ["crucigrama"])
+
+    def test_a_shared_file_names_a_format_only_with_a_document_that_builds_it(self):
+        base = Path(tempfile.mkdtemp()) / "profe-nakama"
+        (base / "agents").mkdir(parents=True)
+        (base / "skills" / "luffy").mkdir(parents=True)
+        (base / "skills" / "luffy" / "x.md").write_text("The practice brings a crossword already made.\n", encoding="utf-8")
+        self.assertEqual(scan(base), [])
+        (base / "skills" / "luffy" / "x.md").write_text("Every document may bring a crossword.\n", encoding="utf-8")
+        self.assertEqual([k for _, k, _ in scan(base)], ["crucigrama"])
+        (base / "skills" / "luffy" / "x.md").write_text("The exam may bring a crossword.\n", encoding="utf-8")
+        self.assertEqual([k for _, k, _ in scan(base)], ["crucigrama"])
+
+    def test_no_bold_format_term_is_missing_from_the_vocabulary(self):
+        self.assertEqual(unknown_bold_formats(), [])
+        base = Path(tempfile.mkdtemp()) / "profe-nakama"
+        (base / "agents").mkdir(parents=True)
+        (base / "skills" / "brook").mkdir(parents=True)
+        (base / "skills" / "brook" / "x.md").write_text("- **Rueda de ideas cruzadas**: a new format.\n", encoding="utf-8")
+        self.assertEqual(len(unknown_bold_formats(base)), 1)
 
     def test_every_exam_instrument_named_in_the_rules_is_built(self):
         names = exam_names()
@@ -550,6 +631,7 @@ def probe_exam():
                                  "opciones": ["A-seleccion", "Un dato", "Un cable"], "correcta": 0}]},
         "correspondencia": dict(CORR, instruccion="Q-correspondencia Relacione cada concepto con su descripción."),
         "identificacion": {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "imagen": str(shown),
+                           "marcas": [[0.3, 0.4], [0.75, 0.6]],
                            "instruccion": "Q-identificacion Escriba el nombre de cada parte.",
                            "respuestas": ["A-identificacion", "Teclado"]},
         "respuesta_corta": {"tipo": "respuesta_corta", "instrumento": "Respuesta corta", "ra": 1,
@@ -618,13 +700,15 @@ def probe_others():
     from test_word_blocks import BLOCKS, FIGURES as BLOCK_FIGURES, build, source_with
     result, aout = build(source_with({"linea-de-tiempo": BLOCK_FIGURES["linea-de-tiempo"],
                                       "mapa-conceptual": BLOCK_FIGURES["mapa-conceptual"],
-                                      "venn": BLOCK_FIGURES["venn"], "caso": BLOCKS["caso"]}))
+                                      "venn": BLOCK_FIGURES["venn"], "caso": BLOCKS["caso"],
+                                      "barras": BLOCK_FIGURES["barras"]}))
     from test_anthology_docx import paragraphs
     atext = paragraphs(aout) if result.returncode == 0 else []
     drawings = Document(str(aout)).inline_shapes if result.returncode == 0 else []
     for key, mark in (("linea_tiempo", BLOCK_FIGURES["linea-de-tiempo"]["pie"]),
                       ("mapa_conceptual", BLOCK_FIGURES["mapa-conceptual"]["pie"]),
-                      ("diagrama_venn", BLOCK_FIGURES["venn"]["pie"]), ("caso", "CASO  El taller")):
+                      ("diagrama_venn", BLOCK_FIGURES["venn"]["pie"]), ("caso", "CASO  El taller"),
+                      ("grafico_estadistico", BLOCK_FIGURES["barras"]["pie"])):
         out[("antologia", key)] = "" if any(mark in t for t in atext) and len(drawings) >= 3 else f"sin {key}"
     import pptx_engine as m
     from pptx import Presentation
