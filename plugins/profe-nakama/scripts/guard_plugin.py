@@ -124,11 +124,26 @@ def _real(path):
 
 
 def _plain(command):
-    """The command with «~», $HOME and the plugin root written out."""
+    """The command with «~», $HOME, the plugin root and the variables it assigns itself written out."""
     command = _expand(command)
     user = str(Path.home())
     command = re.sub(r"(?<![\w/])~(?=/|\s|$|[\"'])", user, command)
-    return command.replace("${HOME}", user).replace("$HOME", user)
+    return _assigned(command.replace("${HOME}", user).replace("$HOME", user))
+
+
+def _assigned(command):
+    """The command with the variables an earlier step of it assigns (`M=<folder>; rm -rf $M/x`, `export M=…`) written
+    out, so their targets are checked like any other (creator, 2026-11-24)."""
+    values = {}
+    if "=" not in command or "$" not in command:
+        return command
+    for seg in _segments(_tokens(command)):
+        words = seg[1:] if seg[0] in ("export", "local", "declare", "readonly") else seg
+        if words and all(re.match(r"^[A-Za-z_]\w*=", w) for w in words):
+            values.update(w.split("=", 1) for w in words)
+    for name, value in values.items():
+        command = re.sub(r"\$(?:\{" + name + r"\}|" + name + r"(?!\w))", lambda _m: value, command)
+    return command
 
 
 def _tokens(command):
@@ -292,6 +307,68 @@ def _local_text(args, here):
     return _expand_code(_script_text(str(path), str(path.parent)), str(path.parent))
 
 
+CODE_RUNNERS = SHELLS | {"source", ".", "eval", "awk", "gawk", "nawk", "mawk", "osascript", "automator", "shortcuts",
+                         "make", "gmake", "npm", "npx", "yarn", "pnpm", "uv", "uvx", "pipx", "poetry", "py", "pypy",
+                         "pypy3", "lua", "swift", "pwsh", "powershell", "tclsh", "expect", "busybox", "sqlite3",
+                         "xargs", "parallel", "watch", "at", "batch", "crontab", "launchctl", "alias", "trap", "vim",
+                         "vi", "nvim", "ex", "ed", "emacs", "timeout", "gtimeout", "caffeinate", "arch", "xcrun",
+                         "stdbuf", "script", "java", "jshell", "irb", "go", "cargo", "rustc", "gcc", "cc", "clang"}
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "}", "time"}
+SYSTEM_BINS = ("/bin/", "/usr/bin/", "/usr/sbin/", "/sbin/", "/usr/local/bin/", "/opt/homebrew/bin/")
+CODE_REASON = ("En un trabajo de profe-nakama el código corre solo de dos formas: un programa del plugin por el lanzador "
+               "(«. \"${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd\" \"${CLAUDE_PLUGIN_DATA}\" <programa>.py …») o el "
+               "guion de trabajo del miembro de la tripulación, guardado en la carpeta oculta del tema (presentation/ "
+               "o drafts/) y corrido por el lanzador con su ruta completa. Ninguna otra forma de correr código "
+               "(python3, bash, sh -c, source, node, un archivo ejecutable, $(…), una tubería a un intérprete) corre "
+               "en un trabajo, y esta orden no se lee: usá el programa del plugin o el guion de trabajo.")
+
+
+def _substitutions(command):
+    """The commands run inside `$(…)`, `<(…)`, `>(…)` and backticks (outside single quotes)."""
+    text = re.sub(r"'[^']*'", " ", command)
+    out = re.findall(r"`([^`]*)`", text)
+    for m in re.finditer(r"[$<>]\(", text):
+        depth, k = 1, m.end()
+        while k < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[k], 0)
+            k += 1
+        out.append(text[m.end():k - 1])
+    return out
+
+
+def _runs_code(seg):
+    """Whether one simple command runs code other than through the allowlist (the plugin's programs and luffy's setup
+    through the launcher, a work script through the launcher: protected_refusal checks those)."""
+    if _launcher(seg)[0]:
+        return False
+    words = _words(seg)
+    while words and words[0] in KEYWORDS:
+        words = words[1:]
+    verb, rest = _verb(words)
+    if not verb:
+        return False
+    raw = words[len(words) - len(rest) - 1]
+    if verb in CODE_RUNNERS or INTERPRETERS.match(verb) or re.search(r"\s", verb):
+        return True
+    if verb == "find" and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in rest):
+        return True
+    return "/" in raw and not raw.startswith(SYSTEM_BINS)     # a file run as the command (./d.sh, /abs/d.py)
+
+
+def code_refusal(data, command, depth=0):
+    """Inside a job code runs only through the allowlist; every other way is refused without reading it (creator,
+    2026-11-24)."""
+    plain = _plain(command)
+    if any(_runs_code(seg) for seg in _segments(_tokens(plain))):
+        return _deny(CODE_REASON)
+    if depth < 3:
+        for inner in _substitutions(plain):
+            refused = code_refusal(data, inner, depth + 1)
+            if refused:
+                return refused
+    return None
+
+
 def _deny(reason):
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                    "permissionDecisionReason": reason}}
@@ -425,39 +502,22 @@ def _unquoted(command):
     return re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", " ", command)
 
 
-def _segment_deletes(words, cwd, depth=0):
-    """Whether one simple command deletes something."""
+def _segment_deletes(words):
+    """Whether one simple command deletes something (code run any other way is refused before: code_refusal)."""
     verb, args = _verb(_words(words))
-    if not verb or depth > 3:
+    if not verb:
         return False
     if verb in DELETERS or (verb == "gio" and any(a in ("trash", "remove") for a in args)):
         return True
-    if verb == "xargs":
-        inner = [a for a in args if not a.startswith("-")]
-        return bool(inner) and _segment_deletes(inner, cwd, depth + 1)
-    if verb == "find":
-        if "-delete" in args:
-            return True
-        return any(a in ("-exec", "-execdir", "-ok", "-okdir") and _segment_deletes(args[k + 1:], cwd, depth + 1)
-                   for k, a in enumerate(args))
+    if verb == "find" and "-delete" in args:
+        return True
     if verb == "git" and any(a in ("clean", "rm") for a in args):
         return True
     if verb == "rsync" and any(a.startswith(("--delete", "--remove-source-files")) for a in args):
         return True
     if verb == "mv" and args and re.search(r"(?:^|/)\.?Trash(?:/|$)", args[-1], re.I):
         return True
-    if verb in SHELLS or verb == "eval":
-        code = " ".join(args) if verb == "eval" else _code_of(args, cwd)
-        return bool(code) and _deletes(code, cwd, depth + 1)
-    if INTERPRETERS.match(verb):
-        return bool(DELETE_CODE.search(_code_of(args, cwd))) or bool(DELETE_CODE.search(" ".join(args)))
     return False
-
-
-def _deletes(command, cwd, depth=0):
-    if RAW_DELETE.search(_unquoted(command)):
-        return True
-    return any(_segment_deletes(seg, cwd, depth) for seg in _segments(_tokens(command)))
 
 
 def deletions(command, cwd):
@@ -465,10 +525,6 @@ def deletions(command, cwd):
     plain = _plain(command)
     tokens = _tokens(plain)
     by_hand, cleanup = bool(RAW_DELETE.search(_unquoted(plain))), []
-    if "<<" in plain and DELETE_CODE.search(plain) and any(
-            INTERPRETERS.match(_verb(_words(seg))[0] or "") or (_verb(_words(seg))[0] or "") in SHELLS
-            for seg in _segments(tokens)):
-        by_hand = True        # a heredoc fed to an interpreter: its body is the program
     here = Path(cwd or ".")
     for seg in _segments(tokens):
         if seg[0] == "cd" and len(seg) > 1:
@@ -488,15 +544,8 @@ def deletions(command, cwd):
             continue          # another plugin program: building and delivering documents is never a deletion
         if any(t.endswith("cleanup.py") for t in seg) and any(a in CLEANUP_DELETES for a in seg):
             by_hand = True    # the cleanup program run some other way (a copy, another interpreter)
-        if _segment_deletes(seg, str(here)):
+        if _segment_deletes(seg):
             by_hand = True
-        raw = (_words(seg) or [""])[0]
-        base = os.path.basename(raw)
-        known = INTERPRETERS.match(base) or base in SHELLS | READ_ONLY | DELETERS | UNKNOWN_CODE | CREATE_ONLY
-        if "/" in raw and not known and not inside(Path(raw) if os.path.isabs(raw) else here / raw, ROOT):
-            text = _script_text(raw, str(here))   # a file run as the command (./d.sh): what it does (blocker 4)
-            if text and (RAW_DELETE.search(_unquoted(text)) or DELETE_CODE.search(text)):
-                by_hand = True
     return by_hand, cleanup
 
 
@@ -615,7 +664,6 @@ OWNERS = {"anthology_docx": "robin", "finish_anthology": "robin", "summary_docx"
           "presentation_pptx": "nami", "pptx_engine": "nami", "pptx_merge": "nami", "pptx_icons": "nami",
           "pptx_checks": "nami", "preview": "nami", "free_images": "nami", "project_docx": "sanji",
           "exam_docx": "zoro", "teaching_plan_docx": "franky"}
-DOCUMENT_LIBRARIES = re.compile(r"\b(?:import|from)\s+(?:docx|pptx|openpyxl|odf)\b")
 
 
 def _document_modules():
@@ -676,19 +724,9 @@ def crew_refusal(data):
         verb, rest = _verb(_words(seg))
         if not verb or verb in READ_ONLY:
             continue
-        code = _code_of(rest, data.get("cwd")) if verb in SHELLS or INTERPRETERS.match(verb) else ""
-        if verb in SHELLS and code and code != " ".join(rest):
-            inner = dict(data, tool_input={"command": code})
-            if crew_refusal(inner):
-                return crew_refusal(inner)
-        text = " ".join(seg) + "\n" + code
-        if "<<" in plain and (verb in SHELLS or INTERPRETERS.match(verb)):
-            text += "\n" + plain   # a heredoc fed to an interpreter: its body is the program
-        found = _names_module(text, modules)
+        found = _names_module(" ".join(seg), modules)
         if found:
             return _crew_reason(found)
-        if (verb in SHELLS or INTERPRETERS.match(verb)) and DOCUMENT_LIBRARIES.search(text):
-            return _crew_reason()
         if re.search(r"(?:^|/)scripts/launcher/pn\.cmd\b", " ".join(seg)):
             return _crew_reason()  # the launcher in a form that hides which program it runs
     folders = {f for f in [_material_of(data.get("cwd") or ".")] + [_material_of(os.path.dirname(t))
@@ -862,23 +900,14 @@ CREATE_ONLY = {"mkdir", "curl", "wget", "cp"}                  # may only create
 DELIVERABLES = {".docx", ".pptx", ".xlsx", ".pdf", ".doc", ".ppt"}
 UNZIP_READS = {"-l", "-p", "-t", "-Z", "-v", "-z", "-lv", "-qq"}
 GIT_READS = {"status", "log", "diff", "show", "ls-files", "rev-parse", "blame"}
-UNKNOWN_CODE = {"make", "gmake", "npm", "npx", "yarn", "pnpm", "at", "batch", "crontab", "alias", "source", ".", "open",
-                "launchctl", "xargs", "find", "watch", "parallel", "nohup", "timeout", "caffeinate", "arch", "xcrun",
-                "stdbuf", "uv", "pipx", "poetry", "py", "pypy", "pypy3", "lua", "swift", "pwsh", "powershell", "awk",
-                "gawk", "nawk", "vim", "vi", "nvim", "ex", "ed", "emacs", "tclsh", "expect", "busybox", "sqlite3",
-                "for", "while", "until", "if", "then", "do", "case", "select", "function", "{", "}", "trap", "eval",
-                "exec", "command", "builtin", "jq", "osascript", "automator", "shortcuts", "git", "tar", "zip",
-                "ditto", "install", "rsync", "dd", "tee", "sed", "gsed", "perl", "ruby", "node", "php", "deno", "bun"}
+UNKNOWN_CODE = {"open", "find", "git", "tar", "zip", "ditto", "install", "rsync", "dd", "tee", "sed", "gsed", "jq",
+                "for", "case", "select", "function", "nohup"}   # plain commands that may write: never in a protected folder
 WRITE_PRIMITIVE = re.compile(r"open\([^,()]*,\s*(?!['\"]r[bt]?['\"]\s*\))|\.write|\.save\(|\bsave\(|rename|replace\(|"
                              r"remove|unlink|rmtree|rmdir|\bsystem\(|subprocess|popen|\bexec|\bspawn|shutil|truncate|"
                              r"chmod|chown|copy|move|symlink|\blink\(|makedirs|mkdir|dump\(|writeFile|appendFile|"
                              r"\bfs\.|FileUtils|File\.(?:write|delete|open|new)|IO\.write|tofile|to_csv|to_excel|"
                              r"print\s*>|do shell script|getattr\(|__import__|import_module|Sync\(|\.rm\(|delete|"
                              r"erase|removeItem|trash", re.I)
-SHELL_WRITE = re.compile(r"(?:^|[\s;&|(`])(?:rm|rmdir|mv|cp|tee|dd|truncate|ln|install|ditto|unlink|shred|touch|mkdir|"
-                         r"chmod|rsync|tar|zip)\s|>|sed\s+-i|perl\s+-p?i|-delete")
-OBFUSCATED = re.compile(r"b64decode|base64|fromhex|unhexlify|codecs\.decode|rot13|\bchr\(|\\x[0-9a-f]{2}|\\u[0-9a-f]{4}",
-                        re.I)
 # Plugin programs that may write inside a material folder (their own job): delivery, the job's folders and memory, and
 # the approved copies put back. Readers may be given a material path to read. Any other program (the generators)
 # writes only inside the hidden folder: a material path is accepted only as the input of an input option.
@@ -1056,15 +1085,7 @@ def protected_refusal(data):
               "orden de la terminal escribe, vacía, mueve ni borra nada ahí. Para los archivos de trabajo, usá Write.")
     tokens = _tokens(plain)
     segments = _segments(tokens)
-    heredoc = "<<" in plain
-    piped, k = set(), 0                       # the segments that read what a pipe sends them
-    for i, t in enumerate(tokens):
-        if t in OPERATORS:
-            if t in ("|", "|&"):
-                piped.add(k + 1)
-            if i > 0 and tokens[i - 1] not in OPERATORS:
-                k += 1
-    for seg_index, seg in enumerate(segments):
+    for seg in segments:
         if seg[0] == "cd":
             target = seg[1] if len(seg) > 1 else str(Path.home())
             here = Path(target) if os.path.isabs(target) else here / target
@@ -1116,56 +1137,11 @@ def protected_refusal(data):
             if _creates_only(verb, rest, here):
                 continue
             return _deny(reason)
-        runs_code = verb in SHELLS or bool(INTERPRETERS.match(verb))
-        code = _code_of(rest, str(here)) if runs_code or verb in UNKNOWN_CODE else ""
-        raw = next((w for w in words if os.path.basename(w) == verb), verb)
-        if "/" in raw and not runs_code and verb not in READ_ONLY and verb not in DELETERS and verb not in UNKNOWN_CODE \
-                and verb not in CREATE_ONLY and not inside(Path(raw) if os.path.isabs(raw) else here / raw, ROOT):
-            # a file run as the command (./d.sh, /abs/d.sh): its text is the program (review recheck, blocker 4)
-            code = _script_text(raw, str(here))
-            if not code:
-                return _deny(reason + " Un archivo que se ejecuta y no se puede leer no corre en un trabajo.")
-            runs_code = True
-        if heredoc and (runs_code or verb in UNKNOWN_CODE):
-            code += "\n" + plain
-        stdin = [seg[k + 1] for k, t in enumerate(seg[:-1]) if t == "<"]
-        if (runs_code or verb in ("source", ".")) and stdin:
-            code += "\n" + _expand_code(_script_text(stdin[0], str(here)), str(here))   # `python3 < z.py`
-        if runs_code and not code and not heredoc and seg_index in piped and \
-                not any(a in ("-c", "-e", "-E", "--eval", "-m") for a in rest) and \
-                not any(not a.startswith("-") for a in rest):
-            return _deny(reason + " Un programa que llega por una tubería (`… | python3`, `… | bash`) no se puede "
-                                  "leer: no corre en un trabajo.")
-        if verb in ("source", ".") and not code:
-            return _deny(reason + " Un guion que se carga y no se puede leer no corre en un trabajo.")
-        if runs_code and not code:
-            script = next((a for k, a in enumerate(rest) if not a.startswith("-") and
-                           not (k > 0 and rest[k - 1] in ("-c", "-e", "-E", "--eval", "-m", "-W", "-X"))), None)
-            if script and not any(a in ("-c", "-e", "-E", "--eval", "-m") for a in rest) and \
-                    not inside(Path(script) if os.path.isabs(script) else here / script, ROOT):
-                return _deny(reason + " Un archivo que se ejecuta y no se puede leer no corre en un trabajo.")
-        if runs_code:
-            # A program text is read: one that only reads (no way to write, move, delete or run anything) may name a
-            # protected file; one that can write is refused when it names one, when it runs in a protected folder, or
-            # when it hides what it touches.
-            writes = WRITE_PRIMITIVE.search(code) or WRITE_PRIMITIVE.search(" ".join(rest)) or \
-                (verb in SHELLS and SHELL_WRITE.search(code))
-            if writes and (flat_names(code + " " + " ".join(rest)) or _kind(here) or OBFUSCATED.search(code)):
-                return _deny(reason)
-            pathish = [a for k, a in enumerate(rest) if not re.search(r"\s", a) and not
-                       (k > 0 and rest[k - 1] in ("-c", "-e", "-E", "--eval", "-p", "-pi", "-ne", "-pe", "-r"))]
-            if any(_kind(p) and not p.is_file() for p in _paths_of(pathish, here) if not str(p).startswith("/dev/")):
-                return _deny(reason)      # a protected path that is not a program to read
-            continue
         named = any(_kind(p) for p in _paths_of(rest, here) if not str(p).startswith("/dev/")) or flat_names(" ".join(rest))
         if named:
             return _deny(reason)
-        if code and (flat_names(code) or (_kind(here) and WRITE_PRIMITIVE.search(code))
-                     or (WRITE_PRIMITIVE.search(code) and OBFUSCATED.search(code))):
-            return _deny(reason)
-        if _kind(here) and (verb in UNKNOWN_CODE or verb in SHELLS or verb in DELETERS or
-                            (not INTERPRETERS.match(verb) and any(_pathlike(a, here) and not os.path.isabs(a)
-                                                                  for a in rest))):
+        if _kind(here) and (verb in UNKNOWN_CODE or verb in DELETERS or
+                            any(_pathlike(a, here) and not os.path.isabs(a) for a in rest)):
             return _deny(reason)
     return None
 
@@ -1480,8 +1456,8 @@ def _decision(data):
             return refused
         if not in_job(data, command):
             return None
-        return (config_refusal(data, command) or deletion_refusal(data) or crew_refusal(data)
-                or protected_refusal(data))
+        return (config_refusal(data, command) or code_refusal(data, command) or deletion_refusal(data)
+                or crew_refusal(data) or protected_refusal(data))
     for command in (_commands(tool_input) if tool != "Write" else []):   # a tool that runs a shell command
         refused = _decision(dict(data, tool_input={"command": command}))
         if refused:

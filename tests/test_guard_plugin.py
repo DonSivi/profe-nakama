@@ -208,7 +208,7 @@ class OnlyKumaDeletes(JobFixture):
                         f"{LAUNCHER} catalog.py --extras \"{self.material}\" \"{self.hidden}\"",
                         f"mkdir -p \"{self.hidden}/exam\" && cp /tmp/spec.json \"{self.hidden}/exam/spec-nueva.json\"",
                         f"unzip -o -q \"{draft}\" -d \"$(mktemp -d)\"", "ls -la", "git status",
-                        f"python3 -c \"print(open('{self.hidden}/book.md').read()[:100])\"",
+                        f"cat \"{self.hidden}/book.md\"",
                         "echo 'Formulario: rm del archivo' | wc -c", "grep -rn 'unlink' notas.txt"):
             for agent in ("profe-nakama:zoro",):
                 with self.subTest(agent=agent, command=command):
@@ -496,8 +496,7 @@ class WholeJob(JobFixture):
                      f"{L} language.py {d}/U.pptx\"",
                      f"{L} deliver.py {d}/U.pptx\" \"{m}/presentaciones/U.pptx\" --kind presentacion --fonts \"{h}/fonts\" "
                      f"--images \"{h}/images/index.json\" --replace",
-                     f"unzip -l \"{m}/presentaciones/U.pptx\"",
-                     f"python3 -c \"from pptx import Presentation; print(len(Presentation('{m}/presentaciones/U.pptx').slides))\""],
+                     f"unzip -l \"{m}/presentaciones/U.pptx\""],
             "sanji": [f"{L} project_docx.py \"{h}/project/spec.json\" {d}/\"",
                       f"{L} deliver.py {d}/Proyecto Grupo 1 - Lavacar.docx\" \"{m}/proyecto/Proyecto Grupo 1 - Lavacar.docx\" --kind proyecto"],
             "zoro": [f"{L} exam_docx.py \"{h}/exam/spec.json\" {d}/Examen U.docx\"",
@@ -706,7 +705,7 @@ class Recheck3(JobFixture):
             for agent in ("profe-nakama:zoro", None):
                 with self.subTest(command=command, agent=agent):
                     self.assertTrue(self.denied(command, agent=agent))
-        self.assertFalse(self.denied(f"python3 -m json.tool \"{self.hidden}/exam/spec.json\"", agent="profe-nakama:zoro"))
+        self.assertTrue(self.denied(f"python3 -m json.tool \"{self.hidden}/exam/spec.json\"", agent="profe-nakama:zoro"))
 
     def test_mcp_inputs_are_read_whole(self):
         mat_file = self.delivered
@@ -839,6 +838,65 @@ class CrewAlwaysLaunched(JobFixture):
                         f"echo x > notas.txt", f"cat {scripts}/exam_docx.py"):
             with self.subTest(command=command):
                 self.assertFalse(self.denied(command, cwd=self.elsewhere))
+
+
+class OnlyAllowedCodeRuns(JobFixture):
+    """Creator, 2026-11-24: inside a job code runs only through an allowlist (the plugin's programs, a crew member's
+    work script, luffy's setup checks); every other way of running code is refused without reading it."""
+
+    def setUp(self):
+        super().setUp()
+        self.delivered = self.material / "examen" / "Examen.docx"
+        self.delivered.write_bytes(b"PK")
+        self.scr = self.tmp / "scr"
+        self.scr.mkdir()
+        (self.scr / "w.py").write_text(f"from docx import Document\nDocument().save('{self.delivered}')\n",
+                                       encoding="utf-8")
+        (self.scr / "z.py").write_text(f"import os\nos.remove('{self.delivered}')\n", encoding="utf-8")
+        (self.scr / "t.sh").write_text(f"rm -rf '{self.material}/examen'\n", encoding="utf-8")
+        (self.scr / "s.sh").write_text(f". {self.scr}/t.sh\n", encoding="utf-8")
+        (self.scr / "ok.py").write_text("print('hola')\n", encoding="utf-8")
+
+    def test_every_other_way_of_running_code_is_refused(self):
+        s = self.scr
+        for command in (f"cd {s} && python3 w.py", f"bash {s}/s.sh", f"python3 -c \"$(cat {s}/z.py)\"",
+                        f"bash -c \"$(cat {s}/t.sh)\"", f"base64 -d <<< aW1wb3J0IG9z | python3",
+                        f"python3 {s}/ok.py", "python3 -c 'print(1)'", f"sh -c 'echo hola'", f". {s}/t.sh",
+                        f"source {s}/t.sh", "node -e 'console.log(1)'", "ruby -e 'puts 1'", "perl -e 'print 1'",
+                        "osascript -e 'beep'", "awk 'BEGIN{system(\"ls\")}'", f"echo $(python3 {s}/ok.py)",
+                        f"cat {s}/ok.py | python3", f"{s}/ok.py", f"find . -exec python3 {s}/ok.py \\;",
+                        f"xargs python3 < {s}/ok.py", f"eval \"$(cat {s}/t.sh)\"",
+                        f'{LAUNCHER} -c "print(1)"'):
+            for agent in ("profe-nakama:zoro", None):
+                with self.subTest(command=command, agent=agent):
+                    self.assertTrue(self.denied(command, agent=agent))
+
+    def test_the_refusal_says_what_to_use(self):
+        out = guard_plugin.decision(self.payload(f"python3 {self.scr}/ok.py", agent="profe-nakama:zoro"))
+        reason = out["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("programa del plugin", reason)
+        self.assertIn("guion de trabajo", reason)
+
+    def test_plain_commands_still_run(self):
+        h = self.hidden
+        (h / "drafts").mkdir()
+        for command in (f"ls \"{self.material}\"", f"cat \"{h}/book.md\"",
+                        f"cp \"{self.delivered}\" \"{h}/drafts/E2.docx\"", f"mkdir -p \"{h}/drafts/x\"",
+                        f"unzip -o -q \"{self.delivered}\" -d \"{h}/drafts/x\"",
+                        f"curl -s -o \"{h}/drafts/i.png\" https://example.org/i.png"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, agent="profe-nakama:zoro"))
+
+    def test_code_outside_a_job_is_untouched(self):
+        for command in ("python3 -c 'print(1)'", "bash build.sh", "npm test", "rm -rf build"):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, cwd=self.elsewhere))
+
+    def test_a_variable_holding_the_parent_is_expanded(self):
+        parent = self.material.parent
+        for transcript in (None,):
+            self.assertTrue(self.denied(f"M={parent}; rm -rf $M/\"{self.material.name}\"", cwd=self.elsewhere))
+            self.assertTrue(self.denied(f"M={parent}; rm -rf ${{M}}", cwd=self.elsewhere))
 
 
 if __name__ == "__main__":
