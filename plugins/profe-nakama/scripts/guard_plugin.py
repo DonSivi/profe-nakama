@@ -277,6 +277,13 @@ def _launcher(seg):
     if len(words) >= 2 and words[0] in (".", "source", "sh", "bash", "zsh") and \
             os.path.abspath(words[1]) == str(ROOT / "scripts" / "launcher" / "pn.cmd"):
         rest = words[2:]
+        if rest[:1] == ["--if-ready"]:
+            rest = rest[1:]
+        # pn.sh takes its Python from <data>/runtime and run.py puts <data>/python-packages first on the import path:
+        # any other folder would run its own code (review at 777e5b2)
+        if not rest or not plugin_data(rest[0]):
+            return None, []
+        rest = rest[1:]
         for k, w in enumerate(rest):
             if w.endswith(".py"):
                 # A bare name is a plugin program only when the plugin has it; otherwise the launcher runs a file of
@@ -294,6 +301,15 @@ def _launcher(seg):
             os.path.dirname(os.path.abspath(words[1])) == str(ROOT / "scripts"):
         return os.path.basename(words[1]), words[2:]
     return None, []
+
+
+def plugin_data(word):
+    """Whether a launcher's data argument is the plugin's data folder: «${CLAUDE_PLUGIN_DATA}» as the rules write it,
+    or its real value (symbolic links resolved)."""
+    if word in ("${CLAUDE_PLUGIN_DATA}", "$CLAUDE_PLUGIN_DATA"):
+        return True
+    real = os.environ.get("CLAUDE_PLUGIN_DATA")
+    return bool(real) and os.path.isabs(word) and _real(Path(word)) == _real(Path(real))
 
 
 def _local_path(args, here):
@@ -324,16 +340,76 @@ CODE_REASON = ("En un trabajo de profe-nakama el código corre solo de dos forma
 
 
 def _substitutions(command):
-    """The commands run inside `$(…)`, `<(…)`, `>(…)` and backticks (outside single quotes)."""
-    text = re.sub(r"'[^']*'", " ", command)
-    out = re.findall(r"`([^`]*)`", text)
-    for m in re.finditer(r"[$<>]\(", text):
-        depth, k = 1, m.end()
-        while k < len(text) and depth:
-            depth += {"(": 1, ")": -1}.get(text[k], 0)
-            k += 1
-        out.append(text[m.end():k - 1])
+    """The commands run inside `$(…)`, `<(…)`, `>(…)` and backticks, quoted with "…" or not, nested ones included
+    (review at 777e5b2). Read twice, once respecting single quotes and once ignoring them, because a heredoc body
+    («it's») or a quote the guard reads differently from the shell must never hide one."""
+    out = []
+    for single in (True, False):
+        found = []
+        _scan(command, 0, None, single, found)
+        out += [f for f in found if f not in out]
     return out
+
+
+def _scan(text, k, close, single, out):
+    """Reads text from k up to `close` («)», «`» or the end) collecting substitution bodies; returns the index after
+    the closing character."""
+    quote, depth = None, 0
+    while k < len(text):
+        c = text[k]
+        if c == "\\" and quote != "'":
+            k += 2
+            continue
+        if quote == "'":
+            quote = None if c == "'" else quote
+            k += 1
+            continue
+        if c == "'" and quote is None and single:
+            quote = "'"
+        elif c == '"':
+            quote = None if quote == '"' else '"'
+        elif c == "`":
+            if close == "`":
+                return k + 1
+            end = _scan(text, k + 1, "`", single, out)
+            out.append(text[k + 1:end - 1])
+            k = end
+            continue
+        elif c in "$<>" and text[k + 1:k + 2] == "(":
+            end = _scan(text, k + 2, ")", single, out)
+            out.append(text[k + 2:end - 1])
+            k = end
+            continue
+        elif close == ")" and quote is None and c in "()":
+            if c == ")" and not depth:
+                return k + 1
+            depth += 1 if c == "(" else -1
+        k += 1
+    return len(text) + 1
+
+
+SUBSTITUTION_READS = {"mktemp", "pwd", "date", "basename", "dirname", "ls", "cat", "which", "echo", "printf", "realpath",
+                      "whoami", "uname", "id", "wc", "head", "tail"}
+SUBSTITUTION_REASON = ("En un trabajo de profe-nakama un $(…) o un `…` solo lee: un único comando simple como mktemp -d, pwd, "
+                       "ls o cat, sin redirecciones ni otra orden adentro. Escribí la orden sin la sustitución.")
+
+
+def _plain_read(body):
+    """Whether a substitution body is one simple read: a harmless verb, no redirection, operator or inner
+    substitution (a variable like ${CLAUDE_PLUGIN_DATA} may appear)."""
+    if re.search(r"[`$<>;&|()\n\\]", re.sub(r"\$\{\w+\}|\$\w+", "", body)):
+        return False
+    words = _tokenize(body)
+    return bool(words) and words[0] in SUBSTITUTION_READS and not any(w.startswith("--pre") for w in words)
+
+
+def substitution_refusal(data, command):
+    """Inside a job a command substitution runs only when it is a plain read: the guard can then be sure nothing it
+    hides deletes, overwrites or runs code (review at 777e5b2). Checking each body with every rule would also work,
+    but one rule that admits only plain reads cannot be fooled by a body the guard misreads."""
+    if any(not _plain_read(body) for body in _substitutions(_plain(command))):
+        return _deny(SUBSTITUTION_REASON)
+    return None
 
 
 def _runs_code(seg):
@@ -352,6 +428,10 @@ def _runs_code(seg):
         return True
     if verb == "find" and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in rest):
         return True
+    # readers that run a preprocessor of the caller's choice (review at 777e5b2)
+    if (verb == "rg" and any(a.startswith("--pre") for a in rest)) or \
+            any(re.match(r"^(?:LESSOPEN|LESSCLOSE)=", w) for w in words):
+        return True
     return "/" in raw and not raw.startswith(SYSTEM_BINS)     # a file run as the command (./d.sh, /abs/d.py)
 
 
@@ -359,7 +439,8 @@ def code_refusal(data, command, depth=0):
     """Inside a job code runs only through the allowlist; every other way is refused without reading it (creator,
     2026-11-24)."""
     plain = _plain(command)
-    if any(_runs_code(seg) for seg in _segments(_tokens(plain))):
+    if re.search(r"\bCLAUDE_PLUGIN_(?:DATA|ROOT)\s*=", plain) or \
+            any(_runs_code(seg) for seg in _segments(_tokens(plain))):
         return _deny(CODE_REASON)
     if depth < 3:
         for inner in _substitutions(plain):
@@ -484,7 +565,12 @@ def _cleanup_args_ok(seg):
     plugin data folder; never on a material folder or anything else."""
     _, args = _launcher(seg)
     h = _real(home())
-    for a in args:
+    for k, a in enumerate(args):
+        if a.startswith("--data") and not plugin_data(a.split("=", 1)[1] if "=" in a else
+                                                      (args[k + 1] if k + 1 < len(args) else "")):
+            return False
+        if "CLAUDE_PLUGIN_DATA" in a and ".." in a:
+            return False
         if os.path.isabs(a) and not inside(a, h) and "CLAUDE_PLUGIN_DATA" not in a and \
                 not inside(a, _real(os.environ.get("CLAUDE_PLUGIN_DATA") or h)):
             return False
@@ -1003,11 +1089,93 @@ def _local_refusal(data, args, here):
         for p in re.findall(r"['\"](/[^'\"\n]{2,})['\"]", line):
             if _kind(Path(p)) == "material" and WRITE_PRIMITIVE.search(line):
                 return "El guion de trabajo nunca escribe en la carpeta del material: entrega con deliver.py."
+    return _work_code_refusal(text, path.parent)
+
+
+WORK_LIBRARIES = {"docx", "pptx", "lxml", "PIL", "numpy"}
+WORK_DENIED = {"subprocess", "importlib", "runpy", "site", "ctypes", "code", "codeop", "pty", "multiprocessing",
+               "zipimport", "pkgutil", "builtins", "imp", "pdb", "sysconfig", "pickle", "marshal", "shelve"}
+WORK_NAMES = {"exec", "eval", "compile", "__import__", "breakpoint", "globals", "locals", "vars", "__builtins__",
+              "__loader__", "__spec__"}
+SYS_LOADERS = {"path", "modules", "meta_path", "path_hooks", "path_importer_cache"}
+OS_RUNNERS = re.compile(r"^(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*|putenv|startfile)$")
+WORK_IMPORT_REASON = ("El guion de trabajo importa solo la biblioteca estándar de Python, los módulos del plugin, "
+                      "python-docx, python-pptx, lxml, Pillow, numpy y archivos de su misma carpeta; nunca cambia de "
+                      "dónde se importa (sys.path, PYTHONPATH, site, importlib, __import__, runpy, exec, compile) ni "
+                      "corre otros programas.")
+
+
+def _stdlib(name):
+    names = getattr(sys, "stdlib_module_names", None)      # Python 3.10+
+    if names is not None:
+        return name in names
+    if name in sys.builtin_module_names:
+        return True
+    import sysconfig
+    lib = Path(sysconfig.get_paths()["stdlib"])
+    return name != "site-packages" and ((lib / name / "__init__.py").is_file() or (lib / (name + ".py")).is_file()
+                                        or any((lib / "lib-dynload").glob(name + ".*")))
+
+
+def _work_module_ok(top, folder):
+    if top in WORK_LIBRARIES or (ROOT / "scripts" / (top + ".py")).is_file():
+        return True
+    if _stdlib(top):
+        return top not in WORK_DENIED
+    local = [folder / (top + ".py"), folder / top / "__init__.py"]
+    return any(f.is_file() and inside(_real(f), _real(folder)) for f in local)
+
+
+def _work_code_refusal(text, folder):
+    """A crew work script never loads code from anywhere but its allowlist (review at 777e5b2): read as Python, so
+    an alias (`import sys as s`) or a split string cannot hide a change of the import path."""
+    import ast
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return "El guion de trabajo no se puede leer como Python: no corre."
+    modules = {}            # local name -> module it stands for
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if not _work_module_ok(a.name.split(".")[0], folder):
+                    return WORK_IMPORT_REASON
+                modules[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or not node.module or not _work_module_ok(node.module.split(".")[0], folder):
+                return WORK_IMPORT_REASON
+            for a in node.names:
+                if node.module in ("sys", "os") and (a.name == "*" or a.name in SYS_LOADERS or OS_RUNNERS.match(a.name)):
+                    return WORK_IMPORT_REASON
+                modules[a.asname or a.name] = node.module + "." + a.name
+    bases = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            module = modules.get(node.id, "")
+            # sys and os only through their attributes: passed or assigned whole they would escape the checks below
+            if node.id in WORK_NAMES or (module in ("sys", "os") and id(node) not in bases):
+                return WORK_IMPORT_REASON
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("__") and node.attr not in ("__name__", "__file__", "__doc__"):
+                return WORK_IMPORT_REASON
+            if isinstance(node.value, ast.Name):
+                module = modules.get(node.value.id, node.value.id)
+                if (module == "sys" and node.attr in SYS_LOADERS) or (module == "os" and OS_RUNNERS.match(node.attr)):
+                    return WORK_IMPORT_REASON
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and \
+                re.search(r"PYTHONPATH|PYTHONSTARTUP|PYTHONHOME|__builtins__|__import__", node.value):
+            return WORK_IMPORT_REASON
     return None
 
 
 def _program_refusal(data, name, args, here):
     """A plugin program called with an output it may not write, or None."""
+    datas = [a.split("=", 1)[1] if "=" in a else (args[k + 1] if k + 1 < len(args) else "")
+             for k, a in enumerate(args) if a.startswith("--data")]
+    if name == "version_check.py":
+        datas += args[:1]
+    if any(not plugin_data(d) for d in datas):
+        return "La carpeta de datos del plugin se nombra solo como \"${CLAUDE_PLUGIN_DATA}\"."
     if name == "approved.py" and args[:1] == ["drop"] and not _is_kuma(data):
         return "approved.py drop quita copias: lo hace solo kuma (luffy rule 11)."
     if name == "backup.py" and args[:1] == ["restore"] and _owner_restores(data, args, here):
@@ -1454,10 +1622,15 @@ def _decision(data):
         refused = ancestor_refusal(data, command)
         if refused:
             return refused
+        if not data.get("_substitution"):     # what a substitution runs is checked like a command of its own
+            for inner in _substitutions(_plain(command)):
+                refused = _decision(dict(data, _substitution=True, tool_input=dict(tool_input, command=inner)))
+                if refused:
+                    return refused
         if not in_job(data, command):
             return None
-        return (config_refusal(data, command) or code_refusal(data, command) or deletion_refusal(data)
-                or crew_refusal(data) or protected_refusal(data))
+        return (config_refusal(data, command) or code_refusal(data, command) or substitution_refusal(data, command)
+                or deletion_refusal(data) or crew_refusal(data) or protected_refusal(data))
     for command in (_commands(tool_input) if tool != "Write" else []):   # a tool that runs a shell command
         refused = _decision(dict(data, tool_input={"command": command}))
         if refused:

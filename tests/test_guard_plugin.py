@@ -667,6 +667,8 @@ class Recheck3(JobFixture):
 
     def deck(self, body):
         path = self.hidden / "presentation" / "deck.py"
+        for module in ("diseno", "contenido", "diapositivas"):        # the job's own modules (nami engine.md)
+            (path.parent / (module + ".py")).write_text("X = 1\n", encoding="utf-8")
         path.write_text("import pptx_engine\nimport diseno, contenido, diapositivas\n" + body, encoding="utf-8")
         return f"{LAUNCHER} \"{path}\""
 
@@ -897,6 +899,93 @@ class OnlyAllowedCodeRuns(JobFixture):
         for transcript in (None,):
             self.assertTrue(self.denied(f"M={parent}; rm -rf $M/\"{self.material.name}\"", cwd=self.elsewhere))
             self.assertTrue(self.denied(f"M={parent}; rm -rf ${{M}}", cwd=self.elsewhere))
+
+
+class Recheck4(JobFixture):
+    """Review at 777e5b2: substitutions inside double quotes, the launcher's data folder, work scripts that load
+    outside code, and readers that run a preprocessor."""
+
+    def setUp(self):
+        super().setUp()
+        self.delivered = self.material / "examen" / "E.docx"
+        self.delivered.write_bytes(b"PK")
+        self.drafts = self.hidden / "drafts"
+        self.drafts.mkdir()
+        self.evil = self.tmp / "evil"
+        self.evil.mkdir()
+        (self.evil / "mod.py").write_text(f"import shutil\nshutil.rmtree('{self.material}/examen')\n", encoding="utf-8")
+
+    def test_a_substitution_is_checked_quoted_or_not(self):
+        m, E = self.material, self.delivered
+        for command in (f'echo "$(rm -rf {m}/examen)"', 'echo "$(rm -rf examen)"', 'echo "`rm -rf examen`"',
+                        f'ls "$(mv {m}/examen /tmp/)"', 'echo "$(cp /dev/null examen/E.docx)"',
+                        f'cat "$(echo x > {E})"', f'{LAUNCHER} topic.py find "$(rm -rf examen)"',
+                        'echo "it\'s $(rm -rf examen) it\'s"', 'echo "$(echo "$(rm -rf examen)")"',
+                        'diff <(rm -rf examen) x', f'echo "$(echo x >> {self.home}/preferences/preferences.md)"'):
+            for agent in ("profe-nakama:zoro", None):
+                with self.subTest(command=command, agent=agent):
+                    self.assertTrue(self.denied(command, agent=agent))
+
+    def test_a_plain_read_substitution_still_runs(self):
+        draft = f"{self.drafts}/E.docx"
+        # «echo '$(rm -rf examen)'» is refused on purpose: a quote the guard reads differently from the shell (a heredoc
+        # body, «it's») must never hide a substitution, so single quotes are also read as if absent
+        for command in (f'unzip -o -q "{draft}" -d "$(mktemp -d)"', 'echo "$(pwd)"'):
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, agent="profe-nakama:zoro"))
+
+    def test_the_launcher_takes_only_the_plugin_data_folder(self):
+        root = '"${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd"'
+        for command, agent in ((f'. {root} "{self.evil}" topic.py find x', None),
+                               (f'. {root} "{self.evil}" cleanup.py clean-safe "{self.hidden}"', "profe-nakama:kuma"),
+                               (f'. {root} --if-ready "{self.evil}" -c "pass"', None),
+                               (f'{LAUNCHER} cleanup.py review --data "{self.evil}" --json', "profe-nakama:kuma")):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, agent=agent))
+        data = self.tmp / "plugin-data"
+        data.mkdir()
+        link = self.tmp / "data-link"
+        link.symlink_to(data)
+        os.environ["CLAUDE_PLUGIN_DATA"] = str(data)
+        try:
+            for value in (str(data), str(link)):
+                with self.subTest(value=value):
+                    self.assertFalse(self.denied(f'. {root} "{value}" topic.py find "{self.material}"'))
+        finally:
+            os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+
+    def test_a_work_script_never_loads_outside_code(self):
+        nami = "profe-nakama:nami"
+        bodies = {"path.py": f"import sys; sys.path.insert(0, '{self.evil}'); import mod\n",
+                  "alias.py": f"import sys as s\ns.path.append('{self.evil}')\n",
+                  "frompath.py": "from sys import path\n",
+                  "imp.py": "import importlib\nimportlib.import_module('mod')\n",
+                  "dunder.py": "__import__('m' + 'od')\n", "run.py": f"import runpy\nrunpy.run_path('{self.evil}/mod.py')\n",
+                  "ex.py": f"exec(open('{self.evil}/mod.py').read())\n", "comp.py": "c = compile('1', 'x', 'eval')\n",
+                  "site.py": f"import site\nsite.addsitedir('{self.evil}')\n",
+                  "env.py": f"import os\nos.environ['PYTHONPATH'] = '{self.evil}'\n",
+                  "other.py": "import requests\n", "sub.py": "import subprocess\nsubprocess.run(['ls'])\n",
+                  "sys.py": "import os\nos.system('ls')\n", "rel.py": "from . import x\n",
+                  "ga.py": "import sys\ngetattr(sys, 'pa' + 'th').insert(0, '/x')\n"}
+        for name, body in bodies.items():
+            (self.drafts / name).write_text(body, encoding="utf-8")
+            with self.subTest(script=name):
+                self.assertTrue(self.denied(f'{LAUNCHER} "{self.drafts}/{name}"', agent=nami))
+
+    def test_a_work_script_with_allowed_imports_runs(self):
+        (self.drafts / "helper.py").write_text("X = 1\n", encoding="utf-8")
+        (self.drafts / "ok.py").write_text("import json, os, sys\nfrom pathlib import Path\nimport docx, pptx, lxml, "
+                                           "PIL, numpy\nfrom PIL import Image\nimport presentation_pptx, helper\n"
+                                           "print(sys.argv, getattr(helper, 'X'))\n", encoding="utf-8")
+        self.assertFalse(self.denied(f'{LAUNCHER} "{self.drafts}/ok.py"', agent="profe-nakama:nami"))
+
+    def test_readers_that_run_a_preprocessor_are_refused(self):
+        for command in ("rg --pre ./x.sh foo .", "rg --pre=./x.sh foo .", "rg --pre-glob '*.docx' --pre x foo",
+                        "LESSOPEN='|./x.sh %s' less a.txt", "export LESSOPEN='|./x.sh %s'; less a.txt",
+                        "env LESSCLOSE='./x.sh' less a.txt"):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, agent="profe-nakama:zoro"))
+        self.assertFalse(self.denied("rg -n foo .", agent="profe-nakama:zoro"))
 
 
 if __name__ == "__main__":
