@@ -390,6 +390,9 @@ _FORMING = re.compile(r"(?<!\w)(?:formen|conformen|armen|hagan|organicen) (?:(?:
                       r"(?:grupos|equipos|subgrupos|parejas|trios|ternas)(?!\w)|(?<!\w)(?:trabaj\w*|form(?:en|an|aran|ar)(?! parte)|conform\w*|organic\w*|organiz\w*|reun\w*|"
                       r"agrup\w*se|se agrup\w*|divid\w*se|se divid\w*|se form\w*) (?:\w+ ){0,2}?(?:en|de|por) "
                       r"(?:(?:los|las|sus|unos|unas) )?(?:grupos|equipos|subgrupos|parejas|trios|ternas|pares)(?!\w)")
+# The individual modality restated by the AI («Trabajo individual.», «Trabajen individualmente», «Modalidad: individual»):
+# the program already writes that line, so the AI writing it too prints it twice.
+_INDIVIDUAL = re.compile(r"(?<!\w)(?:trabaj\w*|modalidad:?)(?: \w+){0,3}? individual(?:mente)?(?!\w)")
 _SIZE_NOUN = (r"(?:(?:l[oa]s|el|la|cada|sus?) )(?:grupos?|equipos?|subgrupos?|integrantes|"
               r"cantidad(?! de (?!integrantes|estudiantes|personas|miembros))(?: de (?:integrantes|estudiantes|personas|"
               r"miembros))?|numero de (?:integrantes|estudiantes|personas|grupos|miembros)|"
@@ -422,7 +425,7 @@ def stated_groups(said, *_old):
     for k, text in enumerate(directions):
         r = text_forms.Reading(str(text))
         spans = [(a, b) for _kind, a, b, _nums in _stated(r.text)]
-        spans += [m.span() for rx in (_FORMING, _CHANGES) for m in rx.finditer(r.text)]
+        spans += [m.span() for rx in (_FORMING, _CHANGES, _INDIVIDUAL) for m in rx.finditer(r.text)]
         if k == 0:
             first = re.match(r"[^.!?]*", r.text)
             m = _AFTER_LINE.search(first.group(0).strip())

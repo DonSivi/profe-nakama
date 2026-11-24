@@ -168,7 +168,7 @@ class Modality(Evasion):
         self.clean(self.refused, [
             "Ordene los equipos de red según su capa.", "Lea el grupo de datos y responda.",
             "Identifique el grupo funcional de cada compuesto.", "Clasifique los elementos en cada grupo de la tabla.",
-            "Trabajo individual. Al final, compartan con el grupo.", "Responda; el subgrupo de alimentos aparece en la tabla.",
+            "Al final, compartan con el grupo.", "Responda; el subgrupo de alimentos aparece en la tabla.",
             "Agrupen las respuestas por tema.", "Cada grupo puede cambiar de tema con permiso.",
             "Revisen si la variable cambia.", "Usen una variable por grupo.", "Usen al menos dos fuentes.",
             "Escriban como mínimo dos párrafos.", "Salvo que se indique otra cosa, usen Python.",
@@ -177,6 +177,17 @@ class Modality(Evasion):
             "Cada grupo expone 10 minutos.", "El grupo 1 expone primero.", "Entreguen 2 páginas por grupo.",
             "Identifique los elementos que forman parte de los grupos funcionales.", "La cantidad de datos cambia en cada fila.",
             "Lea el caso de su grupo antes de responder.",
+        ])
+
+    def test_the_ai_never_repeats_the_programs_modality_line(self):
+        # The program writes «Trabajo individual.» itself; the AI writing it too printed the line twice.
+        self.caught(self.refused, [
+            "Trabajo individual. Al final, compartan con el grupo.", "TRABAJO INDIVIDUAL.", "Trabajen individualmente.",
+            "Trabaje de forma individual.", "Modalidad: individual.", "Trabajo en parejas.", "Trabajen en parejas.",
+        ])
+        self.clean(self.refused, [
+            "Cada estudiante entrega su respuesta.", "Al final, compartan con el grupo.",
+            "Identifique la contribución individual de cada elemento.",
         ])
 
     def test_the_way_out_is_to_remove_the_phrase(self):
