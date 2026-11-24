@@ -186,6 +186,12 @@ class Modality(Evasion):
         self.assertEqual(len(pd.stated_groups(["Trabajo en grupos de 3 estudiantes, y escriban en principio la "
                                                "introducción."])), 1)
 
+    def test_saying_how_many_sheets_each_pair_hands_in_passes(self):
+        # The approved Beta 3 RA 1 pairs practice said «una por pareja»: delivery, not how the pairs are formed.
+        self.clean(self.refused, ["Respondan en esta hoja, una por pareja.", "Entreguen una hoja por pareja.",
+                                  "Cada pareja entrega un documento por pareja."])
+        self.caught(self.refused, ["Trabajen por parejas.", "Trabajen en parejas.", "Organícense en parejas."])
+
     def test_ordinary_uses_of_grupo_pass(self):
         self.clean(self.refused, [
             "Ordene los equipos de red según su capa.", "Lea el grupo de datos y responda.",

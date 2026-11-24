@@ -308,7 +308,9 @@ STATED = [
     ("groups", re.compile(rf"{_PLURAL} {_GROUP}(?!\w)(?! de (?!(?:\w+ ){{0,3}}?{_N}(?!\w)|{_MEMBER}(?!\w))\w)")),
     ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:integrantes?|miembros?)(?!\w)")),    # cuatro integrantes
     ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:{_MEMBER} )?(?:por|en cada|para cada|/) ?{_GROUP}(?!\w)")),
-    ("members", re.compile(r"(?<!\w)(?:en|por)(?: (?:una|un|unos|unas))? (?P<c>parejas?|duplas?|duos?|binas?|pares|par|"
+    # «una por pareja», «una hoja por pareja» say how many sheets are handed in, not how the pairs are formed
+    ("members", re.compile(r"(?<!\w)(?<!una )(?<!uno )(?<!un )(?<!hoja )(?<!hojas )(?<!documento )(?<!entrega )"
+                           r"(?<!informe )(?:en|por)(?: (?:una|un|unos|unas))? (?P<c>parejas?|duplas?|duos?|binas?|pares|par|"
                            r"trios?|ternas?|cuartetos?|quintetos?)(?!\w)")),
     ("members", re.compile(rf"(?<!\w)de a (?P<n>{_PLURAL})")),                          # de a tres
     ("members", re.compile(rf"(?<!\w)de (?P<n>{_PLURAL}) en {_PLURAL}(?!\w)")),         # de dos en dos
