@@ -101,13 +101,17 @@ class Modality(Evasion):
         import project_docx
         from test_way_outs import PROJECT
         self.assertEqual(pd.modality_line(PROJECT, "distribucion"), "Trabajo en grupos de 3 estudiantes.")
+        # a capitalised value is folded; groups without their distribution never print «grupos de  estudiantes»
+        self.assertEqual(pd.modality_line({"modalidad": " Individual "}), "Trabajo individual.")
+        self.assertEqual(pd.modality_line({"modalidad": "Grupos", "distribucion": {"integrantes": []}}, "distribucion"),
+                         "Trabajo en grupos.")
 
     def test_the_line_is_printed_first_in_the_directions(self):
         import json
         import subprocess
-        from test_practice_checks import SPEC, group_spec
+        from test_practice_checks import SPEC
         from docx import Document as D
-        for spec, line in ((SPEC, "Trabajo individual."), (group_spec(), "Trabajo en grupos de 3 o 4 estudiantes.")):
+        for spec, line in ((SPEC, "Trabajo individual."), (dict(SPEC, modalidad="parejas"), "Trabajo en parejas.")):
             tmp = Path(tempfile.mkdtemp())
             (tmp / "s.json").write_text(json.dumps(spec), encoding="utf-8")
             r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(tmp / "s.json"), str(tmp / "o.docx")],
@@ -126,17 +130,29 @@ class Modality(Evasion):
         self.assertTrue(any("falta «modalidad»" in w and "luffy le pregunta" in w for w in found), found)
         s["modalidad"] = "individual"   # the way out: luffy asks the teacher and adds it
         self.assertEqual([w for _x, w in pd.check_practice(s)], [])
-        s["modalidad"] = "grupos"       # groups need the teacher's distribution
-        self.assertIn("falta la distribución", " ".join(w for _x, w in pd.check_practice(s)))
-        s["grupos"] = {"integrantes": [3, 3, 3]}
+        s["modalidad"] = "Parejas"      # a capitalised value is folded, not refused
         self.assertEqual([w for _x, w in pd.check_practice(s)], [])
+        # nota 84: «Los grupos dejemoslo solo para proyectos»
+        s["modalidad"] = "grupos"
+        s["grupos"] = {"integrantes": [3, 3, 3]}
+        found = [w for _x, w in pd.check_practice(s)]
+        self.assertTrue(any("no es válida" in w and "solo para el proyecto" in w for w in found), found)
+        self.assertFalse(any("falta «modalidad»" in w for w in found), found)
+        s["modalidad"] = "toda la clase"
+        found = [w for _x, w in pd.check_practice(s)]
+        self.assertTrue(any("«toda la clase» no es válida" in w for w in found), found)
         import project_docx
         from test_way_outs import PROJECT
         p2 = copy.deepcopy(PROJECT)
         del p2["modalidad"]
         self.assertTrue(any("falta «modalidad»" in w for w in project_docx.group_problems(p2)))
-        p2["modalidad"] = "grupos"
+        for other in ("parejas", "individual"):
+            p2["modalidad"] = other
+            self.assertTrue(any(f"«{other}» no es válida" in w for w in project_docx.group_problems(p2)), other)
+        p2["modalidad"] = "GRUPOS"
         self.assertEqual(project_docx.group_problems(p2), [])
+        del p2["distribucion"]
+        self.assertTrue(any("falta la distribución" in w for w in project_docx.group_problems(p2)))
 
     def test_directions_about_forming_the_groups_are_refused(self):
         self.caught(self.refused, [
@@ -162,7 +178,13 @@ class Modality(Evasion):
         for first in ("Esto puede cambiar.", "Lo anterior es orientativo.", "De preferencia.", "Normalmente, así.",
                       "Generalmente se respeta.", "Sugeridos.", "Como referencia.", "O según lo indique la persona docente."):
             self.assertTrue(pd.stated_groups([first, "Lean el caso."]), first)
+        for later in ("Esto puede cambiar.", "Lo anterior es orientativo.", "Entreguen el viernes. Esto puede cambiar."):
+            self.assertTrue(pd.stated_groups(["Lean el caso.", later]), later)
         self.assertEqual(pd.stated_groups(["Lean el caso.", "Al final, y escriban en principio la introducción."]), [])
+        self.assertEqual(pd.stated_groups(["Lean el caso.", "Esto puede cambiar el resultado del cálculo."]), [])
+        # the size is the AI stating the modality; «en principio» later in the sentence is not a second refusal
+        self.assertEqual(len(pd.stated_groups(["Trabajo en grupos de 3 estudiantes, y escriban en principio la "
+                                               "introducción."])), 1)
 
     def test_ordinary_uses_of_grupo_pass(self):
         self.clean(self.refused, [
@@ -177,6 +199,8 @@ class Modality(Evasion):
             "Cada grupo expone 10 minutos.", "El grupo 1 expone primero.", "Entreguen 2 páginas por grupo.",
             "Identifique los elementos que forman parte de los grupos funcionales.", "La cantidad de datos cambia en cada fila.",
             "Lea el caso de su grupo antes de responder.",
+            "Cada grupo analiza un grupo de tres variables.", "Usen tres grupos de datos.",
+            "El trabajo escrito es individual y la exposición también.",
         ])
 
     def test_the_ai_never_repeats_the_programs_modality_line(self):
@@ -184,6 +208,9 @@ class Modality(Evasion):
         self.caught(self.refused, [
             "Trabajo individual. Al final, compartan con el grupo.", "TRABAJO INDIVIDUAL.", "Trabajen individualmente.",
             "Trabaje de forma individual.", "Modalidad: individual.", "Trabajo en parejas.", "Trabajen en parejas.",
+            "Trabajo en equipo.", "Trabajo grupal.", "Júntense en grupos.", "Reúnanse con dos compañeros.",
+            "Elijan un compañero.", "Los equipos los arma la persona docente.", "Es una práctica individual.",
+            "Cada estudiante trabaja solo.", "Trabajo personal.",
         ])
         self.clean(self.refused, [
             "Cada estudiante entrega su respuesta.", "Al final, compartan con el grupo.",
@@ -191,11 +218,13 @@ class Modality(Evasion):
         ])
 
     def test_the_way_out_is_to_remove_the_phrase(self):
-        from test_practice_checks import group_spec
-        found = [w for _x, w in pd.group_problems(group_spec(said="Trabajo en grupos de 3 o 4 estudiantes."))]
+        from test_practice_checks import SPEC
+        s = dict(SPEC, modalidad="parejas", instrucciones=["Trabajen en parejas."])
+        found = [w for _x, w in pd.group_problems(s)]
         self.assertTrue(found)
         self.assertIn("quiten esa frase: la modalidad la escribe el programa", found[0])
-        self.assertEqual(pd.group_problems(group_spec(said="Lea el caso de su grupo antes de responder.")), [])
+        s["instrucciones"] = ["Comparen sus respuestas al final."]
+        self.assertEqual(pd.group_problems(s), [])
 
     def test_stated_way_out(self):
         # way-outs.md «stated»: remove the phrase; the program writes «Trabajo en grupos de 3 estudiantes»

@@ -8,9 +8,9 @@ then «Rúbricas» on its own page and «Respuestas correctas» on another page.
 Arial 12, justified text, no fields that make Word prompt on open.
 The build refuses a practice that breaks the rules `check_practice` checks (creator, 2026-11-01): an instruction or
 item that asks to draw, a case under 4 lines, a written question with fewer than 2 answer lines and no declared
-space to build («construir»: height in inches of a blank frame, for a diagram, a table or a chart), and a practice in
-groups whose cases, groups, section size, answer blocks or directions do not match («grupos»: {"integrantes": [3, 3, 4],
-"seccion": 10}; a part's «casos_grupo»: [{"grupo": 1, "titulo", "caso", "respuestas": {item id: answer}}]).
+space to build («construir»: height in inches of a blank frame, for a diagram, a table or a chart), and a practice
+whose «modalidad» is not individual or parejas (groups are only for the project: creator, nota 84) or whose directions
+state the modality the program writes.
 """
 import copy
 import json
@@ -264,38 +264,18 @@ def answer_block(doc, answer, indent=0.3):
 
 
 def group_problems(spec):
-    """The modality and the groups of a practice (creator, 2026-11-01 and 2026-11-21): «modalidad» says how the
-    students work, and for groups the teacher's distribution for THIS practice («grupos»: members of each group, which
-    may differ, and the section size when known), one case per group with its own answer block. The directions never
-    talk about the groups: the program writes the modality line."""
-    out = [("modalidad", x) for x in modality_problems(spec)]
-    parts = [p for p in spec["partes"] if p.get("casos_grupo")]
+    """The modality of a practice (creator, nota 84, confirmed 2026-11-23: «Las prácticas prefiero que sean
+    individuales o a lo mucho en parejas. Los grupos dejemoslo solo para proyectos»): «modalidad» is individual or
+    parejas, one case per part (no case per group), and the directions never talk about the modality: the program
+    writes its line."""
+    out = [("modalidad", x) for x in modality_problems(spec, PRACTICE_MODALITIES)]
     said = list(spec.get("instrucciones", [])) + list(spec.get("indicaciones", []))
     out += [("indicaciones", x) for x in stated_groups(said)]
-    if parts and spec.get("modalidad") not in (None, "grupos"):
-        out.append(("modalidad", "hay casos por grupo y la modalidad no es «grupos»: escriba «modalidad»: «grupos» "
-                                 "con la distribución, o quite los casos por grupo"))
-    if spec.get("modalidad") != "grupos":
-        return out
-    dist = spec.get("grupos")
-    if not dist or not dist.get("integrantes"):
-        return out + [("grupos", "falta la distribución de los grupos que dio el docente para esta práctica")]
-    sizes = dist["integrantes"]
-    if dist.get("seccion") and sum(sizes) != dist["seccion"]:
-        out.append(("grupos", f"los grupos suman {sum(sizes)} estudiantes y la sección tiene {dist['seccion']}"))
-    for part in parts:
-        cases = part["casos_grupo"]
-        if len(cases) != len(sizes):
-            out.append((part["titulo"], f"hay {len(cases)} casos para {len(sizes)} grupos: un caso por grupo"))
-        if sorted(c.get("grupo") for c in cases) != list(range(1, len(cases) + 1)):
-            out.append((part["titulo"], "los casos no van numerados por grupo del 1 en adelante"))
-        for c in cases:
-            for item in part["items"]:
-                answer = (c.get("respuestas") or {}).get(item["id"])
-                if not answer:
-                    out.append((part["titulo"], f"el caso del grupo {c.get('grupo')} no tiene la respuesta de {item['id']}"))
-                elif inline_numbering(answer):
-                    out.append((item["id"], f"respuesta del grupo {c.get('grupo')} con numeración seguida: escríbala como lista"))
+    for part in spec["partes"]:
+        if part.get("casos_grupo"):
+            out.append((part["titulo"], "hay casos por grupo y las prácticas son individuales o en parejas (los grupos "
+                                        "son solo para el proyecto): escriba un solo caso para la parte («caso») y "
+                                        "quite «casos_grupo»"))
     return out
 
 
@@ -312,15 +292,20 @@ _PLURAL = text_forms.PLURAL_NUMBER
 # noun («grupos de un estudiante»; «grupos con un tema distinto» and «grupos de una misma sección» say no count).
 _N = rf"(?:{_PLURAL}|{text_forms.ROMAN}(?= {_MEMBER})|(?:un|una|uno)(?= {_MEMBER}))"
 _RANGE = rf"(?P<n>{_N}(?:(?: ?- ?| a | o | y ){_N})?)"
+# Short words that may follow «grupos de tres» when it does count students («… de tres para resolver», «… de 3 y …»).
+_LINK = (r"(?:para|y|e|o|u|que|en|cada|con|a|al|durante|por|sobre|segun|se|si|cuando|mientras|hasta|desde|"
+         r"resuelvan|trabajen|respondan|lean|entreguen|analicen|hagan|elaboren|realicen|estudiantes)")
 _COLLECTIVE = {"pareja": 2, "dupla": 2, "duo": 2, "bina": 2, "par": 2, "trio": 3, "terna": 3, "cuarteto": 4,
                "quinteto": 5}
 # (what is stated, pattern): «members» says how many students each group has; «groups» says how many groups there are.
 STATED = [
-    ("members", re.compile(rf"{_GROUP}{_G}(?:de|con){_G}{_UP_TO}{_RANGE}")),          # grupos de tres, de hasta 4
+    # «un grupo de tres variables» counts things, not students: after the count only a member noun or a short word
+    ("members", re.compile(rf"{_GROUP}{_G}(?:de|con){_G}{_UP_TO}{_RANGE}(?!\w)(?! (?!{_MEMBER}(?!\w)|{_LINK}(?!\w))\w)")),
     ("members", re.compile(rf"{_GROUP}{_G}(?:conformad|formad|integrad|compuest)[oa]s?{_G}(?:por|de){_G}{_UP_TO}{_RANGE}")),
     ("members", re.compile(rf"{_GROUP}{_G}{_RANGE} {_MEMBER}(?!\w)")),                  # grupos (2 personas)
     # a count and its noun go together, with a space only: «Respondan 1 y 2. Grupos que…» is not «2 grupos»
-    ("groups", re.compile(rf"{_PLURAL} {_GROUP}(?!\w)")),                              # tres grupos, 5 equipos
+    # «tres grupos de datos» counts data: «de» after the groups goes on only to a count or a member noun
+    ("groups", re.compile(rf"{_PLURAL} {_GROUP}(?!\w)(?! de (?!(?:\w+ ){{0,3}}?{_N}(?!\w)|{_MEMBER}(?!\w))\w)")),
     ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:integrantes?|miembros?)(?!\w)")),    # cuatro integrantes
     ("members", re.compile(rf"(?P<n>{_PLURAL}) (?:{_MEMBER} )?(?:por|en cada|para cada|/) ?{_GROUP}(?!\w)")),
     ("members", re.compile(r"(?<!\w)(?:en|por)(?: (?:una|un|unos|unas))? (?P<c>parejas?|duplas?|duos?|binas?|pares|par|"
@@ -363,36 +348,69 @@ def _stated(text):
 # («Trabajo en grupos de 3 estudiantes»: creator, 2026-11-21, «solo se dice cuantos son los integrantes definidos»).
 # The AI's own directions never talk about how the groups are formed, their size, or that they may change.
 MODALITIES = ("individual", "parejas", "grupos")
-_ASK = ("luffy le pregunta a la persona docente cómo trabajan los estudiantes (individual, en parejas o en grupos, y "
-        "para grupos cuántos integrantes) y lo agrega a la especificación; el programa escribe la línea de la modalidad")
+PRACTICE_MODALITIES = ("individual", "parejas")   # creator, nota 84: «Los grupos dejemoslo solo para proyectos»
+_ASK = ("luffy le pregunta a la persona docente cómo trabajan los estudiantes (en una práctica, individual o en "
+        "parejas; en el proyecto, cuántos integrantes tiene cada grupo) y lo agrega a la especificación; el programa "
+        "escribe la línea de la modalidad")
 
 
 def modality_line(spec, dist_key="grupos"):
     """The modality line the generator writes first in the directions."""
-    m = spec.get("modalidad")
+    m = modality(spec)
     if m == "individual":
         return "Trabajo individual."
     if m == "parejas":
         return "Trabajo en parejas."
     sizes = sorted(set((spec.get(dist_key) or {}).get("integrantes") or []))
+    if not sizes:
+        return "Trabajo en grupos."
     return f"Trabajo en grupos de {' o '.join(str(n) for n in sizes)} estudiantes."
 
 
+def modality(spec):
+    """The spec's «modalidad» folded («Individual», « parejas ») or None when it is missing or empty."""
+    m = spec.get("modalidad")
+    return text_forms.key(str(m)) or None if m is not None else None
+
+
 def modality_problems(spec, allowed=MODALITIES):
-    """The spec's «modalidad» is missing or not one of `allowed` (a spec from an older version has none)."""
-    if spec.get("modalidad") not in allowed:
+    """The spec's «modalidad» is missing (a spec from an older version has none) or not one of `allowed`."""
+    m = modality(spec)
+    if m is None:
         return [f"falta «modalidad» ({', '.join(allowed)}) en la especificación: {_ASK}"]
+    if m not in allowed:
+        why = ""
+        if m == "grupos" and "grupos" not in allowed:
+            why = "las prácticas son individuales o en parejas y los grupos son solo para el proyecto; "
+        elif m != "grupos" and allowed == ("grupos",):
+            why = "el proyecto es en grupos, con la distribución que dio la persona docente; "
+        return [f"«modalidad» «{spec.get('modalidad')}» no es válida: {why}escriba «modalidad» con uno de estos valores: "
+                f"{', '.join(allowed)}"]
     return []
 
 
 # How the groups are formed («Trabajen en grupos…», «Formen equipos de…», «Organícense en parejas»).
 _FORMING = re.compile(r"(?<!\w)(?:formen|conformen|armen|hagan|organicen) (?:(?:los|sus|unos|unas) )?"
-                      r"(?:grupos|equipos|subgrupos|parejas|trios|ternas)(?!\w)|(?<!\w)(?:trabaj\w*|form(?:en|an|aran|ar)(?! parte)|conform\w*|organic\w*|organiz\w*|reun\w*|"
+                      r"(?:grupos|equipos|subgrupos|parejas|trios|ternas)(?!\w)|(?<!\w)(?:trabaj\w*|form(?:en|an|aran|ar)(?! parte)|conform\w*|organic\w*|organiz\w*|reun\w*|junt\w*|"
                       r"agrup\w*se|se agrup\w*|divid\w*se|se divid\w*|se form\w*) (?:\w+ ){0,2}?(?:en|de|por) "
-                      r"(?:(?:los|las|sus|unos|unas) )?(?:grupos|equipos|subgrupos|parejas|trios|ternas|pares)(?!\w)")
+                      r"(?:(?:los|las|sus|unos|unas) )?(?:grupos|equipos|equipo(?! de)|subgrupos|parejas|trios|ternas|pares)(?!\w)")
+# The modality said in other words: «Trabajo grupal», «Trabajo personal», «Reúnanse con dos compañeros», «Elijan un
+# compañero», «Los equipos los arma la persona docente», «Es una práctica individual», «Cada estudiante trabaja solo».
+_SAID = re.compile(r"(?<!\w)trabaj\w* (?:\w+ )?(?:grupal|colaborativ\w*|cooperativ\w*|personal|en equipo)(?!\w)"
+                   r"|(?<!\w)(?:reun\w*|junt\w*|elij\w*|escoj\w*|busqu\w*|seleccion\w*|trabaj\w*|asoci\w*) "
+                   r"(?:\w+ ){0,2}?companer[oa]s?(?!\w)|(?<!\w)sin companer[oa]s?(?!\w)"
+                   r"|(?<!\w)trabaj\w* (?:sol[oa]s?|por su cuenta)(?!\w)"
+                   r"|(?<!\w)(?:los|las) (?:grupos|equipos|parejas|trios) (?:los|las) (?:arm|form|defin|asign|organiz|"
+                   r"conform|elig|escog)\w*"
+                   r"|(?<!\w)(?:docente|profesor\w*) (?:\w+ ){0,2}?(?:arm|form|asign|defin|organiz|conform)\w* "
+                   r"(?:los|las) (?:grupos|equipos|parejas)(?!\w)"
+                   r"|(?<!\w)(?:es|sera) (?:una |un )?(?:practica|actividad|tarea|trabajo) (?:individual|personal|grupal|"
+                   r"en (?:parejas|grupos?|equipos?))(?!\w)")
 # The individual modality restated by the AI («Trabajo individual.», «Trabajen individualmente», «Modalidad: individual»):
 # the program already writes that line, so the AI writing it too prints it twice.
-_INDIVIDUAL = re.compile(r"(?<!\w)(?:trabaj\w*|modalidad:?)(?: \w+){0,3}? individual(?:mente)?(?!\w)")
+# Only manner words go between («El trabajo escrito es individual» describes a deliverable, not the modality).
+_INDIVIDUAL = re.compile(r"(?<!\w)(?:trabaj\w*|modalidad:?)(?: (?:es|sera|se|de|en|forma|manera|modo|realiza|hace|"
+                         r"totalmente|completamente|una|un|la|el))*? individual(?:mente)?(?!\w)")
 _SIZE_NOUN = (r"(?:(?:l[oa]s|el|la|cada|sus?) )(?:grupos?|equipos?|subgrupos?|integrantes|"
               r"cantidad(?! de (?!integrantes|estudiantes|personas|miembros))(?: de (?:integrantes|estudiantes|personas|"
               r"miembros))?|numero de (?:integrantes|estudiantes|personas|grupos|miembros)|"
@@ -405,13 +423,14 @@ _CHANGES = re.compile(rf"(?<!\w){_SIZE_NOUN}(?: \w+){{0,3}}? (?:se )?{_STEM}(?!\
                       r"|(?<!\w)(?:docente|profesor\w*) (?:\w+ ){0,2}(?:decid\w*|har\w*|indicar\w*|podr\w*|"
                       r"realizar\w*) (?:\w+ )?cambios?(?!\w)"
                       r"|(?<!\w)(?:los|las) (?:grupos|equipos|parejas) que (?:indique|defina|asigne|determine|forme)")
-# Right after the program's modality line, its first sentence may not soften or reopen it («Esto puede cambiar.»,
-# «Lo anterior es orientativo.», «De preferencia…», «Normalmente…»).
-_AFTER_LINE = re.compile(r"^(?:esto|eso|lo anterior|esta (?:cantidad|modalidad|distribucion)|la modalidad)"
-                         rf"(?: \w+){{0,2}} {_STEM}"
-                         r"|^(?:esto|eso|lo anterior|la modalidad) es (?:orientativ|referencial|aproximad|flexible|"
-                         r"provisional|tentativ|sugerid)\w*"
-                         r"|^(?:de preferencia|preferiblemente|normalmente|generalmente|en principio|como referencia|"
+# No sentence of any direction softens or reopens the program's line («Esto puede cambiar.», «Lo anterior es
+# orientativo.»); «Esto puede cambiar el resultado» talks about something else.
+_SOFTEN = re.compile(r"^(?:esto|eso|lo anterior|esta (?:cantidad|modalidad|distribucion)|la modalidad)"
+                     rf"(?: \w+){{0,2}} {_STEM}(?=\s*(?:[,;:)]|$| segun| si | cuando| durante))"
+                     r"|^(?:esto|eso|lo anterior|la modalidad) es (?:orientativ|referencial|aproximad|flexible|"
+                     r"provisional|tentativ|sugerid)\w*")
+# Right after the program's modality line, the first sentence may not hedge it («De preferencia…», «Normalmente…»).
+_AFTER_LINE = re.compile(r"^(?:de preferencia|preferiblemente|normalmente|generalmente|en principio|como referencia|"
                          r"sugerid\w*|aproximadamente|o segun lo indique)(?!\w)")
 
 
@@ -425,13 +444,14 @@ def stated_groups(said, *_old):
     for k, text in enumerate(directions):
         r = text_forms.Reading(str(text))
         spans = [(a, b) for _kind, a, b, _nums in _stated(r.text)]
-        spans += [m.span() for rx in (_FORMING, _CHANGES, _INDIVIDUAL) for m in rx.finditer(r.text)]
-        if k == 0:
-            first = re.match(r"[^.!?]*", r.text)
-            m = _AFTER_LINE.search(first.group(0).strip())
-            if m:
-                lead = len(first.group(0)) - len(first.group(0).lstrip())
-                spans.append((lead + m.start(), lead + m.end()))
+        spans += [m.span() for rx in (_FORMING, _CHANGES, _INDIVIDUAL, _SAID) for m in rx.finditer(r.text)]
+        for n, sentence in enumerate(re.finditer(r"[^.!?]+", r.text)):
+            body = sentence.group(0)
+            lead = sentence.start() + len(body) - len(body.lstrip())
+            for rx in (_SOFTEN, _AFTER_LINE) if k == 0 and n == 0 else (_SOFTEN,):
+                m = rx.search(body.strip())
+                if m:
+                    spans.append((lead + m.start(), lead + m.end()))
         seen = []
         for a, b in sorted(spans):
             if any(a < y and x < b for x, y in seen):
@@ -898,7 +918,7 @@ def build(spec, out, air=1.0, last_attempt=False):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
     bad = check_practice(spec)
     if bad and not last_attempt:
-        # way-out: draw, caselines, groups, grpnum, grpans, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines
+        # way-out: draw, caselines, groups, modalidad, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines
         sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
     doc = base_document()
     set_crest(doc.sections[0].header, spec["colegio"], spec.get("escudo"))

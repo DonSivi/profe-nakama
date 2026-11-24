@@ -110,7 +110,7 @@ def group_problems(spec):
     section size when known; creator, 2026-11-01): one topic per group, no group beyond the distribution, the groups
     cover the section, and the directions say the same numbers."""
     said = [str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", [])]
-    out = modality_problems(spec, ("grupos", "parejas")) + stated_groups(said)
+    out = modality_problems(spec, ("grupos",)) + stated_groups(said)
     dist = spec.get("distribucion")
     if not dist or not dist.get("integrantes"):
         return out + ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"]

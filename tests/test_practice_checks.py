@@ -153,37 +153,19 @@ def group_spec(sizes=(3, 3, 4), cases=3, section=10, said=None):
 
 
 class Groups(unittest.TestCase):
-    """Creator, 2026-11-01 (notes L84-91, L101): one case per group, the groups cover the section, one answer block per
-    case, and the directions say the same numbers."""
+    """Creator, nota 84 (confirmed 2026-11-23): «Las prácticas prefiero que sean individuales o a lo mucho en parejas.
+    Los grupos dejemoslo solo para proyectos»: a practice in groups, or with one case per group, is refused."""
 
-    def test_a_coherent_group_practice_passes(self):
-        self.assertEqual(problems(group_spec()), [])
+    def test_a_group_practice_is_refused_with_its_way_out(self):
+        found = " ".join(problems(group_spec()))
+        self.assertIn("los grupos son solo para el proyecto", found)
+        self.assertIn("casos por grupo", found)
 
-    def test_an_unequal_distribution_is_allowed(self):
-        self.assertEqual(problems(group_spec(sizes=(3, 3, 3, 3, 4), cases=5, section=16)), [])
-
-    def test_fewer_cases_than_groups_is_refused(self):
-        self.assertIn("hay 2 casos para 3 grupos", " ".join(problems(group_spec(cases=2))))
-
-    def test_groups_that_do_not_cover_the_section_are_refused(self):
-        self.assertIn("los grupos suman 10 estudiantes y la sección tiene 12", " ".join(problems(group_spec(section=12))))
-
-    def test_a_case_without_its_answers_is_refused(self):
-        s = group_spec()
-        del s["partes"][0]["casos_grupo"][1]["respuestas"]["1.2."]
-        self.assertIn("el caso del grupo 2 no tiene la respuesta de 1.2.", " ".join(problems(s)))
-
-    def test_directions_never_say_how_many_groups_or_members(self):
-        # the modality line is the program's (creator: «el programa debe hacer todo»; 2026-11-21: «se debe indicar la
-        # cantidad de personas por grupo»): the AI's directions say nothing about the groups
-        for said in ("Trabajen en 3 grupos.", "Trabajo en grupos de 3 integrantes.", "Grupos de 4."):
-            self.assertTrue(any("la modalidad la escribe el programa" in w for w in problems(group_spec(said=said))), said)
-        self.assertEqual(problems(group_spec()), [])
-
-    def test_group_cases_without_the_distribution_are_refused(self):
-        s = group_spec()
-        del s["grupos"]
-        self.assertIn("falta la distribución de los grupos", " ".join(problems(s)))
+    def test_the_way_out_individual_or_pairs_with_one_case_passes(self):
+        for modality in ("individual", "parejas"):
+            s = copy.deepcopy(SPEC)
+            s["modalidad"] = modality
+            self.assertEqual(problems(s), [], modality)
 
 
 class Build(unittest.TestCase):
@@ -222,14 +204,10 @@ class Build(unittest.TestCase):
         lines = [x for x in paragraphs[last + 1:rubrics] if x._p.find(".//" + p.qn("w:pBdr")) is not None]
         self.assertEqual(len(lines), 2)
 
-    def test_each_group_case_and_its_answer_block_are_in_the_document(self):
+    def test_the_build_refuses_a_group_practice(self):
         r, out = self.run_build(group_spec())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        texts = [x.text for x in Document(str(out)).paragraphs]
-        answers = texts.index("Respuestas correctas")
-        self.assertEqual(sum(t.startswith("Caso del grupo") for t in texts[:answers]), 3)
-        self.assertEqual([t for t in texts[answers:] if t.startswith("Grupo ")],
-                         ["Grupo 1: Negocio 1", "Grupo 2: Negocio 2", "Grupo 3: Negocio 3"])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("solo para el proyecto", r.stdout + r.stderr)
 
     def test_an_activity_done_in_class_draws_no_answer_lines(self):
         def lines(spec):
