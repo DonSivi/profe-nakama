@@ -676,10 +676,10 @@ class Recheck3(JobFixture):
         ok = self.deck(f"pptx_engine.build(contenido.SLIDES, '{self.hidden}/drafts/U.pptx')\n")
         self.assertFalse(self.denied(ok, agent="profe-nakama:nami"))
         self.assertTrue(self.denied(ok))                                     # luffy never builds
+        # what the script does while it runs is the launcher's cage's job (tests/test_work_script_sandbox.py), not
+        # guessed from its text (creator, 2026-11-24)
         bad = self.deck(f"d = pptx_engine.build(contenido.SLIDES)\nd.save('{self.material}/presentaciones/U.pptx')\n")
-        self.assertTrue(self.denied(bad, agent="profe-nakama:nami"))
-        gone = self.deck(f"import shutil\nshutil.rmtree('{self.hidden}/drafts')\n")
-        self.assertTrue(self.denied(gone, agent="profe-nakama:nami"))
+        self.assertFalse(self.denied(bad, agent="profe-nakama:nami"))
         elsewhere = self.tmp / "deck.py"
         elsewhere.write_text("print(1)\n", encoding="utf-8")
         self.assertTrue(self.denied(f"{LAUNCHER} \"{elsewhere}\"", agent="profe-nakama:nami"))
@@ -954,7 +954,10 @@ class Recheck4(JobFixture):
         finally:
             os.environ.pop("CLAUDE_PLUGIN_DATA", None)
 
-    def test_a_work_script_never_loads_outside_code(self):
+    def test_a_work_scripts_code_is_left_to_the_launchers_cage(self):
+        """Creator, 2026-11-24: the guard no longer guesses from a work script's text; the launcher runs it in a cage
+        that refuses writes outside the topic's hidden folder, other programs and native code
+        (tests/test_work_script_sandbox.py)."""
         nami = "profe-nakama:nami"
         bodies = {"path.py": f"import sys; sys.path.insert(0, '{self.evil}'); import mod\n",
                   "alias.py": f"import sys as s\ns.path.append('{self.evil}')\n",
@@ -970,7 +973,8 @@ class Recheck4(JobFixture):
         for name, body in bodies.items():
             (self.drafts / name).write_text(body, encoding="utf-8")
             with self.subTest(script=name):
-                self.assertTrue(self.denied(f'{LAUNCHER} "{self.drafts}/{name}"', agent=nami))
+                self.assertFalse(self.denied(f'{LAUNCHER} "{self.drafts}/{name}"', agent=nami))
+                self.assertTrue(self.denied(f'{LAUNCHER} "{self.evil}/mod.py"', agent=nami))
 
     def test_a_work_script_with_allowed_imports_runs(self):
         (self.drafts / "helper.py").write_text("X = 1\n", encoding="utf-8")

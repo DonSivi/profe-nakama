@@ -621,13 +621,10 @@ def deletions(command, cwd):
             if name == "trash.py" or (args and args[0] in CLEANUP_DELETES):
                 cleanup.append(seg)
             continue
-        if name == LOCAL:
-            text = _local_text(args, here)
-            if RAW_DELETE.search(_unquoted(text)) or DELETE_CODE.search(text):
-                by_hand = True    # a script run through the launcher that deletes
-            continue
         if name:
-            continue          # another plugin program: building and delivering documents is never a deletion
+            # a plugin program: building and delivering documents is never a deletion; a work script runs in the
+            # launcher's cage, which refuses every deletion outside the topic's hidden folder (launcher/sandbox.py)
+            continue
         if any(t.endswith("cleanup.py") for t in seg) and any(a in CLEANUP_DELETES for a in seg):
             by_hand = True    # the cleanup program run some other way (a copy, another interpreter)
         if _segment_deletes(seg):
@@ -1069,9 +1066,9 @@ def _owner_restores(data, args, here):
 
 def _local_refusal(data, args, here):
     """Through the launcher, only a crew member's own work script runs besides the plugin's programs: a script in a
-    work area of the topic's hidden folder (nami's deck script, engine.md), whose protected writes all stay inside the
-    hidden folder: it never deletes, never names Claude's configuration or a preference file, and never writes a
-    material folder (recheck, blockers 1 and 2)."""
+    work area of the topic's hidden folder (nami's deck script, engine.md). What it does while it runs is not guessed
+    from its text: the launcher runs it in a cage (launcher/sandbox.py, creator 2026-11-24) that refuses every write
+    outside that topic's hidden folder, other programs and native code."""
     path = _local_path(args, here)
     topics = _real(home()) / "topics"
     in_work_area = inside(path, topics) and len(path.relative_to(topics).parts) >= 3 and \
@@ -1079,92 +1076,6 @@ def _local_refusal(data, args, here):
     if not (_is_crew(data) and in_work_area):
         return ("Por el lanzador corren solo los programas del plugin y el guion de trabajo de un miembro de la "
                 "tripulación, dentro de la carpeta oculta del tema (presentation/ o drafts/).")
-    text = _local_text(args, here)
-    if not text:
-        return "El guion de trabajo no se puede leer: no corre."
-    if DELETE_CODE.search(text) or RAW_DELETE.search(_unquoted(text)) or CONFIG.search(text) or \
-            PREFERENCES in text.lower():
-        return "El guion de trabajo no borra nada, no toca la configuración de Claude ni las preferencias."
-    for line in text.splitlines():
-        for p in re.findall(r"['\"](/[^'\"\n]{2,})['\"]", line):
-            if _kind(Path(p)) == "material" and WRITE_PRIMITIVE.search(line):
-                return "El guion de trabajo nunca escribe en la carpeta del material: entrega con deliver.py."
-    return _work_code_refusal(text, path.parent)
-
-
-WORK_LIBRARIES = {"docx", "pptx", "lxml", "PIL", "numpy"}
-WORK_DENIED = {"subprocess", "importlib", "runpy", "site", "ctypes", "code", "codeop", "pty", "multiprocessing",
-               "zipimport", "pkgutil", "builtins", "imp", "pdb", "sysconfig", "pickle", "marshal", "shelve"}
-WORK_NAMES = {"exec", "eval", "compile", "__import__", "breakpoint", "globals", "locals", "vars", "__builtins__",
-              "__loader__", "__spec__"}
-SYS_LOADERS = {"path", "modules", "meta_path", "path_hooks", "path_importer_cache"}
-OS_RUNNERS = re.compile(r"^(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*|putenv|startfile)$")
-WORK_IMPORT_REASON = ("El guion de trabajo importa solo la biblioteca estándar de Python, los módulos del plugin, "
-                      "python-docx, python-pptx, lxml, Pillow, numpy y archivos de su misma carpeta; nunca cambia de "
-                      "dónde se importa (sys.path, PYTHONPATH, site, importlib, __import__, runpy, exec, compile) ni "
-                      "corre otros programas.")
-
-
-def _stdlib(name):
-    names = getattr(sys, "stdlib_module_names", None)      # Python 3.10+
-    if names is not None:
-        return name in names
-    if name in sys.builtin_module_names:
-        return True
-    import sysconfig
-    lib = Path(sysconfig.get_paths()["stdlib"])
-    return name != "site-packages" and ((lib / name / "__init__.py").is_file() or (lib / (name + ".py")).is_file()
-                                        or any((lib / "lib-dynload").glob(name + ".*")))
-
-
-def _work_module_ok(top, folder):
-    if top in WORK_LIBRARIES or (ROOT / "scripts" / (top + ".py")).is_file():
-        return True
-    if _stdlib(top):
-        return top not in WORK_DENIED
-    local = [folder / (top + ".py"), folder / top / "__init__.py"]
-    return any(f.is_file() and inside(_real(f), _real(folder)) for f in local)
-
-
-def _work_code_refusal(text, folder):
-    """A crew work script never loads code from anywhere but its allowlist (review at 777e5b2): read as Python, so
-    an alias (`import sys as s`) or a split string cannot hide a change of the import path."""
-    import ast
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError):
-        return "El guion de trabajo no se puede leer como Python: no corre."
-    modules = {}            # local name -> module it stands for
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                if not _work_module_ok(a.name.split(".")[0], folder):
-                    return WORK_IMPORT_REASON
-                modules[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
-        elif isinstance(node, ast.ImportFrom):
-            if node.level or not node.module or not _work_module_ok(node.module.split(".")[0], folder):
-                return WORK_IMPORT_REASON
-            for a in node.names:
-                if node.module in ("sys", "os") and (a.name == "*" or a.name in SYS_LOADERS or OS_RUNNERS.match(a.name)):
-                    return WORK_IMPORT_REASON
-                modules[a.asname or a.name] = node.module + "." + a.name
-    bases = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            module = modules.get(node.id, "")
-            # sys and os only through their attributes: passed or assigned whole they would escape the checks below
-            if node.id in WORK_NAMES or (module in ("sys", "os") and id(node) not in bases):
-                return WORK_IMPORT_REASON
-        elif isinstance(node, ast.Attribute):
-            if node.attr.startswith("__") and node.attr not in ("__name__", "__file__", "__doc__"):
-                return WORK_IMPORT_REASON
-            if isinstance(node.value, ast.Name):
-                module = modules.get(node.value.id, node.value.id)
-                if (module == "sys" and node.attr in SYS_LOADERS) or (module == "os" and OS_RUNNERS.match(node.attr)):
-                    return WORK_IMPORT_REASON
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and \
-                re.search(r"PYTHONPATH|PYTHONSTARTUP|PYTHONHOME|__builtins__|__import__", node.value):
-            return WORK_IMPORT_REASON
     return None
 
 
@@ -1389,8 +1300,10 @@ def ancestor_refusal(data, command):
             targets = plain_args[:1] or ["."]
         elif verb == "xargs":
             targets = ["."]
-        elif verb in SHELLS or INTERPRETERS.match(verb) or _launcher(seg)[0] == LOCAL:
-            code = _local_text(_launcher(seg)[1], here) if _launcher(seg)[0] == LOCAL else _code_of(rest, str(here))
+        elif _launcher(seg)[0] == LOCAL:
+            continue          # the launcher's cage refuses every deletion outside the topic's hidden folder
+        elif verb in SHELLS or INTERPRETERS.match(verb):
+            code = _code_of(rest, str(here))
             if "<<" in plain:
                 code += "\n" + plain
             if DELETE_CODE.search(code) or RAW_DELETE.search(_unquoted(code)) or WRITE_PRIMITIVE.search(code):
