@@ -438,7 +438,7 @@ def figure_source(part, path, src, out):
     """A figure made with shapes in a slide (creator, 2026-11-24: «puede ser una figura también, creada con formas, o un
     modelo entidad relacion, o UML… Eso puede ser que lo cree el plugin pero tambien puede haber sido creado por el
     usuario»), redrawn black on white; its parts are named by letters (A, B, C…): a box emptied with its letter inside,
-    or an arrow with a letter pointing at a part that keeps its text (creator: «no en la figura, sino en lineas abajo o
+    or an arrow with a letter pointing at a part, which is printed empty too, since its text would give the answer away (creator: «no en la figura, sino en lineas abajo o
     con letras que hagan mención a cada caja, o con flechas que apunten a algo»)."""
     import figure_render
     n, group = src.get("diapositiva"), src.get("figura")
@@ -491,11 +491,11 @@ def figure_source(part, path, src, out):
                        "letra señala una parte distinta")
             continue
         used[index] = letter
-        answer = entry.get("respuesta", fig.elements[index].text if form == "caja" else None)
+        answer = entry.get("respuesta", fig.elements[index].text)
         if not answer or not (isinstance(answer, str) or (isinstance(answer, list) and all(
                 isinstance(a, str) and a.strip() for a in answer))):
-            bad.append(f"la letra {letter} es una flecha y le falta «respuesta»: lo que el estudiante escribe de la "
-                       "parte que señala")
+            bad.append(f"la letra {letter} no tiene respuesta: la parte que señala no tiene texto; escriba «respuesta» "
+                       "con lo que el estudiante debe escribir")
             continue
         letters.append((letter, index, form))
         answers.append(answer.replace("\n", " ") if isinstance(answer, str) else answer)

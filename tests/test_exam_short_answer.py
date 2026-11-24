@@ -614,9 +614,12 @@ class FiguresMadeWithShapes(unittest.TestCase):
             return spec
         WayOuts.assert_way_out(self, bad, fix, "exletters", "no hay una caja con el texto «FACTURA»")
 
+    def test_an_arrow_needs_no_answer_its_box_is_emptied_and_its_text_is_the_answer(self):
+        self.assertEqual(self.problems(self.exam_with(self.part(letters=[{"elemento": "realiza", "forma": "flecha"}])),
+                                       "exletters"), [])
+
     def test_each_wrong_letter_gets_its_own_message(self):
-        cases = [([{"elemento": "realiza", "forma": "flecha"}], "es una flecha y le falta «respuesta»"),
-                 ([{"elemento": "PEDIDO"}, {"elemento": "pedido"}], "las letras A y B señalan la misma caja"),
+        cases = [([{"elemento": "PEDIDO"}, {"elemento": "pedido"}], "las letras A y B señalan la misma caja"),
                  ([{"elemento": "PEDIDO", "forma": "círculo"}], "tiene «forma» «círculo»"),
                  ([], "le faltan las letras")]
         for letters, needle in cases:

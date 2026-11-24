@@ -355,13 +355,14 @@ class TextsFitAndLetters(unittest.TestCase):
         out = Path(self.folder) / "letras.png"
         student = fr.render(self.fig, out, letters)
         self.assertNotIn("CLIENTE", student["texts"])
-        self.assertIn("realiza", student["texts"])   # an arrow points at it: its text stays as context
+        self.assertNotIn("realiza", student["texts"])   # an arrow points at it: its text would give the answer away
         self.assertIn("PEDIDO", student["texts"])
         img = Image.open(out)
         for x, y in student["letters"].values():   # a black disc with the letter
             self.assertGreater(dark(img, (x - 8, y - 8, x + 8, y + 8)), 20)
         key = fr.render(self.fig, Path(self.folder) / "clave.png", letters, key=True)
         self.assertIn("CLIENTE", key["texts"])
+        self.assertIn("realiza", key["texts"])
         self.assertEqual(sorted(key["letters"]), ["A", "B"])
 
     def test_a_part_is_found_by_its_text_and_an_unknown_or_repeated_text_is_explained(self):

@@ -607,8 +607,8 @@ def _crossings(a, b, rects):
 def render(fig, out, letters=(), key=False, max_width=6.5, max_height=8.0):
     """Draw the figure black on white in `out` (PNG at DPI), at most max_width × max_height printed inches.
     letters: [(letter, element index, "caja" | "flecha")]: «caja» empties the box and writes its letter inside;
-    «flecha» points at the part with an arrow from outside the figure, with the letter at its start, and the part keeps
-    its text. key=True is the teacher's answer sheet: every text, each letter beside its box or at its arrow.
+    «flecha» points at the part with an arrow from outside the figure, with the letter at its start, and the part is
+    printed empty too. key=True is the teacher's answer sheet: every text, each letter beside its box or at its arrow.
     Returns {path, width, height (inches), note (the font used when not Arial), texts (the texts drawn), letters
     ({letter: (x, y) px}), sizes ({index: printed pt}), heads (arrowheads drawn)}. Raises FigureError."""
     regular, bold, note = fonts()
@@ -629,7 +629,9 @@ def render(fig, out, letters=(), key=False, max_width=6.5, max_height=8.0):
         if e.paras:
             layouts[i] = _layout(d, e, s, k, at, regular, bold)
             sizes[i] = round(layouts[i][1], 2)
-    emptied = set() if key else {i for _, i, form in letters if form == "caja"}
+    # A part named by a letter is always printed empty for the student, also when an arrow points at it: its text
+    # would give the answer away (creator review, 2026-11-24).
+    emptied = set() if key else {i for _, i, _form in letters}
     heads = 0
     for i, e in enumerate(els):
         width = max(1, int(round(max(MIN_LINE_PT, e.line_w / 12700 * s) / 72 * DPI * SS)))
