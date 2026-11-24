@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"
@@ -458,16 +459,33 @@ class PicturesFromTheSource(unittest.TestCase):
         self.assertLess(image.getpixel((int(0.3 * w) + 10, int(0.4 * h))), 60)   # a marker the program drew
         self.assertEqual(image.getpixel((5, 5)), 255)                            # the deck's picture, white corner
 
-    def test_the_figure_to_label_of_a_practice_is_taken_without_the_practices_numbers(self):
-        spec = self.exam_with(self.part(archivo=self.practice, punto="1.1."))
-        self.assertEqual(ids(spec), set())
-        image = self.printed(spec)
-        w, h = image.size
-        self.assertLess(image.getpixel((int(0.3 * w) + 10, int(0.4 * h))), 60)
-        exam_docx.instrument_problems(spec)
+    def test_the_figure_to_label_of_a_practice_is_taken_as_printed_there_with_its_numbers_and_answers(self):
+        # creator, 2026-11-24: «lo que ya existe se sabe que existe y se usa tal cual, nada de copias ni trucos raros»
+        import io
+        from docx import Document
         from PIL import Image
-        with Image.open(spec["partes"][1]["_picture"]) as clean, Image.open(self.shown) as given:
-            self.assertEqual(list(clean.convert("RGB").getdata()), list(given.convert("RGB").getdata()))
+        part = self.part(archivo=self.practice, punto="1.1.")
+        del part["marcas"], part["respuestas"]
+        spec = self.exam_with(part)
+        spec["total"] = 3
+        self.assertEqual(ids(spec), set())
+        printed = Document(self.practice)
+        first = printed.inline_shapes[0]._inline.graphic.graphicData.pic.blipFill.blip.embed
+        as_printed = Image.open(io.BytesIO(printed.part.related_parts[first].blob)).convert("L")
+        self.assertEqual(list(self.printed(spec).getdata()), list(as_printed.getdata()))
+        self.assertEqual(exam_docx.identification_answers(spec["partes"][1]), ["Monitor", "Teclado"])
+        r, out = build(spec)
+        sheet = paragraphs(out)[paragraphs(out).index("Hoja de respuestas"):]
+        self.assertIn("1. Monitor", sheet)
+        self.assertIn("2. Teclado", sheet)
+        with zipfile.ZipFile(self.practice) as z:   # the practice keeps no hidden copy of the picture without numbers
+            media = [z.read(n) for n in z.namelist() if n.startswith("word/media/")]
+        self.assertNotIn(Path(self.shown).read_bytes(), media)
+
+    def test_a_practice_figure_brings_no_markers_nor_answers_of_its_own(self):
+        part = self.part(archivo=self.practice, punto="1.1.")
+        problems = self.problems(self.exam_with(part))
+        self.assertTrue(any("ya trae sus números y sus respuestas: quite «marcas» y «respuestas»" in w for w in problems))
 
     def test_exseen_way_out(self):
         bad = self.exam_with(self.part(archivo=self.deck, diapositiva=1, imagen=1))   # the decorative picture
@@ -512,6 +530,100 @@ class PicturesFromTheSource(unittest.TestCase):
             spec["partes"][1]["marcas"][1] = [0.75, 0.6]
             return spec
         WayOuts.assert_way_out(self, bad, fix, "exmarks", "queda fuera de la imagen")
+
+
+class FiguresMadeWithShapes(unittest.TestCase):
+    """creator, 2026-11-24: a figure made with shapes (an ER model, a UML diagram, a flowchart), made by the plugin or by
+    the teacher, used as it is in the deck, redrawn black on white; some boxes emptied with a letter, or arrows with a
+    letter, and the answers on lines below the figure («no en la figura, sino en lineas abajo»)."""
+
+    def setUp(self):
+        from test_figure_render import engine_deck, er_deck, flow_deck
+        self.folder = tempfile.mkdtemp()
+        self.er, self.flow = str(er_deck(self.folder)), str(flow_deck(self.folder))
+        self.engine = str(engine_deck(self.folder))
+
+    def part(self, deck=None, slide=1, letters=None, **extra):
+        return dict({"tipo": "identificacion", "instrumento": "Identificación", "ra": 1,
+                     "fuente": {"archivo": deck or self.er, "diapositiva": slide, "figura": True},
+                     "instruccion": "La figura es el modelo entidad-relación visto en clase. Escriba qué va en cada letra.",
+                     "letras": letters if letters is not None else [
+                         {"elemento": "CLIENTE", "forma": "caja"},
+                         {"elemento": "realiza", "forma": "flecha", "respuesta": "Relación"},
+                         {"elemento": "total"}]}, **extra)
+
+    def exam_with(self, part):
+        return exam(SELECCION, part, material_aprobado=[self.er, self.flow, self.engine])
+
+    def problems(self, spec, wid):
+        return [why for _, why, i in exam_docx.instrument_problems(spec) if i == wid]
+
+    def test_the_figure_prints_with_letters_and_answer_lines_and_the_answer_sheet_shows_it_whole(self):
+        from docx import Document
+        spec = self.exam_with(self.part())
+        self.assertEqual(spec["total"], 4)   # one point per letter, plus the multiple choice
+        r, out = build(spec)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = paragraphs(out)
+        sheet = texts.index("Hoja de respuestas")
+        for letter in "ABC":
+            self.assertTrue(any(t.startswith(f"{letter}: ____") for t in texts[:sheet]), letter)
+        self.assertIn("A: CLIENTE", texts[sheet:])
+        self.assertIn("B: Relación", texts[sheet:])
+        self.assertIn("C: total", texts[sheet:])
+        self.assertEqual(len(Document(str(out)).inline_shapes), 2)   # the student's figure and the teacher's
+
+    def test_a_figure_built_by_the_plugins_deck_engine(self):
+        spec = self.exam_with(self.part(self.engine, letters=[{"elemento": "Prototipo"}, {"elemento": "Validación"}]))
+        r, out = build(spec)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("B: Validación", paragraphs(out))
+
+    def test_a_missing_or_changed_figure_is_refused_never_invented(self):
+        from pptx import Presentation
+        from pptx.util import Inches
+        cases = [(self.part(slide=9), "no hay diapositiva 9"),
+                 (dict(self.part(), fuente={"archivo": self.er, "diapositiva": 1, "figura": 3}),
+                  "tiene 0 grupo(s) de formas y no hay grupo 3")]
+        for part, needle in cases:
+            self.assertTrue(any(needle in w for w in self.problems(self.exam_with(part), "exseen")), needle)
+        prs = Presentation(self.er)   # the teacher replaced the figure with a text
+        tree = prs.slides[0].shapes._spTree
+        for el in [e for e in tree if e.tag.endswith(("}sp", "}cxnSp"))]:
+            tree.remove(el)
+        prs.slides[0].shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1)).text_frame.text = "Texto"
+        prs.save(self.er)
+        problems = self.problems(self.exam_with(self.part()), "exseen")
+        self.assertTrue(any("la diapositiva 1 no tiene una figura hecha con formas" in w for w in problems), problems)
+
+    def test_exfigure_way_out(self):
+        bad = self.exam_with(self.part(self.flow, 2))   # a curved connector, a freeform and a cloud
+
+        def fix(spec):   # another figure of the approved deck that can be redrawn
+            spec["partes"][1]["fuente"] = {"archivo": self.er, "diapositiva": 1, "figura": True}
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "exfigure", "un conector curvo")
+        tight = self.exam_with(self.part(self.flow, 4, letters=[{"elemento": "Inicio"}]))
+        self.assertTrue(any("no entra completo en su caja" in w for w in self.problems(tight, "exfigure")))
+
+    def test_exletters_way_out(self):
+        bad = self.exam_with(self.part(letters=[{"elemento": "FACTURA"}, {"elemento": "PEDIDO"}]))
+
+        def fix(spec):   # a box the figure really has
+            spec["partes"][1]["letras"][0]["elemento"] = "CLIENTE"
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "exletters", "no hay una caja con el texto «FACTURA»")
+
+    def test_each_wrong_letter_gets_its_own_message(self):
+        cases = [([{"elemento": "realiza", "forma": "flecha"}], "es una flecha y le falta «respuesta»"),
+                 ([{"elemento": "PEDIDO"}, {"elemento": "pedido"}], "las letras A y B señalan la misma caja"),
+                 ([{"elemento": "PEDIDO", "forma": "círculo"}], "tiene «forma» «círculo»"),
+                 ([], "le faltan las letras")]
+        for letters, needle in cases:
+            problems = self.problems(self.exam_with(self.part(letters=letters)), "exletters")
+            self.assertTrue(any(needle in w for w in problems), (needle, problems))
+        marked = self.exam_with(self.part(marcas=[[0.3, 0.4]]))
+        self.assertTrue(any("no lleva «marcas»" in w for w in self.problems(marked, "exletters")))
 
 
 class ExistingPartsUnchanged(unittest.TestCase):

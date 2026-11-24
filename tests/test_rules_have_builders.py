@@ -622,17 +622,17 @@ def probe_exam():
     """Builds one exam with every part type and returns {key: problem or ""} (heading, question, answer, rubric)."""
     import exam_docx
     from test_exam_docx import BASE, EJECUCION, build, paragraphs
-    from test_exam_short_answer import CORR, THEMES, antologia, picture, practice_with
+    from test_exam_short_answer import CORR, THEMES, antologia, deck_with, picture
     tmp = tempfile.mkdtemp()
     shown = picture(tmp, "partes.png")
-    material = [str(antologia(tmp, THEMES)), str(practice_with(tmp, shown))]
+    material = [str(antologia(tmp, THEMES)), str(deck_with(tmp, shown))]
     parts = {
         "seleccion": {"tipo": "seleccion", "instrumento": "Selección de respuesta", "instruccion": "Marque la opción.",
                       "items": [{"ra": 1, "pregunta": "Q-seleccion ¿Qué es una red?",
                                  "opciones": ["A-seleccion", "Un dato", "Un cable"], "correcta": 0}]},
         "correspondencia": dict(CORR, instruccion="Q-correspondencia Relacione cada concepto con su descripción."),
         "identificacion": {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1,
-                           "fuente": {"archivo": material[1], "punto": "1.1."},
+                           "fuente": {"archivo": material[1], "diapositiva": 1, "imagen": 2},
                            "marcas": [[0.3, 0.4], [0.75, 0.6]],
                            "instruccion": "Q-identificacion Escriba el nombre de cada parte.",
                            "respuestas": ["A-identificacion", "Teclado"]},

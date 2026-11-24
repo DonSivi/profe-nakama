@@ -16,6 +16,7 @@ import math
 import re
 import sys
 import unicodedata
+from pathlib import Path
 from collections import Counter, defaultdict
 
 from docx import Document
@@ -94,6 +95,7 @@ ITEM_FIELDS = {"respuesta_corta": {"pregunta", "respuesta", "ra", "lineas", "com
 # One direct sentence, short enough to read at once: a longer statement is a situation or a case in disguise.
 MAX_WORDS = {"respuesta_corta": 30, "respuesta_restringida": 45}
 MARK_LOW, MARK_HIGH = 0.03, 0.97   # a marker this far from the edge stays inside the picture
+LETTER_LINE = 60   # underscores of the answer line of each letter of a figure
 MAX_POINTS = 5   # every block-2 item of exam.md stays within 1 to 5 points (short answer 1–5, a case 2–5)
 # «en caso de» / «en todo caso» are not a case.
 CASE_WORDS = re.compile(r"(?<![a-z])(?<!en )(?<!todo )(casos?|rubricas?|escalas? de desempeno)(?![a-z])")
@@ -299,28 +301,91 @@ def _deck_pictures(slide):
     return out
 
 
-def source_picture(spec, part):
-    """The path of the picture without numbers that the part's «fuente» names, taken by the program from the approved
-    deck (a slide's picture marked as content by nami) or from an approved practice (its figure to label): an exam
-    never brings a picture of its own (creator, 2026-11-24: «no se la debe sacar de los huevos»). Raises SourceError."""
+def source_kind(part):
+    """«figura» (a figure made with shapes in a slide), «imagen» (a deck picture) or «punto» (a practice's figure), from
+    what the part's «fuente» names; None when it names none of them."""
+    src = part.get("fuente") if isinstance(part.get("fuente"), dict) else {}
+    return next((k for k in ("figura", "imagen", "punto") if k in src), None)
+
+
+def practice_figure(path, item):
+    """(picture bytes, answers) of the figure to label of a practice's point `item`, read from the practice as it is:
+    the picture exactly as the students had it, with its numbers, and the names of its answer key (creator,
+    2026-11-24: «lo que ya existe se sabe que existe y se usa tal cual, nada de copias ni trucos raros que se
+    borran»). Raises SourceError."""
+    import word_figures_practice
+    from docx.table import Table
+    doc = Document(str(path))
+    found = {}
+    for pr in doc.element.body.iter(qn("wp:docPr")):
+        fields = (pr.get("name") or "").split("|")
+        if pr.get("title") == word_figures_practice.FIGURE_MARK and len(fields) >= 2:
+            found.setdefault(fields[1].rstrip("."), []).append(pr)
+    marks = found.get(str(item).strip().rstrip("."))
+    if not marks:
+        listed = ", ".join(sorted(found)) or "ninguno"
+        # way-out: exseen
+        raise SourceError(f"el punto {item} de «{Path(path).name}» no tiene una figura para rotular (puntos con figura "
+                          f"para rotular: {listed}); use uno de esos o la presentación")
+
+    def blob(pr):
+        blip = pr.getparent().find(".//" + qn("a:blip"))
+        rid = blip.get(qn("r:embed")) if blip is not None else None
+        return doc.part.related_parts[rid].blob if rid in doc.part.related_parts else None
+    picture = blob(marks[0])
+    answers = []
+    if len(marks) > 1:   # the answer key: the same figure, then its table with the names
+        node = next(a for a in marks[-1].iterancestors() if a.getparent() is doc.element.body)
+        table = next((t for t in node.itersiblings() if t.tag == qn("w:tbl")), None)
+        if table is not None:
+            answers = [row.cells[-1].text.strip() for row in Table(table, doc._body).rows[1:]]
+    if picture is None or not answers or not all(answers):
+        # way-out: exseen
+        raise SourceError(f"la figura del punto {item} de «{Path(path).name}» ya no está completa (su imagen o sus "
+                          "respuestas en «Respuestas correctas»): elija otra figura o quite la parte y pase sus puntos "
+                          "a otra")
+    return picture, answers
+
+
+def page_area():
+    """(width, height) in inches of the exam page's text area."""
+    sec = base_document().sections[0]
+    return ((sec.page_width - sec.left_margin - sec.right_margin) / 914400,
+            (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400)
+
+
+def figure_room(answers):
+    """Inches of the page the figure shares with the part heading, its instructions and its answer table or lines."""
+    return (4 * 0.21 + 2 * TABLE_AIR / 72) + 0.3 + 0.35 * answers + 0.3
+
+
+def resolve_source(spec, part):
+    """Take the part's picture from where its «fuente» says, as it is there today: a deck picture nami marked as content,
+    a practice's figure to label (with its numbers and answers), or a figure made with shapes in a slide, redrawn by
+    figure_render. An exam never brings a picture of its own (creator, 2026-11-24: «no se la debe sacar de los
+    huevos»). Sets part["_picture"] (and for a figure, part["_key"], part["_width"], part["_letters"]); for a practice
+    and a figure, part["_answers"]. Returns [(problem, way-out id)]."""
     import tempfile
-    from pathlib import Path
     src = part.get("fuente")
     if not isinstance(src, dict) or not isinstance(src.get("archivo"), str) or not src["archivo"].strip():
         # way-out: exseen
-        raise SourceError("no dice de dónde sale su imagen: «fuente» es {\"archivo\": la presentación aprobada, "
-                          "\"diapositiva\": N, \"imagen\": N} o {\"archivo\": la práctica aprobada, \"punto\": \"N.N.\"}")
+        return [("no dice de dónde sale su imagen: «fuente» es {\"archivo\": la presentación aprobada, \"diapositiva\": "
+                 "N, \"imagen\": N} o {\"archivo\": la presentación, \"diapositiva\": N, \"figura\": true} o "
+                 "{\"archivo\": la práctica aprobada, \"punto\": \"N.N.\"}", "exseen")]
     path = Path(src["archivo"])
     approved = {Path(f).resolve() for f in material_files(spec)}
     if path.resolve() not in approved:
         # way-out: exseen
-        raise SourceError(f"«{path.name}» no está en «material_aprobado»: la imagen sale solo de la presentación o de "
-                          "una práctica aprobadas de este trabajo; agregue ese archivo a «material_aprobado» o use uno "
-                          "que ya esté")
+        return [(f"«{path.name}» no está en «material_aprobado»: la imagen sale solo de la presentación o de una "
+                 "práctica aprobadas de este trabajo; agregue ese archivo a «material_aprobado» o use uno que ya esté",
+                 "exseen")]
     if not path.is_file():
         # way-out: exseen
-        raise SourceError(f"no se encuentra «{path}»: dé la ruta del archivo aprobado")
-    out = Path(tempfile.mkdtemp()) / "imagen_fuente"
+        return [(f"no se encuentra «{path}»: dé la ruta del archivo aprobado", "exseen")]
+    out = Path(tempfile.mkdtemp())
+    kind = source_kind(part)
+    if path.suffix.lower() == ".pptx" and kind == "figura":
+        return figure_source(part, path, src, out)
     if path.suffix.lower() == ".pptx":
         from pptx import Presentation
         import pptx_engine
@@ -328,45 +393,132 @@ def source_picture(spec, part):
         n, k = src.get("diapositiva"), src.get("imagen")
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in (n, k)):
             # way-out: exseen
-            raise SourceError("«fuente» de una presentación lleva «diapositiva» y «imagen»: dos números enteros (la "
-                              "imagen se cuenta en el orden de la diapositiva, desde 1)")
+            return [("«fuente» de una presentación lleva «diapositiva» y, o bien «imagen» (dos números enteros; la "
+                     "imagen se cuenta en el orden de la diapositiva, desde 1), o bien «figura» (una figura hecha con "
+                     "formas)", "exseen")]
         if not 1 <= n <= len(slides):
             # way-out: exseen
-            raise SourceError(f"la presentación tiene {len(slides)} diapositivas y no hay diapositiva {n}")
+            return [(f"la presentación tiene {len(slides)} diapositivas y no hay diapositiva {n}", "exseen")]
         pictures = _deck_pictures(slides[n - 1])
         if not 1 <= k <= len(pictures):
             # way-out: exseen
-            raise SourceError(f"la diapositiva {n} tiene {len(pictures)} imagen(es) y no hay imagen {k}")
+            return [(f"la diapositiva {n} tiene {len(pictures)} imagen(es) y no hay imagen {k}", "exseen")]
         pic = pictures[k - 1]
         if pic._element.nvPicPr.cNvPr.get("title") != pptx_engine.CONTENT_MARK:
             # way-out: exseen
-            raise SourceError(f"la imagen {k} de la diapositiva {n} es decorativa: el examen usa solo una imagen que "
-                              "enseña el tema, marcada como contenido en la presentación; elija una de esas, tome la "
-                              "figura de una práctica, o quite la parte y pase sus puntos a otra")
-        out.write_bytes(pic.image.blob)
-        return out
+            return [(f"la imagen {k} de la diapositiva {n} es decorativa: el examen usa solo una imagen que enseña el "
+                     "tema, marcada como contenido en la presentación; elija una de esas, tome la figura de una "
+                     "práctica, o quite la parte y pase sus puntos a otra", "exseen")]
+        part["_picture"] = str(out / "imagen_fuente")
+        Path(part["_picture"]).write_bytes(pic.image.blob)
+        return [(why, "exmarks") for why in marker_problems(part)]
     if path.suffix.lower() == ".docx" and _docx_kind(path) == "practica":
-        import word_figures_practice
         item = src.get("punto")
         if not isinstance(item, str) or not item.strip():
             # way-out: exseen
-            raise SourceError("«fuente» de una práctica lleva «punto»: el número del punto con la figura para rotular")
-        doc = Document(str(path))
-        found = {}
-        for pr in doc.element.body.iter(qn("wp:docPr")):
-            fields = (pr.get("name") or "").split("|")
-            if pr.get("title") == word_figures_practice.FIGURE_MARK and len(fields) == 3:
-                found[fields[1].rstrip(".")] = fields[2]
-        rid = found.get(item.strip().rstrip("."))
-        if rid is None or rid not in doc.part.related_parts:
-            listed = ", ".join(sorted(found)) or "ninguno"
-            # way-out: exseen
-            raise SourceError(f"el punto {item} de «{path.name}» no tiene una figura para rotular (puntos con figura "
-                              f"para rotular: {listed}); use uno de esos o la presentación")
-        out.write_bytes(doc.part.related_parts[rid].blob)
-        return out
+            return [("«fuente» de una práctica lleva «punto»: el número del punto con la figura para rotular", "exseen")]
+        try:
+            picture, answers = practice_figure(path, item)
+        except SourceError as exc:
+            return [(str(exc), "exseen")]
+        given = [k for k in ("marcas", "respuestas") if k in part]
+        if given:
+            # way-out: exmarks
+            return [("la figura de la práctica ya trae sus números y sus respuestas: quite "
+                     + " y ".join(f"«{k}»" for k in given) + " de la parte", "exmarks")]
+        part["_picture"] = str(out / "figura_practica")
+        Path(part["_picture"]).write_bytes(picture)
+        part["_answers"] = answers
+        return []
     # way-out: exseen
-    raise SourceError(f"«{path.name}» no es la presentación ni una práctica: la imagen sale solo de una de ellas")
+    return [(f"«{path.name}» no es la presentación ni una práctica: la imagen sale solo de una de ellas", "exseen")]
+
+
+def figure_source(part, path, src, out):
+    """A figure made with shapes in a slide (creator, 2026-11-24: «puede ser una figura también, creada con formas, o un
+    modelo entidad relacion, o UML… Eso puede ser que lo cree el plugin pero tambien puede haber sido creado por el
+    usuario»), redrawn black on white; its parts are named by letters (A, B, C…): a box emptied with its letter inside,
+    or an arrow with a letter pointing at a part that keeps its text (creator: «no en la figura, sino en lineas abajo o
+    con letras que hagan mención a cada caja, o con flechas que apunten a algo»)."""
+    import figure_render
+    n, group = src.get("diapositiva"), src.get("figura")
+    if not isinstance(n, int) or isinstance(n, bool) or not (group is True or (isinstance(group, int)
+                                                                               and not isinstance(group, bool))):
+        # way-out: exseen
+        return [("«fuente» de una figura lleva «diapositiva» (un número entero) y «figura»: true (la figura de la "
+                 "diapositiva) o el número del grupo de formas, desde 1", "exseen")]
+    if "imagen" in src:
+        # way-out: exseen
+        return [("«fuente» dice «imagen» y «figura» a la vez: deje «imagen» para una imagen de la diapositiva o "
+                 "«figura» para una figura hecha con formas", "exseen")]
+    try:
+        fig = figure_render.figure(path, n, None if group is True else group)
+    except figure_render.MissingFigure as exc:
+        # way-out: exseen
+        return [(str(exc), "exseen")]
+    except figure_render.FigureError as exc:
+        # way-out: exfigure
+        return [(str(exc), "exfigure")]
+    letters, bad = [], []
+    given = [k for k in ("marcas", "respuestas") if k in part]
+    if given:
+        bad.append("una figura hecha con formas no lleva " + " ni ".join(f"«{k}»" for k in given)
+                   + ": cada letra dice su parte y su respuesta en «letras»")
+    entries = part.get("letras")
+    if not isinstance(entries, list) or not entries:
+        bad.append("le faltan las letras: «letras» [{\"elemento\": el texto de una caja de la figura, \"forma\": "
+                   "\"caja\" (la caja queda vacía con su letra) o \"flecha\" (una flecha con su letra señala la caja, "
+                   "que conserva su texto), \"respuesta\": lo que escribe el estudiante (en una caja, su texto si "
+                   "no se da)}…]")
+        entries = []
+    answers, used = [], {}
+    for k, entry in enumerate(entries):
+        letter = chr(ord("A") + k)
+        if not isinstance(entry, dict) or not isinstance(entry.get("elemento"), str) or not entry["elemento"].strip():
+            bad.append(f"la letra {letter} no dice qué parte señala: «elemento» es el texto de una caja de la figura")
+            continue
+        form = entry.get("forma", "caja")
+        if form not in ("caja", "flecha"):
+            bad.append(f"la letra {letter} tiene «forma» «{form}»: es «caja» o «flecha»")
+            continue
+        try:
+            index = fig.find(entry["elemento"], entry.get("vez"))
+        except figure_render.FigureError as exc:
+            bad.append(f"la letra {letter}: {exc}")
+            continue
+        if index in used:
+            bad.append(f"las letras {used[index]} y {letter} señalan la misma caja («{entry['elemento']}»): cada "
+                       "letra señala una parte distinta")
+            continue
+        used[index] = letter
+        answer = entry.get("respuesta", fig.elements[index].text if form == "caja" else None)
+        if not answer or not (isinstance(answer, str) or (isinstance(answer, list) and all(
+                isinstance(a, str) and a.strip() for a in answer))):
+            bad.append(f"la letra {letter} es una flecha y le falta «respuesta»: lo que el estudiante escribe de la "
+                       "parte que señala")
+            continue
+        letters.append((letter, index, form))
+        answers.append(answer.replace("\n", " ") if isinstance(answer, str) else answer)
+    if bad:
+        # way-out: exletters
+        return [(why, "exletters") for why in bad]
+    width, height = page_area()
+    room = height - figure_room(len(letters))
+    try:
+        student = figure_render.render(fig, out / "figura.png", letters, max_width=width, max_height=room)
+        key = figure_render.render(fig, out / "figura_respuestas.png", letters, key=True, max_width=width,
+                                   max_height=room)
+    except figure_render.LetterError as exc:
+        # way-out: exletters
+        return [(str(exc), "exletters")]
+    except figure_render.FigureError as exc:
+        # way-out: exfigure
+        return [(str(exc), "exfigure")]
+    if student["note"]:
+        print(f"Aviso: {student['note']}.")
+    part.update(_picture=student["path"], _key=key["path"], _width=student["width"], _key_width=key["width"],
+                _letters=[x[0] for x in letters], _answers=answers)
+    return []
 
 
 STOPWORDS = {"de", "del", "la", "el", "los", "las", "y", "o", "en", "un", "una", "a", "por", "para", "con", "al", "se"}
@@ -414,9 +566,28 @@ def antologia_sections(spec):
 
 
 def marked_picture(part):
-    """The identification picture with the program's numbered markers at «marcas» (the practice's drawing)."""
+    """The identification picture as the student sees it: a deck picture with the program's numbered markers at
+    «marcas» (the practice's drawing); a practice's figure exactly as printed there, with its numbers; a figure made
+    with shapes, redrawn with its letters."""
     import word_figures_practice
+    if source_kind(part) in ("punto", "figura"):
+        return part["_picture"]
     return word_figures_practice.marked_picture({"imagen": part["_picture"], "partes": [tuple(m) for m in part["marcas"]]})
+
+
+def identification_answers(part):
+    """The answers of an identification part: the spec's «respuestas» for a deck picture, one per letter for a figure
+    made with shapes, and the practice's own answers for a practice's figure (read from the practice)."""
+    if "_answers" in part:
+        return part["_answers"]
+    if source_kind(part) not in ("punto", "figura"):
+        return part.get("respuestas") or []
+    if source_kind(part) == "figura":
+        return part.get("letras") if isinstance(part.get("letras"), list) else []
+    try:
+        return practice_figure(part["fuente"]["archivo"], part["fuente"]["punto"])[1]
+    except Exception:   # a source that cannot be read: the build reports it (exseen)
+        return []
 
 
 def instrument_problems(spec):
@@ -473,11 +644,7 @@ def instrument_problems(spec):
         if "imagen" in part:
             out.append((where, "trae «imagen»: el examen no trae imágenes propias; diga en «fuente» de qué diapositiva "
                                "o de qué práctica aprobada sale y el programa la toma de ahí", "exseen"))
-        try:
-            part["_picture"] = str(source_picture(spec, part))
-        except SourceError as exc:
-            out.append((where, str(exc), "exseen"))
-        out += [(where, why, "exmarks") for why in marker_problems(part)]
+        out += [(where, why, wid) for why, wid in resolve_source(spec, part)]
     return out
 
 
@@ -498,7 +665,6 @@ def marker_problems(part):
         elif not all(MARK_LOW <= v <= MARK_HIGH for v in m):
             out.append(f"la marca {k} ({m[0]}, {m[1]}) queda fuera de la imagen: x e y van de 0,03 a 0,97 desde la "
                        "esquina de arriba a la izquierda, para que el número quede dentro de la imagen")
-    return out
     return out
 
 
@@ -547,7 +713,7 @@ def part_points(part):
     if t == "correspondencia":
         return len(part["filas"])
     if t == "identificacion":
-        return len(part["respuestas"])
+        return len(identification_answers(part))
     if t == "ejecucion":
         return 3 * len(part["rubrica"])   # 3/2/0 per rubric row
     return sum(i["puntos"] for i in part["items"])
@@ -619,11 +785,13 @@ def figure_width(doc, part):
     sec = doc.sections[0]
     text_width = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
     text_height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400
+    if "_width" in part:   # a figure made with shapes: drawn for its printed size, its texts legible at it
+        return part["_width"]
     with Image.open(part["_picture"]) as im:
         ratio = im.height / im.width
     # What shares the page with it: the part heading and its instructions (about 4 lines), the air around the
     # figure and the answer table (a heading row and one 0.35 in row per answer).
-    others = (4 * 0.21 + 2 * TABLE_AIR / 72) + 0.3 + 0.35 * len(part["respuestas"]) + 0.3
+    others = figure_room(len(identification_answers(part)))
     fits = (text_height - others) / ratio
     return max(part.get("ancho", text_width), min(text_width, fits))
 
@@ -637,7 +805,7 @@ def build(spec, out, narrower=0.0):
                  + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
     bad = written_answer_problems(spec) + instrument_problems(spec)
     if bad:
-        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks
+        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters
         sys.exit("El examen no cumple las reglas de sus partes:\n"
                  + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
@@ -728,16 +896,24 @@ def build(spec, out, narrower=0.0):
                 sys.exit(str(exc))
         elif t == "identificacion":
             picture = keep(para(doc, align=C, after=0))
-            width = max(part.get("ancho", 0), figure_width(doc, part) - narrower)
+            width = part["_width"] if "_width" in part else max(part.get("ancho", 0), figure_width(doc, part) - narrower)
             picture.add_run().add_picture(str(marked_picture(part)), width=Inches(width))
             if part.get("lista"):   # only at easy difficulty (exam.md)
                 keep(para(doc, part["pregunta_lista"], before=6, after=6))
                 word_box(doc, part["lista"])
             else:
                 keep(para(doc, after=TABLE_AIR))
-            answer_table(doc, {"encabezados": ["N.°", "Nombre del elemento"],
-                               "filas": [[str(i), ""] for i in range(1, len(part["respuestas"]) + 1)],
-                               "anchos": [0.8, 6.1], "alto_fila": 0.35})
+            if "_letters" in part:
+                # One line per letter, below the figure: the student writes there, never on the figure (creator,
+                # 2026-11-24: «no en la figura, sino en lineas abajo»).
+                for k, letter in enumerate(part["_letters"]):
+                    p = para(doc, f"{letter}: " + "_" * LETTER_LINE, align=L, after=8)
+                    if k < len(part["_letters"]) - 1:
+                        keep(p)
+            else:
+                answer_table(doc, {"encabezados": ["N.°", "Nombre del elemento"],
+                                   "filas": [[str(i), ""] for i in range(1, len(identification_answers(part)) + 1)],
+                                   "anchos": [0.8, 6.1], "alto_fila": 0.35})
         elif t == "ejercicios":
             for k, it in enumerate(part["items"], 1):
                 keep(para(doc, f"**Ejercicio {k}.** ({it['puntos']} pts) {it['enunciado']}", before=8, after=2))
@@ -825,8 +1001,17 @@ def build(spec, out, narrower=0.0):
                 para(doc, f"**{q}.** {it['opciones'][it['correcta']]}", after=2)
         elif t == "correspondencia":
             para(doc, part["respuesta"], after=2)
+        elif t == "identificacion" and "_letters" in part:
+            # The whole figure with its texts and its letters, then what each letter is.
+            keep(para(doc, align=C, after=6)).add_run().add_picture(part["_key"], width=Inches(part["_key_width"]))
+            for letter, answer in zip(part["_letters"], identification_answers(part)):
+                text, subs = (answer[0], answer[1:]) if isinstance(answer, list) else (answer, [])
+                para(doc, f"**{letter}:** {text}", align=L, after=2)
+                for alt in subs:
+                    p = para(doc, f"– {alt}", align=L, after=2)
+                    p.paragraph_format.left_indent = Inches(0.6)
         elif t == "identificacion":
-            answer_list(doc, part["respuestas"], indent=0)
+            answer_list(doc, identification_answers(part), indent=0)
         elif t == "ejercicios":
             for k, it in enumerate(part["items"], 1):
                 exam_answer(doc, f"**Ejercicio {k}.**", it["respuesta"])

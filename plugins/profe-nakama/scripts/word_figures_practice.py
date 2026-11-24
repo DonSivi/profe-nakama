@@ -757,17 +757,18 @@ FIGURE_MARK = "Figura para rotular"   # docPr title of a figure to label; an exa
 
 def label_diagram(doc, fig, solved, para, answer_table):
     """The picture with the program's numbered markers, as wide as fits (never taller than a third of the page), then
-    the table to write the names. The student's picture carries FIGURE_MARK and keeps the picture without numbers in
-    the document, so an exam can take that same figure and draw its own numbers (creator, 2026-11-24)."""
+    the table to write the names. Both pictures, the student's and the answer key's, carry FIGURE_MARK with the
+    point's number, so an exam takes that figure as it is printed, with its numbers, and its answers from the key
+    table that follows the key's picture (creator, 2026-11-24: «lo que ya existe se sabe que existe y se usa tal cual,
+    nada de copias ni trucos raros que se borran»)."""
     width = min(TEXT_W, 3.0 * SCALE_NOW / fig["ratio"])
     p = para(doc, align=WD_ALIGN_PARAGRAPH.CENTER, after=0)
     p.paragraph_format.keep_with_next = True
     shape = p.add_run().add_picture(str(marked_picture(fig)), width=Inches(width))
-    if not solved and fig.get("id"):
-        clean, _ = doc.part.get_or_add_image(str(fig["imagen"]))
+    if fig.get("id"):
         pr = shape._inline.docPr
         pr.set("title", FIGURE_MARK)
-        pr.set("name", f"{FIGURE_MARK}|{fig['id']}|{clean}")
+        pr.set("name", f"{FIGURE_MARK}|{fig['id']}")
     gap = para(doc, after=0)   # exactly 12 pt between the picture and the table (luffy components.md «Air»)
     gap.paragraph_format.keep_with_next = True
     gap.paragraph_format.line_spacing = Pt(12)
