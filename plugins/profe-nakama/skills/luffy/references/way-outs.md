@@ -107,6 +107,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | cells | sorting table with fewer cells than entries | practice | content | Add rows so every listed item has its cell (as many rows as the largest column needs), or split the list into two items. | `test_cells_way_out` |
 | lone | exercise alone on the last page | practice | content | Remove it, with its answer and its rubric row (and its part when it is its only exercise). | `test_lone_way_out` |
 | rowsfit | table does not fit where it starts | practice | content | Cut it to the rows the build says fit, adjusting answer and rubric; a set that only works complete is asked another way. | `test_rowsfit_way_out` |
+| crosswordfit | crossword built but does not fit where it starts | practice | content | Keep the crossword's first words, as many as the build says fit, in that order, adjusting answer and rubric; a set that only works complete is asked another way. | `test_crosswordfit_way_out` |
 | nofit | practice does not fit without gaps | practice | content | Cut loose rows or items; if that is not enough, or they are a set, ask another way that fits. | `test_nofit_way_out` |
 | pintro | project part without its introduction | project | content | Give the part its `"intro"`. | `test_pintro_way_out` |
 | pgroups | project distribution, sums, group outside it, same topic | project | input | Ask the teacher both numbers; one topic per group. | `test_the_first_group_of_a_coherent_distribution_passes` |
@@ -153,6 +154,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | einvf | inverted design without «background» | deck | content | Give `inverted` at least `background` and the text colours. | `test_an_inverted_slide_takes_the_inverted_background_and_text_colours` |
 | ebg | unknown background | deck | content | Use one of the engine's backgrounds (engine.md). | `test_background_uses_the_design` |
 | ecycle | cycle boxes too close | deck | content | Spread the boxes so the arrows fit between them. | `test_engine_cycle_arrows_pass_and_sit_behind_the_boxes` |
+| etimeline | timeline events missing, too many or too long for the slide | deck | content | Give at least 2 events with `fecha` and `etiqueta`; use as many events as the message says fit, shorten the labels, or place it higher. | `test_etimeline_way_out` |
 | ehl | highlight outside the palette | deck | content | Use a palette colour. | `test_a_highlight_from_the_palette_passes` |
 | emark | marker without text to align | deck | content | Give `align_marker` the text box the marker belongs to. | `test_a_marker_sits_on_the_first_line_capitals` |
 | einv | inverted slide without «inverted» in the design | deck | content | Declare `inverted` in the design (`use_design(inverted=…)`). | `test_an_inverted_slide_takes_the_inverted_background_and_text_colours` |

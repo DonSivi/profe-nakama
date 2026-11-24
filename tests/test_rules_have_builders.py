@@ -715,15 +715,15 @@ def probe_others():
     from test_pptx_engine import FONTS
     m.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial", body_bold_font="Arial",
                  ink="101820", soft_ink="2A2F3A", accent="0A84FF", background="F4F6FA")
-    prs = Presentation()
-    shapes = prs.slides.add_slide(prs.slide_layouts[6]).shapes
-    m.arrow(shapes, 80, 360, 1200, 360, head=False, name="~Riel")   # a timeline: the rail, its stops and labels
-    for k, year in enumerate(("1969", "1991", "2007")):
-        m.box(shapes, 200 + 400 * k, 348, 24, 24, "ellipse", fill="0A84FF", name=f"Hito {year}")
-        m.text(shapes, 140 + 400 * k, 390, 160, [m.body(year)], name=f"Año {year}")
+    deck = m.Deck()   # the engine's own timeline component, saved and read back
+    m.timeline(deck.new_slide().shapes, [{"fecha": y, "etiqueta": f"Hito del año {y}"} for y in ("1969", "1991", "2007")])
+    deck.prs.save(str(tmp / "t.pptx"))
+    shapes = list(Presentation(str(tmp / "t.pptx")).slides[0].shapes)
     names = [s.name for s in shapes]
-    out[("presentacion", "linea_tiempo")] = "" if "~Riel" in names and sum(n.startswith("Hito") for n in names) == 3 \
-        and sum(n.startswith("Año") for n in names) == 3 else "sin línea de tiempo"
+    dates = [s.text_frame.text for s in shapes if s.name.startswith("Fecha")]
+    out[("presentacion", "linea_tiempo")] = "" if sum(n.startswith("~Riel") for n in names) == 3 \
+        and sum(n.startswith("Hito") for n in names) == 3 and dates == ["1969", "1991", "2007"] \
+        and sum(n.startswith("Evento") for n in names) == 3 else "sin línea de tiempo"
     return out
 
 

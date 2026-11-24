@@ -1027,6 +1027,35 @@ def build_fitted(spec, out, last_attempt=False):
         sys.exit(f"El punto {lone.rstrip('.')} queda solo en la última hoja de la práctica. Sin avisar al docente: "
                  "suprímalo, con su respuesta y su fila de la rúbrica; si es el único punto de su parte, suprima la "
                  "parte. Nunca lo rellene.")
+    # A crossword that is built but does not fit where it starts (its grid and clues are never split): brook is told
+    # the exact number of words that fit, measured by building it with its first k words, so the next try passes.
+    # The word search needs no such count: its grid is always the same size. Nothing is saved.
+    import word_puzzles
+    for part in spec["partes"]:
+        for item in part["items"]:
+            if puzzle_kind(item) != "crucigrama":
+                continue
+            n = len(item["crucigrama"])
+            for k in range(n - 1, 1, -1):
+                trial = json.loads(json.dumps(spec))
+                cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
+                cut["crucigrama"] = cut["crucigrama"][:k]
+                try:
+                    grid = word_puzzles.crossword(cut["crucigrama"])
+                except word_puzzles.PuzzleError:
+                    continue   # those k words do not cross: fewer words may
+                random.setstate(shuffle)
+                build(trial, out, 1.0)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    _, problems = check(out, "practica")
+                if not problems:
+                    Path(out).unlink()
+                    # way-out: crosswordfit
+                    sys.exit(f"El crucigrama del punto {item['id'].rstrip('.')} no entra donde empieza: entran sus "
+                             f"primeras {k} de sus {n} palabras (una cuadrícula de {grid.rows} × {grid.cols} "
+                             f"casillas con sus pistas). Sin avisar al docente: déjelo con esas {k} palabras, en ese "
+                             "orden, y ajuste su respuesta y su rúbrica; si sus palabras son un conjunto que solo "
+                             "funciona completo, pregunte de otra forma que entre con todo su contenido.")
     # A table that does not fit whole: brook cuts it to the rows that fit, unless they are a set that only works
     # complete (creator, 2026-11-02: «siempre sea recortar la primera opción (con excepciones como la de SCAMPER …)»).
     # Nothing is saved.

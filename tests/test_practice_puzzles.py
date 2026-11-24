@@ -210,6 +210,30 @@ class WayOuts(unittest.TestCase):
             return spec
         self.assert_way_out(bad, fix, "no se pueden cruzar")
 
+    @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+    def test_crosswordfit_way_out(self):
+        # Twelve words with long clues: the crossword is built (15 × 15) but does not fit where it starts. The refusal
+        # gives the exact number of words that fit, not the general page message.
+        words = ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente", "Competencia", "Publicidad",
+                 "Consumidor", "Marca", "Empresa", "Ventas"]
+        clue = "Definición del tema estudiado, con una explicación algo más larga de lo normal para ocupar espacio."
+        bad = spec_with({"crucigrama": [{"palabra": w, "pista": f"{clue} ({k})"} for k, w in enumerate(words, 1)]},
+                        [SECOND])
+        wp.crossword(bad["partes"][0]["items"][0]["crucigrama"])   # it is built: the refusal is the page's
+        r, out = run(bad)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("El crucigrama del punto 1.1 no entra", r.stderr)
+        self.assertNotIn("no entra sin huecos con ningún espacio", r.stderr)
+        self.assertFalse(out.exists())
+        k = int(__import__("re").search(r"entran sus primeras (\d+) de sus 12 palabras", r.stderr).group(1))
+
+        def fix(spec):   # cut to the words the message says fit
+            item = spec["partes"][0]["items"][0]
+            item["crucigrama"] = item["crucigrama"][:k]
+            return spec
+        r, _ = run(fix(copy.deepcopy(bad)))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_the_clue_never_holds_its_answer_and_sizes_say_the_limit(self):
         with self.assertRaises(wp.PuzzleError) as e:
             wp.crossword([{"palabra": "Mercado", "pista": "El MERCADO es donde se compra."},
