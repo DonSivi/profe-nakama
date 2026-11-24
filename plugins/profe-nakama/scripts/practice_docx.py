@@ -763,9 +763,15 @@ def student_block(doc, unit, total):
 # reglas»): the air between blocks and between answer lines is scaled until the page check passes, so a gap is
 # never handed back to brook to fix by changing the content. 1.0 is the normal layout.
 AIRS = (1.0, 0.9, 1.1, 0.85, 1.15, 0.8, 1.2, 0.75, 1.25, 0.7, 1.3)
+CROSSWORD_LAYOUTS = 3   # grid layouts tried for a crossword that does not fit where it starts
+CROSSWORD_AIRS = 5      # the first airs tried with each of them
 
 
-def build(spec, out, air=1.0, last_attempt=False):
+def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
+    """`puzzle_layout`: {item id: (new page, crossword layout)} for a crossword that does not fit where it starts: it
+    starts on the next page (a hard break before its part heading, or before the item), with another grid layout."""
+    puzzle_layout = puzzle_layout or {}
+
     def a(points, floor=0):
         return max(floor, round(points * air, 1))
     for key in ("colegio", "docente"):
@@ -783,7 +789,7 @@ def build(spec, out, air=1.0, last_attempt=False):
                  "para resolver: deje el juego o la figura en ese punto y pase la otra a un punto nuevo.")
     import word_puzzles
     try:
-        puzzles = word_puzzles.prepare(spec)
+        puzzles = word_puzzles.prepare(spec, {k: v[1] for k, v in puzzle_layout.items()})
     except word_puzzles.PuzzleError as exc:
         # way-out: puzzle
         sys.exit(f"Juego que no se puede armar: {exc}.")
@@ -826,6 +832,9 @@ def build(spec, out, air=1.0, last_attempt=False):
     lines_before = False   # the previous item ended with answer lines: the next block leaves air after them
     table_before = False   # the previous item ended with a table: the next part heading leaves the same air
     for part in spec["partes"]:
+        if part["items"] and puzzle_layout.get(part["items"][0]["id"], (False,))[0]:
+            page_break(doc)
+            lines_before = table_before = False
         # After answer lines or a table, a part heading gets the same air (Beta 2026-11-02: «no veo el suficiente aire
         # entre la tabla y el titulo de "Parte 3"»).
         keep(para(doc, part["titulo"], bold=True, size=14, before=a(LINES_AIR, 12) if lines_before or table_before
@@ -848,6 +857,9 @@ def build(spec, out, air=1.0, last_attempt=False):
             # 2026-11-02: «Si hay instrucciones generales, no deberían ir como parte de un ítem en particular»).
             keep(para(doc, part["consigna"], before=a(2), after=0))
         for item in part["items"]:
+            if item is not part["items"][0] and puzzle_layout.get(item["id"], (False,))[0]:
+                page_break(doc)
+                lines_before = False
             entries = item.get("lista", [])
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
             words = item.get("palabras", [])
@@ -1027,35 +1039,49 @@ def build_fitted(spec, out, last_attempt=False):
         sys.exit(f"El punto {lone.rstrip('.')} queda solo en la última hoja de la práctica. Sin avisar al docente: "
                  "suprímalo, con su respuesta y su fila de la rúbrica; si es el único punto de su parte, suprima la "
                  "parte. Nunca lo rellene.")
-    # A crossword that is built but does not fit where it starts (its grid and clues are never split): brook is told
-    # the exact number of words that fit, measured by building it with its first k words, so the next try passes.
-    # The word search needs no such count: its grid is always the same size. Nothing is saved.
+    # A crossword that is built but does not fit where it starts (its grid and clues are never split): first it starts
+    # on the next page, then other grid layouts are tried, here and on the next page; only as a last resort brook is
+    # told the exact number of words that fit, never under word_puzzles.MIN_WORDS (creator, 2026-11-24: «entre 5 y 10
+    # todo es aceptable, pero ni menos ni más»). The word search needs none of this: its grid is always the same size.
     import word_puzzles
-    for part in spec["partes"]:
-        for item in part["items"]:
-            if puzzle_kind(item) != "crucigrama":
-                continue
-            n = len(item["crucigrama"])
-            for k in range(n - 1, 1, -1):
-                trial = json.loads(json.dumps(spec))
-                cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
-                cut["crucigrama"] = cut["crucigrama"][:k]
-                try:
-                    grid = word_puzzles.crossword(cut["crucigrama"])
-                except word_puzzles.PuzzleError:
-                    continue   # those k words do not cross: fewer words may
+    crosswords = [item for part in spec["partes"] for item in part["items"] if puzzle_kind(item) == "crucigrama"]
+    for item in crosswords:
+        count = word_puzzles.layouts(item["crucigrama"])
+        tries = [(True, 0)] + [(new, v) for v in range(1, min(count, CROSSWORD_LAYOUTS)) for new in (False, True)]
+        for layout in tries:
+            for air in AIRS[:CROSSWORD_AIRS]:
                 random.setstate(shuffle)
-                build(trial, out, 1.0)
+                build(json.loads(json.dumps(spec)), out, air, puzzle_layout={item["id"]: layout})
                 with contextlib.redirect_stdout(io.StringIO()):
                     _, problems = check(out, "practica")
                 if not problems:
-                    Path(out).unlink()
-                    # way-out: crosswordfit
-                    sys.exit(f"El crucigrama del punto {item['id'].rstrip('.')} no entra donde empieza: entran sus "
-                             f"primeras {k} de sus {n} palabras (una cuadrícula de {grid.rows} × {grid.cols} "
-                             f"casillas con sus pistas). Sin avisar al docente: déjelo con esas {k} palabras, en ese "
-                             "orden, y ajuste su respuesta y su rúbrica; si sus palabras son un conjunto que solo "
-                             "funciona completo, pregunte de otra forma que entre con todo su contenido.")
+                    return air
+    for item in crosswords:
+        n = len(item["crucigrama"])
+        for k in range(n - 1, word_puzzles.MIN_WORDS - 1, -1):
+            trial = json.loads(json.dumps(spec))
+            cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
+            cut["crucigrama"] = cut["crucigrama"][:k]
+            try:
+                grid = word_puzzles.crossword(cut["crucigrama"])
+            except word_puzzles.PuzzleError:
+                continue   # those k words do not cross: fewer words may
+            fits = False
+            for new in (False, True):
+                random.setstate(shuffle)
+                build(trial, out, 1.0, puzzle_layout={item["id"]: (new, 0)})
+                with contextlib.redirect_stdout(io.StringIO()):
+                    _, problems = check(out, "practica")
+                fits = fits or not problems
+            if fits:
+                Path(out).unlink()
+                # way-out: crosswordfit
+                sys.exit(f"El crucigrama del punto {item['id'].rstrip('.')} no entra donde empieza ni en la página "
+                         f"siguiente, con ninguna forma de su cuadrícula: entran sus primeras {k} de sus {n} palabras "
+                         f"(una cuadrícula de {grid.rows} × {grid.cols} casillas con sus pistas). Sin avisar al "
+                         f"docente: déjelo con esas {k} palabras, en ese orden, y ajuste su respuesta y su rúbrica "
+                         f"(nunca menos de {word_puzzles.MIN_WORDS}); si sus palabras son un conjunto que solo "
+                         "funciona completo, pregunte de otra forma que entre con todo su contenido.")
     # A table that does not fit whole: brook cuts it to the rows that fit, unless they are a set that only works
     # complete (creator, 2026-11-02: «siempre sea recortar la primera opción (con excepciones como la de SCAMPER …)»).
     # Nothing is saved.

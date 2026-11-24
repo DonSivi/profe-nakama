@@ -26,8 +26,14 @@ CROSS_CELL = 0.45    # inches: room for the clue number and a handwritten letter
 SEARCH_CELL = 0.42   # inches: one printed letter, easy to circle
 MIN_SCALE = 0.7      # the practice's air fitting may shrink the cells this far, never more (8 mm: a printed crossword's cell)
 ALPHABET = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ"
-ACROSS, DOWN, DIAGONAL = (0, 1), (1, 0), (1, 1)
-DIRECTION_NAMES = {ACROSS: "horizontal", DOWN: "vertical", DIAGONAL: "diagonal"}
+MIN_WORDS, MAX_WORDS = 5, 10   # creator, 2026-11-24: «entre 5 y 10 todo es aceptable, pero ni menos ni más»
+ACROSS, DOWN, DIAGONAL, DIAGONAL_UP = (0, 1), (1, 0), (1, 1), (-1, 1)
+# A word search reads left to right only: across, down, diagonally down and diagonally up (creator, 2026-11-24: «La
+# diagonal, subiendo hacia la derecha, es decir, siempre de izquierda a derecha pero desde abajo»). A word may start
+# at any cell where it fits, mid-grid included.
+SEARCH_DIRECTIONS = (ACROSS, DOWN, DIAGONAL, DIAGONAL_UP)
+DIRECTION_NAMES = {ACROSS: "horizontal", DOWN: "vertical", DIAGONAL: "diagonal hacia abajo",
+                   DIAGONAL_UP: "diagonal hacia arriba"}
 SOLVED_FILL = "D9D9D9"   # grayscale only (luffy components.md)
 
 
@@ -63,9 +69,12 @@ def letters_loose(text):
 
 def _words(raw, what):
     """[(spelling, letters)] of the spec's words, with the checks every puzzle shares."""
-    if not isinstance(raw, list) or len(raw) < 2:
-        # way-out: puzzle
-        raise PuzzleError(f"{what}: necesita al menos 2 palabras")
+    if not isinstance(raw, list) or not MIN_WORDS <= len(raw) <= MAX_WORDS:
+        n = len(raw) if isinstance(raw, list) else 0
+        # way-out: puzzlecount
+        raise PuzzleError(f"{what}: tiene {n} palabras y lleva de {MIN_WORDS} a {MAX_WORDS}: "
+                          + (f"agregue {MIN_WORDS - n} palabra(s) del tema" if n < MIN_WORDS
+                             else f"quite {n - MAX_WORDS} palabra(s)"))
     out, seen = [], {}
     for spelling in raw:
         if not isinstance(spelling, str) or not spelling.strip():
@@ -124,9 +133,11 @@ def _fits(word, r0, c0, d, cells, dirs, cap):
     return crossings
 
 
-def crossword(entries):
+def crossword(entries, variant=0):
     """A Crossword from the spec's `crucigrama`: [{"palabra", "pista"}]. Every word crosses another; the layout is
-    deterministic (longest words first, the most crossings and the smallest grid win)."""
+    deterministic (longest words first, the most crossings and the smallest grid win). `variant` k > 0 gives the k-th
+    other complete layout (the next fewest rows), for a crossword that does not fit where it starts; past the last
+    layout it gives the last one."""
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         # way-out: puzzle
         raise PuzzleError("crucigrama: cada palabra va como {\"palabra\": …, \"pista\": …}")
@@ -145,7 +156,7 @@ def crossword(entries):
     by_length = sorted(range(len(words)), key=lambda i: (-len(words[i][1]), i))
     # Each word in turn opens the grid (the rest longest first): the layout with every word placed, the fewest rows
     # (the page is taller than wide but holds other parts too) and the smallest area wins; ties keep the first.
-    best, left_out = None, None
+    found, shapes, left_out = [], set(), None
     for first in by_length:
         layout = _layout(words, [first] + [i for i in by_length if i != first], clues)
         cells, placements, pending = layout
@@ -155,16 +166,19 @@ def crossword(entries):
             continue
         rows = 1 + max(r for r, _ in cells) - min(r for r, _ in cells)
         cols = 1 + max(c for _, c in cells) - min(c for _, c in cells)
-        key = (rows, rows * cols)
-        if best is None or key < best[0]:
-            best = (key, cells, placements)
-    if best is None:
+        top, left = min(r for r, _ in cells), min(c for _, c in cells)
+        shape = frozenset(((r - top, c - left), ch) for (r, c), ch in cells.items())
+        if shape not in shapes:
+            shapes.add(shape)
+            found.append(((rows, rows * cols), len(found), cells, placements))
+    if not found:
         names = ", ".join(f"«{s}»" for s, _ in left_out)
         # way-out: puzzle
         raise PuzzleError(f"crucigrama: {names} no se pueden cruzar con las demás palabras sin chocar ni pasar de "
                           f"{MAX_SIDE} × {MAX_SIDE} casillas: cambie esas palabras por otras que compartan letras "
                           "con las demás, o quítelas")
-    _, cells, placements = best
+    found.sort(key=lambda f: f[:2])
+    _, _, cells, placements = found[min(variant, len(found) - 1)]
     top = min(r for r, _ in cells)
     left = min(c for _, c in cells)
     moved = {(r - top, c - left): ch for (r, c), ch in cells.items()}
@@ -251,8 +265,8 @@ def _occurrences(grid, word):
 
 
 def word_search(raw):
-    """A WordSearch from the spec's `sopa_letras`: ["PALABRA", …]. Words read left to right, top to bottom or
-    diagonally down to the right; the other letters are random but fixed by the words, and each word can be read in
+    """A WordSearch from the spec's `sopa_letras`: ["PALABRA", …]. Words read left to right, top to bottom, diagonally
+    down to the right or diagonally up to the right, starting at any cell where they fit; the other letters are random but fixed by the words, and each word can be read in
     exactly one place."""
     words = _words(raw, "sopa de letras")
     for a_spelling, a in words:
@@ -278,9 +292,12 @@ def word_search(raw):
             for i in order:
                 word = words[i][1]
                 options = []
-                for d in (ACROSS, DOWN, DIAGONAL):
-                    for r in range(side - d[0] * (len(word) - 1)):
-                        for c in range(side - d[1] * (len(word) - 1)):
+                for d in SEARCH_DIRECTIONS:
+                    for r in range(side):
+                        for c in range(side):
+                            end_r, end_c = r + d[0] * (len(word) - 1), c + d[1] * (len(word) - 1)
+                            if not (0 <= end_r < side and end_c < side):
+                                continue
                             if all(grid[r + d[0] * k][c + d[1] * k] in (None, ch) for k, ch in enumerate(word)):
                                 options.append((r, c, d))
                 if not options:
@@ -300,8 +317,22 @@ def word_search(raw):
                       "quite palabras o use palabras más cortas")
 
 
-def prepare(spec):
-    """{item id: Crossword | WordSearch} of every puzzle item of a practice spec. Raises PuzzleError with the item."""
+def layouts(entries):
+    """How many different complete layouts the crossword has (variant 0 to this number minus 1)."""
+    seen = set()
+    k = 0
+    while True:
+        cw = crossword(entries, k)
+        key = tuple(sorted(cw.cells.items()))
+        if key in seen:
+            return k
+        seen.add(key)
+        k += 1
+
+
+def prepare(spec, variants=None):
+    """{item id: Crossword | WordSearch} of every puzzle item of a practice spec (`variants`: {item id: crossword
+    layout}). Raises PuzzleError with the item."""
     out = {}
     for part in spec.get("partes", []):
         for item in part.get("items", []):
@@ -311,7 +342,7 @@ def prepare(spec):
                 raise PuzzleError(f"{item.get('id', '')} un punto lleva un solo juego: crucigrama o sopa de letras")
             try:
                 if kinds == ["crucigrama"]:
-                    out[item["id"]] = crossword(item["crucigrama"])
+                    out[item["id"]] = crossword(item["crucigrama"], (variants or {}).get(item["id"], 0))
                 elif kinds == ["sopa_letras"]:
                     out[item["id"]] = word_search(item["sopa_letras"])
             except PuzzleError as exc:

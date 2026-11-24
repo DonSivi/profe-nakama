@@ -93,6 +93,7 @@ ITEM_FIELDS = {"respuesta_corta": {"pregunta", "respuesta", "ra", "lineas", "com
                "respuesta_restringida": {"pregunta", "respuesta", "ra", "lineas", "puntos", "criterios"}}
 # One direct sentence, short enough to read at once: a longer statement is a situation or a case in disguise.
 MAX_WORDS = {"respuesta_corta": 30, "respuesta_restringida": 45}
+MARK_LOW, MARK_HIGH = 0.03, 0.97   # a marker this far from the edge stays inside the picture
 MAX_POINTS = 5   # every block-2 item of exam.md stays within 1 to 5 points (short answer 1–5, a case 2–5)
 # «en caso de» / «en todo caso» are not a case.
 CASE_WORDS = re.compile(r"(?<![a-z])(?<!en )(?<!todo )(casos?|rubricas?|escalas? de desempeno)(?![a-z])")
@@ -136,6 +137,22 @@ def sentences(text):
     t = ABBREVIATIONS.sub(lambda m: m.group(0).replace(".", "§"), str(text).strip())
     t = re.sub(r"(?<=\d)\.(?=\d)", "§", t)
     return len([x for x in re.split(r"(?<=[.?!…;])\s*(?=\S)", t) if x.strip()])
+
+
+MAX_LEAD = 7   # words before the question or the instruction verb: more is a situation told first
+
+
+def situation_before(text):
+    """The words a statement says before what it asks, when they tell a situation: a lead of more than MAX_LEAD words
+    before the inner «¿» or the instruction verb («Una soda anota sus ventas en un cuaderno, pierde dinero, ¿qué…?»).
+    A short lead-in («En la versión 4 del protocolo IP, cite…») and a sentence to complete are direct questions."""
+    t = str(text).strip()
+    ask = t.find("¿")
+    if ask <= 0:
+        verb = re.search(SHORT_VERBS.pattern + "|" + HIGH_VERBS.pattern, plain(t))
+        ask = verb.start() if verb and ask < 0 else 0
+    lead = t[:ask].strip(" ,;:")
+    return lead if len(lead.split()) > MAX_LEAD else ""
 
 
 def points_value(value):
@@ -192,6 +209,10 @@ def written_answer_problems(spec):
             if sentences(q) > 1 or words > MAX_WORDS[t]:
                 out.append((where, f"tiene {sentences(q)} oración(es) y {words} palabras: reescríbala como una sola "
                                    f"pregunta directa de {MAX_WORDS[t]} palabras o menos, sin contar una situación antes",
+                            "shortlong"))
+            elif situation_before(q):
+                out.append((where, f"cuenta una situación antes de lo que pregunta («{situation_before(q)}»): una "
+                                   "situación no va en esta parte, ni separada con comas; deje solo la pregunta directa",
                             "shortlong"))
             count = answer_count(it)
             if t == "respuesta_corta":
@@ -260,52 +281,92 @@ def _docx_kind(path):
     return None
 
 
-def class_images(spec):
-    """{dhash: path} of every picture of the approved deck and practices: what the students already saw in class."""
-    import io
-    import zipfile
-    from PIL import Image
-    out = {}
-    for path in material_files(spec):
-        if not path.is_file():
-            continue
-        if path.suffix.lower() == ".pptx":
-            media = "ppt/media/"
-        elif path.suffix.lower() == ".docx" and _docx_kind(path) == "practica":
-            media = "word/media/"
-        else:
-            continue
-        with zipfile.ZipFile(path) as z:
-            for name in z.namelist():
-                if name.startswith(media):
-                    try:
-                        with Image.open(io.BytesIO(z.read(name))) as im:
-                            out[fingerprint(im)] = path.name
-                    except OSError:   # an EMF or another format Pillow cannot read: it cannot match a picture
-                        continue
+class SourceError(ValueError):
+    """An identification picture the program cannot take from the approved material (message in Spanish)."""
+
+
+def _deck_pictures(slide):
+    """The pictures of a slide in reading order (the order of the shapes, groups opened)."""
+    out = []
+
+    def walk(shapes):
+        for sh in shapes:
+            if sh.shape_type == 6:      # a group
+                walk(sh.shapes)
+            elif sh.shape_type == 13:   # a picture
+                out.append(sh)
+    walk(slide.shapes)
     return out
 
 
-def dhash(im, size=8):
-    """A difference hash of size×size bits: the same picture resized or re-encoded keeps (almost) the same hash."""
-    g = im.convert("L").resize((size + 1, size))
-    px = list(g.getdata())
-    return sum(1 << i for i in range(size * size)
-               if px[(i // size) * (size + 1) + i % size] < px[(i // size) * (size + 1) + i % size + 1])
-
-
-SAME_PICTURE = 6      # of 64 bits: two pictures this close are candidates
-SAME_PICTURE_BIG = 30  # of 256 bits: the larger hash that confirms the match
-SAME_RATIO = 0.03     # the same picture keeps its width/height ratio
-
-
-def fingerprint(im):
-    return dhash(im), dhash(im, 16), im.width / im.height
-
-
-def same_picture(a, b):
-    return (bin(a[0] ^ b[0]).count("1") <= SAME_PICTURE and bin(a[1] ^ b[1]).count("1") <= SAME_PICTURE_BIG
-            and abs(a[2] - b[2]) <= SAME_RATIO * max(a[2], b[2]))
+def source_picture(spec, part):
+    """The path of the picture without numbers that the part's «fuente» names, taken by the program from the approved
+    deck (a slide's picture marked as content by nami) or from an approved practice (its figure to label): an exam
+    never brings a picture of its own (creator, 2026-11-24: «no se la debe sacar de los huevos»). Raises SourceError."""
+    import tempfile
+    from pathlib import Path
+    src = part.get("fuente")
+    if not isinstance(src, dict) or not isinstance(src.get("archivo"), str) or not src["archivo"].strip():
+        # way-out: exseen
+        raise SourceError("no dice de dónde sale su imagen: «fuente» es {\"archivo\": la presentación aprobada, "
+                          "\"diapositiva\": N, \"imagen\": N} o {\"archivo\": la práctica aprobada, \"punto\": \"N.N.\"}")
+    path = Path(src["archivo"])
+    approved = {Path(f).resolve() for f in material_files(spec)}
+    if path.resolve() not in approved:
+        # way-out: exseen
+        raise SourceError(f"«{path.name}» no está en «material_aprobado»: la imagen sale solo de la presentación o de "
+                          "una práctica aprobadas de este trabajo; agregue ese archivo a «material_aprobado» o use uno "
+                          "que ya esté")
+    if not path.is_file():
+        # way-out: exseen
+        raise SourceError(f"no se encuentra «{path}»: dé la ruta del archivo aprobado")
+    out = Path(tempfile.mkdtemp()) / "imagen_fuente"
+    if path.suffix.lower() == ".pptx":
+        from pptx import Presentation
+        import pptx_engine
+        slides = Presentation(str(path)).slides
+        n, k = src.get("diapositiva"), src.get("imagen")
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in (n, k)):
+            # way-out: exseen
+            raise SourceError("«fuente» de una presentación lleva «diapositiva» y «imagen»: dos números enteros (la "
+                              "imagen se cuenta en el orden de la diapositiva, desde 1)")
+        if not 1 <= n <= len(slides):
+            # way-out: exseen
+            raise SourceError(f"la presentación tiene {len(slides)} diapositivas y no hay diapositiva {n}")
+        pictures = _deck_pictures(slides[n - 1])
+        if not 1 <= k <= len(pictures):
+            # way-out: exseen
+            raise SourceError(f"la diapositiva {n} tiene {len(pictures)} imagen(es) y no hay imagen {k}")
+        pic = pictures[k - 1]
+        if pic._element.nvPicPr.cNvPr.get("title") != pptx_engine.CONTENT_MARK:
+            # way-out: exseen
+            raise SourceError(f"la imagen {k} de la diapositiva {n} es decorativa: el examen usa solo una imagen que "
+                              "enseña el tema, marcada como contenido en la presentación; elija una de esas, tome la "
+                              "figura de una práctica, o quite la parte y pase sus puntos a otra")
+        out.write_bytes(pic.image.blob)
+        return out
+    if path.suffix.lower() == ".docx" and _docx_kind(path) == "practica":
+        import word_figures_practice
+        item = src.get("punto")
+        if not isinstance(item, str) or not item.strip():
+            # way-out: exseen
+            raise SourceError("«fuente» de una práctica lleva «punto»: el número del punto con la figura para rotular")
+        doc = Document(str(path))
+        found = {}
+        for pr in doc.element.body.iter(qn("wp:docPr")):
+            fields = (pr.get("name") or "").split("|")
+            if pr.get("title") == word_figures_practice.FIGURE_MARK and len(fields) == 3:
+                found[fields[1].rstrip(".")] = fields[2]
+        rid = found.get(item.strip().rstrip("."))
+        if rid is None or rid not in doc.part.related_parts:
+            listed = ", ".join(sorted(found)) or "ninguno"
+            # way-out: exseen
+            raise SourceError(f"el punto {item} de «{path.name}» no tiene una figura para rotular (puntos con figura "
+                              f"para rotular: {listed}); use uno de esos o la presentación")
+        out.write_bytes(doc.part.related_parts[rid].blob)
+        return out
+    # way-out: exseen
+    raise SourceError(f"«{path.name}» no es la presentación ni una práctica: la imagen sale solo de una de ellas")
 
 
 STOPWORDS = {"de", "del", "la", "el", "los", "las", "y", "o", "en", "un", "una", "a", "por", "para", "con", "al", "se"}
@@ -355,13 +416,13 @@ def antologia_sections(spec):
 def marked_picture(part):
     """The identification picture with the program's numbered markers at «marcas» (the practice's drawing)."""
     import word_figures_practice
-    return word_figures_practice.marked_picture({"imagen": part["imagen"], "partes": [tuple(m) for m in part["marcas"]]})
+    return word_figures_practice.marked_picture({"imagen": part["_picture"], "partes": [tuple(m) for m in part["marcas"]]})
 
 
 def instrument_problems(spec):
     """[(where, problem, way-out id)] of the exam's mix of instruments: at most two correspondences (ideally one), each
     of at most 5 points and built on one topic (creator, 2026-11-21); at most one case or development part, with short
-    answer instead of a second one (creator, note 77); every picture already seen in the deck or a practice (creator,
+    answer instead of a second one (creator, note 77); every picture taken by the program from the deck or a practice (creator,
     2026-11-21)."""
     out = []
     parts = spec["partes"]
@@ -407,38 +468,37 @@ def instrument_problems(spec):
         out.append((", ".join(f"{ROMAN[n]} Parte" for n in cases), f"hay {len(cases)} partes de caso: el examen lleva "
                     "como máximo un caso o desarrollo; deje uno y pase lo demás a una parte de respuesta corta "
                     "(«respuesta_corta»); si el contenido es muy práctico, corresponde un examen de ejecución", "excases"))
-    pictures = [n for n, p in enumerate(parts) if p.get("tipo") == "identificacion"]
-    if pictures:
-        seen = class_images(spec)
-        from PIL import Image
-        for n in pictures:
-            part, where = parts[n], f"{ROMAN[n]} Parte (identificación)"
-            try:
-                with Image.open(part["imagen"]) as im:
-                    plain_print = fingerprint(im)
-            except (OSError, KeyError):
-                out.append((where, "su imagen no se puede abrir: dé la ruta de la imagen sin números («imagen»)", "exseen"))
-                continue
-            marks = part.get("marcas")
-            if not isinstance(marks, list) or len(marks) != len(part.get("respuestas") or []) or not all(
-                    isinstance(m, list) and len(m) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool)
-                                                                 and 0.03 <= v <= 0.97 for v in m) for m in marks):
-                out.append((where, "le faltan las posiciones de sus partes: «marcas» [[x, y], …], una por respuesta, con x e "
-                                   "y de 0,03 a 0,97 desde la esquina de arriba a la izquierda de la imagen sin números; el "
-                                   "programa dibuja los números", "exseen"))
-                continue
-            ones = bin(plain_print[0]).count("1")
-            if ones < 6 or ones > 58:
-                out.append((where, "su imagen es casi lisa y no se puede comprobar que se vio en clase: use una figura con "
-                                   "contenido visible, la misma de la presentación o de una práctica", "exseen"))
-                continue
-            with Image.open(marked_picture(part)) as im:
-                marked_print = fingerprint(im)
-            if not any(same_picture(plain_print, s_) or same_picture(marked_print, s_) for s_ in seen):
-                out.append((where, "su imagen no aparece en la presentación ni en las prácticas aprobadas de este trabajo "
-                                   "(«material_aprobado»): el examen solo usa figuras que se vieron tal cual en clase; "
-                                   "use la misma imagen de la presentación o de una práctica, o quite la parte y pase sus "
-                                   "puntos a otra", "exseen"))
+    for n in [n for n, p in enumerate(parts) if p.get("tipo") == "identificacion"]:
+        part, where = parts[n], f"{ROMAN[n]} Parte (identificación)"
+        if "imagen" in part:
+            out.append((where, "trae «imagen»: el examen no trae imágenes propias; diga en «fuente» de qué diapositiva "
+                               "o de qué práctica aprobada sale y el programa la toma de ahí", "exseen"))
+        try:
+            part["_picture"] = str(source_picture(spec, part))
+        except SourceError as exc:
+            out.append((where, str(exc), "exseen"))
+        out += [(where, why, "exmarks") for why in marker_problems(part)]
+    return out
+
+
+def marker_problems(part):
+    """The problems of «marcas»: one marker per answer, each inside the picture (creator, 2026-11-24)."""
+    marks, answers = part.get("marcas"), part.get("respuestas") or []
+    if not isinstance(marks, list) or not marks:
+        return ["le faltan las posiciones de sus partes: «marcas» [[x, y], …], una por respuesta, con x e y de 0,03 a "
+                "0,97 desde la esquina de arriba a la izquierda de la imagen; el programa dibuja los números"]
+    out = []
+    if len(marks) != len(answers):
+        out.append(f"tiene {len(marks)} marcas y {len(answers)} respuestas: ponga una marca por respuesta, en el mismo "
+                   "orden")
+    for k, m in enumerate(marks, 1):
+        if not (isinstance(m, list) and len(m) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                            for v in m)):
+            out.append(f"la marca {k} no es una posición [x, y]: escriba dos números de 0,03 a 0,97")
+        elif not all(MARK_LOW <= v <= MARK_HIGH for v in m):
+            out.append(f"la marca {k} ({m[0]}, {m[1]}) queda fuera de la imagen: x e y van de 0,03 a 0,97 desde la "
+                       "esquina de arriba a la izquierda, para que el número quede dentro de la imagen")
+    return out
     return out
 
 
@@ -559,7 +619,7 @@ def figure_width(doc, part):
     sec = doc.sections[0]
     text_width = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
     text_height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400
-    with Image.open(part["imagen"]) as im:
+    with Image.open(part["_picture"]) as im:
         ratio = im.height / im.width
     # What shares the page with it: the part heading and its instructions (about 4 lines), the air around the
     # figure and the answer table (a heading row and one 0.35 in row per answer).
@@ -577,7 +637,7 @@ def build(spec, out, narrower=0.0):
                  + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
     bad = written_answer_problems(spec) + instrument_problems(spec)
     if bad:
-        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen
+        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks
         sys.exit("El examen no cumple las reglas de sus partes:\n"
                  + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \

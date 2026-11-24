@@ -616,14 +616,24 @@ def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0):
     return buf
 
 
-def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True):
+CONTENT_MARK = "Imagen de contenido"   # the picture's title attribute: it teaches the subject (exam_docx reads it)
+
+
+def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True,
+          content=False):
     """Real photo cropped to its rounded frame (bezel in the design's D.photo_frame). Without the image file, a
-    labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame)."""
+    labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame).
+    content=True marks a picture that teaches the subject (its parts can be identified in an exam: a motherboard, the
+    organs of the body); a decorative picture never carries the mark (creator, 2026-11-24). The mark is the picture's
+    title attribute (CONTENT_MARK), which PowerPoint keeps when the teacher edits the deck."""
     if not (D.images / f"{key}.jpg").exists():
         draw = D.pending_frame or pending_frame
         before = len(sl.deck.images)
         g = draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
         g.name = f"{PENDING}{key}"          # the images stage finds the slides still waiting by this name
+        if content:   # the mark stays on the frame's picture when the teacher changes the image
+            for pic in [g._element] * (g._element.tag == qn("p:pic")) + list(g._element.iter(qn("p:pic"))):
+                pic.nvPicPr.cNvPr.set("title", CONTENT_MARK)
         if len(sl.deck.images) == before:
             sl.deck.images.append((sl.n, key, "pendiente"))
         sl.deck.frames[key] = (w, h)
@@ -639,6 +649,8 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     pic = gs.add_picture(crop_cover(key, pw, ph, focus), E(px_), E(py_), E(pw), E(ph))
     pic.name = f"Imagen: {key}"
     pic._element.nvPicPr.cNvPr.set("descr", alt or D.alt.get(key, key))
+    if content:
+        pic._element.nvPicPr.cNvPr.set("title", CONTENT_MARK)
     geom = pic._element.spPr.find(qn("a:prstGeom"))
     geom.set("prst", "roundRect")
     av = geom.find(qn("a:avLst"))

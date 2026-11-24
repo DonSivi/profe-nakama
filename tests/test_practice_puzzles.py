@@ -33,6 +33,8 @@ from test_page_check import ARIAL  # noqa: E402
 
 WORDS = ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente", "Competencia", "Publicidad"]
 CLUES = [{"palabra": w, "pista": f"Definición número {k} del tema estudiado."} for k, w in enumerate(WORDS, 1)]
+LONG_WORDS = ["Fotosíntesis", "Clorofila", "Respiración", "Estomas", "Glucosa", "Oxígeno", "Cloroplasto", "Dióxido",
+              "Energía", "Almidón"]
 SEARCH = ["Núcleo", "Membrana", "Citoplasma", "Mitocondria", "Ribosoma", "Vacuola", "Lisosoma", "Cloroplasto"]
 RUBRIC = ["Escribe correctamente las 8 palabras", "Escribe correctamente de 1 a 7 palabras",
           "No escribe ninguna palabra o todas son erróneas"]
@@ -107,7 +109,7 @@ class Crossword(unittest.TestCase):
         self.assertEqual(wp.letters("niño"), "NIÑO")
         self.assertEqual(wp.letters("Pingüino"), "PINGUINO")
         self.assertEqual(wp.letters("  Canción "), "CANCION")
-        cw = wp.crossword([{"palabra": "Niño", "pista": "Persona pequeña."}, {"palabra": "Año", "pista": "Doce meses."}])
+        cw = wp.crossword([{"palabra": w, "pista": "Pista."} for w in ("Niño", "Año", "Mercado", "Oferta", "Precio")])
         self.assertIn("Ñ", cw.cells.values())
 
 
@@ -124,6 +126,42 @@ class WordSearch(unittest.TestCase):
     def test_the_same_words_always_give_the_same_grid(self):
         self.assertEqual(wp.word_search(SEARCH).grid, wp.word_search(list(SEARCH)).grid)
 
+    def test_words_read_left_to_right_in_four_directions_and_start_anywhere_they_fit(self):
+        # creator, 2026-11-24: horizontal, vertical, diagonal down and diagonal up (left to right, from below); «una
+        # diagonal pueden empezar en el medio si entra».
+        self.assertEqual(set(wp.SEARCH_DIRECTIONS), {(0, 1), (1, 0), (1, 1), (-1, 1)})
+        used, mid_up = set(), False
+        sets = [SEARCH, ["Sol", "Luna", "Marte", "Tierra", "Venus"], ["Red", "Nodo", "Cable", "Router", "Switch", "Fibra"],
+                ["Mercado", "Oferta", "Demanda", "Precio", "Cliente", "Marca", "Venta"]]
+        for words in sets:
+            ws = wp.word_search(words)
+            for spelling, r, c, d in ws.placements:
+                self.assertIn(d, wp.SEARCH_DIRECTIONS)
+                used.add(d)
+                n = len(wp.letters(spelling))
+                end = (r + d[0] * (n - 1), c + d[1] * (n - 1))
+                self.assertTrue(0 <= end[0] < ws.side and 0 <= end[1] < ws.side)
+                mid_up = mid_up or (d == wp.DIAGONAL_UP and r < ws.side - 1 and c > 0)
+                self.assertEqual(wp._occurrences(ws.grid, wp.letters(spelling)), 1, spelling)
+        self.assertEqual(used, set(wp.SEARCH_DIRECTIONS))
+        self.assertTrue(mid_up, "no word on the up-right diagonal started mid-grid")
+
+    def test_the_answer_key_names_the_up_diagonal(self):
+        ws = wp.WordSearch([["A"] * 5 for _ in range(5)], [("Sol", 3, 1, wp.DIAGONAL_UP), ("Mar", 0, 0, wp.DIAGONAL)])
+        self.assertEqual(wp.word_search_answer_lines(ws), ["SOL: fila 4, columna 2, diagonal hacia arriba",
+                                                           "MAR: fila 1, columna 1, diagonal hacia abajo"])
+
+    def test_every_count_from_5_to_10_builds(self):
+        sets = [["Célula", "Núcleo", "Membrana", "Citoplasma", "Ribosoma", "Vacuola", "Lisosoma", "Organelo",
+                 "Mitocondria", "Pared"],
+                ["Teclado", "Monitor", "Mouse", "Parlante", "Impresora", "Escáner", "Memoria", "Procesador", "Disco",
+                 "Fuente"], WORDS + ["Consumidor", "Marca"], LONG_WORDS]
+        for words in sets:
+            for n in range(wp.MIN_WORDS, wp.MAX_WORDS + 1):
+                cw = wp.crossword([{"palabra": w, "pista": "Pista."} for w in words[:n]])
+                self.assertEqual(len(cw.across) + len(cw.down), n, (words[0], n))
+                self.assertEqual(len(wp.word_search(words[:n]).placements), n)
+
     def test_only_letters_of_the_alphabet_fill_the_grid(self):
         ws = wp.word_search(SEARCH)
         self.assertTrue(all(ch in wp.ALPHABET for row in ws.grid for ch in row))
@@ -136,20 +174,22 @@ class Inputs(unittest.TestCase):
         self.assertIn(needle, str(e.exception))
 
     def test_impossible_or_bad_words_are_refused_with_a_clear_message(self):
-        c = lambda words, **kw: wp.crossword([dict({"palabra": w, "pista": "Pista."}, **kw) for w in words])  # noqa: E731
+        filler = ["Mercado", "Oferta", "Precio"]   # words that cross, so each list has the 5 words a puzzle needs
+        c = lambda words, **kw: wp.crossword([dict({"palabra": w, "pista": "Pista."}, **kw) for w in words + filler])  # noqa: E731
+        s = lambda words: wp.word_search(words + ["Mercado", "Oferta"])  # noqa: E731
         self.refused(lambda: c(["Base de datos", "Dato"]), "una sola palabra")
         self.refused(lambda: c(["Red2", "Dato"]), "una sola palabra")
         self.refused(lambda: c(["Web-site", "Dato"]), "una sola palabra")
         self.refused(lambda: c(["Té", "Dato"]), "menos de 3 letras")
         self.refused(lambda: c(["Electroencefalografía", "Dato"]), "admite 15")
         self.refused(lambda: c(["Célula", "CELULA"]), "se repite")
-        self.refused(lambda: c(["Dato"]), "al menos 2 palabras")
         self.refused(lambda: c(["Abc", "Xyz"]), "no se pueden cruzar")
         self.refused(lambda: c(["Mercado", "Precio"], pista="  "), "no tiene pista")
-        self.refused(lambda: wp.crossword([{"palabra": "", "pista": "x"}, {"palabra": "Dato", "pista": "x"}]), "vacía")
+        self.refused(lambda: wp.crossword([{"palabra": "", "pista": "x"}] + [{"palabra": w, "pista": "x"} for w in
+                                                                             ("Dato", "Mercado", "Oferta", "Precio")]), "vacía")
         self.refused(lambda: wp.crossword(["Mercado", "Precio"]), "{\"palabra\"")
-        self.refused(lambda: wp.word_search(["Red", "Redes", "Nodo"]), "se lee dentro de «Redes»")
-        self.refused(lambda: wp.word_search(["Sol", "Los", "Nodo"]), "al revés")
+        self.refused(lambda: s(["Red", "Redes", "Nodo"]), "se lee dentro de «Redes»")
+        self.refused(lambda: s(["Sol", "Los", "Nodo"]), "al revés")
         self.refused(lambda: wp.word_search([chr(65 + k) * 15 for k in range(10)]), "15 × 15")   # 150 letters
 
     def test_an_item_with_both_puzzles_is_refused(self):
@@ -203,29 +243,43 @@ class WayOuts(unittest.TestCase):
 
     def test_puzzle_way_out(self):
         bad = spec_with({"crucigrama": [{"palabra": "Abc", "pista": "Primera."}, {"palabra": "Xyz", "pista": "Segunda."},
-                                        {"palabra": "Mercado", "pista": "Donde se compra."}]}, [SECOND])
+                                        {"palabra": "Mercado", "pista": "Donde se compra."},
+                                        {"palabra": "Oferta", "pista": "Lo que se vende."},
+                                        {"palabra": "Precio", "pista": "Lo que se paga."}]}, [SECOND])
 
         def fix(spec):   # «Xyz» changed for a word that shares letters
             spec["partes"][0]["items"][0]["crucigrama"][1] = {"palabra": "Cama", "pista": "Mueble para dormir."}
             return spec
         self.assert_way_out(bad, fix, "no se pueden cruzar")
 
+    def fitted_with_room_for(self, spec, room):
+        """build_fitted in process with a page model that only has room for `room` crossword clues: what it says."""
+        import re
+        from unittest import mock
+        import check_pages
+        real = check_pages.check
+
+        def check(out, kind):
+            fills, problems = real(out, kind)
+            clues = sum(1 for t in body_texts(Document(str(out))) if re.match(r"\d+\. ", t)) // 2   # and the key's
+            return fills, problems + ([f"página 1: {clues} pistas no entran"] if clues > room else [])
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        with mock.patch.object(check_pages, "check", check), self.assertRaises(SystemExit) as e:
+            p.build_fitted(copy.deepcopy(spec), str(out))
+        self.assertFalse(out.exists())
+        return str(e.exception.code)
+
     @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
     def test_crosswordfit_way_out(self):
-        # Twelve words with long clues: the crossword is built (15 × 15) but does not fit where it starts. The refusal
-        # gives the exact number of words that fit, not the general page message.
-        words = ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente", "Competencia", "Publicidad",
-                 "Consumidor", "Marca", "Empresa", "Ventas"]
-        clue = "Definición del tema estudiado, con una explicación algo más larga de lo normal para ocupar espacio."
-        bad = spec_with({"crucigrama": [{"palabra": w, "pista": f"{clue} ({k})"} for k, w in enumerate(words, 1)]},
-                        [SECOND])
-        wp.crossword(bad["partes"][0]["items"][0]["crucigrama"])   # it is built: the refusal is the page's
-        r, out = run(bad)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("El crucigrama del punto 1.1 no entra", r.stderr)
-        self.assertNotIn("no entra sin huecos con ningún espacio", r.stderr)
-        self.assertFalse(out.exists())
-        k = int(__import__("re").search(r"entran sus primeras (\d+) de sus 12 palabras", r.stderr).group(1))
+        # A crossword that fits neither where it starts nor on the next page with any of its layouts: only then the
+        # build says how many of its first words fit, never under 5 (creator, 2026-11-24).
+        bad = spec_with({"crucigrama": [{"palabra": w, "pista": f"Definición {k} del tema."} for k, w in
+                                        enumerate(LONG_WORDS, 1)]}, [SECOND])
+        said = self.fitted_with_room_for(bad, 7)
+        self.assertIn("El crucigrama del punto 1.1 no entra donde empieza ni en la página siguiente", said)
+        k = int(__import__("re").search(r"entran sus primeras (\d+) de sus 10 palabras", said).group(1))
+        self.assertEqual(k, 7)
+        self.assertNotIn("crucigrama", self.fitted_with_room_for(bad, 4).split(":")[0])   # never under 5 words
 
         def fix(spec):   # cut to the words the message says fit
             item = spec["partes"][0]["items"][0]
@@ -234,13 +288,48 @@ class WayOuts(unittest.TestCase):
         r, _ = run(fix(copy.deepcopy(bad)))
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_puzzlecount_way_out(self):
+        for kind, few, many in (("crucigrama", CLUES[:4], CLUES + [{"palabra": "Consumidor", "pista": "Quien usa."},
+                                                                    {"palabra": "Marca", "pista": "Nombre de un producto."},
+                                                                    {"palabra": "Empresa", "pista": "Negocio."}]),
+                                ("sopa_letras", SEARCH[:4], SEARCH + ["Pared", "Organelo", "Célula"])):
+            with self.assertRaises(wp.PuzzleError) as e:
+                wp.prepare({"partes": [{"items": [{"id": "1.1.", kind: few}]}]})
+            self.assertIn("tiene 4 palabras y lleva de 5 a 10: agregue 1 palabra(s) del tema", str(e.exception))
+            with self.assertRaises(wp.PuzzleError) as e:
+                wp.prepare({"partes": [{"items": [{"id": "1.1.", kind: many}]}]})
+            self.assertIn("tiene 11 palabras y lleva de 5 a 10: quite 1 palabra(s)", str(e.exception))
+        bad = spec_with({"crucigrama": CLUES[:4]})
+
+        def fix(spec):   # one more word of the topic
+            spec["partes"][0]["items"][0]["crucigrama"].append(CLUES[4])
+            return spec
+        self.assert_way_out(bad, fix, "tiene 4 palabras y lleva de 5 a 10")
+
+    @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+    def test_a_crossword_that_does_not_fit_after_a_part_starts_on_the_next_page(self):
+        # The regression «entran 2 de 6»: six long words after a part with answer lines.
+        clue = "Definición del tema estudiado, con una explicación algo más larga de lo normal para ocupar espacio."
+        first = copy.deepcopy(SECOND)
+        first["items"][0]["id"] = "1.1."
+        item = {"id": "2.1.", "crucigrama": [{"palabra": w, "pista": f"{clue} ({k})"} for k, w in enumerate(LONG_WORDS[:6], 1)]}
+        spec = spec_with(item)
+        spec["partes"] = [dict(first, titulo="Parte 1 – Antes"), dict(spec["partes"][0], titulo="Parte 2 – Vocabulario")]
+        r, out = run(spec)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        body = Document(str(out)).element.body
+        heading = next(el for el in body if el.tag == qn("w:p") and "Parte 2 – Vocabulario" in
+                       "".join(t.text or "" for t in el.iter(qn("w:t"))))
+        before = heading.getprevious()
+        self.assertTrue(any(br.get(qn("w:type")) == "page" for br in before.iter(qn("w:br"))))   # a hard page break
+
     def test_the_clue_never_holds_its_answer_and_sizes_say_the_limit(self):
         with self.assertRaises(wp.PuzzleError) as e:
             wp.crossword([{"palabra": "Mercado", "pista": "El MERCADO es donde se compra."},
-                          {"palabra": "Oferta", "pista": "Lo que se vende."}])
+                          {"palabra": "Oferta", "pista": "Lo que se vende."}] + CLUES[2:5])
         self.assertIn("contiene la misma palabra", str(e.exception))
         wp.crossword([{"palabra": "Sol", "pista": "Estrella que da luz a la consola del soldado."},
-                      {"palabra": "Oso", "pista": "Animal grande."}])   # «sol» inside other words is not the answer
+                      {"palabra": "Oso", "pista": "Animal grande."}] + CLUES[:3])   # «sol» inside other words is not the answer
         with self.assertRaises(wp.PuzzleError) as e:
             wp.word_search([chr(65 + k) * 15 for k in range(10)])
         self.assertIn("caben 112 como máximo", str(e.exception))
@@ -339,7 +428,7 @@ class WayOuts(unittest.TestCase):
         self.assertEqual(wf.need(short, 1.5), wf.BLANK_HIGH)
 
     def test_figpuzzle_way_out(self):
-        bad = spec_with({"mapa_conceptual": {"centro": "Red", "ramas": [H("Enlaces"), "Equipos"]}, "sopa_letras": ["Dato", "Tabla", "Campo", "Clave"]})
+        bad = spec_with({"mapa_conceptual": {"centro": "Red", "ramas": [H("Enlaces"), "Equipos"]}, "sopa_letras": ["Dato", "Tabla", "Campo", "Clave", "Valor"]})
 
         def fix(spec):   # the puzzle moves to an item of its own
             item = spec["partes"][0]["items"][0]

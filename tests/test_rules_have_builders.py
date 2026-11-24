@@ -478,8 +478,9 @@ LONG_CASE = ("Una soda vende almuerzos a trabajadores de oficinas cercanas. La d
              "sabe qué platos se venden más. Quiere saber qué datos conviene anotar y cómo ordenarlos para decidir.")
 H = lambda text: {"texto": text, "hueco": True}  # noqa: E731
 CW = [{"palabra": "Mercado", "pista": "Donde se compra y se vende."}, {"palabra": "Oferta", "pista": "Lo que se pone a la venta."},
-      {"palabra": "Precio", "pista": "Lo que se paga."}]
-SEARCH = ["Núcleo", "Célula", "Tejido"]
+      {"palabra": "Precio", "pista": "Lo que se paga."}, {"palabra": "Cliente", "pista": "Quien compra."},
+      {"palabra": "Demanda", "pista": "Lo que se quiere comprar."}]
+SEARCH = ["Núcleo", "Célula", "Tejido", "Órgano", "Sistema"]
 FIGURES = {
     "mapa_conceptual": ({"centro": "Red", "ramas": ["Equipos", H("Enlaces"), {"texto": "Reglas", "enlace": H("ordenan")}]},
                         ["Enlaces", "ordenan"]),
@@ -630,7 +631,8 @@ def probe_exam():
                       "items": [{"ra": 1, "pregunta": "Q-seleccion ¿Qué es una red?",
                                  "opciones": ["A-seleccion", "Un dato", "Un cable"], "correcta": 0}]},
         "correspondencia": dict(CORR, instruccion="Q-correspondencia Relacione cada concepto con su descripción."),
-        "identificacion": {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "imagen": str(shown),
+        "identificacion": {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1,
+                           "fuente": {"archivo": material[1], "punto": "1.1."},
                            "marcas": [[0.3, 0.4], [0.75, 0.6]],
                            "instruccion": "Q-identificacion Escriba el nombre de cada parte.",
                            "respuestas": ["A-identificacion", "Teclado"]},

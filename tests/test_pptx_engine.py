@@ -381,5 +381,50 @@ class Timeline(unittest.TestCase):
         m.timeline(self.deck.new_slide().shapes, self.EVENTS, y=400)       # the way out: higher on the slide
 
 
+class ContentMark(unittest.TestCase):
+    """creator, 2026-11-24: an exam picture comes from the deck only when it teaches the subject («nunca se usará una
+    imagen de una diapositiva que es meramente decorativa»): nami marks it with content=True, decorative never."""
+
+    def setUp(self):
+        Design.setUp(self)
+        from PIL import Image
+        m.D.images = Path(tempfile.mkdtemp())
+        for key in ("placa", "adorno"):
+            Image.new("RGB", (800, 500), (90, 120, 160)).save(m.D.images / f"{key}.jpg")
+
+    def test_only_a_picture_marked_as_content_carries_the_mark_in_the_saved_deck(self):
+        from pptx import Presentation
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": ["imagen"]}, 1)
+        sl.title("Las partes de la tarjeta madre")
+        m.photo(sl, sl.sh, "placa", 72, 160, 500, 400, content=True)
+        m.photo(sl, sl.sh, "adorno", 700, 160, 400, 400)
+        out = Path(tempfile.mkdtemp()) / "d.pptx"
+        deck.prs.save(out)
+        pics = {}
+        def walk(shapes):
+            for sh in shapes:
+                if sh.shape_type == 6:
+                    walk(sh.shapes)
+                elif sh.shape_type == 13:
+                    pics[sh.name] = sh._element.nvPicPr.cNvPr.get("title")
+        walk(Presentation(out).slides[0].shapes)
+        self.assertEqual(pics, {"Imagen: placa": m.CONTENT_MARK, "Imagen: adorno": None})
+
+    def test_a_pending_frame_planned_as_content_keeps_the_mark_for_the_teachers_image(self):
+        from pptx import Presentation
+        m.D.images = Path(tempfile.mkdtemp())   # no image files: pending frames
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": ["imagen"]}, 1)
+        sl.title("Los órganos del cuerpo")
+        m.photo(sl, sl.sh, "organos", 72, 160, 500, 400, content=True)
+        m.photo(sl, sl.sh, "adorno", 700, 160, 400, 400)
+        out = Path(tempfile.mkdtemp()) / "d.pptx"
+        deck.prs.save(out)
+        marks = [el.get("title") for el in Presentation(out).slides[0]._element.iter(m.qn("p:cNvPr"))
+                 if el.getparent().tag == m.qn("p:nvPicPr")]
+        self.assertEqual(sorted(marks, key=str), [m.CONTENT_MARK, None])
+
+
 if __name__ == "__main__":
     unittest.main()

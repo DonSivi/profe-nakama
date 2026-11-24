@@ -463,7 +463,7 @@ def prepare_all(spec):
             try:
                 kind = kind_of(item)
                 if kind:
-                    out[item["id"]] = prepare(kind, item[kind])
+                    out[item["id"]] = dict(prepare(kind, item[kind]), id=item["id"])
             except FigureSpecError as exc:
                 # way-out: figure
                 raise FigureSpecError(f"{item.get('id', '')} {exc}") from None
@@ -752,13 +752,22 @@ def marked_picture(fig):
     return out
 
 
+FIGURE_MARK = "Figura para rotular"   # docPr title of a figure to label; an exam may take its picture (exam_docx.py)
+
+
 def label_diagram(doc, fig, solved, para, answer_table):
     """The picture with the program's numbered markers, as wide as fits (never taller than a third of the page), then
-    the table to write the names."""
+    the table to write the names. The student's picture carries FIGURE_MARK and keeps the picture without numbers in
+    the document, so an exam can take that same figure and draw its own numbers (creator, 2026-11-24)."""
     width = min(TEXT_W, 3.0 * SCALE_NOW / fig["ratio"])
     p = para(doc, align=WD_ALIGN_PARAGRAPH.CENTER, after=0)
     p.paragraph_format.keep_with_next = True
-    p.add_run().add_picture(str(marked_picture(fig)), width=Inches(width))
+    shape = p.add_run().add_picture(str(marked_picture(fig)), width=Inches(width))
+    if not solved and fig.get("id"):
+        clean, _ = doc.part.get_or_add_image(str(fig["imagen"]))
+        pr = shape._inline.docPr
+        pr.set("title", FIGURE_MARK)
+        pr.set("name", f"{FIGURE_MARK}|{fig['id']}|{clean}")
     gap = para(doc, after=0)   # exactly 12 pt between the picture and the table (luffy components.md «Air»)
     gap.paragraph_format.keep_with_next = True
     gap.paragraph_format.line_spacing = Pt(12)

@@ -137,9 +137,14 @@ def drawn(img):
 
 
 def seen_in_class(image):
-    """The approved practice that showed the picture: an exam only uses figures seen in class (creator, 2026-11-21)."""
-    from test_exam_short_answer import practice_with
-    return [str(practice_with(tempfile.mkdtemp(), image))]
+    """The approved deck whose slide 1 shows the picture as content (picture 2): an exam takes its picture from there
+    (creator, 2026-11-24)."""
+    from test_exam_short_answer import deck_with
+    return [str(deck_with(tempfile.mkdtemp(), image))]
+
+
+def from_deck(material):
+    return {"archivo": material[0], "diapositiva": 1, "imagen": 2}
 
 
 class IdentificationPart(unittest.TestCase):
@@ -148,11 +153,13 @@ class IdentificationPart(unittest.TestCase):
         import check_pages
         image = Path(tempfile.mkdtemp()) / "figura.png"
         drawn(Image.new("RGB", (600, 300), "white")).save(image)
-        part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": 4.0, "imagen": str(image),
+        part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": 4.0,
                 "marcas": [[0.3, 0.4], [0.7, 0.6]],
                 "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
                 "respuestas": ["Preparación", "Incubación"]}
-        result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=seen_in_class(image)))
+        material = seen_in_class(image)
+        part["fuente"] = from_deck(material)
+        result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=material))
         self.assertEqual(result.returncode, 0, result.stderr)
         _, problems = check_pages.check(out)
         self.assertFalse([p for p in problems if "pegado" in p], problems)
@@ -162,11 +169,13 @@ class IdentificationPart(unittest.TestCase):
         from PIL import Image
         image = Path(tempfile.mkdtemp()) / "figura.png"
         drawn(Image.new("RGB", size, "white")).save(image)
-        part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": ancho, "imagen": str(image),
+        part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "ancho": ancho,
                 "marcas": [[0.3, 0.4], [0.7, 0.6]],
                 "instruccion": "La figura muestra las partes del proceso. Escriba el nombre de cada una.",
                 "respuestas": ["Preparación", "Incubación"]}
-        result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=seen_in_class(image)))
+        material = seen_in_class(image)
+        part["fuente"] = from_deck(material)
+        result, out = build(dict(BASE, total=3, partes=[SELECCION, part], material_aprobado=material))
         self.assertEqual(result.returncode, 0, result.stderr)
         doc = Document(str(out))
         sec = doc.sections[0]

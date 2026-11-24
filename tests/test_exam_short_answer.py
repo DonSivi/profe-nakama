@@ -86,24 +86,27 @@ def picture(folder, name, shade=90, size=(600, 300)):
 
 
 def practice_with(folder, image):
-    """An approved practice (its title starts with «Práctica») that shows the picture."""
-    from docx import Document
-    from docx.shared import Inches
-    doc = Document()
-    doc.core_properties.title = "Práctica 1 - Las partes"
-    doc.add_paragraph("Parte 1 – Rotular")
-    doc.add_picture(str(image), width=Inches(4))
+    """An approved practice built by the program, with a figure to label in point 1.1. made from the picture."""
+    import practice_docx
+    from test_practice_puzzles import spec_with
+    spec = spec_with({"diagrama_rotular": {"imagen": str(image), "rotulos": [{"nombre": "Monitor", "x": 0.3, "y": 0.4},
+                                                                             {"nombre": "Teclado", "x": 0.75, "y": 0.6}]}})
     path = Path(folder) / "Práctica 1 RA1.docx"
-    doc.save(path)
+    practice_docx.build(spec, str(path))
     return path
 
 
-def deck_with(folder, image):
+def deck_with(folder, image, content=True):
+    """An approved deck: slide 1 with a decorative picture, then the picture (marked as content when `content`)."""
+    import pptx_engine
     from pptx import Presentation
     from pptx.util import Inches
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    slide.shapes.add_picture(str(image), Inches(1), Inches(1), width=Inches(5))
+    slide.shapes.add_picture(str(picture(folder, "adorno.png", shade=200)), Inches(6), Inches(1), width=Inches(2))
+    pic = slide.shapes.add_picture(str(image), Inches(1), Inches(1), width=Inches(5))
+    if content:
+        pic._element.nvPicPr.cNvPr.set("title", pptx_engine.CONTENT_MARK)
     path = Path(folder) / "Presentación.pptx"
     prs.save(path)
     return path
@@ -257,6 +260,25 @@ class WayOuts(unittest.TestCase):
             return spec
         self.assert_way_out(exam(disguised), fix, "shortlong", "una sola pregunta directa")
 
+    def test_a_situation_joined_with_commas_is_refused_and_a_direct_question_is_not(self):
+        comma_case = ("Una soda anota en un cuaderno los almuerzos diarios que vende, nunca le cuadra la caja, ¿qué dos "
+                      "datos debe anotar?")
+        self.assertEqual((exam_docx.sentences(comma_case), len(comma_case.split())), (1, 21))
+        for case in (comma_case, "Una tienda vende ropa por internet, recibe muchos pedidos, cite dos medios de pago."):
+            problems = exam_docx.written_answer_problems(exam(with_item(SHORT, pregunta=case, respuesta=["A", "B"])))
+            self.assertTrue(any("cuenta una situación antes de lo que pregunta" in why for _, why, _ in problems), case)
+        for direct in ("En la versión 4 del protocolo IP, cite dos clases de direcciones.", "Cite dos medios de transmisión.",
+                       "¿Qué dos protocolos usa el puerto 80 de la capa 7?", "Cuando una red crece, ¿qué dos equipos la dividen?",
+                       "Cite dos medidas que se toman en caso de un corte de energía."):
+            self.assertNotIn("shortlong", ids(exam(with_item(SHORT, pregunta=direct, respuesta=["A", "B"]))), direct)
+        self.assertNotIn("shortlong", ids(exam(SHORT)))   # its sentence to complete
+
+        def fix(spec):   # only the direct question
+            spec["partes"][0]["items"][0]["pregunta"] = "¿Qué dos datos conviene anotar de cada almuerzo vendido?"
+            return spec
+        self.assert_way_out(exam(with_item(SHORT, pregunta=comma_case, respuesta=["Plato", "Precio"])), fix, "shortlong",
+                            "cuenta una situación")
+
     def test_shortpoints_way_out(self):
         six = with_item(SHORT, pregunta="Cite seis medios.", respuesta=["a", "b", "c", "d", "e", "f"])
         self.assertIn("shortpoints", ids(exam(six)))
@@ -397,74 +419,99 @@ class Correspondences(unittest.TestCase):
         self.assertIn("enlaces", sections["conceptos de red"])
 
 
-class PicturesSeenInClass(unittest.TestCase):
+class PicturesFromTheSource(unittest.TestCase):
+    """creator, 2026-11-24: the exam's picture exists in the deck or a practice («no se la debe sacar de los huevos») and
+    is one whose parts are the knowledge measured, never a decorative slide picture: the program takes it itself."""
+
     def setUp(self):
         self.folder = tempfile.mkdtemp()
         self.shown = picture(self.folder, "partes.png")
+        self.deck = str(deck_with(self.folder, self.shown))
+        self.practice = str(practice_with(self.folder, self.shown))
 
-    def part(self, image):
-        return {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "imagen": str(image),
+    def part(self, **source):
+        return {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "fuente": source,
                 "marcas": [[0.3, 0.4], [0.75, 0.6]],
                 "instruccion": "Escriba el nombre de cada parte numerada.", "respuestas": ["Monitor", "Teclado"]}
 
-    def test_exseen_way_out(self):
-        other = picture(self.folder, "otra.png", shade=20, size=(300, 600))
-        material = [str(practice_with(self.folder, self.shown))]
-        bad = exam(SELECCION, self.part(other), material_aprobado=material)
+    def exam_with(self, part, material=None):
+        return exam(SELECCION, part, material_aprobado=[self.deck, self.practice] if material is None else material)
 
-        def fix(spec):   # the picture the practice showed
-            spec["partes"][1]["imagen"] = str(self.shown)
-            return spec
-        WayOuts.assert_way_out(self, bad, fix, "exseen", "no aparece en la presentación ni en las prácticas")
+    def problems(self, spec):
+        return [why for _, why, i in exam_docx.instrument_problems(spec) if i in ("exseen", "exmarks")]
 
-    def test_the_same_picture_in_the_deck_passes_even_resized(self):
-        from PIL import Image
-        material = [str(deck_with(self.folder, self.shown))]
-        small = Path(self.folder) / "pequena.jpg"
-        Image.open(self.shown).resize((300, 150)).save(small, quality=80)
-        self.assertNotIn("exseen", ids(exam(SELECCION, self.part(small), material_aprobado=material)))
-
-    def test_a_deck_picture_with_five_markers_drawn_by_the_program_passes(self):
-        material = [str(deck_with(self.folder, self.shown))]
-        part = dict(self.part(self.shown), respuestas=["A", "B", "C", "D", "E"],
-                    marcas=[[0.1, 0.2], [0.3, 0.5], [0.5, 0.2], [0.75, 0.5], [0.9, 0.8]])
-        spec = exam(SELECCION, part, material_aprobado=material)
-        self.assertEqual(ids(spec), set())
-        r, out = build(spec)
-        self.assertEqual(r.returncode, 0, r.stderr)
+    def printed(self, spec):
         import io
         from docx import Document
         from PIL import Image
+        r, out = build(spec)
+        self.assertEqual(r.returncode, 0, r.stderr)
         doc = Document(str(out))
         blob = doc.inline_shapes[0]._inline.graphic.graphicData.pic.blipFill.blip.embed
-        image = Image.open(io.BytesIO(doc.part.related_parts[blob].blob)).convert("L")
+        return Image.open(io.BytesIO(doc.part.related_parts[blob].blob)).convert("L")
+
+    def test_a_content_picture_of_the_deck_is_taken_from_the_slide_with_the_programs_markers(self):
+        spec = self.exam_with(self.part(archivo=self.deck, diapositiva=1, imagen=2))
+        self.assertEqual(ids(spec), set())
+        image = self.printed(spec)
         w, h = image.size
-        self.assertLess(image.getpixel((int(0.1 * w) + 10, int(0.2 * h))), 60)   # a marker the program drew
+        self.assertLess(image.getpixel((int(0.3 * w) + 10, int(0.4 * h))), 60)   # a marker the program drew
+        self.assertEqual(image.getpixel((5, 5)), 255)                            # the deck's picture, white corner
 
-    def test_two_different_white_diagrams_never_match(self):
-        from PIL import Image, ImageDraw
-        def sparse(name, xy, letter):
-            img = Image.new("RGB", (800, 500), "white")
-            ImageDraw.Draw(img).text(xy, letter, fill="black")
-            img.save(Path(self.folder) / name)
-            return Path(self.folder) / name
-        material = [str(deck_with(self.folder, sparse("blank1.png", (10, 10), "A")))]
-        problems = exam_docx.instrument_problems(exam(SELECCION, self.part(sparse("blank2.png", (700, 480), "Z")),
-                                                      material_aprobado=material))
-        self.assertTrue(any("casi lisa" in why for _, why, _ in problems))
-        other = picture(self.folder, "otra.png", shade=200, size=(600, 300))
-        self.assertIn("exseen", ids(exam(SELECCION, self.part(other), material_aprobado=material)))
+    def test_the_figure_to_label_of_a_practice_is_taken_without_the_practices_numbers(self):
+        spec = self.exam_with(self.part(archivo=self.practice, punto="1.1."))
+        self.assertEqual(ids(spec), set())
+        image = self.printed(spec)
+        w, h = image.size
+        self.assertLess(image.getpixel((int(0.3 * w) + 10, int(0.4 * h))), 60)
+        exam_docx.instrument_problems(spec)
+        from PIL import Image
+        with Image.open(spec["partes"][1]["_picture"]) as clean, Image.open(self.shown) as given:
+            self.assertEqual(list(clean.convert("RGB").getdata()), list(given.convert("RGB").getdata()))
 
-    def test_a_picture_only_in_the_antologia_or_with_no_material_is_refused(self):
-        self.assertIn("exseen", ids(exam(SELECCION, self.part(self.shown))))
+    def test_exseen_way_out(self):
+        bad = self.exam_with(self.part(archivo=self.deck, diapositiva=1, imagen=1))   # the decorative picture
+
+        def fix(spec):   # the content picture of the same slide
+            spec["partes"][1]["fuente"]["imagen"] = 2
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "exseen", "es decorativa")
+
+    def test_each_wrong_source_gets_its_own_message(self):
+        cases = [(self.part(archivo=self.deck, diapositiva=1, imagen=1), "la imagen 1 de la diapositiva 1 es decorativa"),
+                 (self.part(archivo=self.deck, diapositiva=3, imagen=1), "tiene 1 diapositivas y no hay diapositiva 3"),
+                 (self.part(archivo=self.deck, diapositiva=1, imagen=5), "tiene 2 imagen(es) y no hay imagen 5"),
+                 (self.part(archivo=self.practice, punto="2.1."), "no tiene una figura para rotular (puntos con "
+                                                                   "figura para rotular: 1.1)"),
+                 (self.part(), "no dice de dónde sale su imagen"),
+                 (dict(self.part(archivo=self.deck, diapositiva=1, imagen=2), imagen=str(self.shown)), "trae «imagen»")]
+        for part, needle in cases:
+            self.assertTrue(any(needle in why for why in self.problems(self.exam_with(part))), needle)
+        outside = self.exam_with(self.part(archivo=self.deck, diapositiva=1, imagen=2), material=[self.practice])
+        self.assertTrue(any("«Presentación.pptx» no está en «material_aprobado»" in why for why in self.problems(outside)))
         from docx import Document
-        from docx.shared import Inches
         doc = Document()
         doc.add_heading("1. Tema", level=1)
-        doc.add_picture(str(self.shown), width=Inches(3))
         doc.save(Path(self.folder) / "Antología.docx")
-        material = [str(Path(self.folder) / "Antología.docx")]
-        self.assertIn("exseen", ids(exam(SELECCION, self.part(self.shown), material_aprobado=material)))
+        book = str(Path(self.folder) / "Antología.docx")
+        spec = self.exam_with(self.part(archivo=book, punto="1.1."), material=[book])
+        self.assertTrue(any("no es la presentación ni una práctica" in why for why in self.problems(spec)))
+
+    def test_exmarks_way_out(self):
+        part = self.part(archivo=self.deck, diapositiva=1, imagen=2)
+        cases = [(dict(part, marcas=[[0.3, 0.4]]), "tiene 1 marcas y 2 respuestas"),
+                 (dict(part, marcas=[[0.3, 0.4], [1.2, 0.6]]), "la marca 2 (1.2, 0.6) queda fuera de la imagen"),
+                 (dict(part, marcas=[[0.3, 0.4], "abajo"]), "la marca 2 no es una posición [x, y]"),
+                 (dict(part, marcas=None), "le faltan las posiciones de sus partes")]
+        for bad, needle in cases:
+            problems = self.problems(self.exam_with(bad))
+            self.assertEqual(len([w for w in problems if needle in w]), 1, (needle, problems))
+        bad = self.exam_with(cases[1][0])
+
+        def fix(spec):   # the marker moved inside the picture
+            spec["partes"][1]["marcas"][1] = [0.75, 0.6]
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "exmarks", "queda fuera de la imagen")
 
 
 class ExistingPartsUnchanged(unittest.TestCase):
