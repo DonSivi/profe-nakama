@@ -173,6 +173,23 @@ def install(topic):
                 deny("una ruta relativa a una carpeta abierta (dir_fd)")
 
     me = []
+    # Only kuma deletes (creator, nota 79; confirmed 2026-11-24): a work script may overwrite its own drafts, but it
+    # may delete only what it created in this same run (its temporary files and folders), never what already existed.
+    made = set()
+
+    def exists(path):
+        try:
+            lstat(path)
+            return True
+        except os_error:
+            return False
+
+    def note_new(path, follow=True):
+        if is_instance(path, int_type):
+            return
+        where = real(text(path), follow)
+        if not exists(where):
+            made.add(where)
 
     def hook(event, args):
         if event == "open":
@@ -187,18 +204,27 @@ def install(topic):
             if mode is None and not text(path).startswith(sep) and not (windows and ":" in text(path)):
                 deny(text(path))
             check(path)
+            note_new(path)
         elif event == "os.rename":
             no_dir_fd(*args[2:])
             check(args[0], False)
             check(args[1], False)
+            if not is_instance(args[0], int_type) and real(text(args[0]), False) in made:
+                note_new(args[1], False)     # a file it made, moved: still its own
+                if real(text(args[1]), False) not in made:
+                    made.add(real(text(args[1]), False))
         elif event in ("os.remove", "os.rmdir"):
             no_dir_fd(*args[1:])
             check(args[0], False)
+            if is_instance(args[0], int_type) or real(text(args[0]), False) not in made:
+                deny(f"{text(args[0])} (borrar es tarea de kuma: un guion de trabajo solo sobrescribe sus borradores)")
         elif event in ("os.mkdir", "os.chmod", "os.chown", "os.utime"):
             no_dir_fd(args[-1])
             if is_instance(args[0], int_type):
                 deny(event)
             check(args[0])
+            if event == "os.mkdir":
+                note_new(args[0])
         elif event in ("os.truncate", "os.chflags", "os.lchflags", "os.setxattr", "os.removexattr"):
             if is_instance(args[0], int_type) and event != "os.truncate":
                 deny(event)

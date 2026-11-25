@@ -185,6 +185,24 @@ class Attacks(FakeJob):
                 self.assertEqual(self.protected(), before)
 
 
+class OnlyKumaDeletes(FakeJob):
+    def test_a_work_script_overwrites_its_drafts_but_never_deletes_what_already_existed(self):
+        old = self.hidden / "drafts" / "anterior.docx"
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_bytes(b"aprobado")
+        r = self.run_script("open('../drafts/anterior.docx', 'wb').write(b'nuevo')\n")   # overwriting is allowed
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(old.read_bytes(), b"nuevo")
+        for body in ("import os\nos.remove('../drafts/anterior.docx')\n",
+                     "import shutil\nshutil.rmtree('../drafts')\n",
+                     "import pathlib\npathlib.Path('../drafts/anterior.docx').unlink()\n"):
+            r = self.run_script(body)
+            self.assertNotEqual(r.returncode, 0, body)
+            if "rmtree" not in body:   # rmtree walks the tree through dir_fd, refused before it reaches a delete
+                self.assertIn("borrar es tarea de kuma", r.stdout + r.stderr, body)
+            self.assertTrue(old.is_file(), body)
+
+
 class LegitimateWork(FakeJob):
     def test_writes_inside_the_work_areas_and_reads_anywhere_still_work(self):
         body = (f"import os, shutil, tempfile, zipfile\nprint(os.getcwd())\nopen('notas.txt', 'w').write('x')\n"
