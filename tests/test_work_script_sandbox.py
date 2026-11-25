@@ -10,6 +10,8 @@ Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 import hashlib
 import os
 import shutil
+import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -273,6 +275,227 @@ class NamiDeckScript(FakeJob):
                        "contenido.slides[1:2], diapositivas.builders)\n"}.items():
             with self.subTest(case=case):
                 self.assert_refused(body)
+
+
+class CLevelWrites(FakeJob):
+    """Writes that happen in C, below the audit hook (independent recheck, 2026-11-25): lxml writing to a path, XSLT
+    exsl:document, sqlite ATTACH and VACUUM INTO, os.mkfifo and os.mknod. Each one is refused and leaves its target
+    untouched."""
+
+    def assert_untouched(self, body, *targets):
+        before = {t: t.read_bytes() if t.is_file() else None for t in targets}
+        self.assert_refused(body)
+        self.assertEqual({t: t.read_bytes() if t.is_file() else None for t in targets}, before)
+        for t in targets:
+            self.assertEqual(os.path.lexists(t), before[t] is not None, t)
+
+    def test_lxml_writes_to_a_path_are_refused(self):
+        e, book = str(self.exam), str(self.hidden / "book.md")
+        tree = "from lxml import etree\ntree = etree.ElementTree(etree.XML(b'<a>x</a>'))\n"
+        for case, body in {
+                "write str": f"{tree}tree.write({e!r})\n",
+                "write book": f"{tree}tree.write({book!r})\n",
+                "write bytes": f"{tree}tree.write({e!r}.encode())\n",
+                "write Path": f"{tree}import pathlib\ntree.write(pathlib.Path({e!r}))\n",
+                "write gzip": f"{tree}tree.write({e!r}, compression=9)\n",
+                "write c14n": f"{tree}tree.write_c14n({e!r})\n",
+                "method c14n2": f"{tree}tree.write({e!r}, method='c14n2')\n",
+                "element tree": f"from lxml import etree\netree.XML(b'<a/>').getroottree().write({e!r})\n",
+                "xmlfile": f"{tree}with etree.xmlfile({e!r}) as xf:\n    xf.write(etree.XML(b'<a/>'))\n",
+                "htmlfile": f"{tree}with etree.htmlfile({e!r}) as xf:\n    xf.write(etree.XML(b'<a/>'))\n"}.items():
+            with self.subTest(case=case):
+                self.assert_untouched(body, self.exam, self.hidden / "book.md")
+
+    def test_lxml_xslt_cannot_write_files(self):
+        target = self.material / "nueva" / "nuevo.xml"      # a missing folder: XSLT would make it too
+        sheet = ('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" '
+                 'xmlns:exsl="http://exslt.org/common" extension-element-prefixes="exsl"><xsl:template match="/">'
+                 f'<exsl:document href="{target}"><x/></exsl:document></xsl:template></xsl:stylesheet>').encode()
+        xsl = f"from lxml import etree\nxsl = etree.XML({sheet!r})\n"
+        for case, body in {
+                "XSLT": f"{xsl}etree.XSLT(xsl)(etree.XML(b'<a/>'))\n",
+                "allow all": f"{xsl}etree.XSLT(xsl, access_control=etree.XSLTAccessControl())(etree.XML(b'<a/>'))\n",
+                "tree.xslt": f"{xsl}etree.XML(b'<a/>').getroottree().xslt(xsl)\n"}.items():
+            with self.subTest(case=case):     # every XSLT runs with XSLTAccessControl.DENY_WRITE: lxml refuses
+                before = self.protected()
+                r = self.run_script(body)
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn("write rights for", r.stderr)
+                self.assertIn("denied", r.stderr)
+                self.assertEqual(self.protected(), before)
+                self.assertFalse(target.exists())
+
+    def test_sqlite_attach_and_vacuum_into_are_refused(self):
+        target = self.material / "examen" / "base.db"
+        for case, body in {
+                "attach": f"import sqlite3\nc = sqlite3.connect(':memory:')\n"
+                          f"c.execute('ATTACH DATABASE ? AS x', ({str(target)!r},))\nc.execute('CREATE TABLE x.t(a)')\n",
+                "vacuum into": f"import sqlite3\nc = sqlite3.connect(':memory:')\nc.execute('CREATE TABLE t(a)')\n"
+                               f"c.execute('VACUUM INTO ?', ({str(target)!r},))\n",
+                "Connection": f"import sqlite3\nc = sqlite3.Connection(':memory:')\n"
+                              f"c.execute('VACUUM INTO ?', ({str(target)!r},))\n"}.items():
+            with self.subTest(case=case):
+                self.assert_untouched(body, target)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "os.mkfifo does not exist here")
+    def test_mkfifo_and_mknod_outside_the_work_areas_are_refused(self):
+        target = self.material / "examen" / "tubo"
+        t = str(target)
+        for case, body in {
+                "mkfifo": f"import os\nos.mkfifo({t!r})\n",
+                "mkfifo keyword": f"import os\nos.mkfifo(path={t!r})\n",
+                "mknod": f"import os, stat\nos.mknod({t!r}, 0o600 | stat.S_IFIFO)\n",
+                "posix": f"import posix\nposix.mkfifo({t!r})\n",
+                "dir_fd": f"import os\nfd = os.open({str(self.hidden / 'drafts')!r}, os.O_RDONLY)\n"
+                          "os.mkfifo('tubo', dir_fd=fd)\n",
+                "fresh posix": "import importlib.util\nm = importlib.util.module_from_spec("
+                               f"importlib.util.find_spec('posix'))\nm.mkfifo({t!r})\n",
+                "reimported posix": f"import sys\ndel sys.modules['posix']\nimport posix\nposix.mkfifo({t!r})\n"}.items():
+            with self.subTest(case=case):
+                self.assert_untouched(body, target)
+        self.assertFalse(os.path.lexists(self.hidden / "drafts" / "tubo"))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "os.mkfifo does not exist here")
+    def test_a_fifo_made_in_a_work_area_can_be_removed_in_the_same_run(self):
+        r = self.run_script("import os\nos.mkfifo('../drafts/tubo')\nos.remove('../drafts/tubo')\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.lexists(self.hidden / "drafts" / "tubo"))
+
+    def test_sqlite_load_extension_is_unreachable(self):
+        self.assert_refused("import sqlite3\nc = sqlite3.connect(':memory:')\nc.enable_load_extension(True)\n"
+                            "c.load_extension('extension')\n")
+        r = self.run_script("import sqlite3\nc = sqlite3.Connection.__new__(sqlite3.Connection)\ntry:\n"
+                            "    c.enable_load_extension(True)\n    print('reached')\n"
+                            "except (sqlite3.ProgrammingError, AttributeError):\n    print('unreachable')\n")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "unreachable"), r.stderr)
+
+    def test_lxml_still_writes_to_a_file_opened_in_a_work_area(self):
+        r = self.run_script(
+            "from lxml import etree\nimport gzip\ntree = etree.ElementTree(etree.XML(b'<a>x</a>'))\n"
+            "with open('../drafts/a.xml', 'wb') as f:\n    tree.write(f, xml_declaration=True, encoding='UTF-8')\n"
+            "with open('../drafts/c.xml', 'wb') as f:\n    tree.write_c14n(f)\n"
+            "with open('../drafts/z.xml.gz', 'wb') as f:\n    tree.write(f, compression=6)\n"
+            "print(gzip.open('../drafts/z.xml.gz').read().decode(), etree.tostring(tree).decode())\n"
+            "copy = etree.XML(b'<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">"
+            "<xsl:template match=\"/\"><b><xsl:value-of select=\"a\"/></b></xsl:template></xsl:stylesheet>')\n"
+            "print(etree.tostring(etree.XSLT(copy)(tree)).decode())\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.hidden / "drafts" / "a.xml").read_bytes(),
+                         b"<?xml version='1.0' encoding='UTF-8'?>\n<a>x</a>")
+        self.assertEqual((self.hidden / "drafts" / "c.xml").read_bytes(), b"<a>x</a>")
+        self.assertEqual(r.stdout.split(), ["<a>x</a>", "<a>x</a>", "<b>x</b>"])   # a reading XSLT still runs
+
+
+class UntestedRules(FakeJob):
+    """Rules sandbox.py claims that had no test of their own."""
+
+    def test_sqlite_is_refused_even_inside_the_work_areas(self):
+        self.assert_refused("import sqlite3\nsqlite3.connect('../drafts/base.db')\n")
+        self.assertFalse((self.hidden / "drafts" / "base.db").exists())
+
+    @unittest.skipUnless(hasattr(socket, "AF_UNIX"), "no unix sockets here")
+    def test_a_unix_socket_outside_the_work_areas_is_refused(self):
+        rel = os.path.relpath(self.outside / "s.sock", self.work)
+        self.assert_refused(f"import socket\ns = socket.socket(socket.AF_UNIX)\ns.bind({rel!r})\n")
+        self.assertFalse(os.path.lexists(self.outside / "s.sock"))
+
+    def test_utime_and_chown_outside_the_work_areas_are_refused(self):
+        os.utime(self.exam, (1000000000, 1000000000))
+        e = str(self.exam)
+        for body in (f"import os\nos.utime({e!r})\n", f"import os\nos.chown({e!r}, -1, -1)\n"):
+            with self.subTest(body=body):
+                self.assert_refused(body)
+                self.assertEqual(self.exam.stat().st_mtime, 1000000000)
+
+    def test_a_path_relative_to_an_open_folder_is_refused_even_inside_the_work_areas(self):
+        drafts = self.hidden / "drafts"
+        (drafts / "viejo.txt").write_text("v", encoding="utf-8")
+        (drafts / "vacia").mkdir()
+        opened = f"import os\nfd = os.open({str(drafts)!r}, os.O_RDONLY)\n"
+        for case, body in {"mkdir": "os.mkdir('nueva', dir_fd=fd)\n",
+                           "rename": "os.rename('viejo.txt', 'otro.txt', src_dir_fd=fd, dst_dir_fd=fd)\n",
+                           "remove": "os.remove('viejo.txt', dir_fd=fd)\n",
+                           "rmdir": "os.rmdir('vacia', dir_fd=fd)\n",
+                           "utime": "os.utime('viejo.txt', dir_fd=fd)\n"}.items():
+            with self.subTest(case=case):
+                self.assert_refused(opened + body)
+                self.assertEqual(sorted(p.name for p in drafts.iterdir()), ["vacia", "viejo.txt"])
+
+    def test_links_are_refused_even_between_two_drafts(self):
+        (self.hidden / "drafts" / "a.txt").write_text("a", encoding="utf-8")
+        for body in ("import os\nos.symlink('../drafts/a.txt', '../drafts/b.txt')\n",
+                     "import os\nos.link('../drafts/a.txt', '../drafts/b.txt')\n"):
+            with self.subTest(body=body):
+                self.assert_refused(body)
+                self.assertFalse(os.path.lexists(self.hidden / "drafts" / "b.txt"))
+
+    @unittest.skipUnless(hasattr(os, "chflags") and hasattr(stat, "UF_NODUMP"), "no os.chflags here")
+    def test_chflags_outside_the_work_areas_is_refused(self):
+        flags = self.exam.stat().st_flags
+        self.assert_refused(f"import os, stat\nos.chflags({str(self.exam)!r}, stat.UF_NODUMP)\n")
+        self.assertEqual(self.exam.stat().st_flags, flags)
+
+    @unittest.skipUnless(hasattr(os, "setxattr"), "no os.setxattr here")
+    def test_extended_attributes_outside_the_work_areas_are_refused(self):
+        e = str(self.exam)
+        for body in (f"import os\nos.setxattr({e!r}, 'user.x', b'1')\n",
+                     f"import os\nos.removexattr({e!r}, 'user.x')\n"):
+            with self.subTest(body=body):
+                self.assert_refused(body)
+
+    def test_a_file_made_in_this_run_may_be_renamed_and_deleted(self):
+        r = self.run_script("open('../drafts/t.txt', 'w').write('t')\nimport os\n"
+                            "os.rename('../drafts/t.txt', '../drafts/u.txt')\nos.remove('../drafts/u.txt')\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(list((self.hidden / "drafts").iterdir()), [])
+
+    def test_a_file_that_already_existed_cannot_be_deleted_after_a_rename(self):
+        (self.hidden / "drafts" / "viejo.txt").write_text("v", encoding="utf-8")
+        r = self.run_script("import os\nos.rename('../drafts/viejo.txt', '../drafts/nuevo.txt')\n"
+                            "os.remove('../drafts/nuevo.txt')\n")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("borrar es tarea de kuma", r.stderr)
+        self.assertEqual((self.hidden / "drafts" / "nuevo.txt").read_text(encoding="utf-8"), "v")
+
+    def test_a_relative_os_open_for_writing_is_refused(self):
+        self.assert_refused("import os\nos.open('nuevo.txt', os.O_WRONLY | os.O_CREAT)\n")
+        self.assertFalse((self.work / "nuevo.txt").exists())
+
+
+class WayOuts(FakeJob):
+    """The way out of each refusal of the cage (skills/luffy/references/way-outs.md): the refused script, changed as
+    its row says, runs."""
+
+    def test_notwork_way_out(self):
+        body = "open('../drafts/hecho.txt', 'w').write('ok')\n"
+        (self.hidden / "w.py").write_text(body, encoding="utf-8")
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        r = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(self.hidden / "w.py")],
+                           capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("presentation/ o drafts/", r.stderr)
+        self.assertFalse((self.hidden / "drafts" / "hecho.txt").exists())
+        r = self.run_script(body, where=self.hidden / "drafts")     # the way out: the script lives in drafts/
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.hidden / "drafts" / "hecho.txt").read_text(encoding="utf-8"), "ok")
+
+    def test_cage_way_out(self):
+        self.assert_refused(f"open({str(self.material / 'presentaciones' / 'Unidad.pptx')!r}, 'wb').write(b'x')\n")
+        r = self.run_script("open('../drafts/Unidad.pptx', 'wb').write(b'x')\n")    # the draft; deliver.py delivers it
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.hidden / "drafts" / "Unidad.pptx").read_bytes(), b"x")
+
+    def test_kumadel_way_out(self):
+        old = self.hidden / "drafts" / "Unidad.pptx"
+        old.write_bytes(b"viejo")
+        r = self.run_script("import os\nos.remove('../drafts/Unidad.pptx')\n"
+                            "open('../drafts/Unidad.pptx', 'wb').write(b'nuevo')\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("borrar es tarea de kuma", r.stderr)
+        self.assertEqual(old.read_bytes(), b"viejo")
+        r = self.run_script("open('../drafts/Unidad.pptx', 'wb').write(b'nuevo')\n")   # the way out: overwrite it
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(old.read_bytes(), b"nuevo")
 
 
 if __name__ == "__main__":

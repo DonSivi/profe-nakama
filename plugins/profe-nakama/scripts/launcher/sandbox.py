@@ -8,6 +8,11 @@ stays inside the work areas of that topic's hidden folder; starting another prog
 and the tricks that could reach the hook itself are refused too. Reads stay allowed. Plugin functions called from the
 script are covered the same way, so delivering into the material folder stays the job of deliver.py run as a plugin
 program, never from a work script.
+
+A few calls write in C without any audit event (independent recheck, 2026-11-25): lxml writing to a path or through
+XSLT, os.mkfifo and os.mknod. install() replaces them, before the script runs, with wrappers that raise the CALL event:
+the hook itself checks the call and runs the original, which only the hook holds. sqlite3 is refused outright: a
+connection, even ':memory:', could ATTACH or VACUUM INTO any file, or load native code.
 """
 import os
 import sys
@@ -21,6 +26,7 @@ NOT_A_WORK_SCRIPT = ("Por el lanzador corren solo los programas del plugin y el 
 REFUSED = ("El guion de trabajo solo escribe dentro de la carpeta oculta del tema (drafts/, presentation/ y las demás "
            "carpetas de trabajo), no corre otros programas ni carga código nativo; la entrega la hace deliver.py. "
            "No se permitió: ")
+CALL = "profe_nakama.sandbox.call"     # raised by the wrappers install() puts on calls that write in C (see install)
 
 
 class Refused(PermissionError):
@@ -52,6 +58,92 @@ def work_area(script):
     return topic, os.path.join(topic, parts[1])
 
 
+def type_setter():
+    """A function that sets an attribute on a C extension type, such as lxml's, that Python keeps immutable, or None
+    when this Python's type layout is not the one expected. It is used once, by install(), before the hook exists:
+    afterwards every ctypes call is refused."""
+    import ctypes
+    try:
+        word = ctypes.sizeof(ctypes.c_void_p)
+        # PyTypeObject: the PyVarObject header, then 18 pointer-sized fields before tp_flags (CPython 3.9 to 3.14)
+        offset = object.__basicsize__ + word + 18 * word
+
+        def flags(cls):
+            return ctypes.c_ulong.from_address(id(cls) + offset)
+
+        if any(flags(cls).value != cls.__flags__ for cls in (int, type, str)):
+            return None
+        heap, immutable = 1 << 9, 1 << 8
+
+        def setter(cls, name, value):
+            cell = flags(cls)
+            saved = cell.value
+            if saved != cls.__flags__:
+                raise RuntimeError(f"unexpected type layout: {cls!r}")
+            # unlocked only for this one assignment: 3.10+ checks Py_TPFLAGS_IMMUTABLETYPE, 3.9 Py_TPFLAGS_HEAPTYPE
+            cell.value = saved & ~immutable if sys.version_info >= (3, 10) else saved | heap
+            try:
+                type.__setattr__(cls, name, value)     # the normal way: Python updates its slots and caches
+            finally:
+                cell.value = saved
+        return setter
+    finally:
+        for module in [m for m in sys.modules if m == "_ctypes" or m == "ctypes" or m.startswith("ctypes.")]:
+            del sys.modules[module]     # a later `import ctypes` is a new import again, and the hook refuses it
+
+
+def lock_lxml(trusted, guarded, deny, native):
+    """lxml writes to a path in C, below the audit hook (ElementTree.write, write_c14n, xmlfile, htmlfile) and XSLT
+    writes files with exsl:document. Inside the cage lxml writes only to a file object opened through Python (whose
+    open the hook checks), and every XSLT runs with XSLTAccessControl.DENY_WRITE. When this Python's types cannot be
+    changed, lxml is not imported at all."""
+    setter = type_setter()
+    if setter is None:
+        native.add("lxml")
+        return
+    try:
+        from lxml import etree
+    except ImportError:
+        return
+    namespace = type(sys.implementation)
+    as_str, is_instance, str_type, bytes_type, length, get = str.__str__, isinstance, str, bytes, len, getattr
+    deny_write = etree.XSLTAccessControl.DENY_WRITE
+
+    def target(what):
+        try:
+            return as_str(what) if is_instance(what, str_type) else \
+                as_str(bytes.decode(what, "utf-8", "replace")) if is_instance(what, bytes_type) else "lxml"
+        except TypeError:
+            return "lxml"
+
+    def to_file_object(args, kwargs):
+        if length(args) < 2:
+            deny("lxml")
+        write = None if is_instance(args[1], (str_type, bytes_type)) else get(args[1], "write", None)
+        if write is None:          # a path (str, bytes, PathLike): lxml would open it in C
+            deny(target(args[1]) + " (lxml escribe solo en un archivo abierto con open)")
+        # lxml sees only an object with `write`: never a path, whatever the script's object answers later
+        return (args[0], namespace(write=write)) + args[2:], kwargs
+
+    def refused_class(name):
+        def refuse(self, *args, **kwargs):
+            deny("lxml " + name)          # no plugin part uses it: refused even with a file object
+        return refuse
+
+    def xslt_deny_write(args, kwargs):
+        kwargs["access_control"] = deny_write
+        return args, kwargs
+
+    tree = etree._ElementTree
+    for name in ("write", "write_c14n"):
+        trusted["lxml." + name] = (to_file_object, tree.__dict__[name])
+        setter(tree, name, guarded("lxml." + name))
+    trusted["lxml.XSLT"] = (xslt_deny_write, etree.XSLT.__dict__["__init__"])
+    setter(etree.XSLT, "__init__", guarded("lxml.XSLT"))
+    for cls in (etree.xmlfile, etree.htmlfile):
+        setter(cls, "__init__", refused_class(cls.__name__))
+
+
 def install(topic):
     """Install the hook for the hidden folder `topic`. Everything the hook uses is bound here, before the script
     runs, so the script cannot change it by replacing a function of os, os.path or builtins."""
@@ -76,7 +168,7 @@ def install(topic):
     encoding = sys.getfilesystemencoding()
     as_str, decode, is_instance, length, any_of = str.__str__, bytes.decode, isinstance, len, any
     message = REFUSED
-    str_type, bytes_type, int_type, os_error = str, bytes, int, OSError
+    str_type, bytes_type, int_type, os_error, tuple_type, dict_type = str, bytes, int, OSError, tuple, dict
     refused, refused_import = Refused, RefusedImport
     write_flags = 0
     for name in ("O_WRONLY", "O_RDWR", "O_APPEND", "O_CREAT", "O_TRUNC", "O_EXCL"):
@@ -84,7 +176,7 @@ def install(topic):
     runners = frozenset({"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.startfile",
                          "os.fork", "os.forkpty", "_winapi.CreateProcess", "os.symlink", "os.link", "gc.get_objects",
                          "gc.get_referrers", "gc.get_referents", "sys.setprofile", "sys.settrace"})
-    native = frozenset({"ctypes", "_ctypes"})
+    native = {"ctypes", "_ctypes"}     # lock_lxml adds lxml when it cannot lock it
 
     def deny(what):
         raise refused(message + what)
@@ -230,8 +322,15 @@ def install(topic):
                 deny(event)
             check(args[0])
         elif event == "sqlite3.connect":
-            if args[0] not in (":memory:", "", b":memory:", b""):
-                check(args[0])
+            deny("sqlite3")       # any connection can ATTACH or VACUUM INTO a file, or load native code
+        elif event == CALL:
+            name, call_args, call_kwargs, box = args
+            entry = trusted.get(name) if is_instance(name, str_type) else None
+            if entry is None:
+                deny(event)
+            guard, original = entry
+            call_args, call_kwargs = guard(tuple_type(call_args), dict_type(call_kwargs))   # exact copies
+            box.append(original(*call_args, **call_kwargs))
         elif event == "socket.bind":
             if is_instance(args[1], (str_type, bytes_type)) and args[1][:1] not in ("\0", b"\0", ""):
                 check(args[1])
@@ -244,6 +343,61 @@ def install(topic):
                 raise refused_import(message + "import " + args[0])
         elif event == "object.__setattr__" and me and args[0] is me[0]:
             deny(event)
+
+    # The calls below write in C without an audit event. Each is replaced by a wrapper that raises CALL; the hook
+    # checks the arguments and runs the original, which only `trusted` (reachable from the hook alone) keeps.
+    trusted = {}
+    namespace = type(sys.implementation)              # types.SimpleNamespace: a type nobody can add methods to
+    audit = sys.audit
+
+    def guarded(name):
+        def call(*args, **kwargs):
+            box = []
+            audit(CALL, name, args, kwargs, box)
+            return box[0]
+        return call
+
+    lock_lxml(trusted, guarded, deny, native)       # first: importing lxml imports built-in modules
+
+    def make_node(args, kwargs):                       # os.mkfifo and os.mknod, treated like os.mkdir
+        if "path" in kwargs:
+            args = (kwargs.pop("path"),) + args
+        if length(args) < 1:
+            deny("os.mkfifo")
+        no_dir_fd(kwargs.get("dir_fd"))
+        path = args[0] if is_instance(args[0], int_type) else text(args[0])    # converted once: no second answer
+        check(path)
+        note_new(path)
+        return (path,) + args[1:], kwargs
+
+    for name in ("mkfifo", "mknod"):
+        if hasattr(os, name):
+            trusted["os." + name] = (make_node, getattr(os, name))
+            wrapper = guarded("os." + name)
+            setattr(os, name, wrapper)
+            if not windows:
+                import posix
+                setattr(posix, name, wrapper)
+
+    import _imp
+
+    def new_module(args, kwargs):
+        """Every built-in or compiled module is created through _imp (also by importlib.import_module and
+        module_from_spec, which raise no `import` event): a fresh posix would bring back the real os.mkfifo, a fresh
+        _imp the real loaders, and ctypes native code."""
+        spec = args[0]
+        name = as_str(spec.name)                        # read once: the spec could answer differently later
+        if name in ("posix", "nt", "_imp") or name.split(".")[0] in native:
+            raise refused_import(message + "import " + name)
+        origin = spec.origin
+        copy = namespace(name=name, origin=origin if origin is None else text(origin), loader=spec.loader,
+                         parent=name.rpartition(".")[0], submodule_search_locations=spec.submodule_search_locations)
+        return (copy,) + args[1:], kwargs
+
+    for name in ("create_builtin", "create_dynamic"):
+        trusted["_imp." + name] = (new_module, getattr(_imp, name))
+    for name in ("create_builtin", "create_dynamic"):   # last: from here on no import may run before the hook
+        setattr(_imp, name, guarded("_imp." + name))
 
     me.append(hook)
     sys.addaudithook(hook)
