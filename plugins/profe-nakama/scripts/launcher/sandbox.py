@@ -30,7 +30,11 @@ CALL = "profe_nakama.sandbox.call"     # raised by the wrappers install() puts o
 
 
 class Refused(PermissionError):
-    """A work script tried something outside its cage."""
+    """A work script tried something outside its cage. Its text is always the cage message: shutil (Python 3.12)
+    sets `filename` on the error it re-raises, which would turn an OSError's text into «[Errno None] None: …»."""
+
+    def __str__(self):
+        return str(self.args[0]) if self.args else REFUSED
 
 
 class RefusedImport(ImportError):
@@ -159,7 +163,7 @@ def install(topic):
     tempfile._sanitize_params = absolute_temp
     windows = os.name == "nt"
     sep = os.sep
-    getcwd, lstat, readlink, fspath = os.getcwd, os.lstat, os.readlink, os.fspath
+    getcwd, lstat, readlink, fspath, expand = os.getcwd, os.lstat, os.readlink, os.fspath, os.path.expanduser
     import stat
     is_link = stat.S_ISLNK
     if windows:
@@ -379,15 +383,60 @@ def install(topic):
                 import posix
                 setattr(posix, name, wrapper)
 
+    def history(at):                        # readline writes its history file in C, without an audit event
+        def guard(args, kwargs):            # `at`: where the filename goes (append_history_file(nelements, filename))
+            if "filename" in kwargs:
+                name = kwargs.pop("filename")
+            else:
+                name = args[at] if length(args) > at else None
+            path = text(name) if name is not None else expand("~/.history")
+            check(path)
+            note_new(path)
+            return args[:at] + (path,), kwargs
+        return guard
+
+    def database(args, kwargs):             # _dbm and _gdbm open their files in C, without an audit event
+        if "filename" in kwargs:
+            args = (kwargs.pop("filename"),) + args
+        if length(args) < 1:
+            deny("dbm")
+        path = text(args[0])
+        flag = args[1] if length(args) > 1 else kwargs.get("flag", "r")
+        if not is_instance(flag, str_type) or any_of(c not in "r" for c in flag):
+            check(path)                     # any flag but «r» may create or change the file (and path + «.db»…)
+        return (path,) + args[1:], kwargs
+
+    for module, name, guard in (("readline", "write_history_file", history(0)),
+                                ("readline", "append_history_file", history(1)),
+                                ("_dbm", "open", database), ("_gdbm", "open", database)):
+        try:
+            loaded = __import__(module)
+        except ImportError:
+            continue
+        if hasattr(loaded, name):
+            trusted[module + "." + name] = (guard, getattr(loaded, name))
+            setattr(loaded, name, guarded(module + "." + name))
+    if not windows:
+        # subprocess audits Popen, but its helper _posixsubprocess.fork_exec starts a program without any audit event.
+        # The plugin's own modules import subprocess (topic.py through nakama.py), so the helper is loaded here once,
+        # and its starter replaced; a fresh copy of the module is refused below (new_module).
+        import _posixsubprocess
+
+        def fork_exec(*args, **kwargs):
+            deny("_posixsubprocess.fork_exec")
+
+        _posixsubprocess.fork_exec = fork_exec
     import _imp
+    # modules whose functions install() replaced: a fresh copy would bring the originals back
+    replaced = ("posix", "nt", "_imp", "_posixsubprocess", "readline", "_dbm", "_gdbm")
 
     def new_module(args, kwargs):
         """Every built-in or compiled module is created through _imp (also by importlib.import_module and
         module_from_spec, which raise no `import` event): a fresh posix would bring back the real os.mkfifo, a fresh
-        _imp the real loaders, and ctypes native code."""
+        _imp the real loaders, a fresh _posixsubprocess the real fork_exec, and ctypes native code."""
         spec = args[0]
         name = as_str(spec.name)                        # read once: the spec could answer differently later
-        if name in ("posix", "nt", "_imp") or name.split(".")[0] in native:
+        if name in replaced or name.split(".")[0] in native:
             raise refused_import(message + "import " + name)
         origin = spec.origin
         copy = namespace(name=name, origin=origin if origin is None else text(origin), loader=spec.loader,
@@ -401,14 +450,3 @@ def install(topic):
 
     me.append(hook)
     sys.addaudithook(hook)
-    if not windows:
-        # subprocess audits Popen, but its helper _posixsubprocess.fork_exec starts a program without any audit event.
-        # The plugin's own modules import subprocess (topic.py through nakama.py), so the helper is loaded here once,
-        # and its starter replaced: a single-phase extension module, it comes back as this same object however it is
-        # loaded again, and nothing keeps the original function.
-        import _posixsubprocess
-
-        def fork_exec(*args, **kwargs):
-            deny("_posixsubprocess.fork_exec")
-
-        _posixsubprocess.fork_exec = fork_exec

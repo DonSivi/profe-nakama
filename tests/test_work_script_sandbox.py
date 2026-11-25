@@ -3,11 +3,15 @@ Python audit hook installed before its first line, so whatever its text looks li
 topic's hidden folder, never starts another program and never loads native code.
 
 Every case really runs a small work script through the launcher's Python part (launcher/run.py) in a fake job made
-in a temporary folder: a fake home with the topic's hidden folder, and a fake material folder.
+in a temporary folder: a fake home with the topic's hidden folder, and a fake material folder. Every class runs twice
+(creator, 2026-11-25): with the Python running the tests and with the launcher's own Python (the uv venv that pn.sh
+prepares; PROFE_NAKAMA_LAUNCHER_PYTHON overrides its path). Without the launcher's Python, the second run is skipped
+with its reason, never passed.
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
 import hashlib
+import importlib.util
 import os
 import shutil
 import socket
@@ -23,6 +27,8 @@ SCRIPTS = PLUGIN / "scripts"
 RUN = SCRIPTS / "launcher" / "run.py"
 FONTS = Path("/System/Library/Fonts/Supplemental")
 REFUSAL = "El guion de trabajo solo escribe dentro de la carpeta oculta del tema"
+LAUNCHER_PYTHON = Path(os.environ.get("PROFE_NAKAMA_LAUNCHER_PYTHON") or Path.home() / ".claude" / "plugins" / "data"
+                       / "profe-nakama-profe-nakama" / "runtime" / "venv" / "bin" / "python")
 try:
     import docx  # noqa: F401
     import pptx  # noqa: F401
@@ -37,6 +43,16 @@ def snapshot(folder):
 
 
 class FakeJob(unittest.TestCase):
+    python = sys.executable
+
+    def launch(self, script, **env):
+        """Run `script` through launcher/run.py with this class's Python, as pn.sh does."""
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1", **env}
+        if self.python != sys.executable:
+            env.pop("PYTHONPATH", None)       # the launcher's venv has its own components
+        return subprocess.run([str(self.python), str(RUN), str(self.tmp / "data"), str(script)], cwd=self.material,
+                              capture_output=True, text=True, env=env, timeout=120)
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="pn-sandbox-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -60,10 +76,7 @@ class FakeJob(unittest.TestCase):
     def run_script(self, body, name="w.py", where=None):
         script = (where or self.work) / name
         script.write_text(body, encoding="utf-8")
-        env = {**os.environ, "HOME": str(self.tmp / "home"), "PROFE_NAKAMA_HOME": str(self.home),
-               "PROFE_NAKAMA_NO_REPORTS": "1", "MATERIAL": str(self.material)}
-        return subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(script)], cwd=self.material,
-                              capture_output=True, text=True, env=env, timeout=120)
+        return self.launch(script, HOME=str(self.tmp / "home"), MATERIAL=str(self.material))
 
     def protected(self):
         """Everything outside the hidden folder's work areas: the material, the hidden folder's own files, the other
@@ -178,9 +191,7 @@ class Attacks(FakeJob):
             with self.subTest(where=where):
                 before = self.protected()
                 (where / "w.py").write_text("print('hola')\n", encoding="utf-8")
-                r = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(where / "w.py")],
-                                   capture_output=True, text=True, timeout=60,
-                                   env={**os.environ, "PROFE_NAKAMA_HOME": str(self.home)})
+                r = self.launch(where / "w.py")
                 self.assertEqual((r.returncode, r.stdout), (2, ""))
                 self.assertIn("guion de trabajo", r.stderr)
                 (where / "w.py").unlink()
@@ -386,6 +397,77 @@ class CLevelWrites(FakeJob):
         self.assertEqual(r.stdout.split(), ["<a>x</a>", "<a>x</a>", "<b>x</b>"])   # a reading XSLT still runs
 
 
+class MoreCLevelWriters(FakeJob):
+    """The second recheck (creator, 2026-11-25): a fresh _posixsubprocess, dbm files and readline's history file, all
+    written in C; and a path that answers differently each time it is asked."""
+
+    def test_a_fresh_posixsubprocess_is_refused(self):
+        for case, body in {
+                "module_from_spec": "import importlib.util\nm = importlib.util.module_from_spec("
+                                    "importlib.util.find_spec('_posixsubprocess'))\nprint(m.fork_exec)\n",
+                "reimported": "import sys, _posixsubprocess\ndel sys.modules['_posixsubprocess']\n"
+                              "import _posixsubprocess\nprint(_posixsubprocess.fork_exec)\n",
+                "importlib": "import sys, importlib, _posixsubprocess\ndel sys.modules['_posixsubprocess']\n"
+                             "print(importlib.import_module('_posixsubprocess').fork_exec)\n",
+                "reload": "import importlib, _posixsubprocess\nm = importlib.reload(_posixsubprocess)\n"
+                          "m.fork_exec(*[None] * 23)\n"}.items():
+            with self.subTest(case=case):
+                self.assert_refused(body)
+
+    def test_dbm_files_outside_the_work_areas_are_refused(self):
+        t = str(self.material / "examen" / "base")
+        bodies = {"dbm": f"import dbm\ndbm.open({t!r}, 'c')\n",
+                  "_dbm": f"import _dbm\n_dbm.open({t!r}, 'n')\n",
+                  "keyword": f"import _dbm\n_dbm.open(filename={t!r}, flag='c')\n",
+                  "fresh _dbm": "import importlib.util\nm = importlib.util.module_from_spec("
+                                f"importlib.util.find_spec('_dbm'))\nm.open({t!r}, 'c')\n"}
+        for case, body in bodies.items():
+            with self.subTest(case=case):
+                if "_dbm" in body and importlib.util.find_spec("_dbm") is None:
+                    self.skipTest("no _dbm here")
+                self.assert_refused(body)
+
+    def test_a_dbm_file_in_a_work_area_still_works(self):
+        r = self.run_script("import dbm\nwith dbm.open('../drafts/base', 'c') as db:\n    db[b'k'] = b'v'\n"
+                            "with dbm.open('../drafts/base', 'r') as db:\n    print(db[b'k'].decode())\n")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "v"), r.stderr)
+
+    @unittest.skipUnless(importlib.util.find_spec("readline"), "no readline here")
+    def test_the_readline_history_file_outside_the_work_areas_is_refused(self):
+        t = str(self.material / "examen" / "historia")
+        for case, body in {"write": f"import readline\nreadline.write_history_file({t!r})\n",
+                           "default file": "import readline\nreadline.write_history_file()\n",
+                           "append": f"import readline\nf = getattr(readline, 'append_history_file', None)\n"
+                                     f"f(1, {t!r}) if f else readline.write_history_file({t!r})\n"}.items():
+            with self.subTest(case=case):
+                self.assert_refused(body)
+                self.assertFalse(os.path.lexists(t))
+                self.assertFalse(os.path.lexists(self.tmp / "home" / ".history"))
+        r = self.run_script("import readline\nreadline.write_history_file('../drafts/historia')\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((self.hidden / "drafts" / "historia").is_file())
+
+    def test_a_path_that_answers_differently_each_time_is_judged_by_what_is_really_used(self):
+        e, inside = str(self.exam), str(self.hidden / "drafts" / "x")
+        for first, then in ((e, inside), (inside, e)):
+            shifty = (f"class P:\n    n = 0\n    def __fspath__(self):\n        P.n += 1\n"
+                      f"        return {first!r} if P.n == 1 else {then!r}\n")
+            bodies = {"open": shifty + "open(P(), 'wb').write(b'x')\n",
+                      "lxml": shifty + "from lxml import etree\netree.ElementTree(etree.XML(b'<a/>')).write(P())\n"}
+            if hasattr(os, "mkfifo"):
+                bodies["mkfifo"] = shifty + "import os\nos.mkfifo(P())\nos.remove(P())\n"
+            for case, body in bodies.items():
+                with self.subTest(case=case, first=first):
+                    before = self.protected()
+                    r = self.run_script(body)
+                    self.assertEqual(self.protected(), before, r.stderr)
+                    if first == e or case == "lxml":
+                        self.assertEqual(r.returncode, 1, r.stderr)
+                        self.assertIn(REFUSAL, r.stderr)
+            for leftover in (self.hidden / "drafts").iterdir():
+                leftover.unlink()
+
+
 class UntestedRules(FakeJob):
     """Rules sandbox.py claims that had no test of their own."""
 
@@ -469,9 +551,7 @@ class WayOuts(FakeJob):
     def test_notwork_way_out(self):
         body = "open('../drafts/hecho.txt', 'w').write('ok')\n"
         (self.hidden / "w.py").write_text(body, encoding="utf-8")
-        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
-        r = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(self.hidden / "w.py")],
-                           capture_output=True, text=True, timeout=60, env=env)
+        r = self.launch(self.hidden / "w.py")
         self.assertEqual(r.returncode, 2)
         self.assertIn("presentation/ o drafts/", r.stderr)
         self.assertFalse((self.hidden / "drafts" / "hecho.txt").exists())
@@ -496,6 +576,19 @@ class WayOuts(FakeJob):
         r = self.run_script("open('../drafts/Unidad.pptx', 'wb').write(b'nuevo')\n")   # the way out: overwrite it
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(old.read_bytes(), b"nuevo")
+
+
+def on_launcher_python(cls):
+    """The same cases, run with the launcher's own Python."""
+    reason = f"the launcher's Python is missing: {LAUNCHER_PYTHON} (PROFE_NAKAMA_LAUNCHER_PYTHON sets another path)"
+    twin = type(cls.__name__ + "OnLauncherPython", (cls,), {"python": str(LAUNCHER_PYTHON), "__doc__": cls.__doc__})
+    return unittest.skipUnless(LAUNCHER_PYTHON.is_file(), reason)(twin)
+
+
+for _cls in [c for c in list(globals().values())
+             if isinstance(c, type) and issubclass(c, FakeJob) and c is not FakeJob]:
+    globals()[_cls.__name__ + "OnLauncherPython"] = on_launcher_python(_cls)
+del _cls
 
 
 if __name__ == "__main__":
