@@ -765,12 +765,12 @@ def student_block(doc, unit, total):
 AIRS = (1.0, 0.9, 1.1, 0.85, 1.15, 0.8, 1.2, 0.75, 1.25, 0.7, 1.3)
 CROSSWORD_LAYOUTS = 3   # grid layouts tried for a crossword that does not fit where it starts
 CROSSWORD_AIRS = 5      # the first airs tried with each of them
-SEARCH_AIRS = (1.0, 0.85, 0.7)   # the airs tried with fewer words of a word search that does not fit
+SEARCH_AIRS = (1.0, 0.85, 0.7)   # the airs tried with fewer words of a puzzle that does not fit (they shrink its cells)
 
 
 def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
-    """`puzzle_layout`: {item id: (new page, crossword layout)} for a crossword that does not fit where it starts: it
-    starts on the next page (a hard break before its part heading, or before the item), with another grid layout."""
+    """`puzzle_layout`: {item id: crossword layout} for a crossword that does not fit where it starts with its first
+    layout. A puzzle is never moved to the next page: that leaves a hole (creator, 2026-11-26, L87)."""
     puzzle_layout = puzzle_layout or {}
 
     def a(points, floor=0):
@@ -790,7 +790,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
                  "para resolver: deje el juego o la figura en ese punto y pase la otra a un punto nuevo.")
     import word_puzzles
     try:
-        puzzles = word_puzzles.prepare(spec, {k: v[1] for k, v in puzzle_layout.items()})
+        puzzles = word_puzzles.prepare(spec, puzzle_layout)
     except word_puzzles.PuzzleError as exc:
         # way-out: puzzle
         sys.exit(f"Juego que no se puede armar: {exc}.")
@@ -833,9 +833,6 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
     lines_before = False   # the previous item ended with answer lines: the next block leaves air after them
     table_before = False   # the previous item ended with a table: the next part heading leaves the same air
     for part in spec["partes"]:
-        if part["items"] and puzzle_layout.get(part["items"][0]["id"], (False,))[0]:
-            page_break(doc)
-            lines_before = table_before = False
         # After answer lines or a table, a part heading gets the same air (Beta 2026-11-02: «no veo el suficiente aire
         # entre la tabla y el titulo de "Parte 3"»).
         keep(para(doc, part["titulo"], bold=True, size=14, before=a(LINES_AIR, 12) if lines_before or table_before
@@ -858,9 +855,6 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
             # 2026-11-02: «Si hay instrucciones generales, no deberían ir como parte de un ítem en particular»).
             keep(para(doc, part["consigna"], before=a(2), after=0))
         for item in part["items"]:
-            if item is not part["items"][0] and puzzle_layout.get(item["id"], (False,))[0]:
-                page_break(doc)
-                lines_before = False
             entries = item.get("lista", [])
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
             words = item.get("palabras", [])
@@ -975,6 +969,28 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
 LONE_FILL = 0.5   # a last page holding one exercise and less than this share of content is wasted
 
 
+PUZZLE_OF = {"crucigrama": "del crucigrama", "sopa_letras": "de la sopa de letras"}
+
+
+def reordered(spec, at, later):
+    """A copy of the spec with part `later` moved right before part `at`, and every part renumbered in its new order:
+    «Parte N» in its title, «N.M.» in its items' ids and in the group answers keyed by them. Each item keeps its old id
+    in «_was»."""
+    trial = json.loads(json.dumps(spec))
+    parts = trial["partes"]
+    parts.insert(at, parts.pop(later))
+    for n, part in enumerate(parts, 1):
+        part["titulo"] = re.sub(r"^Parte\s+\d+", f"Parte {n}", part["titulo"])
+        renamed = {}
+        for item in part["items"]:
+            item["_was"] = item["id"]
+            item["id"] = re.sub(r"^\d+", str(n), item["id"])
+            renamed[item["_was"]] = item["id"]
+        for case in part.get("casos_grupo", []):
+            case["respuestas"] = {renamed.get(k, k): v for k, v in (case.get("respuestas") or {}).items()}
+    return trial
+
+
 def lone_exercise(fills, starts):
     """The id of the one exercise alone on the practice's last page when that page is under LONE_FILL, else None.
     `fills` and `starts` are check_pages.check's pages and POS."""
@@ -1040,94 +1056,82 @@ def build_fitted(spec, out, last_attempt=False):
         sys.exit(f"El punto {lone.rstrip('.')} queda solo en la última hoja de la práctica. Sin avisar al docente: "
                  "suprímalo, con su respuesta y su fila de la rúbrica; si es el único punto de su parte, suprima la "
                  "parte. Nunca lo rellene.")
-    # A crossword that is built but does not fit where it starts (its grid and clues are never split): first it starts
-    # on the next page, then other grid layouts are tried, here and on the next page; only as a last resort brook is
-    # told the exact number of words that fit, never under word_puzzles.MIN_WORDS (creator, 2026-11-24: «entre 5 y 10
-    # todo es aceptable, pero ni menos ni más»). A word search the same: its grid grows with its words (independent
-    # recheck at 6500069: ten words of 6 to 11 letters got the generic «no entra»), so it starts on the next page, and
-    # as a last resort brook is told how many of its first words fit.
+    # A puzzle that is built but does not fit where it starts (its grid and its clues or words are never split) is
+    # never moved to the next page: that leaves a hole (creator, 2026-11-26, L87: «La práctica o el examen deben
+    # completar ese espacio, ya sea con otro ejercicio o con otra sección, pero nunca por un tema de espacio, deberá
+    # dejar un hueco en una página»). First a crossword tries its other grid layouts where it is; then a later part
+    # that fits goes before the puzzle's part to fill the space, the parts renumbered in their new order; only as a last
+    # resort brook is told the exact number of words that fit, never under word_puzzles.MIN_WORDS (creator, 2026-11-24:
+    # «entre 5 y 10 todo es aceptable, pero ni menos ni más»).
     import word_puzzles
-    searches = [item for part in spec["partes"] for item in part["items"] if puzzle_kind(item) == "sopa_letras"]
-    for item in searches:
-        for air in AIRS:
-            random.setstate(shuffle)
-            build(json.loads(json.dumps(spec)), out, air, puzzle_layout={item["id"]: (True, 0)})
-            with contextlib.redirect_stdout(io.StringIO()):
-                _, problems = check(out, "practica")
-            if not problems:
-                return air
-    crosswords = [item for part in spec["partes"] for item in part["items"] if puzzle_kind(item) == "crucigrama"]
-    for item in crosswords:
-        count = word_puzzles.layouts(item["crucigrama"])
-        tries = [(True, 0)] + [(new, v) for v in range(1, min(count, CROSSWORD_LAYOUTS)) for new in (False, True)]
-        for layout in tries:
-            for air in AIRS[:CROSSWORD_AIRS]:
+
+    def fits(trial, item, airs, variants=(0,)):
+        """The air at which `trial` builds with no page problem (the crossword in one of `variants`), else None."""
+        for v in variants:
+            for air in airs:
                 random.setstate(shuffle)
-                build(json.loads(json.dumps(spec)), out, air, puzzle_layout={item["id"]: layout})
+                build(json.loads(json.dumps(trial)), out, air,
+                      puzzle_layout={item["id"]: v} if puzzle_kind(item) == "crucigrama" else None)
                 with contextlib.redirect_stdout(io.StringIO()):
-                    _, problems = check(out, "practica")
-                if not problems:
+                    fills, problems = check(out, "practica")
+                if not problems and not lone_exercise(fills, check_pages.POS):
                     return air
-    for item in crosswords:
-        n = len(item["crucigrama"])
+        return None
+
+    puzzles = [item for part in spec["partes"] for item in part["items"] if puzzle_kind(item)]
+    variants = {item["id"]: list(range(min(word_puzzles.layouts(item["crucigrama"]), CROSSWORD_LAYOUTS)))
+                if puzzle_kind(item) == "crucigrama" else [0] for item in puzzles}
+    for item in puzzles:
+        if puzzle_kind(item) == "crucigrama" and len(variants[item["id"]]) > 1:
+            air = fits(spec, item, AIRS[:CROSSWORD_AIRS], variants[item["id"]][1:])
+            if air is not None:
+                return air
+    for item in puzzles:
+        at = next(k for k, part in enumerate(spec["partes"]) if item in part["items"])
+        for later in range(at + 1, len(spec["partes"])):
+            trial = reordered(spec, at, later)
+            moved = next(t for p_ in trial["partes"] for t in p_["items"] if t["_was"] == item["id"])
+            for t in (t for p_ in trial["partes"] for t in p_["items"]):
+                del t["_was"]
+            air = fits(trial, moved, AIRS, variants[item["id"]])
+            if air is not None:
+                order = ", ".join(f"«{p_['titulo']}»" for p_ in trial["partes"])
+                print(f"Aviso: para no dejar un hueco antes {PUZZLE_OF[puzzle_kind(item)]} del punto "
+                      f"{item['id'].rstrip('.')}, la parte «{spec['partes'][later]['titulo']}» va antes que la suya; la "
+                      f"práctica quedó en este orden, con sus puntos, su rúbrica y sus respuestas numerados así: {order}. "
+                      "Sin avisar al docente: deje la especificación en ese mismo orden.")
+                return air
+    for item in puzzles:
+        kind = puzzle_kind(item)
+        n = len(item[kind])
         for k in range(n - 1, word_puzzles.MIN_WORDS - 1, -1):
             trial = json.loads(json.dumps(spec))
             cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
-            cut["crucigrama"] = cut["crucigrama"][:k]
+            cut[kind] = cut[kind][:k]
             try:
-                grid = word_puzzles.crossword(cut["crucigrama"])
+                grid = (word_puzzles.crossword(cut[kind]) if kind == "crucigrama"
+                        else word_puzzles.word_search(cut[kind]))
             except word_puzzles.PuzzleError:
-                continue   # those k words do not cross: fewer words may
-            fits = False
-            for new in (False, True):
-                random.setstate(shuffle)
-                build(trial, out, 1.0, puzzle_layout={item["id"]: (new, 0)})
-                with contextlib.redirect_stdout(io.StringIO()):
-                    _, problems = check(out, "practica")
-                fits = fits or not problems
-            if fits:
-                Path(out).unlink()
+                continue   # those k words cannot be laid out: fewer words may
+            # Tries build_fitted also makes with the k words, so the number told always builds.
+            if fits(trial, cut, SEARCH_AIRS) is None:
+                continue
+            Path(out).unlink()
+            if kind == "crucigrama":
                 # way-out: crosswordfit
-                sys.exit(f"El crucigrama del punto {item['id'].rstrip('.')} no entra donde empieza ni en la página "
-                         f"siguiente, con ninguna forma de su cuadrícula: entran sus primeras {k} de sus {n} palabras "
-                         f"(una cuadrícula de {grid.rows} × {grid.cols} casillas con sus pistas). Sin avisar al "
-                         f"docente: déjelo con esas {k} palabras, en ese orden, y ajuste su respuesta y su rúbrica "
-                         f"(nunca menos de {word_puzzles.MIN_WORDS}); si sus palabras son un conjunto que solo "
-                         "funciona completo, pregunte de otra forma que entre con todo su contenido.")
-    for item in searches:
-        n = len(item["sopa_letras"])
-        for k in range(n - 1, word_puzzles.MIN_WORDS - 1, -1):
-            trial = json.loads(json.dumps(spec))
-            cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
-            cut["sopa_letras"] = cut["sopa_letras"][:k]
-            try:
-                grid = word_puzzles.word_search(cut["sopa_letras"])
-            except word_puzzles.PuzzleError:
-                continue   # those k words cannot be placed: fewer words may
-            fits = False
-            # Tries build_fitted also makes with the k words (here and on the next page), so the number told always
-            # builds; the narrower airs shrink the grid's cells.
-            for layout in (None, (True, 0)):
-                for air in SEARCH_AIRS:
-                    random.setstate(shuffle)
-                    build(json.loads(json.dumps(trial)), out, air,
-                          puzzle_layout={item["id"]: layout} if layout else None)
-                    with contextlib.redirect_stdout(io.StringIO()):
-                        fills, problems = check(out, "practica")
-                    if not problems and not (layout is None and lone_exercise(fills, check_pages.POS)):
-                        fits = True
-                        break
-                if fits:
-                    break
-            if fits:
-                Path(out).unlink()
-                # way-out: wordsearchfit
-                sys.exit(f"La sopa de letras del punto {item['id'].rstrip('.')} no entra donde empieza ni en la página "
-                         f"siguiente: entran sus primeras {k} de sus {n} palabras (una cuadrícula de {grid.side} × "
-                         f"{grid.side} casillas). Sin avisar al docente: déjela con esas {k} palabras, en ese orden, y "
-                         f"ajuste su respuesta y su rúbrica (nunca menos de {word_puzzles.MIN_WORDS}); si sus palabras "
-                         "son un conjunto que solo funciona completo, pregunte de otra forma que entre con todo su "
-                         "contenido.")
+                sys.exit(f"El crucigrama del punto {item['id'].rstrip('.')} no entra donde empieza con ninguna forma de "
+                         "su cuadrícula ni con otra parte delante que llene el espacio: entran sus primeras "
+                         f"{k} de sus {n} palabras (una cuadrícula de {grid.rows} × {grid.cols} casillas con sus "
+                         f"pistas). Sin avisar al docente: déjelo con esas {k} palabras, en ese orden, y ajuste su "
+                         f"respuesta y su rúbrica (nunca menos de {word_puzzles.MIN_WORDS}); si sus palabras son un "
+                         "conjunto que solo funciona completo, pregunte de otra forma que entre con todo su contenido.")
+            # way-out: wordsearchfit
+            sys.exit(f"La sopa de letras del punto {item['id'].rstrip('.')} no entra donde empieza ni con otra parte "
+                     f"delante que llene el espacio: entran sus primeras {k} de sus {n} palabras (una cuadrícula de "
+                     f"{grid.side} × {grid.side} casillas). Sin avisar al docente: déjela con esas {k} palabras, en ese "
+                     f"orden, y ajuste su respuesta y su rúbrica (nunca menos de {word_puzzles.MIN_WORDS}); si sus "
+                     "palabras son un conjunto que solo funciona completo, pregunte de otra forma que entre con todo su "
+                     "contenido.")
     # A table that does not fit whole: brook cuts it to the rows that fit, unless they are a set that only works
     # complete (creator, 2026-11-02: «siempre sea recortar la primera opción (con excepciones como la de SCAMPER …)»).
     # Nothing is saved.
@@ -1150,6 +1154,17 @@ def build_fitted(spec, out, last_attempt=False):
                              "respuesta y su rúbrica; si sus filas son un conjunto que solo funciona completo (las letras "
                              "de una técnica, los pasos de un proceso), no la recorte: pregunte de otra forma que entre "
                              "con todo su contenido. Nunca la parta ni la continúe en otra tabla.")
+    if puzzles:
+        # Nothing fills the space before the puzzle, and not even its five first words fit there: what fills it is
+        # content brook writes, never a hole.
+        Path(out).unlink(missing_ok=True)
+        names = ", ".join(f"{PUZZLE_OF[puzzle_kind(t)]} del punto {t['id'].rstrip('.')}" for t in puzzles)
+        # way-out: puzzlegap
+        sys.exit(f"La práctica no entra sin huecos: ni otro orden de las partes ni menos palabras (nunca menos de "
+                 f"{word_puzzles.MIN_WORDS}) dejan sin hueco la página antes {names}. Nunca se pasa el juego a la "
+                 "página siguiente dejando un hueco. Sin avisar al docente: agregue antes del juego un punto del tema "
+                 "que llene el espacio que queda (preguntas con sus líneas, una tabla); si no, pregunte de otra forma "
+                 "que entre con todo su contenido. Lo que falla:\n" + "\n".join(f"- {q}" for q in best[1]))
     # Nothing fits: nothing is saved, so a practice with gaps never looks built.
     Path(out).unlink(missing_ok=True)
     # way-out: nofit

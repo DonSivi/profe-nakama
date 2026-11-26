@@ -71,6 +71,20 @@ def body_texts(doc):
     return ["".join(t.text or "" for t in el.iter(qn("w:t"))) for el in doc.element.body if el.tag == qn("w:p")]
 
 
+def hard_breaks_in_the_practice(out):
+    """The texts that follow a hard page break before the rubric: a part moved to the next page (none allowed)."""
+    body = [el for el in Document(str(out)).element.body if el.tag == qn("w:p")]
+    found = []
+    for k, el in enumerate(body):
+        if any(br.get(qn("w:type")) == "page" for br in el.iter(qn("w:br"))):
+            nxt = next(("".join(t.text or "" for t in e.iter(qn("w:t"))) for e in body[k + 1:]
+                        if "".join(t.text or "" for t in e.iter(qn("w:t"))).strip()), "")
+            if nxt.startswith(("Rúbrica", "Respuestas")):
+                break
+            found.append(nxt)
+    return found
+
+
 def runs(cells):
     """Every maximal run of 2+ letters across and down in a crossword's cells."""
     rows = 1 + max(r for r, _ in cells)
@@ -271,12 +285,13 @@ class WayOuts(unittest.TestCase):
 
     @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
     def test_crosswordfit_way_out(self):
-        # A crossword that fits neither where it starts nor on the next page with any of its layouts: only then the
-        # build says how many of its first words fit, never under 5 (creator, 2026-11-24).
+        # A crossword that fits where it starts with none of its layouts, nor with the other part before it: only then
+        # the build says how many of its first words fit, never under 5 (creator, 2026-11-24); never the next page.
         bad = spec_with({"crucigrama": [{"palabra": w, "pista": f"Definición {k} del tema."} for k, w in
                                         enumerate(LONG_WORDS, 1)]}, [SECOND])
         said = self.fitted_with_room_for(bad, 7)
-        self.assertIn("El crucigrama del punto 1.1 no entra donde empieza ni en la página siguiente", said)
+        self.assertIn("El crucigrama del punto 1.1 no entra donde empieza con ninguna forma de su cuadrícula ni con "
+                      "otra parte delante que llene el espacio", said)
         k = int(__import__("re").search(r"entran sus primeras (\d+) de sus 10 palabras", said).group(1))
         self.assertEqual(k, 7)
         self.assertNotIn("crucigrama", self.fitted_with_room_for(bad, 4).split(":")[0])   # never under 5 words
@@ -326,60 +341,83 @@ class WayOuts(unittest.TestCase):
 
     @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
     def test_wordsearchfit_way_out(self):
-        # Independent recheck at 6500069: ten longer words (6 to 11 letters) got the generic «no entra». Like the
-        # crossword, the word search first starts on the next page (where those ten words fit), and only as a last
-        # resort the build says how many of its first words fit, never under 5 (creator, 2026-11-24).
+        # Independent recheck at 6500069: ten longer words (6 to 11 letters). Alone in the practice no other part can
+        # fill the space and the next page would leave a hole (creator, 2026-11-26, L87), so the build says how many of
+        # its first words fit, never under 5.
         words = ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente", "Competencia", "Publicidad", "Venta",
                  "Compra"]
         bad = spec_with({"sopa_letras": words, "respuesta": "Ver la sopa resuelta."})
-        r, _ = run(bad)
-        self.assertEqual(r.returncode, 0, r.stderr)   # the reviewer's case: on the next page it fits
-        said = self.searched_with_room_for(bad, 7)
-        self.assertIn("La sopa de letras del punto 1.1 no entra donde empieza ni en la página siguiente", said)
-        self.assertNotIn("La práctica no entra sin huecos", said)
-        k = int(__import__("re").search(r"entran sus primeras (\d+) de sus 10 palabras", said).group(1))
-        self.assertEqual(k, 7)
+        r, out = run(bad)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(out.exists())
+        self.assertIn("La sopa de letras del punto 1.1 no entra donde empieza ni con otra parte delante que llene el "
+                      "espacio", r.stderr)
+        k = int(__import__("re").search(r"entran sus primeras (\d+) de sus 10 palabras", r.stderr).group(1))
+        self.assertTrue(wp.MIN_WORDS <= k < 10, k)
         self.assertNotIn("sopa de letras", self.searched_with_room_for(bad, 4).split(":")[0])   # never under 5 words
 
         def fix(spec):   # cut to the words the message says fit
             item = spec["partes"][0]["items"][0]
             item["sopa_letras"] = item["sopa_letras"][:k]
             return spec
-        r, _ = run(fix(copy.deepcopy(bad)))
+        r, out = run(fix(copy.deepcopy(bad)))
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(hard_breaks_in_the_practice(out))
 
-    @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
-    def test_a_word_search_that_does_not_fit_after_a_part_starts_on_the_next_page(self):
+    def parts_around_a_puzzle(self, puzzle, third_lines):
+        """Part 1 with answer lines, Part 2 the puzzle that does not fit after it, Part 3 a question with
+        `third_lines` lines (None: no Part 3)."""
         first = copy.deepcopy(SECOND)
         first["items"][0]["id"] = "1.1."
-        item = {"id": "2.1.", "sopa_letras": ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente",
-                                              "Competencia"], "respuesta": "Ver la sopa resuelta."}
-        spec = spec_with(item)
+        spec = spec_with(dict(puzzle, id="2.1."))
         spec["partes"] = [dict(first, titulo="Parte 1 – Antes"), dict(spec["partes"][0], titulo="Parte 2 – Vocabulario")]
-        r, out = run(spec)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        body = Document(str(out)).element.body
-        heading = next(el for el in body if el.tag == qn("w:p") and "Parte 2 – Vocabulario" in
-                       "".join(t.text or "" for t in el.iter(qn("w:t"))))
-        before = heading.getprevious()
-        self.assertTrue(any(br.get(qn("w:type")) == "page" for br in before.iter(qn("w:br"))))   # a hard page break
+        if third_lines:
+            spec["partes"].append({"titulo": "Parte 3 – Oferta", "items": [
+                {"id": "3.1.", "pregunta": "Explique con sus palabras qué es la oferta y cómo cambia en el mercado.",
+                 "lineas": third_lines, "aspecto": "Oferta", "rubrica": RUBRIC, "respuesta": "La cantidad que se vende."}]})
+        return spec
 
     @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
-    def test_a_crossword_that_does_not_fit_after_a_part_starts_on_the_next_page(self):
-        # The regression «entran 2 de 6»: six long words after a part with answer lines.
+    def test_a_later_part_fills_the_space_before_a_puzzle_that_does_not_fit_and_everything_is_renumbered(self):
+        # creator, 2026-11-26 (L87): «deben completar ese espacio, ya sea con otro ejercicio o con otra sección».
+        search = {"sopa_letras": ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente", "Competencia"],
+                  "respuesta": "Ver la sopa resuelta."}
         clue = "Definición del tema estudiado, con una explicación algo más larga de lo normal para ocupar espacio."
-        first = copy.deepcopy(SECOND)
-        first["items"][0]["id"] = "1.1."
-        item = {"id": "2.1.", "crucigrama": [{"palabra": w, "pista": f"{clue} ({k})"} for k, w in enumerate(LONG_WORDS[:6], 1)]}
-        spec = spec_with(item)
-        spec["partes"] = [dict(first, titulo="Parte 1 – Antes"), dict(spec["partes"][0], titulo="Parte 2 – Vocabulario")]
-        r, out = run(spec)
+        crossword = {"crucigrama": [{"palabra": w, "pista": f"{clue} ({k})"} for k, w in enumerate(LONG_WORDS[:6], 1)]}
+        for puzzle in (search, crossword):
+            r, out = run(self.parts_around_a_puzzle(puzzle, 4))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("la parte «Parte 3 – Oferta» va antes que la suya", r.stdout)
+            self.assertFalse(hard_breaks_in_the_practice(out))
+            texts = body_texts(Document(str(out)))
+            for heading in ("Parte 1 – Antes", "Parte 2 – Oferta", "Parte 3 – Vocabulario"):
+                self.assertEqual(texts.count(heading), 1, heading)
+            self.assertLess(texts.index("Parte 2 – Oferta"), texts.index("Parte 3 – Vocabulario"))
+            self.assertIn("Parte 2. Explique con sus palabras qué es la oferta y cómo cambia en el mercado.", texts)
+            whole = " ".join("".join(t.text or "" for t in el.iter(qn("w:t"))) for el in Document(str(out)).element.body)
+            rubric = whole[whole.index("Rúbricas"):whole.index("Respuestas correctas")]
+            self.assertLess(rubric.index("Oferta"), rubric.index("Palabras"))   # the rubric follows the new order
+            key = whole[whole.index("Respuestas correctas"):]
+            self.assertLess(key.index("La cantidad que se vende"), key.index("Parte 3"))   # and so do the answers
+
+    @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+    def test_puzzlegap_way_out(self):
+        # No later part fills the space and not even five words fit there: refused, never moved to the next page.
+        clue = "Definición del tema estudiado, con una explicación algo más larga de lo normal para ocupar espacio."
+        bad = self.parts_around_a_puzzle({"crucigrama": [{"palabra": w, "pista": f"{clue} ({k})"}
+                                                         for k, w in enumerate(LONG_WORDS[:6], 1)]}, None)
+        r, out = run(bad)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(out.exists())
+        self.assertIn("La práctica no entra sin huecos: ni otro orden de las partes ni menos palabras (nunca menos de "
+                      "5) dejan sin hueco la página antes del crucigrama del punto 2.1", r.stderr)
+
+        def fix(spec):   # a later part of the topic that fills the space that is left
+            spec["partes"].append(self.parts_around_a_puzzle({"sopa_letras": ["A"]}, 4)["partes"][2])
+            return spec
+        r, out = run(fix(copy.deepcopy(bad)))
         self.assertEqual(r.returncode, 0, r.stderr)
-        body = Document(str(out)).element.body
-        heading = next(el for el in body if el.tag == qn("w:p") and "Parte 2 – Vocabulario" in
-                       "".join(t.text or "" for t in el.iter(qn("w:t"))))
-        before = heading.getprevious()
-        self.assertTrue(any(br.get(qn("w:type")) == "page" for br in before.iter(qn("w:br"))))   # a hard page break
+        self.assertFalse(hard_breaks_in_the_practice(out))
 
     def test_the_clue_never_holds_its_answer_and_sizes_say_the_limit(self):
         with self.assertRaises(wp.PuzzleError) as e:

@@ -4,6 +4,7 @@ Block: Exam — rules and parameters for the written exam («Examen», Word DOCX
 
 - The exam is a Word document type; its rules are below.
 - It uses the practice's page setup but a clean header (see «Format» below).
+- No page ends with a hole because a part did not fit: a forced page break that leaves more than 15% of the page empty is refused (`check_pages.py`), except before the distribution page and the answer sheet (creator, 2026-11-26: «La práctica o el examen deben completar ese espacio, ya sea con otro ejercicio o con otra sección, pero nunca por un tema de espacio, deberá dejar un hueco en una página, eso no se acepta»).
 - Every rule in [shared-documents](../../luffy/references/shared-documents.md) applies.
 - Do not invent any other exam rule: decide only with the rules below and the fixed questions of «Before building».
 
