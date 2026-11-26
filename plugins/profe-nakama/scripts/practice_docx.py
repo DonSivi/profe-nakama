@@ -765,6 +765,7 @@ def student_block(doc, unit, total):
 AIRS = (1.0, 0.9, 1.1, 0.85, 1.15, 0.8, 1.2, 0.75, 1.25, 0.7, 1.3)
 CROSSWORD_LAYOUTS = 3   # grid layouts tried for a crossword that does not fit where it starts
 CROSSWORD_AIRS = 5      # the first airs tried with each of them
+SEARCH_AIRS = (1.0, 0.85, 0.7)   # the airs tried with fewer words of a word search that does not fit
 
 
 def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
@@ -1042,8 +1043,19 @@ def build_fitted(spec, out, last_attempt=False):
     # A crossword that is built but does not fit where it starts (its grid and clues are never split): first it starts
     # on the next page, then other grid layouts are tried, here and on the next page; only as a last resort brook is
     # told the exact number of words that fit, never under word_puzzles.MIN_WORDS (creator, 2026-11-24: «entre 5 y 10
-    # todo es aceptable, pero ni menos ni más»). The word search needs none of this: its grid is always the same size.
+    # todo es aceptable, pero ni menos ni más»). A word search the same: its grid grows with its words (independent
+    # recheck at 6500069: ten words of 6 to 11 letters got the generic «no entra»), so it starts on the next page, and
+    # as a last resort brook is told how many of its first words fit.
     import word_puzzles
+    searches = [item for part in spec["partes"] for item in part["items"] if puzzle_kind(item) == "sopa_letras"]
+    for item in searches:
+        for air in AIRS:
+            random.setstate(shuffle)
+            build(json.loads(json.dumps(spec)), out, air, puzzle_layout={item["id"]: (True, 0)})
+            with contextlib.redirect_stdout(io.StringIO()):
+                _, problems = check(out, "practica")
+            if not problems:
+                return air
     crosswords = [item for part in spec["partes"] for item in part["items"] if puzzle_kind(item) == "crucigrama"]
     for item in crosswords:
         count = word_puzzles.layouts(item["crucigrama"])
@@ -1082,6 +1094,40 @@ def build_fitted(spec, out, last_attempt=False):
                          f"docente: déjelo con esas {k} palabras, en ese orden, y ajuste su respuesta y su rúbrica "
                          f"(nunca menos de {word_puzzles.MIN_WORDS}); si sus palabras son un conjunto que solo "
                          "funciona completo, pregunte de otra forma que entre con todo su contenido.")
+    for item in searches:
+        n = len(item["sopa_letras"])
+        for k in range(n - 1, word_puzzles.MIN_WORDS - 1, -1):
+            trial = json.loads(json.dumps(spec))
+            cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
+            cut["sopa_letras"] = cut["sopa_letras"][:k]
+            try:
+                grid = word_puzzles.word_search(cut["sopa_letras"])
+            except word_puzzles.PuzzleError:
+                continue   # those k words cannot be placed: fewer words may
+            fits = False
+            # Tries build_fitted also makes with the k words (here and on the next page), so the number told always
+            # builds; the narrower airs shrink the grid's cells.
+            for layout in (None, (True, 0)):
+                for air in SEARCH_AIRS:
+                    random.setstate(shuffle)
+                    build(json.loads(json.dumps(trial)), out, air,
+                          puzzle_layout={item["id"]: layout} if layout else None)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        fills, problems = check(out, "practica")
+                    if not problems and not (layout is None and lone_exercise(fills, check_pages.POS)):
+                        fits = True
+                        break
+                if fits:
+                    break
+            if fits:
+                Path(out).unlink()
+                # way-out: wordsearchfit
+                sys.exit(f"La sopa de letras del punto {item['id'].rstrip('.')} no entra donde empieza ni en la página "
+                         f"siguiente: entran sus primeras {k} de sus {n} palabras (una cuadrícula de {grid.side} × "
+                         f"{grid.side} casillas). Sin avisar al docente: déjela con esas {k} palabras, en ese orden, y "
+                         f"ajuste su respuesta y su rúbrica (nunca menos de {word_puzzles.MIN_WORDS}); si sus palabras "
+                         "son un conjunto que solo funciona completo, pregunte de otra forma que entre con todo su "
+                         "contenido.")
     # A table that does not fit whole: brook cuts it to the rows that fit, unless they are a set that only works
     # complete (creator, 2026-11-02: «siempre sea recortar la primera opción (con excepciones como la de SCAMPER …)»).
     # Nothing is saved.

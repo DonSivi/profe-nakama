@@ -306,6 +306,64 @@ class WayOuts(unittest.TestCase):
             return spec
         self.assert_way_out(bad, fix, "tiene 4 palabras y lleva de 5 a 10")
 
+    def searched_with_room_for(self, spec, room):
+        """build_fitted in process with a page model that only has room for `room` words of a word search: what it
+        says."""
+        import re
+        from unittest import mock
+        import check_pages
+        real = check_pages.check
+
+        def check(out, kind):
+            fills, problems = real(out, kind)
+            words = sum(1 for t in body_texts(Document(str(out))) if re.search(r": fila \d+, columna \d+", t))
+            return fills, problems + ([f"página 1: {words} palabras no entran"] if words > room else [])
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        with mock.patch.object(check_pages, "check", check), self.assertRaises(SystemExit) as e:
+            p.build_fitted(copy.deepcopy(spec), str(out))
+        self.assertFalse(out.exists())
+        return str(e.exception.code)
+
+    @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+    def test_wordsearchfit_way_out(self):
+        # Independent recheck at 6500069: ten longer words (6 to 11 letters) got the generic «no entra». Like the
+        # crossword, the word search first starts on the next page (where those ten words fit), and only as a last
+        # resort the build says how many of its first words fit, never under 5 (creator, 2026-11-24).
+        words = ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente", "Competencia", "Publicidad", "Venta",
+                 "Compra"]
+        bad = spec_with({"sopa_letras": words, "respuesta": "Ver la sopa resuelta."})
+        r, _ = run(bad)
+        self.assertEqual(r.returncode, 0, r.stderr)   # the reviewer's case: on the next page it fits
+        said = self.searched_with_room_for(bad, 7)
+        self.assertIn("La sopa de letras del punto 1.1 no entra donde empieza ni en la página siguiente", said)
+        self.assertNotIn("La práctica no entra sin huecos", said)
+        k = int(__import__("re").search(r"entran sus primeras (\d+) de sus 10 palabras", said).group(1))
+        self.assertEqual(k, 7)
+        self.assertNotIn("sopa de letras", self.searched_with_room_for(bad, 4).split(":")[0])   # never under 5 words
+
+        def fix(spec):   # cut to the words the message says fit
+            item = spec["partes"][0]["items"][0]
+            item["sopa_letras"] = item["sopa_letras"][:k]
+            return spec
+        r, _ = run(fix(copy.deepcopy(bad)))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+    def test_a_word_search_that_does_not_fit_after_a_part_starts_on_the_next_page(self):
+        first = copy.deepcopy(SECOND)
+        first["items"][0]["id"] = "1.1."
+        item = {"id": "2.1.", "sopa_letras": ["Mercado", "Oferta", "Demanda", "Precio", "Producto", "Cliente",
+                                              "Competencia"], "respuesta": "Ver la sopa resuelta."}
+        spec = spec_with(item)
+        spec["partes"] = [dict(first, titulo="Parte 1 – Antes"), dict(spec["partes"][0], titulo="Parte 2 – Vocabulario")]
+        r, out = run(spec)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        body = Document(str(out)).element.body
+        heading = next(el for el in body if el.tag == qn("w:p") and "Parte 2 – Vocabulario" in
+                       "".join(t.text or "" for t in el.iter(qn("w:t"))))
+        before = heading.getprevious()
+        self.assertTrue(any(br.get(qn("w:type")) == "page" for br in before.iter(qn("w:br"))))   # a hard page break
+
     @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
     def test_a_crossword_that_does_not_fit_after_a_part_starts_on_the_next_page(self):
         # The regression «entran 2 de 6»: six long words after a part with answer lines.

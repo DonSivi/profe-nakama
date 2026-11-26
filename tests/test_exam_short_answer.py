@@ -280,6 +280,21 @@ class WayOuts(unittest.TestCase):
         self.assert_way_out(exam(with_item(SHORT, pregunta=comma_case, respuesta=["Plato", "Precio"])), fix, "shortlong",
                             "cuenta una situación")
 
+    def test_a_lead_in_that_only_refers_to_what_was_studied_is_a_direct_question(self):
+        # Independent recheck at 6500069: «De acuerdo con lo estudiado…» tells no situation, characters nor data.
+        for direct in ("De acuerdo con lo estudiado en la unidad sobre redes de área local, ¿cuáles son dos topologías "
+                       "físicas?",
+                       "Según lo visto en clase sobre el modelo OSI de redes LAN, cite dos capas.",
+                       "Con base en lo estudiado en el tema de seguridad de la información, ¿qué dos principios existen?"):
+            self.assertNotIn("shortlong", ids(exam(with_item(SHORT, pregunta=direct, respuesta=["A", "B"]))), direct)
+        for situation in ("Doña Marta vende almuerzos frente al colegio, anota todo en un cuaderno y no le cuadra, ¿qué "
+                          "dos datos debe anotar?",
+                          "De acuerdo con lo estudiado, una soda anota sus ventas en un cuaderno, ¿qué dos datos le faltan?",
+                          "Según lo visto en clase sobre la soda de Marta que vende 40 almuerzos, ¿qué dos datos anota?"):
+            problems = exam_docx.written_answer_problems(exam(with_item(SHORT, pregunta=situation, respuesta=["A", "B"])))
+            self.assertTrue(any("cuenta una situación antes de lo que pregunta" in why for _, why, _ in problems),
+                            situation)
+
     def test_shortpoints_way_out(self):
         six = with_item(SHORT, pregunta="Cite seis medios.", respuesta=["a", "b", "c", "d", "e", "f"])
         self.assertIn("shortpoints", ids(exam(six)))
@@ -530,6 +545,91 @@ class PicturesFromTheSource(unittest.TestCase):
             spec["partes"][1]["marcas"][1] = [0.75, 0.6]
             return spec
         WayOuts.assert_way_out(self, bad, fix, "exmarks", "queda fuera de la imagen")
+
+
+class TeacherAskedPicture(unittest.TestCase):
+    """creator, 2026-11-26 (L85): «las imágenes que el docente sube solo se toman en cuenta para práctica o examen si lo
+    pide explícitamente, nunca se toman en cuenta por default»; and L61: «el docente puede pedirlo explicito, quiero que
+    la imagen de la diapositiva X sea evaluada y debemos tener la capacidad de hacerlo»."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.shown = picture(self.folder, "partes.png")
+        self.deck = str(deck_with(self.folder, self.shown, content=False))   # picture 2 is not marked as content
+
+    def part(self, request=None, deck=None, slide=1, image=2):
+        source = {"archivo": deck or self.deck, "diapositiva": slide, "imagen": image}
+        if request is not None:
+            source["pedido_docente"] = request
+        return {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1, "fuente": source,
+                "marcas": [[0.3, 0.4], [0.75, 0.6]],
+                "instruccion": "Escriba el nombre de cada parte numerada.", "respuestas": ["Monitor", "Teclado"]}
+
+    def exam_with(self, part, decks=None):
+        return exam(SELECCION, part, material_aprobado=decks or [self.deck])
+
+    def problems(self, spec):
+        return [(why, i) for _, why, i in exam_docx.instrument_problems(spec) if i.startswith("ex")]
+
+    def test_an_unmarked_picture_is_never_used_by_default_and_is_used_when_the_teacher_asks_for_it(self):
+        refused = self.problems(self.exam_with(self.part()))
+        self.assertTrue(any("la imagen 2 de la diapositiva 1 es decorativa" in w and "«pedido_docente»" in w
+                            for w, _ in refused), refused)
+        for words in ("Quiero que la imagen 2 de la diapositiva 1 sea evaluada.",
+                      "Evalúen la segunda imagen de la primera diapositiva",
+                      "quiero que la imagen de la diapositiva uno sea evaluada"):
+            spec = self.exam_with(self.part(words))
+            self.assertEqual(self.problems(spec), [], words)
+        r, _ = build(self.exam_with(self.part("Quiero que la imagen 2 de la diapositiva 1 sea evaluada.")))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_exrequest_way_out(self):
+        cases = [("Quiero que la imagen de la diapositiva 3 sea evaluada.", "pide la diapositiva 3 y «fuente» usa la 1"),
+                 ("Quiero evaluar la imagen 1 de la diapositiva 1.", "pide la imagen 1 y «fuente» usa la imagen 2"),
+                 ("Quiero que esa imagen sea evaluada.", "no dice de qué diapositiva"),
+                 ("  ", "va con las palabras del docente"),
+                 (["imagen 2"], "va con las palabras del docente")]
+        for words, needle in cases:
+            problems = self.problems(self.exam_with(self.part(words)))
+            self.assertTrue(any(needle in w and i == "exrequest" for w, i in problems), (needle, problems))
+        bad = self.exam_with(self.part(cases[0][0]))
+
+        def fix(spec):   # the picture the teacher's words name
+            spec["partes"][1]["fuente"]["pedido_docente"] = "Quiero que la imagen 2 de la diapositiva 1 sea evaluada."
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "exrequest", "pide la diapositiva 3")
+
+    def test_a_marked_picture_needs_no_request_and_a_wrong_request_is_still_refused(self):
+        marked = str(deck_with(tempfile.mkdtemp(), self.shown))
+        self.assertEqual(self.problems(self.exam_with(self.part(deck=marked), [marked])), [])
+        wrong = self.part("La imagen de la diapositiva 4.", deck=marked)
+        self.assertIn("exrequest", {i for _, i in self.problems(self.exam_with(wrong, [marked]))})
+
+    def test_expicture_way_out(self):
+        # The program's own analysis of a picture asked for: one it cannot open (a vector EMF) is refused plainly.
+        import pptx_engine
+        from pptx import Presentation
+        from pptx.util import Inches
+        prs = Presentation()
+        for image in (picture(self.folder, "vector.png", shade=30), self.shown):   # two image parts, not one shared
+            pic = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_picture(str(image), Inches(1), Inches(1),
+                                                                                 width=Inches(5))
+            pic._element.nvPicPr.cNvPr.set("title", pptx_engine.CONTENT_MARK)
+        first = prs.slides[0].shapes[0]
+        first.part.related_part(first._element.blipFill.blip.rEmbed)._blob = b"\x01\x00\x00\x00" + b"\x00" * 36 + b" EMF"
+        deck = str(Path(tempfile.mkdtemp()) / "Presentación.pptx")
+        prs.save(deck)
+        bad = self.exam_with(self.part(deck=deck, image=1), [deck])
+        problems = self.problems(bad)
+        self.assertTrue(any("la imagen 1 de la diapositiva 1 está en un formato que el programa no puede abrir" in w
+                            and i == "expicture" for w, i in problems), problems)
+        asked = self.exam_with(self.part("La imagen de la diapositiva 1.", deck=deck, image=1), [deck])
+        self.assertIn("expicture", {i for _, i in self.problems(asked)})
+
+        def fix(spec):   # another picture marked as content
+            spec["partes"][1]["fuente"]["diapositiva"] = 2
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "expicture", "no puede abrir")
 
 
 class FiguresMadeWithShapes(unittest.TestCase):

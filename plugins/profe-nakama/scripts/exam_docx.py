@@ -154,7 +154,24 @@ def situation_before(text):
         verb = re.search(SHORT_VERBS.pattern + "|" + HIGH_VERBS.pattern, plain(t))
         ask = verb.start() if verb and ask < 0 else 0
     lead = t[:ask].strip(" ,;:")
-    return lead if len(lead.split()) > MAX_LEAD else ""
+    return lead if len(lead.split()) > MAX_LEAD and not studied_reference(lead) else ""
+
+
+# A lead-in that only points at what was studied («De acuerdo con lo estudiado en la unidad sobre…», «Según lo visto
+# en clase…») tells no situation (independent recheck at 6500069).
+STUDIED = re.compile(r"(de acuerdo con|de acuerdo a|segun|con base en|basandose en|tomando en cuenta|a partir de|"
+                     r"considerando|en relacion con|respecto a|respecto de)\s+(lo\s+)?(estudiado|visto|aprendido|"
+                     r"revisado|trabajado|analizado|el tema|la unidad|la clase|la leccion|la antologia|"
+                     r"la presentacion|el material|el contenido)(?![a-z])")
+
+
+def studied_reference(lead):
+    """True when a lead-in only refers to what was studied: it starts by pointing at it and is one clause (no comma),
+    with no number and no name of a person or place (a capitalized word that is not an acronym), so it tells no
+    situation, no characters and no data."""
+    if not STUDIED.match(plain(lead)) or re.search(r"[,;:.\d]", lead):
+        return False
+    return not any(w[:1].isupper() and not w.isupper() for w in lead.split()[1:])
 
 
 def points_value(value):
@@ -359,6 +376,61 @@ def figure_room(answers):
     return (4 * 0.21 + 2 * TABLE_AIR / 72) + 0.3 + 0.35 * answers + 0.3
 
 
+ORDINALS = {"primer": 1, "primera": 1, "primero": 1, "segunda": 2, "segundo": 2, "tercer": 3, "tercera": 3, "tercero": 3,
+            "cuarta": 4, "cuarto": 4, "quinta": 5, "quinto": 5, "sexta": 6, "sexto": 6, "septima": 7, "septimo": 7,
+            "setima": 7, "setimo": 7, "octava": 8, "octavo": 8, "novena": 9, "noveno": 9, "decima": 10, "decimo": 10}
+NUMBER = r"(\d+|uno|" + "|".join(WORD_COUNTS) + ")"
+SLIDE = r"(?:diapositivas?|laminas?|slides?|filminas?)"
+PICTURE = r"(?:imagen|imagenes|fotos?|fotografias?|figuras?|dibujos?|graficos?|diagramas?|esquemas?)"
+
+
+def named_numbers(text, noun):
+    """The numbers the teacher's words give to `noun` (a regex): «diapositiva 5», «diapositiva n.º 5», «diapositiva
+    cinco», «la quinta diapositiva»."""
+    t = plain(text)
+    out = set()
+    for m in re.finditer(noun + r"\s*(?:n\.?\s*[o°º]\.?\s*|numero\s*|#\s*)?" + NUMBER + r"(?![a-z\d])", t):
+        out.add(int(m.group(1)) if m.group(1).isdigit() else 1 if m.group(1) == "uno" else WORD_COUNTS[m.group(1)])
+    for m in re.finditer(r"(?<![a-z])(" + "|".join(ORDINALS) + r")\s+" + noun, t):
+        out.add(ORDINALS[m.group(1)])
+    return out
+
+
+def request_problem(request, n, k=None):
+    """The problem of the teacher's explicit request for a picture or figure (`pedido_docente`), or "": their own words,
+    naming slide `n` (and, when they give a picture its number, picture `k`). Creator, 2026-11-26: «las imágenes que el
+    docente sube solo se toman en cuenta para práctica o examen si lo pide explícitamente»."""
+    if not isinstance(request, str) or not request.strip():
+        return ("«pedido_docente» va con las palabras del docente que piden esta imagen, tal cual las dijo; si el "
+                "docente no la pidió, quítelo y elija una imagen marcada como contenido")
+    slides = named_numbers(request, SLIDE)
+    if not slides:
+        return (f"«pedido_docente» («{request.strip()}») no dice de qué diapositiva es la imagen: pregunte al docente "
+                "qué diapositiva e imagen quiere evaluar y escriba su respuesta tal cual")
+    if n not in slides:
+        asked = ", ".join(str(x) for x in sorted(slides))
+        return (f"«pedido_docente» pide la diapositiva {asked} y «fuente» usa la {n}: use la imagen que el docente "
+                "pidió, o pregúntele cuál quiere y escriba su respuesta tal cual")
+    pictures = named_numbers(request, PICTURE)
+    if k is not None and pictures and k not in pictures:
+        asked = ", ".join(str(x) for x in sorted(pictures))
+        return (f"«pedido_docente» pide la imagen {asked} y «fuente» usa la imagen {k} de la diapositiva {n}: use la "
+                "imagen que el docente pidió, o pregúntele cuál quiere y escriba su respuesta tal cual")
+    return ""
+
+
+def opens(blob):
+    """True when the program can open a picture to put it in the exam (PNG, JPG, GIF, BMP, TIFF…; not EMF or WMF)."""
+    import io
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(blob)) as im:
+            im.load()
+        return True
+    except Exception:   # any picture PIL cannot read is one the exam cannot print
+        return False
+
+
 def resolve_source(spec, part):
     """Take the part's picture from where its «fuente» says, as it is there today: a deck picture nami marked as content,
     a practice's figure to label (with its numbers and answers), or a figure made with shapes in a slide, redrawn by
@@ -404,11 +476,26 @@ def resolve_source(spec, part):
             # way-out: exseen
             return [(f"la diapositiva {n} tiene {len(pictures)} imagen(es) y no hay imagen {k}", "exseen")]
         pic = pictures[k - 1]
-        if pic._element.nvPicPr.cNvPr.get("title") != pptx_engine.CONTENT_MARK:
+        request = src.get("pedido_docente")
+        if request is not None and request_problem(request, n, k):
+            # way-out: exrequest
+            return [(request_problem(request, n, k), "exrequest")]
+        if pic._element.nvPicPr.cNvPr.get("title") != pptx_engine.CONTENT_MARK and request is None:
+            # Never by default: a picture nami did not mark (decorative, or one the teacher put in) is used only when
+            # the teacher asks for it (creator, 2026-11-26).
             # way-out: exseen
-            return [(f"la imagen {k} de la diapositiva {n} es decorativa: el examen usa solo una imagen que enseña el "
-                     "tema, marcada como contenido en la presentación; elija una de esas, tome la figura de una "
-                     "práctica, o quite la parte y pase sus puntos a otra", "exseen")]
+            return [(f"la imagen {k} de la diapositiva {n} es decorativa o la puso el docente: no está marcada como "
+                     "contenido y el examen no la usa salvo que el docente la pida; elija una imagen marcada como "
+                     "contenido, tome la figura de una práctica, o quite la parte y pase sus puntos a otra. Solo si el "
+                     "docente pidió esta imagen, y después de mirarla y comprobar que enseña el tema, escriba sus "
+                     "palabras tal cual en «pedido_docente» de «fuente»", "exseen")]
+        if not opens(pic.image.blob):
+            # way-out: expicture
+            return [(f"la imagen {k} de la diapositiva {n} está en un formato que el programa no puede abrir para "
+                     "ponerla en el examen (por ejemplo, un dibujo vectorial EMF o WMF): si el docente la pidió, "
+                     "dígale cuál es y por qué no se puede usar, y pregúntele si elige otra; si no, elija otra imagen "
+                     "marcada como contenido, tome la figura de una práctica, o quite la parte y pase sus puntos a "
+                     "otra", "expicture")]
         part["_picture"] = str(out / "imagen_fuente")
         Path(part["_picture"]).write_bytes(pic.image.blob)
         return [(why, "exmarks") for why in marker_problems(part)]
@@ -447,6 +534,9 @@ def figure_source(part, path, src, out):
         # way-out: exseen
         return [("«fuente» de una figura lleva «diapositiva» (un número entero) y «figura»: true (la figura de la "
                  "diapositiva) o el número del grupo de formas, desde 1", "exseen")]
+    if src.get("pedido_docente") is not None and request_problem(src["pedido_docente"], n):
+        # way-out: exrequest
+        return [(request_problem(src["pedido_docente"], n), "exrequest")]
     if "imagen" in src:
         # way-out: exseen
         return [("«fuente» dice «imagen» y «figura» a la vez: deje «imagen» para una imagen de la diapositiva o "
@@ -805,7 +895,7 @@ def build(spec, out, narrower=0.0):
                  + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
     bad = written_answer_problems(spec) + instrument_problems(spec)
     if bad:
-        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters
+        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters, exrequest, expicture
         sys.exit("El examen no cumple las reglas de sus partes:\n"
                  + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
