@@ -200,6 +200,8 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - **Dejar un documento:** en cualquier momento puede decir que ya no quiere un documento, y no se lo vuelve a proponer; lo que ya se entregó queda en su carpeta. Si eligió el planeamiento y el plan se arma con ese documento, le avisa que el plan quedará en blanco en esas partes y le pide confirmar. La Antología no se puede quitar, porque todos los demás documentos se hacen a partir de ella: sin ella, profe-nakama no crea documentos y solo revisa y corrige los que usted ya tiene.
 - **Seguir sin preguntar:** si pide que no le pregunte antes de empezar cada documento ni le pida aprobarlo, se guarda como preferencia suya, después de avisarle que así no se puede garantizar la calidad. Las preguntas para elegir y los datos que solo usted tiene se siguen haciendo.
 - **Conversaciones largas:** cuando Claude compacta la conversación (la resume para seguir), Luffy recupera el registro del material completo, así no se pierde lo aprobado ni lo que usted decidió.
+- **Programas de trabajo encerrados:** los programas que la tripulación escribe para armar un documento solo escriben en la carpeta oculta del tema (`~/.profe-nakama/`). No pueden escribir en su carpeta, arrancar otros programas ni borrar lo que no crearon en esa misma corrida; la entrega en su carpeta la hace solo el programa de entrega.
+- **Imágenes que usted pide:** una imagen que usted agregó a la presentación, o que no se marcó como contenido, solo se usa en una práctica o un examen si usted la pide. Antes de usarla se revisa que sirva, y se comprueba que el pedido sean sus propias palabras, tal como las escribió.
 
 ### Cómo se miden los documentos
 

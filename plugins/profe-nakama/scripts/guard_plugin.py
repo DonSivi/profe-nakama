@@ -957,6 +957,52 @@ def consent_refusal(data, args):
     return None
 
 
+REQUEST_REASON = ("«pedido_docente» no son palabras que la persona docente escribió: copie tal cual, en «pedido_docente», "
+                  "las palabras del mensaje en que el docente pidió esa imagen; si el docente no la pidió, quite "
+                  "«pedido_docente» y elija una imagen marcada como contenido.")
+
+
+def _requests(value):
+    """Every `pedido_docente` string in an exam spec, at any depth."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if key == "pedido_docente" and isinstance(inner, str):
+                yield inner
+            else:
+                yield from _requests(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _requests(inner)
+
+
+def request_refusal(data, command):
+    """A picture the teacher asked for (creator, L85/L87): an exam build whose spec carries `pedido_docente` runs only
+    when those words are whole words the teacher really wrote in the main conversation (typed, or written as an answer
+    to a question), never words the AI put there."""
+    for name, args in (_launcher(seg) for seg in _segments(_tokens(_plain(command)))):
+        if name != "exam_docx.py":
+            continue
+        spec = next((a for a in args if a.endswith(".json")), None)
+        if not spec:
+            continue
+        path = spec if os.path.isabs(spec) else os.path.join(data.get("cwd") or "", spec)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                requests = list(_requests(json.load(fh)))
+        except (OSError, ValueError):
+            continue                       # the build itself reports a spec it cannot read
+        if not requests:
+            continue
+        events = _conversation(data.get("transcript_path") or "")
+        said = [e[1] for e in events if e[0] == "typed"] + [_norm(e[2]) for e in events if e[0] == "answer"]
+        for words in requests:
+            words = _norm(words)
+            pattern = re.compile(r"(?<!\w)" + re.escape(words) + r"(?!\w)") if words else None
+            if not pattern or not any(pattern.search(t) for t in said):
+                return _deny(REQUEST_REASON)
+    return None
+
+
 def preferences_call_refusal(data, command):
     calls = [(n, a) for n, a in (_launcher(seg) for seg in _segments(_tokens(_plain(command))))
              if n == "preferences.py" and a[:1] in (["save"], ["stop-asking"])]
@@ -1532,7 +1578,7 @@ def _decision(data):
         refused = preferences_call_refusal(data, command)
         if refused or writes_preferences(command, data.get("cwd")):
             return refused or _deny(PREFERENCES_REASON)
-        refused = ancestor_refusal(data, command)
+        refused = ancestor_refusal(data, command) or request_refusal(data, command)
         if refused:
             return refused
         if not data.get("_substitution"):     # what a substitution runs is checked like a command of its own
