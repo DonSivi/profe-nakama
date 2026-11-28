@@ -53,10 +53,14 @@ class Matching(unittest.TestCase):
 
 class InTheExam(unittest.TestCase):
     def test_the_exam_prints_symbols_no_letters_and_the_symbol_answer(self):
+        from test_exam_short_answer import THEMES, antologia
+        # Each correspondence names its one topic, checked against the approved Antología (creator, 2026-11-21).
         part = {"tipo": "correspondencia", "instrumento": "Correspondencia", "ra": 1,
+                "tema": "Seguridad de la información",
                 "instruccion": "Escriba en cada paréntesis el símbolo del concepto. Cada símbolo se usa una vez.",
                 "filas": PAIRS}
-        result, out = build(dict(BASE, modalidad="escrita", total=4, partes=[part]))
+        result, out = build(dict(BASE, modalidad="escrita", total=4, partes=[part],
+                                 material_aprobado=[str(antologia(tempfile.mkdtemp(), THEMES))]))
         self.assertEqual(result.returncode, 0, result.stderr)
         texts = paragraphs(out)
         concepts = [t for t in texts if t[:1] in "%$@*#" and " - " in t]

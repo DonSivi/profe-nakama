@@ -3,13 +3,20 @@
 Usage: pn exam_docx.py spec.json out.docx
 Clean header (no institutional block), parts titled «I Parte. <Instrumento> (N pts)», a distribution page
 (instrument -> learning outcomes and points) and the solved answer sheet at the end.
-Part types: seleccion, correspondencia, identificacion, ejercicios, caso, ejecucion.
+Part types: seleccion, correspondencia, identificacion, respuesta_corta, respuesta_restringida, ejercicios, caso,
+ejecucion. «respuesta_corta» and «respuesta_restringida» are direct questions with answer lines, never a case. The short
+answer has no rubric (creator, note 77: «nunca un caso para respuesta breve, ni rubricas ni nada, no corresponde en esa
+sección»); the restricted answer prints its rubric («criterios») with the item, as the MEP defines it (creator, 2026-11-21).
 Spec «modalidad»: «escrito» (default) or «ejecucion» (performance exam: tasks done in a tool, delivered as files;
 skills/zoro/references/exam.md). «instrucciones_generales» (list) replaces the default general instructions;
 the two «El examen consta de…» lines are always added.
 """
 import json
+import math
+import re
 import sys
+import unicodedata
+from pathlib import Path
 from collections import Counter, defaultdict
 
 from docx import Document
@@ -60,14 +67,743 @@ def exam_answer(doc, label, answer):
         para(doc, f"{label} {answer}".strip(), after=2)
 
 
+PART_TYPES = ("seleccion", "correspondencia", "identificacion", "respuesta_corta", "respuesta_restringida", "ejercicios",
+              "caso", "ejecucion")
+WRITTEN_ANSWER = ("respuesta_corta", "respuesta_restringida")
+
+
+def answer_count(item):
+    """How many answers a short or restricted question expects: one per entry of its answer list (an entry given as
+    [answer, alternative, …] is one answer with its other valid wordings), or one for a single answer."""
+    answer = item.get("respuesta")
+    return len(answer) if isinstance(answer, list) else 1
+
+
+def plain(text):
+    """Lower case without accents, for checks that read the idea in any spelling."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(text).lower()) if not unicodedata.combining(c))
+
+
+COUNT_WORDS = {1: "una", 2: "dos", 3: "tres", 4: "cuatro", 5: "cinco", 6: "seis", 7: "siete", 8: "ocho", 9: "nueve",
+               10: "diez"}
+WORD_COUNTS = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
+# The fields each part and question may carry (creator, 2026-11-19: «nunca un caso para respuesta breve, ni rubricas ni
+# nada, no corresponde en esa sección»): anything else, a case or a rubric by whatever name, is refused.
+PART_FIELDS = {"tipo", "instrumento", "ra", "instruccion", "items"}
+ITEM_FIELDS = {"respuesta_corta": {"pregunta", "respuesta", "ra", "lineas", "completar"},
+               "respuesta_restringida": {"pregunta", "respuesta", "ra", "lineas", "puntos", "criterios"}}
+# One direct sentence, short enough to read at once: a longer statement is a situation or a case in disguise.
+MAX_WORDS = {"respuesta_corta": 30, "respuesta_restringida": 45}
+MARK_LOW, MARK_HIGH = 0.03, 0.97   # a marker this far from the edge stays inside the picture
+LETTER_LINE = 60   # underscores of the answer line of each letter of a figure
+MAX_POINTS = 5   # every block-2 item of exam.md stays within 1 to 5 points (short answer 1–5, a case 2–5)
+# «en caso de» / «en todo caso» are not a case.
+CASE_WORDS = re.compile(r"(?<![a-z])(?<!en )(?<!todo )(casos?|rubricas?|escalas? de desempeno)(?![a-z])")
+# A completion statement never ends in an article, «ser»/«estar» or an ambiguous preposition (exam.md, MEP 11.4).
+BAD_ENDINGS = {"el", "la", "los", "las", "un", "una", "unos", "unas", "lo", "al", "del", "es", "son", "era", "eran", "fue",
+               "fueron", "sera", "seran", "ser", "esta", "estan", "estaba", "estaban", "estar", "a", "de", "en", "por",
+               "para", "con", "sin", "sobre", "entre", "hacia", "desde", "hasta", "segun", "ante", "bajo", "tras", "y",
+               "o", "que"}
+SHORT_VERBS = re.compile(r"(?<![a-z])(cite|citen|mencione|mencionen|enumere|enumeren|nombre|nombren|liste|listen|indique|"
+                         r"indiquen|identifique|identifiquen|escriba|escriban|defina|definan)(?![a-z])")
+HIGH_VERBS = re.compile(r"(?<![a-z])(explique|expliquen|justifique|justifiquen|argumente|argumenten|compare|comparen|"
+                        r"contraste|contrasten|analice|analicen|fundamente|fundamenten)(?![a-z])")
+OPINION = re.compile(r"que piensan? (?:usted|ustedes)|(?:segun|en) su opinion|que opinan?|cual es su opinion|que le parece")
+
+
+NOT_NOUNS = {"de", "del", "la", "el", "los", "las", "en", "y", "o", "a", "por", "para", "con", "que", "mas", "menos"}
+
+
+def stated_count(text):
+    """The number of answers a statement asks for: the number right before a plural noun («cite dos clases», «Explique
+    3 razones»), not any number of the sentence («la capa 7», «la versión 4 del protocolo»); None when it names none."""
+    t = plain(text)
+    for m in re.finditer(r"(?<![\w,.])(10|[2-9]|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\)?\s+([a-z]+)", t):
+        noun = m.group(2)
+        if noun not in NOT_NOUNS and noun.endswith("s"):
+            return int(m.group(1)) if m.group(1).isdigit() else WORD_COUNTS[m.group(1)]
+    return None
+
+
+def states_count(text, n):
+    """True when the statement says how many answers it expects, in digits or in words."""
+    return stated_count(text) == n
+
+
+ABBREVIATIONS = re.compile(r"\b(p\. ?ej|etc|sr|sra|srta|dr|dra|lic|ing|prof|n\.?º|aprox|pág|cap)\.", re.I)
+
+
+def sentences(text):
+    """How many sentences a statement has: a sentence ends in «.», «?», «!» or «;» followed by more text, with or
+    without a space («Vende almuerzos.Anota…»); «p. ej.», «etc.», «Sr.» and decimals («255.255») are not ends."""
+    t = ABBREVIATIONS.sub(lambda m: m.group(0).replace(".", "§"), str(text).strip())
+    t = re.sub(r"(?<=\d)\.(?=\d)", "§", t)
+    return len([x for x in re.split(r"(?<=[.?!…;])\s*(?=\S)", t) if x.strip()])
+
+
+MAX_LEAD = 7   # words before the question or the instruction verb: more is a situation told first
+
+
+def situation_before(text):
+    """The words a statement says before what it asks, when they tell a situation: a lead of more than MAX_LEAD words
+    before the inner «¿» or the instruction verb («Una soda anota sus ventas en un cuaderno, pierde dinero, ¿qué…?»).
+    A short lead-in («En la versión 4 del protocolo IP, cite…») and a sentence to complete are direct questions."""
+    t = str(text).strip()
+    ask = t.find("¿")
+    if ask <= 0:
+        verb = re.search(SHORT_VERBS.pattern + "|" + HIGH_VERBS.pattern, plain(t))
+        ask = verb.start() if verb and ask < 0 else 0
+    lead = t[:ask].strip(" ,;:")
+    return lead if len(lead.split()) > MAX_LEAD and not studied_reference(lead) else ""
+
+
+# A lead-in that only points at what was studied («De acuerdo con lo estudiado en la unidad sobre…», «Según lo visto
+# en clase…») tells no situation (independent recheck at 6500069).
+STUDIED = re.compile(r"(de acuerdo con|de acuerdo a|segun|con base en|basandose en|tomando en cuenta|a partir de|"
+                     r"considerando|en relacion con|respecto a|respecto de)\s+(lo\s+)?(estudiado|visto|aprendido|"
+                     r"revisado|trabajado|analizado|el tema|la unidad|la clase|la leccion|la antologia|"
+                     r"la presentacion|el material|el contenido)(?![a-z])")
+
+
+def studied_reference(lead):
+    """True when a lead-in only refers to what was studied: it starts by pointing at it and is one clause (no comma),
+    with no number and no name of a person or place (a capitalized word that is not an acronym), so it tells no
+    situation, no characters and no data."""
+    if not STUDIED.match(plain(lead)) or re.search(r"[,;:.\d]", lead):
+        return False
+    return not any(w[:1].isupper() and not w.isupper() for w in lead.split()[1:])
+
+
+def points_value(value):
+    """An integer number of points (never a boolean or a fraction), or None."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def written_answer_problems(spec):
+    """[(where, problem, way-out id)] of the short and restricted answer parts (exam.md «Respuesta corta» and
+    «Respuesta restringida»)."""
+    out = []
+    for n, part in enumerate(spec["partes"]):
+        t = part.get("tipo")
+        if t not in WRITTEN_ANSWER:
+            continue
+        name = f"{ROMAN[n]} Parte ({part.get('instrumento', t)})"
+        extra = sorted(k for k in part if k not in PART_FIELDS)
+        if extra:
+            out.append((name, "trae " + ", ".join(f"«{k}»" for k in extra) + ": quítelo; la parte solo lleva «tipo», "
+                              "«instrumento», «ra», «instruccion» e «items», sin caso, situación ni rúbrica", "shortcase"))
+        items = part.get("items")
+        if not isinstance(items, list) or not items:
+            out.append((name, "no tiene preguntas: «items» es una lista de preguntas", "shortfields"))
+            items = []
+        m = CASE_WORDS.search(plain(part.get("instruccion", "")))
+        if m:
+            out.append((name, f"la instrucción dice «{m.group(0)}»: esta parte son preguntas directas, sin caso ni "
+                              "rúbrica", "shortcase"))
+        for k, it in enumerate(items, 1):
+            where = f"{name}, pregunta {k}"
+            if not isinstance(it, dict):
+                out.append((where, "cada pregunta va como {\"pregunta\": …, \"respuesta\": …}, no como texto suelto",
+                            "shortfields"))
+                continue
+            extra = sorted(f for f in it if f not in ITEM_FIELDS[t])
+            if extra:
+                out.append((where, "trae " + ", ".join(f"«{f}»" for f in extra) + ": quítelo; la pregunta solo lleva "
+                                   + ", ".join(f"«{f}»" for f in sorted(ITEM_FIELDS[t])) + ", sin caso, situación ni "
+                                   "rúbrica", "shortcase"))
+            q = it.get("pregunta")
+            if not isinstance(q, str) or not q.strip():
+                out.append((where, "no tiene «pregunta»", "shortfields"))
+                continue
+            answer = it.get("respuesta")
+            if answer in (None, "", []) or (isinstance(answer, list) and not all(answer)):
+                out.append((where, "no tiene «respuesta»: escriba la respuesta esperada (una entrada por respuesta)",
+                            "shortfields"))
+                continue
+            m = CASE_WORDS.search(plain(q))
+            if m:
+                out.append((where, f"dice «{m.group(0)}»: esta parte son preguntas directas, sin caso ni rúbrica",
+                            "shortcase"))
+            words = len(q.split())
+            if sentences(q) > 1 or words > MAX_WORDS[t]:
+                out.append((where, f"tiene {sentences(q)} oración(es) y {words} palabras: reescríbala como una sola "
+                                   f"pregunta directa de {MAX_WORDS[t]} palabras o menos, sin contar una situación antes",
+                            "shortlong"))
+            elif situation_before(q):
+                out.append((where, f"cuenta una situación antes de lo que pregunta («{situation_before(q)}»): una "
+                                   "situación no va en esta parte, ni separada con comas; deje solo la pregunta directa",
+                            "shortlong"))
+            count = answer_count(it)
+            if t == "respuesta_corta":
+                if count > 5:
+                    out.append((where, f"pide {count} respuestas: como máximo 5 (1 a 5 puntos, uno por respuesta)",
+                                "shortpoints"))
+                tail = plain(q.rstrip(" .…_:")).split()
+                if it.get("completar") and tail and tail[-1] in BAD_ENDINGS:
+                    out.append((where, f"la frase para completar termina en «{q.rstrip(' .…_:').split()[-1]}»: "
+                                       "termínela en la idea que precede al espacio", "shortend"))
+                if it.get("completar") and (count > 1 or q.rstrip().endswith("?")):
+                    out.append((where, "una frase para completar es una oración sin terminar con un solo espacio al "
+                                       "final: una sola respuesta; para varias respuestas, haga una pregunta",
+                                "shortend"))
+            else:
+                pts = points_value(it.get("puntos"))
+                if pts is None or not count <= pts <= MAX_POINTS:
+                    out.append((where, f"vale {it.get('puntos')!r} pts y pide {count} respuestas: «puntos» es un número "
+                                       f"entero de {count} a {MAX_POINTS} (al menos 1 por respuesta)", "shortpoints"))
+                p = plain(q)
+                if SHORT_VERBS.search(p) and HIGH_VERBS.search(p):
+                    out.append((where, f"junta «{SHORT_VERBS.search(p).group(0)}» con «{HIGH_VERBS.search(p).group(0)}»: "
+                                       "la respuesta restringida pide solo explicar, justificar, comparar…", "restrverbs"))
+                if OPINION.search(p):
+                    out.append((where, f"pide una opinión («{OPINION.search(p).group(0)}»): pida explicar o justificar "
+                                       "con lo estudiado", "restrverbs"))
+                crit = it.get("criterios")
+                if not isinstance(crit, list) or not crit or not all(
+                        isinstance(c, list) and len(c) == 2 and str(c[0]).strip() and (points_value(c[1]) or 0) > 0
+                        for c in crit):
+                    out.append((where, "sus criterios de calificación van como «criterios»: [[criterio, puntos]…], "
+                                       "cada uno con su texto y un número entero de puntos mayor que 0; se imprimen con la "
+                                       "pregunta como su rúbrica", "restrcriteria"))
+                elif pts is not None and sum(c[1] for c in crit) != pts:
+                    out.append((where, f"sus criterios suman {sum(c[1] for c in crit)} pts y la pregunta vale {pts}",
+                                "restrcriteria"))
+            said = stated_count(q)
+            if count > 1 and said is None:
+                out.append((where, f"espera {count} respuestas y el enunciado no dice cuántas: escriba el número "
+                                   f"(«{COUNT_WORDS.get(count, count)}»)", "shortcount"))
+            elif said is not None and said != count and count > 1:
+                out.append((where, f"el enunciado pide {COUNT_WORDS.get(said, said)} y «respuesta» trae {count}: "
+                                   "iguale el número del enunciado y el de las respuestas", "shortcount"))
+    return out
+
+
+def material_files(spec):
+    """The job's approved files the spec lists in «material_aprobado» (the Antología, the deck, the practices)."""
+    from pathlib import Path
+    return [Path(p) for p in spec.get("material_aprobado") or [] if isinstance(p, str)]
+
+
+def _docx_kind(path):
+    """«antologia», «practica» or None for a Word file, from its title and its headings."""
+    try:
+        doc = Document(str(path))
+    except Exception:   # not a Word file: it is reported as unreadable by the caller
+        return None
+    title = plain(doc.core_properties.title or "")
+    if title.startswith("practica"):
+        return "practica"
+    if title.startswith(("resumen", "cuestionario", "examen", "proyecto", "plan")):
+        return None
+    if any(p.style is not None and p.style.name.lower().startswith("heading") for p in doc.paragraphs):
+        return "antologia"
+    return None
+
+
+class SourceError(ValueError):
+    """An identification picture the program cannot take from the approved material (message in Spanish)."""
+
+
+def _deck_pictures(slide):
+    """The pictures of a slide in reading order (the order of the shapes, groups opened)."""
+    out = []
+
+    def walk(shapes):
+        for sh in shapes:
+            if sh.shape_type == 6:      # a group
+                walk(sh.shapes)
+            elif sh.shape_type == 13:   # a picture
+                out.append(sh)
+    walk(slide.shapes)
+    return out
+
+
+def source_kind(part):
+    """«figura» (a figure made with shapes in a slide), «imagen» (a deck picture) or «punto» (a practice's figure), from
+    what the part's «fuente» names; None when it names none of them."""
+    src = part.get("fuente") if isinstance(part.get("fuente"), dict) else {}
+    return next((k for k in ("figura", "imagen", "punto") if k in src), None)
+
+
+def practice_figure(path, item):
+    """(picture bytes, answers) of the figure to label of a practice's point `item`, read from the practice as it is:
+    the picture exactly as the students had it, with its numbers, and the names of its answer key (creator,
+    2026-11-24: «lo que ya existe se sabe que existe y se usa tal cual, nada de copias ni trucos raros que se
+    borran»). Raises SourceError."""
+    import word_figures_practice
+    from docx.table import Table
+    doc = Document(str(path))
+    found = {}
+    for pr in doc.element.body.iter(qn("wp:docPr")):
+        fields = (pr.get("name") or "").split("|")
+        if pr.get("title") == word_figures_practice.FIGURE_MARK and len(fields) >= 2:
+            found.setdefault(fields[1].rstrip("."), []).append(pr)
+    marks = found.get(str(item).strip().rstrip("."))
+    if not marks:
+        listed = ", ".join(sorted(found)) or "ninguno"
+        # way-out: exseen
+        raise SourceError(f"el punto {item} de «{Path(path).name}» no tiene una figura para rotular (puntos con figura "
+                          f"para rotular: {listed}); use uno de esos o la presentación")
+
+    def blob(pr):
+        blip = pr.getparent().find(".//" + qn("a:blip"))
+        rid = blip.get(qn("r:embed")) if blip is not None else None
+        return doc.part.related_parts[rid].blob if rid in doc.part.related_parts else None
+    picture = blob(marks[0])
+    answers = []
+    if len(marks) > 1:   # the answer key: the same figure, then its table with the names
+        node = next(a for a in marks[-1].iterancestors() if a.getparent() is doc.element.body)
+        table = next((t for t in node.itersiblings() if t.tag == qn("w:tbl")), None)
+        if table is not None:
+            answers = [row.cells[-1].text.strip() for row in Table(table, doc._body).rows[1:]]
+    if picture is None or not answers or not all(answers):
+        # way-out: exseen
+        raise SourceError(f"la figura del punto {item} de «{Path(path).name}» ya no está completa (su imagen o sus "
+                          "respuestas en «Respuestas correctas»): elija otra figura o quite la parte y pase sus puntos "
+                          "a otra")
+    return picture, answers
+
+
+def page_area():
+    """(width, height) in inches of the exam page's text area."""
+    sec = base_document().sections[0]
+    return ((sec.page_width - sec.left_margin - sec.right_margin) / 914400,
+            (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400)
+
+
+def figure_room(answers):
+    """Inches of the page the figure shares with the part heading, its instructions and its answer table or lines."""
+    return (4 * 0.21 + 2 * TABLE_AIR / 72) + 0.3 + 0.35 * answers + 0.3
+
+
+ORDINALS = {"primer": 1, "primera": 1, "primero": 1, "segunda": 2, "segundo": 2, "tercer": 3, "tercera": 3, "tercero": 3,
+            "cuarta": 4, "cuarto": 4, "quinta": 5, "quinto": 5, "sexta": 6, "sexto": 6, "septima": 7, "septimo": 7,
+            "setima": 7, "setimo": 7, "octava": 8, "octavo": 8, "novena": 9, "noveno": 9, "decima": 10, "decimo": 10}
+NUMBER = r"(\d+|uno|" + "|".join(WORD_COUNTS) + ")"
+SLIDE = r"(?:diapositivas?|laminas?|slides?|filminas?)"
+PICTURE = r"(?:imagen|imagenes|fotos?|fotografias?|figuras?|dibujos?|graficos?|diagramas?|esquemas?)"
+
+
+def named_numbers(text, noun):
+    """The numbers the teacher's words give to `noun` (a regex): «diapositiva 5», «diapositiva n.º 5», «diapositiva
+    cinco», «la quinta diapositiva»."""
+    t = plain(text)
+    out = set()
+    for m in re.finditer(noun + r"\s*(?:n\.?\s*[o°º]\.?\s*|numero\s*|#\s*)?" + NUMBER + r"(?![a-z\d])", t):
+        out.add(int(m.group(1)) if m.group(1).isdigit() else 1 if m.group(1) == "uno" else WORD_COUNTS[m.group(1)])
+    for m in re.finditer(r"(?<![a-z])(" + "|".join(ORDINALS) + r")\s+" + noun, t):
+        out.add(ORDINALS[m.group(1)])
+    return out
+
+
+def request_problem(request, n, k=None):
+    """The problem of the teacher's explicit request for a picture or figure (`pedido_docente`), or "": their own words,
+    naming slide `n` (and, when they give a picture its number, picture `k`). Creator, 2026-11-26: «las imágenes que el
+    docente sube solo se toman en cuenta para práctica o examen si lo pide explícitamente»."""
+    if not isinstance(request, str) or not request.strip():
+        return ("«pedido_docente» va con las palabras del docente que piden esta imagen, tal cual las dijo; si el "
+                "docente no la pidió, quítelo y elija una imagen marcada como contenido")
+    slides = named_numbers(request, SLIDE)
+    if not slides:
+        return (f"«pedido_docente» («{request.strip()}») no dice de qué diapositiva es la imagen: pregunte al docente "
+                "qué diapositiva e imagen quiere evaluar y escriba su respuesta tal cual")
+    if n not in slides:
+        asked = ", ".join(str(x) for x in sorted(slides))
+        return (f"«pedido_docente» pide la diapositiva {asked} y «fuente» usa la {n}: use la imagen que el docente "
+                "pidió, o pregúntele cuál quiere y escriba su respuesta tal cual")
+    pictures = named_numbers(request, PICTURE)
+    if k is not None and pictures and k not in pictures:
+        asked = ", ".join(str(x) for x in sorted(pictures))
+        return (f"«pedido_docente» pide la imagen {asked} y «fuente» usa la imagen {k} de la diapositiva {n}: use la "
+                "imagen que el docente pidió, o pregúntele cuál quiere y escriba su respuesta tal cual")
+    return ""
+
+
+def opens(blob):
+    """True when the program can open a picture to put it in the exam (PNG, JPG, GIF, BMP, TIFF…; not EMF or WMF)."""
+    import io
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(blob)) as im:
+            im.load()
+        return True
+    except Exception:   # any picture PIL cannot read is one the exam cannot print
+        return False
+
+
+def resolve_source(spec, part):
+    """Take the part's picture from where its «fuente» says, as it is there today: a deck picture nami marked as content,
+    a practice's figure to label (with its numbers and answers), or a figure made with shapes in a slide, redrawn by
+    figure_render. An exam never brings a picture of its own (creator, 2026-11-24: «no se la debe sacar de los
+    huevos»). Sets part["_picture"] (and for a figure, part["_key"], part["_width"], part["_letters"]); for a practice
+    and a figure, part["_answers"]. Returns [(problem, way-out id)]."""
+    import tempfile
+    src = part.get("fuente")
+    if not isinstance(src, dict) or not isinstance(src.get("archivo"), str) or not src["archivo"].strip():
+        # way-out: exseen
+        return [("no dice de dónde sale su imagen: «fuente» es {\"archivo\": la presentación aprobada, \"diapositiva\": "
+                 "N, \"imagen\": N} o {\"archivo\": la presentación, \"diapositiva\": N, \"figura\": true} o "
+                 "{\"archivo\": la práctica aprobada, \"punto\": \"N.N.\"}", "exseen")]
+    path = Path(src["archivo"])
+    approved = {Path(f).resolve() for f in material_files(spec)}
+    if path.resolve() not in approved:
+        # way-out: exseen
+        return [(f"«{path.name}» no está en «material_aprobado»: la imagen sale solo de la presentación o de una "
+                 "práctica aprobadas de este trabajo; agregue ese archivo a «material_aprobado» o use uno que ya esté",
+                 "exseen")]
+    if not path.is_file():
+        # way-out: exseen
+        return [(f"no se encuentra «{path}»: dé la ruta del archivo aprobado", "exseen")]
+    out = Path(tempfile.mkdtemp())
+    kind = source_kind(part)
+    if path.suffix.lower() == ".pptx" and kind == "figura":
+        return figure_source(part, path, src, out)
+    if path.suffix.lower() == ".pptx":
+        from pptx import Presentation
+        import pptx_engine
+        slides = Presentation(str(path)).slides
+        n, k = src.get("diapositiva"), src.get("imagen")
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in (n, k)):
+            # way-out: exseen
+            return [("«fuente» de una presentación lleva «diapositiva» y, o bien «imagen» (dos números enteros; la "
+                     "imagen se cuenta en el orden de la diapositiva, desde 1), o bien «figura» (una figura hecha con "
+                     "formas)", "exseen")]
+        if not 1 <= n <= len(slides):
+            # way-out: exseen
+            return [(f"la presentación tiene {len(slides)} diapositivas y no hay diapositiva {n}", "exseen")]
+        pictures = _deck_pictures(slides[n - 1])
+        if not 1 <= k <= len(pictures):
+            # way-out: exseen
+            return [(f"la diapositiva {n} tiene {len(pictures)} imagen(es) y no hay imagen {k}", "exseen")]
+        pic = pictures[k - 1]
+        request = src.get("pedido_docente")
+        if request is not None and request_problem(request, n, k):
+            # way-out: exrequest
+            return [(request_problem(request, n, k), "exrequest")]
+        if pic._element.nvPicPr.cNvPr.get("title") != pptx_engine.CONTENT_MARK and request is None:
+            # Never by default: a picture nami did not mark (decorative, or one the teacher put in) is used only when
+            # the teacher asks for it (creator, 2026-11-26).
+            # way-out: exseen
+            return [(f"la imagen {k} de la diapositiva {n} es decorativa o la puso el docente: no está marcada como "
+                     "contenido y el examen no la usa salvo que el docente la pida; elija una imagen marcada como "
+                     "contenido, tome la figura de una práctica, o quite la parte y pase sus puntos a otra. Solo si el "
+                     "docente pidió esta imagen, y después de mirarla y comprobar que enseña el tema, escriba sus "
+                     "palabras tal cual en «pedido_docente» de «fuente»", "exseen")]
+        if not opens(pic.image.blob):
+            # way-out: expicture
+            return [(f"la imagen {k} de la diapositiva {n} está en un formato que el programa no puede abrir para "
+                     "ponerla en el examen (por ejemplo, un dibujo vectorial EMF o WMF): si el docente la pidió, "
+                     "dígale cuál es y por qué no se puede usar, y pregúntele si elige otra; si no, elija otra imagen "
+                     "marcada como contenido, tome la figura de una práctica, o quite la parte y pase sus puntos a "
+                     "otra", "expicture")]
+        part["_picture"] = str(out / "imagen_fuente")
+        Path(part["_picture"]).write_bytes(pic.image.blob)
+        return [(why, "exmarks") for why in marker_problems(part)]
+    if path.suffix.lower() == ".docx" and _docx_kind(path) == "practica":
+        item = src.get("punto")
+        if not isinstance(item, str) or not item.strip():
+            # way-out: exseen
+            return [("«fuente» de una práctica lleva «punto»: el número del punto con la figura para rotular", "exseen")]
+        try:
+            picture, answers = practice_figure(path, item)
+        except SourceError as exc:
+            return [(str(exc), "exseen")]
+        given = [k for k in ("marcas", "respuestas") if k in part]
+        if given:
+            # way-out: exmarks
+            return [("la figura de la práctica ya trae sus números y sus respuestas: quite "
+                     + " y ".join(f"«{k}»" for k in given) + " de la parte", "exmarks")]
+        part["_picture"] = str(out / "figura_practica")
+        Path(part["_picture"]).write_bytes(picture)
+        part["_answers"] = answers
+        return []
+    # way-out: exseen
+    return [(f"«{path.name}» no es la presentación ni una práctica: la imagen sale solo de una de ellas", "exseen")]
+
+
+def figure_source(part, path, src, out):
+    """A figure made with shapes in a slide (creator, 2026-11-24: «puede ser una figura también, creada con formas, o un
+    modelo entidad relacion, o UML… Eso puede ser que lo cree el plugin pero tambien puede haber sido creado por el
+    usuario»), redrawn black on white; its parts are named by letters (A, B, C…): a box emptied with its letter inside,
+    or an arrow with a letter pointing at a part, which is printed empty too, since its text would give the answer away (creator: «no en la figura, sino en lineas abajo o
+    con letras que hagan mención a cada caja, o con flechas que apunten a algo»)."""
+    import figure_render
+    n, group = src.get("diapositiva"), src.get("figura")
+    if not isinstance(n, int) or isinstance(n, bool) or not (group is True or (isinstance(group, int)
+                                                                               and not isinstance(group, bool))):
+        # way-out: exseen
+        return [("«fuente» de una figura lleva «diapositiva» (un número entero) y «figura»: true (la figura de la "
+                 "diapositiva) o el número del grupo de formas, desde 1", "exseen")]
+    if src.get("pedido_docente") is not None and request_problem(src["pedido_docente"], n):
+        # way-out: exrequest
+        return [(request_problem(src["pedido_docente"], n), "exrequest")]
+    if "imagen" in src:
+        # way-out: exseen
+        return [("«fuente» dice «imagen» y «figura» a la vez: deje «imagen» para una imagen de la diapositiva o "
+                 "«figura» para una figura hecha con formas", "exseen")]
+    try:
+        fig = figure_render.figure(path, n, None if group is True else group)
+    except figure_render.MissingFigure as exc:
+        # way-out: exseen
+        return [(str(exc), "exseen")]
+    except figure_render.FigureError as exc:
+        # way-out: exfigure
+        return [(str(exc), "exfigure")]
+    letters, bad = [], []
+    given = [k for k in ("marcas", "respuestas") if k in part]
+    if given:
+        bad.append("una figura hecha con formas no lleva " + " ni ".join(f"«{k}»" for k in given)
+                   + ": cada letra dice su parte y su respuesta en «letras»")
+    entries = part.get("letras")
+    if not isinstance(entries, list) or not entries:
+        bad.append("le faltan las letras: «letras» [{\"elemento\": el texto de una caja de la figura, \"forma\": "
+                   "\"caja\" (la caja queda vacía con su letra) o \"flecha\" (una flecha con su letra señala la caja, "
+                   "que conserva su texto), \"respuesta\": lo que escribe el estudiante (en una caja, su texto si "
+                   "no se da)}…]")
+        entries = []
+    answers, used = [], {}
+    for k, entry in enumerate(entries):
+        letter = chr(ord("A") + k)
+        if not isinstance(entry, dict) or not isinstance(entry.get("elemento"), str) or not entry["elemento"].strip():
+            bad.append(f"la letra {letter} no dice qué parte señala: «elemento» es el texto de una caja de la figura")
+            continue
+        form = entry.get("forma", "caja")
+        if form not in ("caja", "flecha"):
+            bad.append(f"la letra {letter} tiene «forma» «{form}»: es «caja» o «flecha»")
+            continue
+        try:
+            index = fig.find(entry["elemento"], entry.get("vez"))
+        except figure_render.FigureError as exc:
+            bad.append(f"la letra {letter}: {exc}")
+            continue
+        if index in used:
+            bad.append(f"las letras {used[index]} y {letter} señalan la misma caja («{entry['elemento']}»): cada "
+                       "letra señala una parte distinta")
+            continue
+        used[index] = letter
+        answer = entry.get("respuesta", fig.elements[index].text)
+        if not answer or not (isinstance(answer, str) or (isinstance(answer, list) and all(
+                isinstance(a, str) and a.strip() for a in answer))):
+            bad.append(f"la letra {letter} no tiene respuesta: la parte que señala no tiene texto; escriba «respuesta» "
+                       "con lo que el estudiante debe escribir")
+            continue
+        letters.append((letter, index, form))
+        answers.append(answer.replace("\n", " ") if isinstance(answer, str) else answer)
+    if bad:
+        # way-out: exletters
+        return [(why, "exletters") for why in bad]
+    width, height = page_area()
+    room = height - figure_room(len(letters))
+    try:
+        student = figure_render.render(fig, out / "figura.png", letters, max_width=width, max_height=room)
+        key = figure_render.render(fig, out / "figura_respuestas.png", letters, key=True, max_width=width,
+                                   max_height=room)
+    except figure_render.LetterError as exc:
+        # way-out: exletters
+        return [(str(exc), "exletters")]
+    except figure_render.FigureError as exc:
+        # way-out: exfigure
+        return [(str(exc), "exfigure")]
+    if student["note"]:
+        print(f"Aviso: {student['note']}.")
+    part.update(_picture=student["path"], _key=key["path"], _width=student["width"], _key_width=key["width"],
+                _letters=[x[0] for x in letters], _answers=answers)
+    return []
+
+
+STOPWORDS = {"de", "del", "la", "el", "los", "las", "y", "o", "en", "un", "una", "a", "por", "para", "con", "al", "se"}
+
+
+def forms(text):
+    """Every word of a text with its singular forms («redes» → «redes», «rede», «red»): plurals match either way."""
+    out = set()
+    for w in re.findall(r"[a-z0-9ñ]+", plain(text)):
+        out.add(w)
+        if w.endswith("s") and len(w) > 3:
+            out.add(w[:-1])
+        if w.endswith("es") and len(w) > 4:
+            out.add(w[:-2])
+    return out
+
+
+def content_words(text):
+    return [w for w in re.findall(r"[a-z0-9ñ]+", plain(text)) if w not in STOPWORDS]
+
+
+def closest(words, section):
+    """The section's words closest to the missing ones, to show how the Antología names the concept."""
+    import difflib
+    pool = sorted(set(re.findall(r"[a-z0-9ñ]{3,}", section)))
+    return sorted({m for w in words for m in difflib.get_close_matches(w, pool, n=2, cutoff=0.6)})
+
+
+def antologia_sections(spec):
+    """{folded theme title without its number: folded text} of the approved Antología in «material_aprobado»."""
+    for path in material_files(spec):
+        if path.suffix.lower() == ".docx" and path.is_file() and _docx_kind(path) == "antologia":
+            sections, current = {}, None
+            for p in Document(str(path)).paragraphs:
+                heading = p.style is not None and p.style.name.lower().startswith("heading")
+                if heading and re.match(r"\s*\d+\.\s", p.text):
+                    current = plain(re.sub(r"^\s*\d+\.\s*", "", p.text)).strip()
+                    sections[current] = ""
+                elif heading and (p.text.strip() == "Fuentes" or plain(p.text).startswith("resultado de aprendizaje")):
+                    current = None
+                elif current is not None:
+                    sections[current] += " " + plain(p.text)
+            return sections
+    return None
+
+
+def marked_picture(part):
+    """The identification picture as the student sees it: a deck picture with the program's numbered markers at
+    «marcas» (the practice's drawing); a practice's figure exactly as printed there, with its numbers; a figure made
+    with shapes, redrawn with its letters."""
+    import word_figures_practice
+    if source_kind(part) in ("punto", "figura"):
+        return part["_picture"]
+    return word_figures_practice.marked_picture({"imagen": part["_picture"], "partes": [tuple(m) for m in part["marcas"]]})
+
+
+def identification_answers(part):
+    """The answers of an identification part: the spec's «respuestas» for a deck picture, one per letter for a figure
+    made with shapes, and the practice's own answers for a practice's figure (read from the practice)."""
+    if "_answers" in part:
+        return part["_answers"]
+    if source_kind(part) not in ("punto", "figura"):
+        return part.get("respuestas") or []
+    if source_kind(part) == "figura":
+        return part.get("letras") if isinstance(part.get("letras"), list) else []
+    try:
+        return practice_figure(part["fuente"]["archivo"], part["fuente"]["punto"])[1]
+    except Exception:   # a source that cannot be read: the build reports it (exseen)
+        return []
+
+
+def instrument_problems(spec):
+    """[(where, problem, way-out id)] of the exam's mix of instruments: at most two correspondences (ideally one), each
+    of at most 5 points and built on one topic (creator, 2026-11-21); at most one case or development part, with short
+    answer instead of a second one (creator, note 77); every picture taken by the program from the deck or a practice (creator,
+    2026-11-21)."""
+    out = []
+    parts = spec["partes"]
+    corr = [n for n, p in enumerate(parts) if p.get("tipo") == "correspondencia"]
+    if len(corr) > 2:
+        out.append((", ".join(f"{ROMAN[n]} Parte" for n in corr), f"hay {len(corr)} correspondencias: como máximo 2 "
+                    "(lo ideal es una); deje las que mejor miden su contenido y quite las demás (si un resultado de "
+                    "aprendizaje queda sin cubrir, páselo a otra parte que ya exista)", "excorr"))
+    sections = antologia_sections(spec) if corr else None
+    for n in corr:
+        part, where = parts[n], f"{ROMAN[n]} Parte (correspondencia)"
+        rows = part.get("filas") or []
+        if len(rows) > 5:
+            out.append((where, f"tiene {len(rows)} conceptos: como máximo 5 (5 puntos); quite pares hasta que sean 5 o "
+                               "menos", "excorr"))
+        topic = part.get("tema")
+        if not isinstance(topic, str) or not topic.strip():
+            out.append((where, "no dice de qué tema es («tema»): cada correspondencia se basa en un solo tema; escriba "
+                               "en «tema» el título del tema de la Antología", "excorrtema"))
+            continue
+        if sections is None:
+            out.append((where, "no se puede comprobar su tema: agregue la Antología aprobada a «material_aprobado»",
+                        "excorrtema"))
+            continue
+        key = plain(re.sub(r"^\s*\d+\.\s*", "", topic)).strip()
+        if key not in sections:
+            out.append((where, f"«{topic}» no es un tema de la Antología: escriba en «tema» el título tal como está en la "
+                               "Antología (" + ", ".join(sorted(sections)) + ")", "excorrtema"))
+            continue
+        known = forms(sections[key])
+        for row in rows:
+            concept = row[0] if isinstance(row, list) and row else ""
+            missing = [w for w in content_words(concept) if not forms(w) & known]
+            if missing:
+                near = closest(missing, sections[key])
+                out.append((where, f"«{concept}» no aparece en el tema «{topic}» de la Antología"
+                                   + (f" (la Antología dice: {', '.join(near)})" if near else "")
+                                   + ": use el concepto con las palabras del tema, cámbielo por uno de ese tema, o pase "
+                                   "los conceptos de otro tema a una segunda correspondencia (como máximo 2 por examen)",
+                            "excorrtema"))
+    cases = [n for n, p in enumerate(parts) if p.get("tipo") == "caso"]
+    if len(cases) > 1:
+        out.append((", ".join(f"{ROMAN[n]} Parte" for n in cases), f"hay {len(cases)} partes de caso: el examen lleva "
+                    "como máximo un caso o desarrollo; deje uno y pase lo demás a una parte de respuesta corta "
+                    "(«respuesta_corta»); si el contenido es muy práctico, corresponde un examen de ejecución", "excases"))
+    for n in [n for n, p in enumerate(parts) if p.get("tipo") == "identificacion"]:
+        part, where = parts[n], f"{ROMAN[n]} Parte (identificación)"
+        if "imagen" in part:
+            out.append((where, "trae «imagen»: el examen no trae imágenes propias; diga en «fuente» de qué diapositiva "
+                               "o de qué práctica aprobada sale y el programa la toma de ahí", "exseen"))
+        out += [(where, why, wid) for why, wid in resolve_source(spec, part)]
+    return out
+
+
+def marker_problems(part):
+    """The problems of «marcas»: one marker per answer, each inside the picture (creator, 2026-11-24)."""
+    marks, answers = part.get("marcas"), part.get("respuestas") or []
+    if not isinstance(marks, list) or not marks:
+        return ["le faltan las posiciones de sus partes: «marcas» [[x, y], …], una por respuesta, con x e y de 0,03 a "
+                "0,97 desde la esquina de arriba a la izquierda de la imagen; el programa dibuja los números"]
+    out = []
+    if len(marks) != len(answers):
+        out.append(f"tiene {len(marks)} marcas y {len(answers)} respuestas: ponga una marca por respuesta, en el mismo "
+                   "orden")
+    for k, m in enumerate(marks, 1):
+        if not (isinstance(m, list) and len(m) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                            for v in m)):
+            out.append(f"la marca {k} no es una posición [x, y]: escriba dos números de 0,03 a 0,97")
+        elif not all(MARK_LOW <= v <= MARK_HIGH for v in m):
+            out.append(f"la marca {k} ({m[0]}, {m[1]}) queda fuera de la imagen: x e y van de 0,03 a 0,97 desde la "
+                       "esquina de arriba a la izquierda, para que el número quede dentro de la imagen")
+    return out
+
+
+def written_answer(doc, k, answer):
+    """A short or restricted answer on the sheet, numbered once: «1. Herbívoro (también se acepta: …)» for one answer,
+    or the number alone above «a) …», «b) …» for several (no number inside another number)."""
+    def one(entry):
+        text, alts = (entry[0], entry[1:]) if isinstance(entry, list) else (entry, [])
+        return text + (f" (también se acepta: {', '.join(alts)})" if alts else "")
+    entries = answer if isinstance(answer, list) else [answer]
+    if len(entries) == 1:
+        para(doc, f"**{k}.** {one(entries[0])}", align=L, after=2)
+        return
+    para(doc, f"**{k}.**", align=L, after=2)
+    for letter, entry in zip("abcdefghij", entries):
+        p = para(doc, f"{letter}) {one(entry)}", align=L, after=2)
+        p.paragraph_format.left_indent = Inches(0.3)
+
+
+def written_lines(answer):
+    """Answer lines for a short or restricted question: what the expected answers take written by hand (about 1.6
+    times the printed width), at least one line per answer and never fewer than 2."""
+    entries = answer if isinstance(answer, list) else [answer]
+    lines = 0
+    for entry in entries:
+        text = entry[0] if isinstance(entry, list) else entry
+        lines += max(1, math.ceil(font(12, False).getlength(str(text)) / SCALE * 1.6 / (6.9 * 72)))
+    return max(2, lines)
+
+
+def blank_length(answer):
+    """Underscores of a completion blank: the longest expected answer written by hand (about 1.6 times its printed
+    width), never under 16 nor over a line."""
+    entries = answer if isinstance(answer, list) else [answer]
+    widest = max(font(12, False).getlength(str(e[0] if isinstance(e, list) else e)) / SCALE for e in entries)
+    underscore = font(12, False).getlength("_") / SCALE
+    return max(16, min(60, math.ceil(widest * 1.6 / underscore)))
+
+
 def part_points(part):
     t = part["tipo"]
+    if t == "respuesta_corta":
+        return sum(answer_count(i) for i in part["items"])
     if t == "seleccion":
         return len(part["items"])
     if t == "correspondencia":
         return len(part["filas"])
     if t == "identificacion":
-        return len(part["respuestas"])
+        return len(identification_answers(part))
     if t == "ejecucion":
         return 3 * len(part["rubrica"])   # 3/2/0 per rubric row
     return sum(i["puntos"] for i in part["items"])
@@ -79,9 +815,9 @@ def ra_points(part):
     if part["tipo"] == "seleccion":
         for it in part["items"]:
             pts[it["ra"]] += 1
-    elif part["tipo"] in ("ejercicios", "caso") and any("ra" in i for i in part["items"]):
+    elif part["tipo"] in ("ejercicios", "caso") + WRITTEN_ANSWER and any("ra" in i for i in part["items"]):
         for it in part["items"]:
-            pts[it.get("ra", part.get("ra"))] += it["puntos"]
+            pts[it.get("ra", part.get("ra"))] += answer_count(it) if part["tipo"] == "respuesta_corta" else it["puntos"]
     else:
         pts[part["ra"]] += part_points(part)
     return pts
@@ -139,17 +875,29 @@ def figure_width(doc, part):
     sec = doc.sections[0]
     text_width = (sec.page_width - sec.left_margin - sec.right_margin) / 914400
     text_height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 914400
-    with Image.open(part["imagen"]) as im:
+    if "_width" in part:   # a figure made with shapes: drawn for its printed size, its texts legible at it
+        return part["_width"]
+    with Image.open(part["_picture"]) as im:
         ratio = im.height / im.width
     # What shares the page with it: the part heading and its instructions (about 4 lines), the air around the
     # figure and the answer table (a heading row and one 0.35 in row per answer).
-    others = (4 * 0.21 + 2 * TABLE_AIR / 72) + 0.3 + 0.35 * len(part["respuestas"]) + 0.3
+    others = figure_room(len(identification_answers(part)))
     fits = (text_height - others) / ratio
     return max(part.get("ancho", text_width), min(text_width, fits))
 
 
 def build(spec, out, narrower=0.0):
     check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
+    unknown = [p_.get("tipo") for p_ in spec["partes"] if p_.get("tipo") not in PART_TYPES]
+    if unknown:
+        # way-out: extipo
+        sys.exit("Tipo de parte que el programa no arma: " + ", ".join(f"«{u}»" for u in unknown)
+                 + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
+    bad = written_answer_problems(spec) + instrument_problems(spec)
+    if bad:
+        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters, exrequest, expicture
+        sys.exit("El examen no cumple las reglas de sus partes:\n"
+                 + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
         [part.get("respuesta") for part in spec["partes"] if part["tipo"] == "ejecucion"]
     if any(inline_numbering(a) for a in inline):
@@ -246,16 +994,24 @@ def build(spec, out, narrower=0.0):
                 sys.exit(str(exc))
         elif t == "identificacion":
             picture = keep(para(doc, align=C, after=0))
-            width = max(part.get("ancho", 0), figure_width(doc, part) - narrower)
-            picture.add_run().add_picture(part["imagen"], width=Inches(width))
+            width = part["_width"] if "_width" in part else max(part.get("ancho", 0), figure_width(doc, part) - narrower)
+            picture.add_run().add_picture(str(marked_picture(part)), width=Inches(width))
             if part.get("lista"):   # only at easy difficulty (exam.md)
                 keep(para(doc, part["pregunta_lista"], before=6, after=6))
                 word_box(doc, part["lista"])
             else:
                 keep(para(doc, after=TABLE_AIR))
-            answer_table(doc, {"encabezados": ["N.°", "Nombre del elemento"],
-                               "filas": [[str(i), ""] for i in range(1, len(part["respuestas"]) + 1)],
-                               "anchos": [0.8, 6.1], "alto_fila": 0.35})
+            if "_letters" in part:
+                # One line per letter, below the figure: the student writes there, never on the figure (creator,
+                # 2026-11-24: «no en la figura, sino en lineas abajo»).
+                for k, letter in enumerate(part["_letters"]):
+                    p = para(doc, f"{letter}: " + "_" * LETTER_LINE, align=L, after=8)
+                    if k < len(part["_letters"]) - 1:
+                        keep(p)
+            else:
+                answer_table(doc, {"encabezados": ["N.°", "Nombre del elemento"],
+                                   "filas": [[str(i), ""] for i in range(1, len(identification_answers(part)) + 1)],
+                                   "anchos": [0.8, 6.1], "alto_fila": 0.35})
         elif t == "ejercicios":
             for k, it in enumerate(part["items"], 1):
                 keep(para(doc, f"**Ejercicio {k}.** ({it['puntos']} pts) {it['enunciado']}", before=8, after=2))
@@ -278,6 +1034,27 @@ def build(spec, out, narrower=0.0):
                 pt = "1 pt" if it["puntos"] == 1 else f"{it['puntos']} pts"
                 keep(para(doc, f"**{it['letra']})** {it['pregunta']} ({pt})", before=12, after=2))
                 answer_lines(doc, it.get("lineas", 2))
+        elif t in WRITTEN_ANSWER:
+            # Direct questions with lines sized for the expected answers: no case, no rubric (creator, 2026-11-19).
+            for k, it in enumerate(part["items"], 1):
+                pts_ = answer_count(it) if t == "respuesta_corta" else it["puntos"]
+                question = it["pregunta"].rstrip()
+                if t == "respuesta_corta" and it.get("completar"):
+                    # An incomplete sentence: the blank at its end is the answer space (MEP 11.4), as long as the
+                    # expected answer written by hand.
+                    question = question.rstrip(".…_ ") + " " + "_" * blank_length(it["respuesta"]) + "."
+                    keep(para(doc, f"**{k}.** {question} ({'1 pt' if pts_ == 1 else f'{pts_} pts'})", before=12, after=8))
+                    continue
+                keep(para(doc, f"**{k}.** {question} ({'1 pt' if pts_ == 1 else f'{pts_} pts'})", before=12, after=2))
+                answer_lines(doc, max(it.get("lineas", 0), written_lines(it["respuesta"])))
+                if t == "respuesta_restringida":
+                    # Its rubric goes with the item, as the MEP defines it (creator, 2026-11-21: «La respuesta
+                    # restringida debe llevar su rubrica en efecto! como dice el MEP! Hazlo asi!»).
+                    doc.paragraphs[-1].paragraph_format.keep_with_next = True
+                    keep(para(doc, "**Rúbrica de evaluación**", before=8, after=TABLE_AIR))
+                    answer_table(doc, {"encabezados": ["Criterio", "Puntos"],
+                                       "filas": [[c_, str(p_)] for c_, p_ in it["criterios"]]
+                                       + [["**Total**", f"**{it['puntos']}**"]], "anchos": [6.0, 0.9]})
         elif t == "ejecucion":
             # Performance part: the student does the tasks in a tool and delivers a file (exam.md).
             if part.get("contexto"):
@@ -322,14 +1099,26 @@ def build(spec, out, narrower=0.0):
                 para(doc, f"**{q}.** {it['opciones'][it['correcta']]}", after=2)
         elif t == "correspondencia":
             para(doc, part["respuesta"], after=2)
+        elif t == "identificacion" and "_letters" in part:
+            # The whole figure with its texts and its letters, then what each letter is.
+            keep(para(doc, align=C, after=6)).add_run().add_picture(part["_key"], width=Inches(part["_key_width"]))
+            for letter, answer in zip(part["_letters"], identification_answers(part)):
+                text, subs = (answer[0], answer[1:]) if isinstance(answer, list) else (answer, [])
+                para(doc, f"**{letter}:** {text}", align=L, after=2)
+                for alt in subs:
+                    p = para(doc, f"– {alt}", align=L, after=2)
+                    p.paragraph_format.left_indent = Inches(0.6)
         elif t == "identificacion":
-            answer_list(doc, part["respuestas"], indent=0)
+            answer_list(doc, identification_answers(part), indent=0)
         elif t == "ejercicios":
             for k, it in enumerate(part["items"], 1):
                 exam_answer(doc, f"**Ejercicio {k}.**", it["respuesta"])
         elif t == "caso":
             for it in part["items"]:
                 exam_answer(doc, f"**{it['letra']})**", it["respuesta"])
+        elif t in WRITTEN_ANSWER:
+            for k, it in enumerate(part["items"], 1):
+                written_answer(doc, k, it["respuesta"])
         elif t == "ejecucion":
             exam_answer(doc, "", part["respuesta"])
     doc.core_properties.title = f"Examen - {spec['unidad']}"

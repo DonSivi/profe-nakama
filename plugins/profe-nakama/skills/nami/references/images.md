@@ -26,6 +26,10 @@ The deck's photos come last, in their own stage, with a new subagent that reads 
 - **Colour temperature matches the palette:** a warm or vintage photo in a cool system is corrected (white balance, saturation) or replaced.
 - **Never pixelated (checked):** a full-slide photo needs a source of 1920 px or more; the deck checks report a photo with fewer than 1.5 pixels per design pixel, or one enlarged from a smaller one.
 
+## Content pictures
+
+- **Mark a picture as content only when it teaches the subject** (creator, 2026-11-24): a picture whose parts the students must learn to recognize, such as the components of a device or the organs of a body system, goes in with `photo(…, content=True)`; the mark stays when the teacher changes the image. A decorative picture, one that only sets the mood of a slide, never carries it. The exam takes its identification pictures only from pictures with this mark.
+
 ## Placing
 
 1. The download commands leave each photo in the image folder as `<key>.jpg`, with its credit in `index.json`.

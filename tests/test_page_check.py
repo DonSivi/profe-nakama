@@ -416,6 +416,45 @@ class PageModel(unittest.TestCase):
         _, problems = self.check(doc)
         self.assertTrue(any("página en blanco" in p for p in problems), problems)
 
+    def test_a_forced_break_that_leaves_a_hole_in_a_practice_or_an_exam_fails(self):
+        # creator, 2026-11-26 (L87): «nunca por un tema de espacio, deberá dejar un hueco en una página, eso no se
+        # acepta». The word search moved whole to page 2 left page 1 with the header and instructions only (42%).
+        for kind in ("practica", "examen"):
+            hard = Document()
+            lines_of(hard, 27, 10)                          # 42% of the page
+            hard.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+            exact(hard.add_paragraph("Parte 1 – Vocabulario"), 12)
+            path = self.tmp / "hard.docx"
+            hard.save(path)
+            _, problems = check_pages.check(path, kind)
+            self.assertTrue(any("página 1: hueco de" in p and "por el salto de página antes de «Parte 1 – Vocabulario»"
+                                in p for p in problems), (kind, problems))
+            before = Document()
+            lines_of(before, 27, 10)
+            exact(before.add_paragraph("Parte 2"), 12).paragraph_format.page_break_before = True
+            path = self.tmp / "before.docx"
+            before.save(path)
+            _, problems = check_pages.check(path, kind)
+            self.assertTrue(any("página 1: hueco de" in p and "«Parte 2»" in p for p in problems), (kind, problems))
+
+    def test_a_forced_break_before_the_rubric_or_the_answers_or_after_a_full_page_passes(self):
+        for label in ("Rúbricas", "Respuestas correctas", "Hoja de respuestas", "Distribución de puntos"):
+            doc = Document()
+            lines_of(doc, 27, 10)
+            doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+            exact(doc.add_paragraph(label), 12)
+            path = self.tmp / "free.docx"
+            doc.save(path)
+            _, problems = check_pages.check(path, "practica")
+            self.assertFalse([p for p in problems if "hueco" in p], (label, problems))
+        full = Document()
+        lines_of(full, 56, 10)                              # 86%: what is left is within MAX_GAP
+        full.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        exact(full.add_paragraph("Parte 2"), 12)
+        path = self.tmp / "full.docx"
+        full.save(path)
+        self.assertFalse([p for p in check_pages.check(path, "practica")[1] if "hueco" in p])
+
     def test_a_page_break_after_a_page_with_room_passes(self):
         doc = Document()
         lines_of(doc, 30, 10.8)

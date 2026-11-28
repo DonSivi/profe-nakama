@@ -322,6 +322,77 @@ def cycle_arrows(shapes, boxes, gap=10, color=None, w=4, name="~Flecha del ciclo
     return out
 
 
+SLIDE_PX = (1280, 720)
+TIMELINE_LABEL_LINES = 3   # an event's label: a short caption under its dot, never a paragraph
+
+
+def _timeline_texts(e):
+    return body(e["fecha"], bold=True, color=D.accent, align="c"), body(e["etiqueta"], color=D.ink, align="c")
+
+
+def _timeline_fits(events, slot):
+    """True when every date fits one line and every label TIMELINE_LABEL_LINES lines of a slot `slot` px wide, with
+    no word wider than the slot."""
+    for e in events:
+        for para, most in zip(_timeline_texts(e), (1, TIMELINE_LABEL_LINES)):
+            run = para["runs"][0]
+            if lines_of([para], slot) > most or any(t_w((wd,) + run[1:]) > slot for wd in run[0].split()):
+                return False
+    return True
+
+
+def timeline(shapes, events, x=72, y=220, w=1136, dot=22, gap=24, color=None, name="Línea de tiempo"):
+    """A horizontal timeline: events [{"fecha", "etiqueta"}] in time order, evenly spaced from left to right, each a dot
+    on the rail with its date above and its label below, at the content size. The rail is one segment per event (from
+    the previous stop to its dot), all behind the dots (slide-design.md), so each stage enters with its segment.
+    (x, y): top left; w: width. Returns [(segment, dot, date, label)] per event, for the slide's builds."""
+    if not isinstance(events, list) or len(events) < 2 or not all(
+            isinstance(e, dict) and str(e.get("fecha") or "").strip() and str(e.get("etiqueta") or "").strip()
+            for e in events):
+        # way-out: etimeline
+        raise ValueError("línea de tiempo: necesita al menos 2 eventos, en orden, cada uno con «fecha» y «etiqueta»")
+    if x < 0 or x + w > SLIDE_PX[0]:
+        # way-out: etimeline
+        raise ValueError(f"línea de tiempo: x={x} y w={w} salen del ancho de la diapositiva ({SLIDE_PX[0]} px)")
+    events = [{"fecha": str(e["fecha"]).strip(), "etiqueta": str(e["etiqueta"]).strip()} for e in events]
+    n = len(events)
+    slot = w / n - gap
+    if not _timeline_fits(events, slot):
+        most = next((k for k in range(n - 1, 1, -1) if _timeline_fits(events, w / k - gap)), None)
+        if most:
+            # way-out: etimeline
+            raise ValueError(f"línea de tiempo: {n} eventos no entran en {w} px (cada fecha en una línea, cada "
+                             f"etiqueta en {TIMELINE_LABEL_LINES} líneas a lo sumo); con textos de este largo entran "
+                             f"{most} eventos: use {most} o menos, o acorte las etiquetas")
+        # way-out: etimeline
+        raise ValueError(f"línea de tiempo: ni 2 eventos entran en {w} px: acorte las fechas a una línea y las "
+                         f"etiquetas a {TIMELINE_LABEL_LINES} líneas de {w / 2 - gap:.0f} px")
+    date_h = max(measure([_timeline_texts(e)[0]], slot) for e in events) + 3
+    label_h = max(measure([_timeline_texts(e)[1]], slot) for e in events) + 3
+    air = 12
+    need = date_h + air + dot + air + label_h
+    if y < 0 or y + need > SLIDE_PX[1]:
+        # way-out: etimeline
+        raise ValueError(f"línea de tiempo: necesita {need:.0f} px de alto y desde y={y} quedan "
+                         f"{SLIDE_PX[1] - y} px: súbala o acorte las etiquetas")
+    rail_y = y + date_h + air + dot / 2
+    tree = shapes._spTree
+    out, prev = [], x
+    for k, e in enumerate(events, 1):
+        cx = x + (w / n) * (k - 0.5)
+        seg = arrow(shapes, prev, rail_y, cx, rail_y, color=color, head=False, name=f"~Riel {k}")
+        tree.remove(seg._element)
+        tree.insert(1 + k, seg._element)   # behind every dot, in rail order
+        prev = cx
+        d = box(shapes, cx - dot / 2, rail_y - dot / 2, dot, dot, "ellipse", fill=color or D.accent, name=f"Hito {k}")
+        date_para, label_para = _timeline_texts(e)
+        date, _ = text(shapes, cx - slot / 2, y, slot, [date_para], h=date_h, anchor="b", name=f"Fecha {k}")
+        label, _ = text(shapes, cx - slot / 2, rail_y + dot / 2 + air, slot, [label_para], h=label_h, anchor="t",
+                        name=f"Evento {k}")
+        out.append((seg, d, date, label))
+    return out
+
+
 # ------------------------------------------------------------------ text
 # Office's own highlighter colours: never in a deck (slide-design.md, «Emphasis in the text»).
 OFFICE_HIGHLIGHTS = {"FFFF00", "00FFFF", "FF00FF", "00FF00", "0000FF", "FF0000", "000080", "008080", "008000",
@@ -545,14 +616,24 @@ def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0):
     return buf
 
 
-def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True):
+CONTENT_MARK = "Imagen de contenido"   # the picture's title attribute: it teaches the subject (exam_docx reads it)
+
+
+def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True,
+          content=False):
     """Real photo cropped to its rounded frame (bezel in the design's D.photo_frame). Without the image file, a
-    labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame)."""
+    labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame).
+    content=True marks a picture that teaches the subject (its parts can be identified in an exam: a motherboard, the
+    organs of the body); a decorative picture never carries the mark (creator, 2026-11-24). The mark is the picture's
+    title attribute (CONTENT_MARK), which PowerPoint keeps when the teacher edits the deck."""
     if not (D.images / f"{key}.jpg").exists():
         draw = D.pending_frame or pending_frame
         before = len(sl.deck.images)
         g = draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
         g.name = f"{PENDING}{key}"          # the images stage finds the slides still waiting by this name
+        if content:   # the mark stays on the frame's picture when the teacher changes the image
+            for pic in [g._element] * (g._element.tag == qn("p:pic")) + list(g._element.iter(qn("p:pic"))):
+                pic.nvPicPr.cNvPr.set("title", CONTENT_MARK)
         if len(sl.deck.images) == before:
             sl.deck.images.append((sl.n, key, "pendiente"))
         sl.deck.frames[key] = (w, h)
@@ -568,6 +649,8 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     pic = gs.add_picture(crop_cover(key, pw, ph, focus), E(px_), E(py_), E(pw), E(ph))
     pic.name = f"Imagen: {key}"
     pic._element.nvPicPr.cNvPr.set("descr", alt or D.alt.get(key, key))
+    if content:
+        pic._element.nvPicPr.cNvPr.set("title", CONTENT_MARK)
     geom = pic._element.spPr.find(qn("a:prstGeom"))
     geom.set("prst", "roundRect")
     av = geom.find(qn("a:avLst"))

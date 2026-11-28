@@ -317,5 +317,114 @@ class PictureSlot(unittest.TestCase):
         im = Image.open(io.BytesIO(pic.image.blob)).convert("RGB")
         self.assertGreater(sum(im.getpixel((2, 2))), 3 * 200)                    # «Papel» on a dark slide
 
+class Timeline(unittest.TestCase):
+    """The deck's timeline (nami slide-design.md: «A timeline requires temporal progression»): events with «fecha» and
+    «etiqueta» in order on a horizontal rail, built by the engine and passing the deck checks."""
+
+    EVENTS = [{"fecha": "1969", "etiqueta": "Primera red entre universidades"},
+              {"fecha": "1991", "etiqueta": "Nace la web"},
+              {"fecha": "2007", "etiqueta": "Llega el teléfono inteligente"}]
+
+    def setUp(self):
+        Design.setUp(self)
+        self.deck = m.Deck()
+        self.s = self.deck.new_slide()
+
+    def saved(self):
+        from pptx import Presentation
+        out = Path(tempfile.mkdtemp()) / "t.pptx"
+        self.deck.prs.save(str(out))
+        return Presentation(str(out))
+
+    def test_a_timeline_is_built_in_order_fits_and_passes_the_deck_checks(self):
+        stages = m.timeline(self.s.shapes, self.EVENTS)
+        self.assertEqual(len(stages), 3)
+        prs = self.saved()
+        shapes = list(prs.slides[0].shapes)
+        names = [sh.name for sh in shapes]
+        dots = [sh for sh in shapes if sh.name.startswith("Hito")]
+        dates = [sh.text_frame.text for sh in shapes if sh.name.startswith("Fecha")]
+        labels = [sh.text_frame.text for sh in shapes if sh.name.startswith("Evento")]
+        self.assertEqual(dates, ["1969", "1991", "2007"])
+        self.assertEqual(labels, [e["etiqueta"] for e in self.EVENTS])
+        self.assertEqual([d.left for d in dots], sorted(d.left for d in dots))                # left to right, in time
+        self.assertEqual(len({d.top for d in dots}), 1)                                      # one horizontal rail
+        rail = [k for k, n in enumerate(names) if n.startswith("~Riel")]
+        self.assertEqual(len(rail), 3)
+        self.assertLess(max(rail), min(names.index(d.name) for d in dots))                   # the rail behind the dots
+        for k, (seg, dot, date, label) in enumerate(stages):                                 # each stage brings its segment
+            self.assertAlmostEqual(seg.end_x, dot.left + dot.width // 2, delta=2)
+            self.assertLess(date.top + date.height, dot.top)
+            self.assertGreater(label.top, dot.top + dot.height)
+        W, H = prs.slide_width, prs.slide_height
+        self.assertTrue(all(0 <= sh.left and sh.left + sh.width <= W and 0 <= sh.top and sh.top + sh.height <= H
+                            for sh in shapes))
+        for check in (m.chk.check_fit, m.chk.check_overlap, m.chk.check_arrows_over_text):
+            self.assertEqual(check(prs), [], check.__name__)
+
+    def test_etimeline_way_out(self):
+        for bad in ([self.EVENTS[0]], [{"fecha": "1969"}, {"fecha": "1991", "etiqueta": "Nace la web"}]):
+            with self.assertRaises(ValueError) as e:
+                m.timeline(self.s.shapes, bad)
+            self.assertIn("«fecha» y «etiqueta»", str(e.exception))
+        crowded = [{"fecha": str(1900 + 10 * k), "etiqueta": "Un acontecimiento importante de la historia del país"}
+                   for k in range(9)]
+        with self.assertRaises(ValueError) as e:
+            m.timeline(self.s.shapes, crowded)
+        fit = int(__import__("re").search(r"entran (\d+) eventos", str(e.exception)).group(1))
+        self.assertLess(fit, 9)
+        stages = m.timeline(self.deck.new_slide().shapes, crowded[:fit])   # the way out: that many events
+        self.assertEqual(len(stages), fit)
+        with self.assertRaises(ValueError) as e:
+            m.timeline(self.deck.new_slide().shapes, self.EVENTS, y=640)
+        self.assertIn("de alto", str(e.exception))
+        m.timeline(self.deck.new_slide().shapes, self.EVENTS, y=400)       # the way out: higher on the slide
+
+
+class ContentMark(unittest.TestCase):
+    """creator, 2026-11-24: an exam picture comes from the deck only when it teaches the subject («nunca se usará una
+    imagen de una diapositiva que es meramente decorativa»): nami marks it with content=True, decorative never."""
+
+    def setUp(self):
+        Design.setUp(self)
+        from PIL import Image
+        m.D.images = Path(tempfile.mkdtemp())
+        for key in ("placa", "adorno"):
+            Image.new("RGB", (800, 500), (90, 120, 160)).save(m.D.images / f"{key}.jpg")
+
+    def test_only_a_picture_marked_as_content_carries_the_mark_in_the_saved_deck(self):
+        from pptx import Presentation
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": ["imagen"]}, 1)
+        sl.title("Las partes de la tarjeta madre")
+        m.photo(sl, sl.sh, "placa", 72, 160, 500, 400, content=True)
+        m.photo(sl, sl.sh, "adorno", 700, 160, 400, 400)
+        out = Path(tempfile.mkdtemp()) / "d.pptx"
+        deck.prs.save(out)
+        pics = {}
+        def walk(shapes):
+            for sh in shapes:
+                if sh.shape_type == 6:
+                    walk(sh.shapes)
+                elif sh.shape_type == 13:
+                    pics[sh.name] = sh._element.nvPicPr.cNvPr.get("title")
+        walk(Presentation(out).slides[0].shapes)
+        self.assertEqual(pics, {"Imagen: placa": m.CONTENT_MARK, "Imagen: adorno": None})
+
+    def test_a_pending_frame_planned_as_content_keeps_the_mark_for_the_teachers_image(self):
+        from pptx import Presentation
+        m.D.images = Path(tempfile.mkdtemp())   # no image files: pending frames
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": ["imagen"]}, 1)
+        sl.title("Los órganos del cuerpo")
+        m.photo(sl, sl.sh, "organos", 72, 160, 500, 400, content=True)
+        m.photo(sl, sl.sh, "adorno", 700, 160, 400, 400)
+        out = Path(tempfile.mkdtemp()) / "d.pptx"
+        deck.prs.save(out)
+        marks = [el.get("title") for el in Presentation(out).slides[0]._element.iter(m.qn("p:cNvPr"))
+                 if el.getparent().tag == m.qn("p:nvPicPr")]
+        self.assertEqual(sorted(marks, key=str), [m.CONTENT_MARK, None])
+
+
 if __name__ == "__main__":
     unittest.main()
