@@ -551,7 +551,8 @@ def probe_practice():
             it["rubrica_grupos"] = []
         parts.append(dict(extras, titulo=f"Parte {n} – {key}", items=[it]))
     spec = {"colegio": "Colegio Técnico Profesional de Pavas", "docente": "Nombre del docente", "numero": 1, "ra": 1,
-            "unidad": "Prueba", "titulo": "La soda", "instrucciones": ["Trabaje de forma individual."], "partes": parts}
+            "unidad": "Prueba", "titulo": "La soda", "modalidad": "individual",
+            "instrucciones": ["Lea con atención cada parte."], "partes": parts}
     out = Path(tmp) / "practica.docx"
     practice_docx.build(copy.deepcopy(spec), str(out))
     doc = Document(str(out))

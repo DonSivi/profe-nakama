@@ -47,7 +47,8 @@ SECOND = {"titulo": "Parte 2 – Precio", "items": [{"id": "2.1.", "pregunta": "
 def spec_with(item, extra_parts=()):
     base = {"id": "1.1.", "pregunta": "Resuelva lo que se pide.", "aspecto": "Palabras", "rubrica": RUBRIC}
     return {"colegio": "Colegio Técnico Profesional de Pavas", "docente": "Nombre del docente", "numero": 1, "ra": 1,
-            "unidad": "Mercadeo", "titulo": "El mercado", "instrucciones": ["Trabaje de forma individual."],
+            "unidad": "Mercadeo", "titulo": "El mercado", "modalidad": "individual",
+            "instrucciones": ["Lea con atención cada parte."],
             "partes": [{"titulo": "Parte 1 – Vocabulario", "items": [dict(base, **item)]}, *extra_parts]}
 
 

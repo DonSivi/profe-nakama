@@ -92,7 +92,7 @@ def check(job):
     scratch = Path(tempfile.mkdtemp(prefix="release-check-"))
     try:
         copy = scratch / "job"
-        shutil.copytree(Path(job).resolve(), copy, ignore=shutil.ignore_patterns("drafts", "backups", "images", "presentacion"))
+        shutil.copytree(Path(job).resolve(), copy, ignore=shutil.ignore_patterns("drafts", "backups", "presentacion"))  # images: the Antología rebuilds with them
         out = scratch / "out"
         out.mkdir()
         for kind, doc, built, detail, broke in builds(copy, out):
