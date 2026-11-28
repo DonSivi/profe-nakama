@@ -7,10 +7,11 @@
  "docente": "Nombre del docente",
  "escudo": null,
  "titulo": "Cartel de una oportunidad",
- "instrucciones": [],
+ "instrucciones": [
+  "La docente asigna a cada pareja una de las problemáticas de la Parte 1."
+ ],
  "indicaciones": [
   "Entregue el cartel en la fecha y hora establecidas; si lo entrega después, se revisará de forma formativa.",
-  "Trabajo en grupos de 2 integrantes; la docente asigna a cada grupo una de las problemáticas de la Parte 1.",
   "Materiales por grupo: un pliego de cartulina o de papel periódico y marcadores.",
   "Escriban en el cartel con letra grande, un recuadro para cada punto de la Parte 1.",
   "Lea con atención las indicaciones de cada parte antes de responder.",
@@ -187,5 +188,6 @@
    "4. Clientes potenciales": "Comercios que anotan en papel; pagarían para no perder dinero; visitándolos.",
    "5. Oportunidad": "Hoja de cálculo para registrar ventas y enseñar a usarla. Criterios: necesidad real; algo distinto al cuaderno."
   }
- ]
+ ],
+ "modalidad": "parejas"
 }

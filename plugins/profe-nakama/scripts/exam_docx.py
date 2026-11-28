@@ -155,6 +155,14 @@ def build(spec, out, narrower=0.0):
     if any(inline_numbering(a) for a in inline):
         # way-out: inline
         sys.exit("Respuesta con numeración seguida en un solo párrafo: escríbala como lista (creator, 2026-10-25).")
+    no_case = [p_.get("instrumento", "?") for p_ in spec["partes"]
+               if p_["tipo"] == "caso"   # a blank title or text is no title or text
+               and not (str(p_.get("titulo") or "").strip() and str(p_.get("texto") or "").strip())]
+    if no_case:
+        # way-out: exnocase
+        sys.exit("Partes de casos sin caso (les falta «titulo» o «texto»): " + ", ".join(f"«{x}»" for x in no_case)
+                 + ". Dé a la parte el título del caso y el texto del caso con todos sus datos; si no hay un caso, las "
+                   "preguntas van en la parte de su propio instrumento (zoro exam.md, Bloque 2), nunca en una de casos.")
     doc = start(spec)
     total = sum(part_points(p) for p in spec["partes"])
     if total != spec["total"]:

@@ -19,10 +19,11 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 from header import base_document, set_crest
-from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, stated_groups, student_block
+from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, stated_groups, student_block, modality_line, modality_problems
 from language import spanish
 from table_style import center_all
 from stamp import apply
+import text_forms
 
 
 # Fixed, logical order of a project's parts (creator, 2026-10-14): research, written document, presentation,
@@ -52,7 +53,7 @@ def build(spec, group, out):
 
     # Short general indications: what belongs to one component is explained inside its own part (creator, 2026-10-14).
     para(doc, "Indicaciones generales", align=L, after=4)
-    for line in spec["indicaciones"]:
+    for line in [modality_line(spec, "distribucion")] + list(spec["indicaciones"]):   # the modality line is the program's
         bullet(doc, line)
     para(doc, after=6)
     para(doc, f"Grupo {group['numero']}: {group['tema']}", bold=True, size=14, align=C, after=4)
@@ -97,17 +98,23 @@ def build(spec, group, out):
 
 # Phrases that narrow a case more than it needs (creator, 2026-11-01: «sin acotar el contexto de más ("del barrio",
 # "los jóvenes")»).
-NARROWING = re.compile(r"\b(?:del barrio|de barrio|l[oa]s jóvenes|para (?:los )?estudiantes|para jóvenes)\b", re.I)
+# On the folded text (text_forms): the neighbourhood, the age and the audience, with their finite synonyms.
+NARROWING = re.compile(r"(?<!\w)(?:(?:del|de|en el|en la) (?:barrio|vecindario|barriada)"
+                       r"|l[oa]s (?:jovenes|adolescentes)|(?:para|de) (?:la )?(?:jovenes|adolescentes|juventud)"
+                       r"|para (?:l[oa]s )?(?:estudiantes|alumn[oa]s|colegiales|ninos|ninas|adultos mayores)"
+                       r"|(?:la )?tercera edad)(?!\w)")
 
 
 def group_problems(spec):
     """The teacher's distribution for this project («distribucion»: members of each group, which may differ, and the
     section size when known; creator, 2026-11-01): one topic per group, no group beyond the distribution, the groups
     cover the section, and the directions say the same numbers."""
+    said = [str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", [])]
+    out = modality_problems(spec, ("grupos",)) + stated_groups(said)
     dist = spec.get("distribucion")
     if not dist or not dist.get("integrantes"):
-        return ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"]
-    sizes, out = dist["integrantes"], []
+        return out + ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"]
+    sizes = dist["integrantes"]
     if dist.get("seccion") and sum(sizes) != dist["seccion"]:
         out.append(f"los grupos suman {sum(sizes)} estudiantes y la sección tiene {dist['seccion']}")
     for g in spec["grupos"]:
@@ -115,15 +122,15 @@ def group_problems(spec):
             out.append(f"el grupo {g['numero']} no está en la distribución de {len(sizes)} grupos")
     for g in spec["grupos"]:
         text = " ".join(str(g.get(k, "")) for k in ("tema", "descripcion", "campo"))
-        hits = [m.group(0) for m in NARROWING.finditer(text)]
+        r = text_forms.Reading(text)
+        hits = [r.quote(m) for m in NARROWING.finditer(r.text)]
         if hits:
             out.append(f"el caso del grupo {g['numero']} acota el contexto de más ({', '.join(f'«{h}»' for h in hits)}): "
                        "sin barrio, edad ni público")
-    topics = [g["tema"] for g in spec["grupos"]]
+    topics = [text_forms.key(g["tema"]) for g in spec["grupos"]]   # «Repostería» and «reposteria.» are one topic
     if len(set(topics)) != len(topics):
         out.append("dos grupos tienen el mismo tema: un tema por grupo")
-    said = " ".join(str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", []))
-    return out + stated_groups(said)
+    return out
 
 
 if __name__ == "__main__":

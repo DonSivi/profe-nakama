@@ -4,7 +4,6 @@
  "docente": "Nombre del docente",
  "escudo": null,
  "indicaciones": [
-  "Trabajo en grupos, según la cantidad de integrantes que indique la persona docente.",
   "Lean con atención las indicaciones de cada parte antes de empezar."
  ],
  "partes": [
@@ -171,5 +170,6 @@
    4
   ],
   "seccion": 16
- }
+ },
+ "modalidad": "grupos"
 }

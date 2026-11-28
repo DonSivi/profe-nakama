@@ -29,7 +29,6 @@
  "instrucciones": [],
  "indicaciones": [
   "Entregue la actividad en la fecha y hora establecidas; si la entrega después, se revisará de forma formativa.",
-  "Trabajo individual.",
   "Lea el caso y el gráfico antes de responder; responda en las líneas de cada punto.",
   "Material de apoyo: la antología de la unidad y los apuntes de clase."
  ],
@@ -105,5 +104,6 @@
     }
    ]
   }
- ]
+ ],
+ "modalidad": "individual"
 }

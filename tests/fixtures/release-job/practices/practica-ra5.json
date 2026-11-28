@@ -10,7 +10,7 @@
  "instrucciones": [],
  "indicaciones": [
   "Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará de forma formativa.",
-  "Trabajo individual: lea con atención el caso y las indicaciones de cada parte, y resuelva las dos partes en esta hoja con lápiz o lapicero.",
+  "Lea con atención el caso y las indicaciones de cada parte, y resuelva las dos partes en esta hoja con lápiz o lapicero.",
   "Material de apoyo: la antología de la unidad y los apuntes de clase."
  ],
  "partes": [
@@ -128,5 +128,6 @@
     }
    ]
   }
- ]
+ ],
+ "modalidad": "individual"
 }

@@ -22,6 +22,7 @@ from header import apply_header
 from page_footer import page_bar
 from language import spanish
 from stamp import apply
+import text_forms
 
 # Century Gothic as in the MEP template; without it, a similar font the computer has (creator, 2026-11-03: «si no la
 # encuentra que use Arial o Verdana o lo que encuentre … que sean similares, que no vayan a romper demasiado con
@@ -46,7 +47,7 @@ _sdt_id = [7300]
 
 def catalog_value(name, value):
     """The catalog entry for a programme value (the catalog may number its entries: «7. Discernimiento…»)."""
-    plain = lambda x: re.sub(r"^\d+\.\s*", "", x).strip().lower()
+    plain = lambda x: text_forms.key(re.sub(r"^\s*\d+\.\s*", "", x))   # any accents, capitals or spacing
     hit = next((c for c in CATALOGS[name] if plain(c) == plain(value)), None)
     if hit is None:
         # way-out: tcat
