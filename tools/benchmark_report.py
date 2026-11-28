@@ -1,8 +1,9 @@
 """The benchmark report: an interactive HTML page (docs/index.html, published with GitHub Pages) and a summary in README.md.
 
 Both read benchmarks/results.json (tools/metrics.py). Each run is one topic the creator made from scratch with one plugin
-version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). «Alfa» runs are references only:
-never compared with stable versions, never in the README.
+version (every session of it), in one mode (gentle-ai; old clean runs stay unshown). The first measured version is
+«Beta», shown on the page and never in the README. metrics.py checks every run before these functions draw it; reworks
+follow its REWORK RULE: the validators' redos plus the creator's redo requests, with his hand edits kept apart.
 """
 import base64
 import json
@@ -27,7 +28,8 @@ DIMENSIONS = [
 ]
 QUALITY = [
     ("primera", "Aprobado a la primera", "% de componentes", True),
-    ("correcciones", "Correcciones pedidas", "veces", False),
+    ("correcciones", "Cambios pedidos al plugin", "veces", False),
+    ("a_mano", "Arreglos a mano del docente", "veces", False),
     ("problemas", "Problemas en el documento final", "problemas", False),
 ]
 START, END = "<!-- benchmarks:start -->", "<!-- benchmarks:end -->"
@@ -38,8 +40,12 @@ def summarize(runs):
     out = defaultdict(dict)
     for run in runs:
         slot = out[run["version"]].setdefault(run["mode"], {"components": defaultdict(lambda: defaultdict(float)),
-                                                             "cost": 0.0, "verdicts": [], "scenarios": []})
+                                                             "cost": 0.0, "verdicts": [], "scenarios": [], "wall": 0.0,
+                                                             "unclassified": 0.0, "long": 0})
         slot["scenarios"].append(run["scenario"])
+        slot["wall"] += run["session"]["wall_seconds"]
+        slot["unclassified"] += run["session"]["unclassified"]["seconds"]
+        slot["long"] += len(run["session"]["long_tasks"])
         if run["session"].get("cost_usd") is None:
             raise SystemExit(f"La versión {run['version']} ({run['scenario']}) no tiene costo: volvé a medirla con metrics.py collect.")
         slot["cost"] += run["session"]["cost_usd"]
@@ -53,14 +59,18 @@ def summarize(runs):
         for mode, slot in modes.items():
             comps = {name: {k: round(v, 2) for k, v in dims.items()} for name, dims in slot["components"].items()}
             total = {key: round(sum(c[key] for c in comps.values()), 2) for key, *_ in DIMENSIONS}
+            total["tiempo"] = round(slot["wall"] / 60, 2)      # the real hours: clock time something worked
             verdicts = slot["verdicts"]
             quality = {}
             if verdicts:
                 quality = {"primera": round(100 * sum(v["first_try"] for v in verdicts) / len(verdicts)),
-                           "correcciones": sum(v["corrections"] for v in verdicts),
+                           "correcciones": sum(len(v["redo_requests"]) for v in verdicts),
+                           "a_mano": sum(len(v["hand_edits"]) for v in verdicts),
                            "problemas": sum(v["issues"] for v in verdicts)}
+                total["dobles"] += quality["correcciones"]       # REWORK RULE: the redo requests are reworks too
             result[version][mode] = {"components": comps, "total": total, "cost": round(slot["cost"], 2),
-                                     "quality": quality, "scenarios": sorted(slot["scenarios"])}
+                                     "quality": quality, "scenarios": sorted(slot["scenarios"]),
+                                     "unclassified": round(slot["unclassified"] / 60, 2), "long": slot["long"]}
     return dict(sorted(result.items(), key=lambda kv: version_key(kv[0])))
 
 
@@ -101,8 +111,10 @@ PAGES_URL = "https://donsivi.github.io/profe-nakama/"   # docs/index.html of the
 
 
 def readme_section(runs):
-    """The README's summary, from stable runs only: «Alfa» (references) and «beta» (pre-release) are never published."""
-    stable = [r for r in runs if not r.get("alfa") and r["version"].lower() not in ("alfa", "beta")]
+    """The README's summary, from stable runs only: the «Beta» (pre-release) is never published here."""
+    if not runs:
+        return f"{START}\n_Todavía no hay mediciones._\n{END}"
+    stable = [r for r in runs if r["version"].lower() != "beta"]
     summary = {v: m for v, m in summarize(stable).items() if MODE in m}
     if not summary:
         return f"{START}\n_Todavía no hay una versión estable medida._\n{END}"
@@ -113,7 +125,7 @@ def readme_section(runs):
     rows += [(k, {"consumo": "🔋 ", "respuesta": "✍️ ", "tiempo": "⏱️ ", "dobles": "🔁 ", "reintentos": "♻️ ",
                   "errores": "⚠️ ", "iteraciones": "💬 "}[k] + label, unit, (lambda s, k=k: s["total"][k]), better)
              for k, label, unit, _, better in DIMENSIONS]
-    rows += [(k, {"primera": "✅ ", "correcciones": "✏️ ", "problemas": "🐞 "}[k] + label, unit,
+    rows += [(k, {"primera": "✅ ", "correcciones": "✏️ ", "a_mano": "🖐️ ", "problemas": "🐞 "}[k] + label, unit,
               (lambda s, k=k: s["quality"].get(k)), better) for k, label, unit, better in QUALITY]
     head = "| | " + " | ".join(f"**{v}**" if v == latest else v for v in versions) + " | Cambio |"
     lines = [START, "", f"Cada versión se mide con un tema real del creador, hecho de cero con el plugin "
@@ -125,6 +137,16 @@ def readme_section(runs):
         change = _change(values[-1], values[-2], better) if before else "—"
         lines.append(f"| {label} <sub>{unit}</sub> | " + " | ".join(
             (f"**{_fmt(x, unit)}**" if v == latest else _fmt(x, unit)) for v, x in zip(versions, values)) + f" | {change} |")
+    last = summary[latest][mode]
+    notes = []
+    if last["unclassified"]:
+        notes.append(f"Tiempo sin clasificar en {latest}: {_fmt(last['unclassified'], '')} minutos que nada prueba que "
+                     "sean trabajo ni espera; no se cuentan.")
+    if last["long"]:
+        notes.append(f"{latest} tuvo {'1 tarea' if last['long'] == 1 else str(last['long']) + ' tareas'} de más de 30 "
+                     "minutos: se cuentan, pero hay que revisarlas.")
+    if notes:
+        lines += ["", "_" + " ".join(notes) + "_"]
     comps = summary[latest][mode]["components"]
     named = [n for n in COMPONENTS if n in comps]
     if named:
@@ -171,17 +193,20 @@ MEASURES = [
     ("costo", "Costo", "¿Cuánto cuesta?", "USD", False,
      "Lo que gastó la prueba del plan de Claude, en dólares."),
     ("tiempo", "Tiempo", "¿Cuánto tarda?", "min", False,
-     "Minutos que trabajó Claude, sin contar lo que tarda el docente en responder."),
+     "Minutos de reloj en que el plugin estuvo trabajando, sin ninguna espera: ni lo que tarda el docente en escribir o "
+     "en responder con los botones, ni los días sin trabajo. Si varios trabajan a la vez, ese rato cuenta una sola vez; "
+     "en la tabla de la tripulación, cada uno muestra su propio trabajo."),
     ("consumo", "Tokens", "¿Cuánto procesa?", "millones de tokens", False,
      "Todo el texto que Claude leyó y escribió, en millones de tokens (un token es más o menos media palabra). "
      "Es lo que más pesa en el costo."),
     ("dobles", "Trabajo repetido", "¿Repite trabajo?", "veces", False,
-     "Documentos que se rehicieron: porque un validador los rechazó antes de entregarlos, o porque fue rechazado por el usuario."),
+     "Documentos que el plugin rehízo: porque un validador los rechazó antes de entregarlos, o porque el usuario pidió "
+     "cambiarlos. Los arreglos que el usuario hace a mano no cuentan aquí: se muestran aparte."),
     ("tropiezos", "Errores", "¿Se tropieza?", "veces", False,
      "Documentos mal formateados o con reglas sin cumplir que encontró un validador, scripts que fallaron, "
      "y trabajo que ya estaba bien y se hizo otra vez."),
     ("primera", "A la primera", "¿Sale a la primera?", "%", True,
-     "Documentos que el usuario aprobó sin pedir cambios, según su revisión."),
+     "Documentos que el usuario aprobó sin pedir cambios y sin arreglarlos a mano, según su revisión."),
 ]
 # The crew: who does each component. «otros» is the work before any skill is loaded.
 CREW = {"luffy": "Luffy", "robin": "Robin", "clover": "Clover", "usopp": "Usopp", "brook": "Brook", "sanji": "Sanji",
@@ -200,7 +225,7 @@ TOKEN_KINDS = [
      "Lo que escribe el modelo, su razonamiento incluido."),
 ]
 
-# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is shown as active since the Alfa, creator 2026-10-20).
+# What each skill is, for the «Skills» screen (short: the card's line; the rest goes to its detail), from plugins/profe-nakama/skills/<name>/SKILL.md (clover is shown as active, creator 2026-10-20).
 SKILLS = [
     {"key": "luffy", "role": "Capitán", "short": "Abre cada tema, sabe qué paso sigue y le pasa cada documento a su dueño.", "makes": "Ningún documento: dirige el trabajo",
      "does": "Abre cada tema con un asistente de inicio, sabe qué paso sigue y le pasa cada documento a la skill que lo "
@@ -365,11 +390,26 @@ def _parts(run, cost_per_weight):
     seg = run.get("segments")
     if seg:
         part = lambda comps: {n: _figures(c, cost_per_weight) for n, c in comps.items()}
+        walls = seg["wall_seconds"]
         return {"arranque": part(seg["arranque"]), "ras": [part(r["components"]) for r in seg["ras"]],
-                "cierre": part(seg["cierre"]), "legacy": False}
+                "cierre": part(seg["cierre"]), "legacy": False,
+                # the clock time of each part, in minutes: the headline «Tiempo» (the real hours)
+                "wall": {"arranque": walls["arranque"] / 60, "ras": [x / 60 for x in walls["ras"]],
+                         "cierre": walls["cierre"] / 60}}
     n = _ras([run["scenario"]])
     share = {name: {k: x / n for k, x in _figures(c, cost_per_weight).items()} for name, c in run["components"].items()}
-    return {"arranque": {}, "ras": [share] * n, "cierre": {}, "legacy": True}
+    wall = run["session"].get("wall_seconds", 0) / 60
+    return {"arranque": {}, "ras": [share] * n, "cierre": {}, "legacy": True,
+            "wall": {"arranque": 0, "ras": [wall / n] * n, "cierre": 0}}
+
+
+def _wall(parts, n):
+    """The clock minutes of arranque, the first n RAs and the cierre, weighted as _compose weights the figures."""
+    w, many = parts["wall"], len(parts["ras"])
+    total = w["arranque"] + sum(w["ras"][:n]) + w["cierre"] * (n / many if many and n < many else 1)
+    if many and n > many:
+        total += sum(w["ras"]) * (n - many) / many
+    return total
 
 
 def _compose(parts, n):
@@ -409,11 +449,15 @@ def _versions(runs, highlights=None):
         meta = {}
         for name, c in run["components"].items():
             meta[name] = {"models": c.get("models") or {}, "efforts": c.get("efforts") or {},     # measured since 2026-10-19
-                          "thinking": c.get("thinking_tokens", 0), "primera": None, "tuyos": 0}
+                          "thinking": c.get("thinking_tokens", 0), "primera": None, "tuyos": 0, "a_mano": 0}
         verdicts = run.get("quality", {})
-        for name, verdict in verdicts.items():                 # a document the user sent back is repeated work too
-            m = meta.setdefault(name, {"models": {}, "efforts": {}, "thinking": 0, "primera": None, "tuyos": 0})
-            m["primera"], m["tuyos"] = verdict.get("first_try"), verdict.get("corrections", 0)
+        for name, verdict in verdicts.items():
+            # REWORK RULE (metrics.py): a document the user asked to change or redo is repeated work too; his own hand
+            # edits are kept apart and never added to it
+            m = meta.setdefault(name, {"models": {}, "efforts": {}, "thinking": 0, "primera": None, "tuyos": 0,
+                                       "a_mano": 0})
+            m["primera"], m["tuyos"], m["a_mano"] = (verdict["first_try"], len(verdict["redo_requests"]),
+                                                     len(verdict["hand_edits"]))
         skills = {}
         for name, f in _compose(parts, ras).items():
             skills[name] = {k: round(x, 3) for k, x in f.items()}
@@ -425,12 +469,16 @@ def _versions(runs, highlights=None):
         out.append({
             "version": key, "scenarios": [run["scenario"]], "work": _work([run["scenario"]]), "ras": ras,
             "legacy": parts.pop("legacy"), "highlight": _paragraphs(highlights.get(key)),
-            "alfa": bool(run.get("alfa")), "alfa_reason": run.get("alfa_reason") if run.get("alfa") else None,
             # the mean of each RA really measured, apart from the arranque and the cierre, which happen once
-            "por_ra": {k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4) if parts["ras"] else None
-                       for k in ("costo", "tiempo", "consumo")}, "parts": parts, "meta": meta,
+            "por_ra": dict({k: round(sum(f[k] for p in parts["ras"] for f in p.values()) / len(parts["ras"]), 4)
+                            if parts["ras"] else None for k in ("costo", "consumo")},
+                           tiempo=round(sum(parts["wall"]["ras"]) / len(parts["ras"]), 4) if parts["ras"] else None),
+            "parts": parts, "meta": meta,
             "skills": skills, "costo": round(cost, 2), "tipos": tipos,
-            "tiempo": round(sum(s["tiempo"] for s in skills.values()), 2),
+            "tiempo": round(_wall(parts, ras), 2),
+            "sin_clasificar": {"minutos": round(run["session"]["unclassified"]["seconds"] / 60, 2),
+                               "tramos": run["session"]["unclassified"]["gaps"]},
+            "largas": [dict(t, minutos=round(t["seconds"] / 60, 1)) for t in run["session"]["long_tasks"]],
             "consumo": round(sum(s["consumo"] for s in skills.values()), 3),
             "dobles": round(sum(s["dobles"] for s in skills.values())), "tropiezos": round(sum(s["tropiezos"] for s in skills.values())),
             "releido": tipos["contexto"]["tokens"], "nuevo": tipos["entrada"]["tokens"] + tipos["salida"]["tokens"],
@@ -451,7 +499,7 @@ def _history(runs, highlights):
     """Every version's summary for the «Versiones» timeline, newest first, with the date it was measured (None if never)."""
     dates = {}
     for run in runs:
-        key = "Alfa" if run.get("alfa") else run["version"]
+        key = run["version"]
         dates[key] = max(dates.get(key) or "", run.get("date") or "") or None
     return [{"version": v, "text": _paragraphs(text), "date": dates.get(v)}
             for v, text in sorted(highlights.items(), key=lambda kv: version_key(kv[0]), reverse=True) if _paragraphs(text)]
@@ -460,13 +508,11 @@ def _history(runs, highlights):
 def page(runs, highlights=None):
     """The benchmarks dashboard: the current version on its own, the last five versions side by side, and the crew."""
     highlights = _highlights() if highlights is None else highlights
-    versions = _versions(runs, highlights)
-    data = None
-    if versions:
-        data = {"versions": versions, "crew": CREW, "roles": ROLES,
-                "measures": [{"key": k, "name": n, "q": q, "unit": u, "more": m, "explain": e}
-                             for k, n, q, u, m, e in MEASURES],
-                "kinds": [{"key": k, "name": n, "explain": e} for k, n, _, e in TOKEN_KINDS]}
+    # the page's fixed texts always travel, so with no measurement each view shows its questions in empty cards
+    data = {"versions": _versions(runs, highlights), "crew": CREW, "roles": ROLES,
+            "measures": [{"key": k, "name": n, "q": q, "unit": u, "more": m, "explain": e}
+                         for k, n, q, u, m, e in MEASURES],
+            "kinds": [{"key": k, "name": n, "explain": e} for k, n, _, e in TOKEN_KINDS]}
     skills = [dict(s, name=CREW[s["key"]], icon={"box": ICONS[s["key"]][1], "d": ICONS[s["key"]][2],
                                                   "stroke": STROKED.get(s["key"])}) for s in SKILLS]
     logo = _logo()
@@ -503,6 +549,27 @@ PAGE = r"""<!doctype html>
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --rank-0: var(--red); --rank-1: var(--ink-2); --rank-2: var(--ink-3); --rank-3: #b0b0ac; --rank-4: var(--tone); --rank-5: var(--tone-2);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121211; --panel: #1b1b1a; --ink: #f1f1ed; --ink-2: #c4c4bf; --ink-3: #8e8e89; --tone: #454542; --tone-2: #2a2a28;
+    --red: #ff5b4d; --mark-ink: #f1f1ed; --mark-paper: #121211; --rank-3: #6b6b67; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121211; --panel: #1b1b1a; --ink: #f1f1ed; --ink-2: #c4c4bf; --ink-3: #8e8e89; --tone: #454542; --tone-2: #2a2a28;
+  --red: #ff5b4d; --mark-ink: #f1f1ed; --mark-paper: #121211; --rank-3: #6b6b67; color-scheme: dark;
+}
+/* empty states: skeleton blocks where the measured figures will go */
+.sk { display: block; background: var(--tone-2); border-radius: 2px; }
+.sk-v { height: 30px; width: 58%; margin: 8px 0 6px; }
+.sk-c { height: 12px; width: 64%; margin-left: auto; }
+.sk-bars { display: grid; gap: 14px; margin: 4px 0 6px; } .sk-bar { height: 10px; }
+.sk-chart { height: 150px; margin: 4px 0 14px; }
+.sk-line { height: 14px; width: 92%; margin-top: 14px; } .sk-line.short { width: 60%; margin-top: 10px; }
+.sk-note { margin: 12px 0 0; font-size: 14.5px; }
+.tile.empty, .card.empty { cursor: default; }
+@media (prefers-reduced-motion: no-preference) { .sk { animation: sk-pulse 1.6s ease-in-out infinite; } }
+@keyframes sk-pulse { 50% { opacity: .5; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--ink-3) var(--paper); }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 "Zen Kaku Gothic New", system-ui, sans-serif;
@@ -576,6 +643,7 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
   stroke-linejoin: round; opacity: 0; transform: translate(-3px, 3px); transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
   .tile:hover, .card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--ink); }
+  .tile.empty:hover, .card.empty:hover { transform: none; box-shadow: none; }
   .tile:hover .open-ic { opacity: 1; transform: none; }
   .card:hover .more span { text-decoration: underline; }
   .card:hover .more svg { transform: translateX(3px); }
@@ -800,6 +868,7 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
     <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
       <div class="lead" id="lead"></div><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
+    <div id="checks" style="margin-top:16px" hidden></div>
     <div class="sec" id="sec-detail"><h2>Pregunta por pregunta</h2><p class="intro">Ocho preguntas sobre esta versión, para el número de RA elegido: en qué se fue el dinero, el tiempo y los tokens, y cómo salió el trabajo. Cada tarjeta abre su detalle, con las otras versiones.</p></div>
     <div class="detail" id="detail"></div>
     <div class="block" id="crew-block"><h2>La tripulación en esta versión</h2><p class="intro">Cada componente lo hace un integrante de la tripulación, una skill del plugin. El costo de cada uno es una estimación según los tokens que usó.</p>
@@ -858,12 +927,13 @@ function fmt(x, unit) {
   if (unit === "%") return Math.round(x) + "%";
   if (unit === "veces") { const n = Math.round(x); return n === 0 ? "Ninguno" : n === 1 ? "1 vez" : num(n, 0) + " veces"; }
   if (unit === "min") { const all = Math.round(x * 60), m = Math.floor(all / 60), s = all % 60;
-    return !m ? `${s} s` : s && m < 10 ? `${m} min ${s} s` : `${Math.round(x)} min`; }
+    const r = Math.round(x), h = Math.floor(r / 60), left = r % 60;      // an hour or more reads as hours
+    return !m ? `${s} s` : s && m < 10 ? `${m} min ${s} s` : h ? (left ? `${h} h ${left} min` : `${h} h`) : `${r} min`; }
   if (x < 0.001) return num(Math.round(x * 1e6), 0);
   if (x < 1) return num(Math.round(x * 1000), 0) + " K";
   return num(x, x < 10 ? 2 : 1) + " M";
 }
-const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Trabajo de Claude, sin las esperas", consumo: "Tokens leídos y escritos",
+const NOTE = {costo: "Dinero del plan de Claude", tiempo: "Horas reales de trabajo, sin esperas", consumo: "Tokens leídos y escritos",
   dobles: "Documentos rehechos", tropiezos: "Documentos con errores y fallas", primera: "Aprobado sin pedir cambios"};
 const KIND_NOTE = "El costo de cada tipo es una estimación: procesar el contexto cuesta la décima parte de la entrada nueva, y escribir cuesta cinco veces más.";
 const EFFORT = {low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo"};
@@ -878,8 +948,7 @@ function change(now, old, more) {
 // Every version is measured on a real topic of its own, of any size: versions are compared per RA, not per topic.
 const same = () => true;
 const V = D ? D.versions : [], M = D ? D.measures : [], KINDS = D ? D.kinds : [];
-// Runs kept only as references (--alfa) are never compared with the measured versions; while nothing else is measured, they show.
-const STABLE = V.filter(v => !v.alfa), POOL = STABLE.length ? STABLE : V;
+const POOL = V;
 const cur = POOL[POOL.length - 1];
 const prevAny = POOL.length > 1 ? POOL[POOL.length - 2] : null;
 const prev = cur ? [...POOL.slice(0, -1)].reverse().find(v => same(v, cur)) || null : null;
@@ -915,8 +984,9 @@ function compose(v, n) {
   if (many && n > many) P.ras.forEach(p => add(p, (n - many) / many));     // each RA not measured: the version's average RA
   for (const [nm, m] of Object.entries(v.meta)) {
     const s = skills[nm] || (skills[nm] = Object.fromEntries(KEYS.map(k => [k, 0])));
-    Object.assign(s, {models: m.models, efforts: m.efforts, thinking: m.thinking, primera: m.primera, tuyos: m.tuyos});
-    s.dobles += m.tuyos || 0;          // a document the user sent back is repeated work too
+    Object.assign(s, {models: m.models, efforts: m.efforts, thinking: m.thinking, primera: m.primera, tuyos: m.tuyos,
+      a_mano: m.a_mano});
+    s.dobles += m.tuyos || 0;          // a document the user asked to change is repeated work too; his hand edits are not
   }
   const sum = k => Object.values(skills).reduce((t, s) => t + (s[k] || 0), 0);
   const tipos = {contexto: {tokens: sum("t_releido"), costo: sum("c_releido")},
@@ -924,7 +994,9 @@ function compose(v, n) {
     salida: {tokens: sum("t_salida"), costo: sum("c_salida")}};
   return {version: v.version, scenarios: v.scenarios, work: v.work, ras: v.ras, n, skills, tipos, primera: v.primera,
     estimated: share < 1 && Object.keys(P.cierre).length > 0, extrapolated: many > 0 && n > many, legacy: v.legacy,
-    costo: sum("costo"), tiempo: sum("tiempo"), consumo: sum("consumo"), dobles: sum("dobles"), tropiezos: sum("tropiezos"),
+    // «Tiempo» is the real hours: the clock time something worked, not the sum of parallel subagents
+    costo: sum("costo"), tiempo: P.wall.arranque + P.wall.ras.slice(0, n).reduce((t, x) => t + x, 0) + P.wall.cierre * share +
+      (many && n > many ? P.wall.ras.reduce((t, x) => t + x, 0) * (n - many) / many : 0), consumo: sum("consumo"), dobles: sum("dobles"), tropiezos: sum("tropiezos"),
     releido: tipos.contexto.tokens, nuevo: tipos.entrada.tokens + tipos.salida.tokens};
 }
 let N = cur ? cur.ras : 1;
@@ -1136,7 +1208,9 @@ function why(w, k) {
   const parts = k === "dobles" ? [["validador", "rehechos porque un validador los rechazó"], ["tuyos", "rechazados por el usuario"]]
     : [["rechazos", "con errores según un validador"], ["fallas", "scripts que fallaron"], ["sobrantes", "repetidos sin necesidad"]];
   const said = parts.filter(([key]) => Math.round(total(key))).map(([key, text]) => `${nv(total(key), "veces", true)} ${text}`);
-  return said.length ? `<p class="cap">${said.join(", ")}.</p>` : "";
+  const hand = k === "dobles" ? Math.round(sumSkills(w, "a_mano")) : 0;
+  return (said.length ? `<p class="cap">${said.join(", ")}.</p>` : "") +
+    (hand ? `<p class="cap">Aparte, ${nv(hand, "veces", true)} el usuario arregló un documento a mano: eso no cuenta como trabajo repetido.</p>` : "");
 }
 function waffle(w) {
   // Who rejected what was redone: 100 squares, each 1% (the user's share in red, the validators' in ink).
@@ -1181,9 +1255,20 @@ const CARDS = [
 
 function home() {
   if (!cur) {
+    // Nothing measured yet: the same layout, each tile, card and row empty, saying what it will show
     document.getElementById("h-home").textContent = "Todavía no hay mediciones";
-    document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai.";
-    document.querySelectorAll("#detail, #crew-block, #tiles, #sec-detail").forEach(e => e.hidden = true);
+    document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai. " +
+      "Mientras tanto, cada tarjeta muestra la pregunta que va a responder.";
+    document.getElementById("checks").hidden = true;
+    document.getElementById("tiles").innerHTML = M.map(m => `<div class="tile pending empty">${icon(m.key)}<div>` +
+      `<span class="tq">${m.q}</span><span class="sk sk-v" aria-hidden="true"></span><span class="tn">Sin medir todavía</span></div></div>`).join("");
+    document.getElementById("detail").innerHTML = CARDS.map((c, i) => `<div class="card empty"><div class="card-h">${icon(c.ic, "ic sm")}` +
+      `<h2>${c.q}</h2></div><div class="card-b"><div class="sk-bars" aria-hidden="true">${[78, 54, 36, 22].map(x => `<span class="sk sk-bar" style="width:${x - (i % 3) * 6}%"></span>`).join("")}</div></div>` +
+      `<p class="cap sk-note">Se llena con la primera medición.</p></div>`).join("");
+    document.getElementById("crew").innerHTML = "<thead><tr><th>Integrante</th><th class='model'>Modelo y esfuerzo</th><th>Costo estimado</th>" +
+      "<th>Tokens</th><th>Tiempo</th><th>Repitió</th><th>Errores</th></tr></thead><tbody>" +
+      SK.list.map(s => `<tr><td><b>${s.name}</b><small>${who(s.key)}</small></td><td class="model">Sin medir</td>` +
+        Array.from({length: 5}, () => `<td><span class="sk sk-c" aria-hidden="true"></span></td>`).join("") + "</tr>").join("") + "</tbody>";
     return;
   }
   const w = W(), p = prev ? at(prev) : null;
@@ -1210,6 +1295,15 @@ function home() {
 function homeOnce() {
   if (!cur) return home();
   document.getElementById("h-home").textContent = `Versión ${cur.version}`;
+  // What to look at: time nothing proves to be work or a wait (not counted) and tasks over 30 minutes (counted)
+  const left = cur.sin_clasificar || {minutos: 0, tramos: []}, long = cur.largas || [];
+  const checks = document.getElementById("checks");
+  checks.innerHTML = (left.tramos.length ? `<p class="cap"><b>Tiempo sin clasificar:</b> ${fmt(left.minutos, "min")} en ` +
+      `${left.tramos.length === 1 ? "1 tramo" : left.tramos.length + " tramos"} que nada prueba que sean trabajo ni espera; no se cuentan. ` +
+      left.tramos.slice(0, 5).map(t => `${esc(t.transcript)}, de ${esc(t.start)} a ${esc(t.end)}`).join("; ") + ".</p>" : "") +
+    long.map(t => `<p class="cap"><b>Tarea de más de 30 minutos:</b> ${fmt(t.minutos, "min")} de ${esc(name(t.component))} ` +
+      `en ${esc(t.transcript)}, de ${esc(t.start)} a ${esc(t.end)}. Se cuenta, pero hay que revisarla.</p>`).join("");
+  checks.hidden = !checks.innerHTML;
   document.getElementById("lead").innerHTML = (cur.highlight || []).map(x => `<p>${x}</p>`).join("");
   document.getElementById("lead").hidden = !cur.highlight;
   document.getElementById("home-info").innerHTML = info(`Se midió ${cur.work}, con gentle-ai. ` +
@@ -1234,13 +1328,17 @@ function compare() {
   const body = document.getElementById("c-body"), lead = document.getElementById("c-lead");
   vs = cur ? POOL.filter(v => same(v, cur)).slice(-5) : [];
   const left = cur ? POOL.filter(v => !same(v, cur)).map(vname) : [];
-  if (!vs.length) { body.innerHTML = ""; lead.textContent = "Todavía no hay versiones medidas."; built = true; return; }
+  if (!vs.length) {         // nothing measured yet: one empty chart per measure, saying what it will compare
+    lead.textContent = "Todavía no hay versiones medidas. Cada gráfico se llena cuando se mide la primera versión, y compara hasta las últimas cinco.";
+    body.innerHTML = `<div class="charts">` + M.map(m => `<div class="card empty"><div class="card-h">${icon(m.key, "ic sm")}<h2>${m.name}</h2></div>` +
+      `<span class="sk sk-chart" aria-hidden="true"></span><p class="cap sk-note">${m.q} Sin medir todavía.</p></div>`).join("") + `</div>`;
+    built = true; return;
+  }
   // Every version at every N: the RAs a version did not measure take its own average per RA.
   const ws = vs.map(v => at(v)), single = vs.length < 2;
   const val = (i, k) => ws[i] ? ws[i][k] : null;
   const b = ws[ws.length - 1], ia = ws.length - 2, a = single ? null : ws[ia], first = ws.find(w => w) || b;
-  lead.innerHTML = (cur.alfa ? "Todavía no hay una versión medida a mano: estos puntos son de la Alfa, solo como referencia. " : "") +
-    (single ? `Por ahora hay una sola versión medida: ${la(cur, "<b>", "</b>")} es el punto de partida. ` +
+  lead.innerHTML = (single ? `Por ahora hay una sola versión medida: ${la(cur, "<b>", "</b>")} es el punto de partida. ` +
     "Cada versión nueva se suma a estos gráficos, hasta las últimas 5."
     : `Las ${vs.length} últimas versiones. Cada línea sigue una medida; debajo de cada gráfico, una frase dice si mejoró o empeoró.`);
   const better = [], worse = [];
@@ -1349,7 +1447,10 @@ function timeline() {
   const day = d => { const [y, m, n] = d.split("-").map(Number); return `${n} de ${MONTHS[m - 1]} de ${y}`; };
   document.getElementById("timeline").innerHTML = H.length ? H.map((h, i) => `<li class="${i === 0 ? "now" : ""}"><span class="dot" aria-hidden="true"></span>` +
     `<div class="tl-h"><h2 class="disp">${h.version}</h2>${h.date ? `<span class="tl-d">${day(h.date)}</span>` : ""}</div>` +
-    h.text.map(x => `<p>${x}</p>`).join("") + `</li>`).join("") : `<li><p>Todavía no hay versiones descritas.</p></li>`;
+    h.text.map(x => `<p>${x}</p>`).join("") + `</li>`).join("") :
+    `<li class="empty"><span class="dot" aria-hidden="true"></span><div class="tl-h"><h2 class="disp">Primera versión</h2></div>` +
+    `<p>Todavía no hay versiones descritas: la primera aparece aquí cuando se publique, con lo que aporta.</p>` +
+    `<span class="sk sk-line" aria-hidden="true"></span><span class="sk sk-line short" aria-hidden="true"></span></li>`;
 }
 
 if (!VIEWS[location.hash]) history.replaceState(null, "", "#version");
