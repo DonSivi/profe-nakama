@@ -19,7 +19,7 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run each script, the
 
 ## The job's deck script
 
-Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentation/`, as three parts:
+Write it in the topic's hidden folder, `~/.profe-nakama/topics/<Tema>/presentation/`, as three parts. The launcher runs it with that folder as its working folder and the plugin's modules importable, in a cage: it may write only inside the topic's hidden folder (`drafts/`, `presentation/` and the other work folders), never starts another program, and is stopped with a message at the first write outside; delivering stays `deliver.py`'s job, run through the launcher on its own.
 
 1. **Design** (`diseno.py`): the chosen system as tokens and the design's own pieces.
    - `pptx_engine.use_design(fonts_dir=<fonts>, title_font=…, title_bold_font=…, body_font=…, body_bold_font=…, ink=…, soft_ink=…, accent=…, background=<base background>, inverted={"background": …, "ink": …, "soft_ink": …}, photo_frame=<fill>, light=…, palette=[<the system's other colours>], images=<image folder>, alt={…}, pending={…})`.

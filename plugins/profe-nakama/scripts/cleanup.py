@@ -6,8 +6,9 @@ images, manifest, diagnoses), which later stages and changes after delivery stil
 
 Two kinds of leftovers, both removed without a question (K2, creator, 2026-11-08):
 - per topic: temporary files that are always rebuilt when needed (slide previews, photo-search contact sheets and
-  candidates, Python caches, .bak and .tmp files). luffy has kuma remove them after every stage the teacher approves
-  (clean-safe).
+  candidates, Python caches, .bak and .tmp files), and what no rule names at the top of the hidden folder (catalog.py
+  --extras), which always goes to the Trash. luffy has kuma remove them after every stage the teacher approves
+  (clean-safe); only kuma deletes (creator, nota 79).
 - general, only when the teacher asks for the cleaning: a backup whose document no longer exists, a topic whose
   material folder is not found (its «Nakama.txt» rebuilds it when the folder comes back), the copies of a topic with no
   changes for 30 days, and leftovers of older versions (remove).
@@ -36,6 +37,7 @@ import trash  # noqa: E402
 
 SAFE_DIRS = {"previews", "candidates", "drafts", "__pycache__"}   # drafts: the delivery gate already copied them
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
+DOCUMENTS = {".docx", ".pptx", ".xlsx", ".pdf", ".doc", ".ppt", ".xls"}   # never swept as extras (review, S4)
 ABANDONED_DAYS = 30   # a topic without changes for this long counts as abandoned (creator, 2026-11-02)
 LEGACY = ["trabajos", "respaldos"]   # folders of versions before 1.0.0
 
@@ -80,10 +82,32 @@ def check_topic_dir(topic_dir):
     return path
 
 
+def extra_items(topic_dir):
+    """What no rule names at the top of the hidden topic folder (catalog.py, the same list luffy checks after every
+    result). Only kuma removes them (creator, nota 79: «el borrado solo debería ser efectuado por Kuma»), always to the
+    Trash: since no rule names them, they are never deleted for good."""
+    import catalog
+    out = []
+    for e in sorted(Path(topic_dir).iterdir()):
+        if e.name in catalog.SYSTEM or e.name == catalog.NAKAMA:
+            continue
+        if e.suffix.lower() in DOCUMENTS or (e.is_dir() and not e.is_symlink() and
+                                              any(f.suffix.lower() in DOCUMENTS for f in e.rglob("*"))):
+            continue   # a document (or a folder holding one) is never swept: it may be a delivered one moved here
+        if (e.is_dir() and not e.is_symlink() and e.name not in catalog.HIDDEN_DIRS) or \
+                ((e.is_file() or e.is_symlink()) and e.name not in catalog.HIDDEN_FILES):
+            out.append(dict(item(e, "archivos que ninguna regla pide", True, topic_dir), extra=True))
+    return out
+
+
 def safe_items(topic_dir):
-    """Temporary files inside one hidden topic folder."""
-    out, topic_dir = [], check_topic_dir(topic_dir)
+    """Temporary files inside one hidden topic folder, and what no rule names at its top."""
+    topic_dir = check_topic_dir(topic_dir)
+    out = extra_items(topic_dir)
+    extras = {Path(i["path"]) for i in out}
     for path in sorted(topic_dir.rglob("*")):
+        if any(parent in extras for parent in [path, *path.parents]):
+            continue   # already covered as an extra
         if any(parent.name in SAFE_DIRS for parent in path.parents if topic_dir in parent.parents):
             continue   # already covered by its folder
         if path.is_dir() and path.name in SAFE_DIRS:
@@ -160,7 +184,7 @@ def clean_safe(topic_dir, to_trash=False):
     result = {"files": 0, "bytes": 0, "trash": to_trash}
     for i in safe_items(topic_dir):
         files = count(i["path"])
-        if sent(i["path"], to_trash):
+        if sent(i["path"], to_trash or i.get("extra", False)):
             result["files"] += files
             result["bytes"] += i["size"]
     return result

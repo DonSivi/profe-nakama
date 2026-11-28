@@ -12,6 +12,7 @@ Usage:
   pn deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
                      [--fonts <fonts folder>] [--out-of-scope "term1,term2"] [--images <index.json>] [--replace]
                      [--last-attempt]
+  pn deliver.py --removed <draft of a fix> <delivered document>   lists the paragraphs the fix removes whole (no change)
 --replace: the destination already exists (an in-place change of a delivered document): it is backed up first
 (backup.py, one copy) and replaced. Without it, an existing destination is never overwritten.
 
@@ -25,6 +26,7 @@ and chopper's diagnosis know which units are the teacher's.
 """
 import contextlib
 import io
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -83,6 +85,8 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if destination.exists() and not replace:
         # way-out: exists
         sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
+    if replace and destination.is_file() and {draft.suffix.lower(), destination.suffix.lower()} == {".docx"}:
+        track_removed(draft, destination)
     import ownership
     # The plugin's units after this change, and the ones it made (None on a first delivery: everything is checked).
     # A draft whose units cannot be read (a damaged package) is checked whole: the checks report what is wrong with it.
@@ -110,7 +114,79 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     return True, found
 
 
+KEPT = 0.5   # a changed paragraph that keeps at least half of an old paragraph's words is that paragraph, changed
+
+
+def _paragraphs(path):
+    import ownership
+    from docx import Document
+    texts = (ownership.paragraph_text(p) for p in Document(str(path)).element.body.iter(ownership.W + "p"))
+    return [t for t in texts if t]
+
+
+def removed(draft, delivered):
+    """The paragraphs of the delivered document that the draft of a fix removes whole (plan sin fallas S4.4, nota 82):
+    not in the draft, and no paragraph the fix wrote keeps at least half of their words. A changed sentence keeps its
+    paragraph; a paragraph replaced by the teacher's sentence alone, or dropped, is listed. Nothing is changed or
+    refused here: whether the teacher's words named it is for the rules (luffy rule 6), not for a program."""
+    old, new = _paragraphs(delivered), _paragraphs(draft)
+    words = lambda text: set(re.findall(r"\w+", text.lower()))
+    written = [words(t) for t in new if t not in set(old)]
+    out = []
+    for text in old:
+        if text in new:
+            continue
+        mine = words(text)
+        if not mine or not any(len(mine & w) / len(mine) >= KEPT for w in written):
+            out.append(text)
+    return out
+
+
+def track_removed(draft, delivered):
+    """On every change in place of a Word document (review should-fix 1: never optional): print the paragraphs the fix
+    removes whole and write them in the job tracker, so the crew member puts back each one the teacher's words did not
+    name before the document is delivered (luffy rule 6). Nothing is refused here."""
+    try:
+        gone = removed(draft, delivered)
+    except Exception:   # a draft that cannot be read is reported by the document checks, not here
+        return []
+    if not gone:
+        return []
+    removed_report(draft, delivered)
+    try:
+        import nakama
+        folder = nakama.material_of(Path(delivered).resolve().parent)
+        hidden = nakama.hidden_of(folder) if folder else None
+        if hidden:
+            lines = [f"\n## Párrafos quitados enteros por un cambio de «{Path(delivered).name}»",
+                     "Cada uno que las palabras de la persona docente no nombran se devuelve tal como estaba:"]
+            lines += [f"- «{text}»" for text in gone]
+            with open(Path(hidden) / "tracker.md", "a", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+    except OSError:
+        pass   # the printed list stays; the tracker is a convenience
+    return gone
+
+
+def removed_report(draft, delivered):
+    """Print what removed() finds; 1 when a paragraph went whole, 0 otherwise."""
+    if {Path(draft).suffix.lower(), Path(delivered).suffix.lower()} != {".docx"}:
+        print("Las diapositivas se controlan con fingerprints.py (luffy rule 6).")
+        return 0
+    gone = removed(draft, delivered)
+    if not gone:
+        print("No se quitó ningún párrafo entero.")
+        return 0
+    print(f"PÁRRAFOS QUITADOS ENTEROS: {len(gone)}. Cada uno que las palabras de la persona docente no nombran se "
+          "devuelve tal como estaba antes de entregar:")
+    for text in gone:
+        print(f"   «{text}»")
+    return 1
+
+
 def main(argv):
+    if argv[:1] == ["--removed"] and len(argv) == 3:
+        return removed_report(argv[1], argv[2])
     if len(argv) < 2 or "--kind" not in argv:
         print(next(b for b in __doc__.split("\n\n") if b.startswith("Usage:"))); return 2
     opt = lambda name: argv[argv.index(name) + 1] if name in argv else None

@@ -4,12 +4,16 @@ Usage: <python> run.py [--if-ready] <data_dir> <script.py | path | -c code> [arg
 A bare script name is looked up in the plugin's scripts/ folder. With the computer's own Python (fallback),
 the components live in <data_dir>/python-packages, so that folder goes first on sys.path and on PYTHONPATH
 (scripts that start other Python processes need it too). In the launcher's own environment nothing is added.
+Any other script is a crew member's work script: it runs only from a work area of a topic's hidden folder, with that
+work area as its working folder, the plugin's modules importable, and the sandbox (sandbox.py) installed before its
+first line, so it can write only inside that topic's hidden folder.
 """
 import os
 import runpy
 import sys
 
-SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.dirname(HERE)
 
 
 def main():
@@ -34,9 +38,33 @@ def main():
     local = os.path.join(SCRIPTS, target)
     script = local if not os.path.isabs(target) and os.sep not in target and "/" not in target \
         and os.path.isfile(local) else target
+    if os.path.dirname(os.path.realpath(script)) == os.path.realpath(SCRIPTS):
+        sys.argv = [script, *rest]
+        sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
+        runpy.run_path(script, run_name="__main__")
+        return 0
+    return run_work_script(script, rest)
+
+
+def run_work_script(script, rest):
+    sys.path.insert(0, HERE)
+    import sandbox
+    del sys.path[0]
+    area = sandbox.work_area(script)
+    if area is None:
+        sys.stderr.write(sandbox.NOT_A_WORK_SCRIPT + "\n")
+        return 2
+    topic, folder = area
+    script = os.path.realpath(script)
+    os.chdir(folder)
     sys.argv = [script, *rest]
-    sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
-    runpy.run_path(script, run_name="__main__")
+    sys.path[:0] = [os.path.dirname(script), SCRIPTS]
+    sandbox.install(topic)
+    try:
+        runpy.run_path(script, run_name="__main__")
+    except (sandbox.Refused, sandbox.RefusedImport) as refusal:
+        sys.stderr.write(str(refusal) + "\n")
+        return 1
     return 0
 
 
