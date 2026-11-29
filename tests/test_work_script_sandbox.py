@@ -199,6 +199,18 @@ class Attacks(FakeJob):
 
 
 class OnlyKumaDeletes(FakeJob):
+    def test_code_followed_by_a_script_never_runs(self):
+        # final review B1: «-c code w.py» ran the code outside the cage while the guard took it for the script
+        (self.work / "w.py").write_text("print(1)\n", encoding="utf-8")
+        before = self.protected()
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        r = subprocess.run([str(self.python), str(RUN), str(self.tmp / "data"), "-c",
+                            f"import os; os.remove({str(self.exam)!r})", str(self.work / "w.py")],
+                           cwd=self.material, capture_output=True, text=True, env=env, timeout=120)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("cannot be followed by a script", r.stderr)
+        self.assertEqual(self.protected(), before)
+
     def test_a_work_script_overwrites_its_drafts_but_never_deletes_what_already_existed(self):
         old = self.hidden / "drafts" / "anterior.docx"
         old.parent.mkdir(parents=True, exist_ok=True)

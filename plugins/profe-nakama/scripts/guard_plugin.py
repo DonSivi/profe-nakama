@@ -284,13 +284,15 @@ def _launcher(seg):
         if not rest or not plugin_data(rest[0]):
             return None, []
         rest = rest[1:]
-        for k, w in enumerate(rest):
-            if w.endswith(".py"):
-                # A bare name is a plugin program only when the plugin has it; otherwise the launcher runs a file of
-                # the working folder (launcher/run.py), so it is a local script like any other (recheck, blocker 2).
-                if "/" not in w and (ROOT / "scripts" / w).is_file():
-                    return w, rest[k + 1:]
-                return LOCAL, rest[k:]
+        # run.py takes its target from the word right after the data folder, and runs «-c» code there without
+        # looking at any later «.py» word: only that first word decides (final review, B1)
+        w = rest[0] if rest else ""
+        if w.endswith(".py"):
+            # A bare name is a plugin program only when the plugin has it; otherwise the launcher runs a file of
+            # the working folder (launcher/run.py), so it is a local script like any other (recheck, blocker 2).
+            if "/" not in w and (ROOT / "scripts" / w).is_file():
+                return w, rest[1:]
+            return LOCAL, rest
         # luffy's first-use setup (SKILL.md, step 2): exactly these two checks of the launcher, nothing else (review
         # recheck, blocker 2)
         if "-c" in rest and rest.index("-c") + 1 < len(rest) and \
@@ -975,30 +977,68 @@ def _requests(value):
             yield from _requests(inner)
 
 
+NEGATIONS = {"no", "sin", "ni", "nunca", "jamás", "jamas", "excepto", "salvo", "menos"}
+
+
+def _main_transcript(data):
+    """The main conversation's transcript: a crew member's hook may carry its own file,
+    <session>/subagents/<agent>.jsonl, next to the main <session>.jsonl (final review, N5)."""
+    path = Path(data.get("transcript_path") or "")
+    if path.parent.name == "subagents":
+        main = path.parent.parent.with_suffix(".jsonl")
+        if main.is_file():
+            return str(main)
+    return str(path) if str(path) not in ("", ".") else ""
+
+
+def _asked(words, said):
+    """Whether `words` appear, as whole words and not negated (no, sin, nunca… among the three words before), in
+    any of the teacher's texts."""
+    pattern = re.compile(r"(?<!\w)" + re.escape(words) + r"(?!\w)")
+    for text in said:
+        for m in pattern.finditer(text):
+            if not NEGATIONS & set(re.findall(r"\w+", text[:m.start()])[-3:]):
+                return True
+    return False
+
+
 def request_refusal(data, command):
-    """A picture the teacher asked for (creator, L85/L87): an exam build whose spec carries `pedido_docente` runs only
+    """A picture the teacher asked for (creator, L85/L87): an exam or practice build whose spec carries `pedido_docente` runs only
     when those words are whole words the teacher really wrote in the main conversation (typed, or written as an answer
-    to a question), never words the AI put there."""
-    for name, args in (_launcher(seg) for seg in _segments(_tokens(_plain(command)))):
-        if name != "exam_docx.py":
+    to a question), never words the AI put there and never words the teacher negated. The spec is the first argument
+    of exam_docx.py or practice_docx.py, as the program reads it, from the folder the command is in; a spec that cannot be read is refused
+    (final review, B2)."""
+    here = data.get("cwd") or ""
+    plain = _plain(command)
+    earlier = False
+    for seg in _segments(_tokens(plain)):
+        if seg[0] == "cd" and len(seg) > 1:
+            here = seg[1] if os.path.isabs(seg[1]) else os.path.join(here, seg[1])
             continue
-        spec = next((a for a in args if a.endswith(".json")), None)
-        if not spec:
+        name, args = _launcher(seg)
+        if name not in ("exam_docx.py", "practice_docx.py") or not args:
+            earlier = True
             continue
-        path = spec if os.path.isabs(spec) else os.path.join(data.get("cwd") or "", spec)
+        spec = os.path.expanduser(args[0])
+        path = spec if os.path.isabs(spec) else os.path.join(here, spec)
+        if not os.path.lexists(path) and not earlier and "<<" not in plain and "<(" not in plain:
+            continue                       # nothing runs before it to make the file: the build itself fails
+        if os.path.lexists(path) and not os.path.isfile(path):
+            path = ""                      # /dev/stdin, a pipe: what the build reads is not what the guard sees
         try:
             with open(path, encoding="utf-8") as fh:
                 requests = list(_requests(json.load(fh)))
         except (OSError, ValueError):
-            continue                       # the build itself reports a spec it cannot read
+            return _deny("No se pudo leer la especificación («" + args[0] + "») antes de armar el documento: "
+                         "escríbala primero, en su propio paso, y pásela como primer argumento de " + name
+                         + ", con su ruta completa.")
         if not requests:
             continue
-        events = _conversation(data.get("transcript_path") or "")
+        events = _conversation(_main_transcript(data))
         said = [e[1] for e in events if e[0] == "typed"] + [_norm(e[2]) for e in events if e[0] == "answer"]
         for words in requests:
             words = _norm(words)
-            pattern = re.compile(r"(?<!\w)" + re.escape(words) + r"(?!\w)") if words else None
-            if not pattern or not any(pattern.search(t) for t in said):
+            if not words or not _asked(words, said):
                 return _deny(REQUEST_REASON)
     return None
 

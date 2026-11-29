@@ -527,7 +527,7 @@ def practice_items(tmp):
         "anagrama": ({"consigna": "ANAGRAMA-PRUEBA: ordene las letras de «DRE» y de «DOON»."}, {"lineas": 2}),
         "crucigrama": ({}, {"crucigrama": CW}),
         "sopa_letras": ({}, {"sopa_letras": SEARCH}),
-        "diagrama_rotular": ({}, {"diagrama_rotular": {"imagen": str(picture), "rotulos": [
+        "diagrama_rotular": ({}, {"diagrama_rotular": {"imagen": str(picture), "pedido_docente": "use esta imagen", "rotulos": [
             {"nombre": "Monitor", "x": 0.3, "y": 0.4}, {"nombre": "Teclado", "x": 0.7, "y": 0.7}]}}),
         "rubrica": ({}, {"lineas": 2}),
     }

@@ -31,6 +31,11 @@ def main():
         if not rest:
             sys.stderr.write("run.py: -c needs code\n")
             return 2
+        if any(word.endswith(".py") for word in rest[1:]):
+            # «-c code script.py» runs the code, never the script: refused so nobody mistakes it for a caged
+            # work script or a plugin program (final review, B1)
+            sys.stderr.write("run.py: -c code cannot be followed by a script; run the script on its own\n")
+            return 2
         sys.argv = ["-c", *rest[1:]]
         sys.path.insert(0, "")
         exec(compile(rest[0], "<string>", "exec"), {"__name__": "__main__"})

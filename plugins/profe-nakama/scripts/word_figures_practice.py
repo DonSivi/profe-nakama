@@ -18,7 +18,8 @@ that text). Item fields (one per item):
 - `espina_pescado`: {"efecto", "categorias": [{"nombre", "causas": [...]}]} (2 to 6 categories, 1 to 3 causes each).
 - `arbol_problemas`: {"problema", "causas": [...], "efectos": [...]} (2 to 5 each).
 - `cuadro_sinoptico`: {"tema", "ramas": [{"titulo", "detalles": [...]}]} (2 to 5 branches, 1 to 4 details each).
-- `diagrama_rotular`: {"imagen": path of a picture, "rotulos": [{"nombre", "x", "y"}]} (2 to 8): the program draws a
+- `diagrama_rotular`: {"imagen": path of a picture, "pedido_docente": the teacher's own words asking for it,
+  "rotulos": [{"nombre", "x", "y"}]} (2 to 8): the program draws a
   numbered marker on the picture at each (x, y), given as fractions of its width and height from the top left.
 """
 import math
@@ -40,7 +41,7 @@ NAMES = {"mapa_conceptual": "mapa conceptual", "linea_tiempo": "línea de tiempo
          "cuadro_sinoptico": "cuadro sinóptico", "diagrama_rotular": "diagrama para rotular"}
 FIELDS = {"mapa_conceptual": {"centro", "ramas"}, "linea_tiempo": {"eventos"}, "diagrama_flujo": {"pasos"},
           "espina_pescado": {"efecto", "categorias"}, "arbol_problemas": {"problema", "causas", "efectos"},
-          "cuadro_sinoptico": {"tema", "ramas"}, "diagrama_rotular": {"imagen", "rotulos"}}
+          "cuadro_sinoptico": {"tema", "ramas"}, "diagrama_rotular": {"imagen", "rotulos", "pedido_docente"}}
 FILL = "D9D9D9"          # grayscale only (luffy components.md)
 TEXT_W = 6.92            # inches: the text width of every practice page (scripts/header.py)
 BLANK_HIGH = 0.62        # inches: the least room to write a short phrase by hand in a blank
@@ -406,6 +407,14 @@ MARKER_GAP = 0.08   # the least distance between two markers, as a fraction of t
 
 def labelled_picture(data, what, t):
     """The picture with its parts' positions: the program draws the numbered markers itself."""
+    request = data.get("pedido_docente")
+    if not isinstance(request, str) or not request.strip():
+        # A picture the teacher uploaded or put in the deck is never used by default, only on their explicit request
+        # (creator, 2026-11-26; final review, N2); the guard checks these are words the teacher really wrote.
+        # way-out: figrequest
+        raise FigureSpecError(f"{what}: la imagen la subió o la puso el docente y se usa solo si la pidió: copie en "
+                              "«pedido_docente» las palabras del docente que piden esta imagen, tal cual las "
+                              "escribió; si no la pidió, use otra figura que arme el programa")
     image = _field(data, "imagen", what)
     if not isinstance(image, str) or not Path(image).is_file():
         # way-out: figure

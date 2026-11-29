@@ -589,7 +589,8 @@ def labelled_picture():
     from PIL import Image
     picture = Path(tempfile.mkdtemp()) / "partes.png"
     Image.new("RGB", (800, 400), (255, 255, 255)).save(picture)
-    return {"imagen": str(picture), "rotulos": [{"nombre": "Monitor", "x": 0.25, "y": 0.3},
+    return {"imagen": str(picture), "pedido_docente": "use la imagen de las partes de la computadora",
+            "rotulos": [{"nombre": "Monitor", "x": 0.25, "y": 0.3},
                                                 {"nombre": "Teclado", "x": 0.7, "y": 0.8}]}
 
 
@@ -651,7 +652,7 @@ class Figures(unittest.TestCase):
              "de 2 a 5"),
             ("cuadro_sinoptico", {"tema": "T", "ramas": [{"titulo": "A", "detalles": [H(f"x{k}") for k in range(5)]},
                                                          {"titulo": "B", "detalles": ["y"]}]}, "de 1 a 4"),
-            ("diagrama_rotular", {"imagen": "/no/existe.png", "rotulos": ["a", "b"]}, "no se encuentra la imagen"),
+            ("diagrama_rotular", {"imagen": "/no/existe.png", "pedido_docente": "use esa imagen", "rotulos": ["a", "b"]}, "no se encuentra la imagen"),
             ("diagrama_rotular", dict(labelled_picture(), rotulos=["Monitor", "Teclado"]), "el programa dibuja el número"),
             ("diagrama_rotular", dict(labelled_picture(), rotulos=[{"nombre": "A", "x": 0.5, "y": 0.5},
                                                                     {"nombre": "B", "x": 0.52, "y": 0.5}]),
@@ -682,6 +683,27 @@ class Figures(unittest.TestCase):
         with self.assertRaises(wf.FigureSpecError):
             wf.prepare_all({"partes": [{"items": [{"id": "1.1.", "mapa_conceptual": FIGURES["mapa_conceptual"],
                                                    "linea_tiempo": FIGURES["linea_tiempo"]}]}]})
+
+    def test_a_picture_is_used_only_when_the_teacher_asked_for_it(self):
+        # creator, L85: «las imágenes que el docente sube solo se toman en cuenta para práctica o examen si lo pide
+        # explícitamente, nunca se toman en cuenta por default» (final review, N2: the practice did not check it)
+        for request in (None, "", "   "):
+            data = labelled_picture()
+            if request is None:
+                del data["pedido_docente"]
+            else:
+                data["pedido_docente"] = request
+            with self.subTest(request=request), self.assertRaises(wf.FigureSpecError) as e:
+                wf.prepare("diagrama_rotular", data)
+            self.assertIn("pedido_docente", str(e.exception))
+
+    def test_figrequest_way_out(self):
+        bad = spec_with({"diagrama_rotular": {k: v for k, v in labelled_picture().items() if k != "pedido_docente"}})
+
+        def fix(spec):   # the teacher's own words asking for that picture
+            spec["partes"][0]["items"][0]["diagrama_rotular"]["pedido_docente"] = "use la imagen de la computadora"
+            return spec
+        WayOuts.assert_way_out(self, bad, fix, "pedido_docente")
 
     def test_the_program_draws_the_numbered_markers_on_the_picture(self):
         data = labelled_picture()

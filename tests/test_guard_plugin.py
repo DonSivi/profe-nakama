@@ -587,6 +587,17 @@ class Recheck(JobFixture):
             with self.subTest(code=code):
                 self.assertTrue(self.denied(f'{LAUNCHER} -c "{code}"'))
 
+    def test_launcher_code_followed_by_a_script_name_is_not_a_script(self):
+        # final review B1: run.py runs «-c» code first and never looks at a later «.py» word, outside the cage
+        (self.hidden / "drafts").mkdir(parents=True, exist_ok=True)
+        (self.hidden / "drafts" / "w.py").write_text("print(1)\n", encoding="utf-8")
+        code = f"import shutil; shutil.rmtree('{self.material}/examen')"
+        for tail in (f'"{self.hidden}/drafts/w.py"', f'check_pages.py "{self.hidden}/drafts/x.docx"'):
+            for agent in ("profe-nakama:zoro", "profe-nakama:kuma"):
+                with self.subTest(tail=tail, agent=agent):
+                    self.assertTrue(self.denied(f'{LAUNCHER} -c "{code}" {tail}', agent=agent))
+        self.assertFalse(self.denied(f'{LAUNCHER} "{self.hidden}/drafts/w.py"', agent="profe-nakama:zoro"))
+
     def test_scripts_run_after_cd_or_directly_are_read(self):
         scr = self.tmp / "scr"
         scr.mkdir()
@@ -1046,6 +1057,81 @@ class TeacherRequestWords(JobFixture):
                                     transcript=talk))
         # the way out: copy the teacher's words as they wrote them
         self.assertFalse(self.denied(self.spec(self.REQUEST), agent="profe-nakama:zoro", transcript=talk))
+
+    def test_the_spec_is_found_however_it_is_named(self):
+        # final review B2: a «cd» first, «.JSON», or no extension slipped past the check
+        talk = self.conversation(self.typed("haga el examen de la unidad"))
+        self.spec("El docente pidió evaluar la diapositiva 3")
+        folder = self.hidden / "exam"
+        (folder / "spec.JSON").write_bytes((folder / "spec.json").read_bytes())
+        (folder / "spec").write_bytes((folder / "spec.json").read_bytes())
+        out = f'"{self.hidden}/drafts/Examen.docx"'
+        for command in (f'cd "{folder}" && {LAUNCHER} exam_docx.py spec.json {out}',
+                        f'{LAUNCHER} exam_docx.py "{folder}/spec.JSON" {out}',
+                        f'{LAUNCHER} exam_docx.py "{folder}/spec" {out}'):
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, agent="profe-nakama:zoro", transcript=talk))
+
+    def test_a_spec_that_cannot_be_read_is_refused(self):
+        talk = self.conversation(self.typed("haga el examen de la unidad"))
+        spec = f'"{self.hidden}/exam/nueva.json"'
+        out = f'"{self.hidden}/drafts/Examen.docx"'
+        body = '{"partes": [{"fuente": {"pedido_docente": "la diapositiva 3"}}]}'
+        for command in (f"echo '{body}' > {spec} && {LAUNCHER} exam_docx.py {spec} {out}",     # made just before
+                        f"{LAUNCHER} exam_docx.py /dev/stdin {out} <<'EOF'\n{body}\nEOF"):        # read from stdin
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, agent="profe-nakama:zoro", transcript=talk))
+        # a spec that does not exist, with nothing before that could make it: the build itself fails, nothing to check
+        self.assertFalse(self.denied(f"{LAUNCHER} exam_docx.py {spec} {out}", agent="profe-nakama:zoro",
+                                     transcript=talk))
+
+    def test_exspecread_way_out(self):
+        talk = self.conversation(self.typed(self.REQUEST))
+        spec = self.hidden / "exam" / "nueva.json"
+        spec.parent.mkdir(parents=True, exist_ok=True)
+        body = json.dumps({"partes": [{"fuente": {"pedido_docente": self.REQUEST}}]}, ensure_ascii=False)
+        out = f'"{self.hidden}/drafts/Examen.docx"'
+        refused = guard_plugin.decision(self.payload(f"echo '{body}' > \"{spec}\" && {LAUNCHER} exam_docx.py \"{spec}\" {out}",
+                                                     agent="profe-nakama:zoro", transcript=talk))
+        self.assertIn("No se pudo leer la especificación", refused["hookSpecificOutput"]["permissionDecisionReason"])
+        # the way out: write the spec in its own step, then build with its full path
+        spec.write_text(body, encoding="utf-8")
+        self.assertFalse(self.denied(f'{LAUNCHER} exam_docx.py "{spec}" {out}', agent="profe-nakama:zoro",
+                                     transcript=talk))
+
+    def test_a_practice_picture_request_is_checked_too(self):
+        # final review N2: the practice's picture to label carries the teacher's words as well
+        talk = self.conversation(self.typed("Use la imagen de la computadora en la práctica."))
+        path = self.hidden / "practice" / "spec.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        out = f'"{self.hidden}/drafts/Practica.docx"'
+        for words, refused in (("El docente pidió la imagen de la computadora", True),
+                               ("la imagen de la computadora", False)):
+            item = {"diagrama_rotular": {"imagen": "x.png", "pedido_docente": words, "rotulos": []}}
+            path.write_text(json.dumps({"partes": [{"items": [item]}]}, ensure_ascii=False), encoding="utf-8")
+            with self.subTest(words=words):
+                self.assertEqual(self.denied(f'{LAUNCHER} practice_docx.py "{path}" {out}', agent="profe-nakama:brook",
+                                             transcript=talk), refused)
+
+    def test_words_the_teacher_negated_are_refused(self):
+        # final review N5: «no use la diapositiva 3» is not a request for slide 3
+        for said in ("No use la diapositiva 3 en el examen.", "Haga el examen sin la diapositiva 3.",
+                     "Nunca la diapositiva 3, por favor."):
+            with self.subTest(said=said):
+                talk = self.conversation(self.typed(said))
+                self.assertTrue(self.denied(self.spec("la diapositiva 3"), agent="profe-nakama:zoro", transcript=talk))
+        talk = self.conversation(self.typed("Evalúe la diapositiva 3, no la 4."))
+        self.assertFalse(self.denied(self.spec("la diapositiva 3"), agent="profe-nakama:zoro", transcript=talk))
+
+    def test_a_subagent_transcript_path_reads_the_main_conversation(self):
+        # final review N5: if Claude Code hands a crew member its own transcript, the teacher's words are in the
+        # main session's file (<session>.jsonl, next to the <session>/subagents/ folder)
+        main = self.tmp / "sess.jsonl"
+        main.write_text(json.dumps(self.typed(self.REQUEST), ensure_ascii=False) + "\n", encoding="utf-8")
+        own = self.tmp / "sess" / "subagents" / "agent-a1.jsonl"
+        own.parent.mkdir(parents=True)
+        own.write_text(json.dumps(dict(self.typed("haga el examen"), isSidechain=True)) + "\n", encoding="utf-8")
+        self.assertFalse(self.denied(self.spec(self.REQUEST), agent="profe-nakama:zoro", transcript=str(own)))
 
 
 if __name__ == "__main__":

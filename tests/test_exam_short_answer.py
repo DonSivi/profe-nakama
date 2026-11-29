@@ -90,7 +90,7 @@ def practice_with(folder, image):
     """An approved practice built by the program, with a figure to label in point 1.1. made from the picture."""
     import practice_docx
     from test_practice_puzzles import spec_with
-    spec = spec_with({"diagrama_rotular": {"imagen": str(image), "rotulos": [{"nombre": "Monitor", "x": 0.3, "y": 0.4},
+    spec = spec_with({"diagrama_rotular": {"imagen": str(image), "pedido_docente": "use esta imagen", "rotulos": [{"nombre": "Monitor", "x": 0.3, "y": 0.4},
                                                                              {"nombre": "Teclado", "x": 0.75, "y": 0.6}]}})
     path = Path(folder) / "Práctica 1 RA1.docx"
     practice_docx.build(spec, str(path))
