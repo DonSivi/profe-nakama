@@ -232,6 +232,26 @@ class Modality(Evasion):
         s["instrucciones"] = ["Comparen sus respuestas al final."]
         self.assertEqual(pd.group_problems(s), [])
 
+    def test_a_part_never_talks_about_the_modality_either(self):
+        # final review N1: «Formen grupos de cuatro» in a part's directions passed next to «Trabajo individual.»
+        from test_practice_checks import SPEC
+        s = copy.deepcopy(dict(SPEC, modalidad="individual"))
+        s["partes"][0]["consigna"] = "Formen grupos de cuatro estudiantes y respondan las preguntas."
+        found = [w for _x, w in pd.group_problems(s)]
+        self.assertTrue(any("quiten esa frase" in w for w in found), found)
+        s["partes"][0]["consigna"] = "Lea el caso y responda las preguntas."
+        self.assertEqual(pd.group_problems(s), [])
+        import project_docx
+        from test_way_outs import PROJECT
+        p = copy.deepcopy(PROJECT)
+        p["partes"][0]["indicaciones"] = ["Formen grupos de cinco integrantes."]
+        self.assertTrue(any("quiten esa frase" in w for w in project_docx.group_problems(p)))
+        p["partes"][0]["indicaciones"] = []
+        p["partes"][0]["intro"] = "Trabajo en equipo: repartan las tareas."
+        self.assertTrue(any("quiten esa frase" in w for w in project_docx.group_problems(p)))
+        p["partes"][0]["intro"] = "En esta parte investiguen el mercado de {campo}."
+        self.assertEqual(project_docx.group_problems(p), [])
+
     def test_stated_way_out(self):
         # way-outs.md «stated»: remove the phrase; the program writes «Trabajo en grupos de 3 estudiantes»
         import project_docx

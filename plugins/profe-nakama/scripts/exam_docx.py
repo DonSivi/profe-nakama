@@ -1035,7 +1035,8 @@ def build(spec, out, narrower=0.0):
                 keep(para(doc, f"**{it['letra']})** {it['pregunta']} ({pt})", before=12, after=2))
                 answer_lines(doc, it.get("lineas", 2))
         elif t in WRITTEN_ANSWER:
-            # Direct questions with lines sized for the expected answers: no case, no rubric (creator, 2026-11-19).
+            # Direct questions with lines sized for the expected answers, never a case (creator, 2026-11-19); the
+            # restricted answer carries its rubric (creator, 2026-11-21, below).
             for k, it in enumerate(part["items"], 1):
                 pts_ = answer_count(it) if t == "respuesta_corta" else it["puntos"]
                 question = it["pregunta"].rstrip()

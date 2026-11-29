@@ -355,6 +355,10 @@ def group_problems(spec):
     said = list(spec.get("instrucciones", [])) + list(spec.get("indicaciones", []))
     out += [("indicaciones", x) for x in stated_groups(said)]
     for part in spec["partes"]:
+        # a part's directions never talk about the modality either (final review, N1); the leading "" keeps the
+        # rules only meant for the first line of the general directions off the part's text
+        if part.get("consigna"):
+            out += [(part.get("titulo", "parte"), x) for x in stated_groups(["", part["consigna"]])]
         if part.get("casos_grupo"):
             out.append((part["titulo"], "hay casos por grupo y las prácticas son individuales o en parejas (los grupos "
                                         "son solo para el proyecto): escriba un solo caso para la parte («caso») y "

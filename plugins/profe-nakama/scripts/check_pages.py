@@ -6,9 +6,9 @@ Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
 - A question or exercise statement is never split: a paragraph kept with the next one keeps its lines together.
 - No blank page: a page break after a full page, with empty paragraphs before it, leaves an empty page.
 - A block (question + its list/table, kept together) that jumps to the next page must not leave
-  a gap larger than 15% of the page at the bottom of the previous one; in a practice, an exam or any document that is
-  not a book, neither may a forced page break (hard or «page break before»), except before the rubric, the answers,
-  the distribution page or «Fuentes» (creator, 2026-11-26).
+  a gap larger than 15% of the page at the bottom of the previous one; in a practice or an exam, neither may a forced
+  page break (hard or «page break before»), except before the rubric, the answers, the distribution page or «Fuentes»
+  (creator, 2026-11-26).
 - No page starts with an empty line.
 - One or two lines that start a paragraph never stay alone at the foot of a page while the lead-in of a component that
   continues them (same style, alignment and indents) moves to the next page (nota 13: «Las fases» alone at the foot).
@@ -60,6 +60,7 @@ LINE_TOL = 2.4   # calibrated on Word PDFs: the last line may end 2.2 pt past th
 RISK_PT = 8   # safety margin: no block that cannot split ends this close to the page end (creator, 2026-10-20)
 MIN_FILL = 0.20
 BOOKS = {"antologia", "resumen"}   # no minimum fill: see check()
+GAP_DOCS = {"practica", "practicas", "examen"}   # a forced break never leaves a hole (L87); «practicas»: diagnosis
 BLANK_RISK = 0.85   # a page this full cannot take the empty paragraphs before a page break
 
 
@@ -283,11 +284,11 @@ def check(path, document=None, scope=None):
             page_text, empty_from, lone = False, None, None
             # «Page break before» on a heading: the rest of the page must not be a big gap (an outcome
             # may leave up to 25%; «Fuentes», the rubric and answer sections may start anywhere).
-            # In a practice, an exam or any other document that is not a book, a hard break too, from the first page
-            # on: a part moved whole for lack of space never leaves a hole (creator, 2026-11-26, L87: «nunca por un
-            # tema de espacio, deberá dejar un hueco en una página, eso no se acepta»).
-            book = document in BOOKS
-            if y > 0 and ((u[1] == "before" and len(fills) >= 2) or not book):
+            # In a practice or an exam, a hard break too, from the first page on: a part moved whole for lack of
+            # space never leaves a hole (creator, 2026-11-26, L87: «La práctica o el examen deben completar ese
+            # espacio… nunca por un tema de espacio, deberá dejar un hueco en una página»); only there (final
+            # review, N6).
+            if y > 0 and ((u[1] == "before" and len(fills) >= 2) or document in GAP_DOCS):
                 gap = (height - y) / height
                 free = u[2].startswith(("Fuentes", "Rúbrica", "Respuestas", "Hoja de respuestas", "Distribución"))
                 limit = 0.25 if u[2].lower().startswith("resultado de aprendizaje") else MAX_GAP

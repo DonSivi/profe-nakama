@@ -437,6 +437,21 @@ class PageModel(unittest.TestCase):
             _, problems = check_pages.check(path, kind)
             self.assertTrue(any("página 1: hueco de" in p and "«Parte 2»" in p for p in problems), (kind, problems))
 
+    def test_a_hard_break_gap_is_a_practice_and_exam_rule_only(self):
+        # final review N6: with no document type (the CLI, the questionnaire, the Antología's finishing passes) a hard
+        # break counted as a hole too; the rule is the creator's for practices and exams (L87)
+        for kind in (None, "antologia", "resumen", "cuestionario", "proyecto"):
+            hard = Document()
+            lines_of(hard, 27, 10)                          # 42% of the page
+            hard.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+            exact(hard.add_paragraph("Tema 2"), 12)
+            path = self.tmp / "hard.docx"
+            hard.save(path)
+            _, problems = check_pages.check(path, kind)
+            self.assertFalse([p for p in problems if "hueco" in p], (kind, problems))
+        _, problems = check_pages.check(path, "practicas")   # the diagnosis's category name
+        self.assertTrue([p for p in problems if "hueco" in p], problems)
+
     def test_a_forced_break_before_the_rubric_or_the_answers_or_after_a_full_page_passes(self):
         for label in ("Rúbricas", "Respuestas correctas", "Hoja de respuestas", "Distribución de puntos"):
             doc = Document()

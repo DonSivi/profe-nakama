@@ -111,6 +111,8 @@ def group_problems(spec):
     cover the section, and the directions say the same numbers."""
     said = [str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", [])]
     out = modality_problems(spec, ("grupos",)) + stated_groups(said)
+    for part in spec.get("partes", []):   # a part's intro and directions never talk about the groups (final review, N1)
+        out += stated_groups([""] + [str(part.get("intro", ""))] + [str(x) for x in part.get("indicaciones", [])])
     dist = spec.get("distribucion")
     if not dist or not dist.get("integrantes"):
         return out + ["falta la distribución de los grupos que dio el docente para este proyecto («distribucion»)"]
