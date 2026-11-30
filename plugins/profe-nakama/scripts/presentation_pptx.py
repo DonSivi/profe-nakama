@@ -193,6 +193,34 @@ def slide_builders(folder):
     return builders
 
 
+def own_checks(builders):
+    """[(file, line, what)] of every check a job's slide code makes by itself (creator, nota 59: «necesitamos evitar
+    que una sesión se INVENTE límites … todas las reglas y controles estan en el plugin»): an assert, a raise or an
+    exit that approves or refuses. The job's code designs freely; only the plugin decides what is wrong."""
+    import ast
+    import inspect
+    found, seen = [], set()
+    for fn in builders.values():
+        try:
+            path = inspect.getsourcefile(fn)
+        except TypeError:
+            continue
+        if not path or path in seen or Path(path).resolve().parent == HERE:
+            continue
+        seen.add(path)
+        try:
+            tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            what = "assert" if isinstance(node, ast.Assert) else "raise" if isinstance(node, ast.Raise) else \
+                "exit" if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) \
+                in ("exit", "_exit") else None
+            if what:
+                found.append((Path(path).name, node.lineno, what))
+    return found
+
+
 def build(slides, builders, output, families=(), fonts_dir=None, title_font=None, body_font=None,
               index_path=None, credits=None, approximate=None, reasons=None, pending=None, partial=False, replace=False):
     output = Path(output).expanduser()
@@ -200,6 +228,11 @@ def build(slides, builders, output, families=(), fonts_dir=None, title_font=None
         # A delivered deck carries the teacher's own edits (quiz slides, photos): never regenerate over it.
         # way-out: dexists
         sys.exit(f"{output} ya existe: la presentación entregada se cambia en el archivo del docente, no se rehace.")
+    checks = own_checks(builders)
+    if checks:
+        # way-out: owncheck
+        raise SystemExit("El código de las diapositivas no controla nada por su cuenta: quitá " + "; ".join(
+            f"{f} línea {n} ({w})" for f, n, w in checks) + ". Los controles son del plugin y valen para todo.")
     deck = Deck()
     for i, c in enumerate(slides, 1):
         sl = Sl(deck, c, i)

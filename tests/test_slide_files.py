@@ -91,5 +91,24 @@ class ChangedSlides(unittest.TestCase):
         self.assertIn("La presentación tiene 6 diapositivas", bad.stdout + bad.stderr)
 
 
+class NoOwnChecks(SlideFiles):
+    """Creator, nota 59: the slide code of a job never invents a limit (a margin, a cap, an assert on a size)."""
+
+    def test_slide_code_never_checks_by_itself(self):
+        self.write("ra1-t1-s1.py", "def build(sl, c):\n    pass\n")
+        self.write("ra1-t1-s2.py", "def build(sl, c):\n    assert len(c['titulo']) < 40\n")
+        self.write("ra1-t1-s3.py", "def build(sl, c):\n    if c.get('x'):\n        raise ValueError('margen')\n")
+        found = presentation_pptx.own_checks(presentation_pptx.slide_builders(self.folder))
+        self.assertEqual([(f, w) for f, _, w in found], [("ra1-t1-s2.py", "assert"), ("ra1-t1-s3.py", "raise")])
+        with self.assertRaises(SystemExit) as e:
+            presentation_pptx.build([{"key": "ra1-t1-s1", "tipo": "contenido", "titulo": "x", "clics": 0}],
+                                    presentation_pptx.slide_builders(self.folder), self.tmp / "d.pptx")
+        self.assertIn("ra1-t1-s2.py línea 2 (assert)", str(e.exception))
+        # the way out: remove the checks; the build goes on to its usual steps
+        self.write("ra1-t1-s2.py", "def build(sl, c):\n    pass\n")
+        self.write("ra1-t1-s3.py", "def build(sl, c):\n    pass\n")
+        self.assertEqual(presentation_pptx.own_checks(presentation_pptx.slide_builders(self.folder)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

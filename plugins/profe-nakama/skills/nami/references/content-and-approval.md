@@ -28,6 +28,8 @@ The order for each outcome is fixed (creator, inventory N7, N6, N8): **count →
 4. **Photos (N8):** once the outcome's slides are approved, ask exactly: «¿Comenzamos a agregar las fotos del RA <n>?» with the options «Sí, comenzar» / «Más tarde». The photos stage ([imágenes](images.md)) never starts without «Sí, comenzar». On «Más tarde» the teacher gets exactly: «Listo, el material quedó guardado. Cuando desee continuar, abra <IA> en esta carpeta y pídale seguir.» (`<IA>` is the AI named in `${CLAUDE_PLUGIN_ROOT}/platform.txt`); the outcome's photos stay pending.
 5. Only then move to the next learning outcome, carrying every correction forward from the first slide.
 
+**Removing slides (creator, nota 17):** when removing the slides the teacher names leaves a theme with fewer than 2 content slides, return before removing them with exactly «Si eliminamos esas diapositivas, el tema «<tema>» quedaría sin contenido en la presentación. ¿Desea eliminarlas igual?», options «Sí, eliminarlas» and «No eliminarlas». When the teacher asks to add other content in their place and the theme stays at 2 or more, remove and add without asking.
+
 **A change that needs a redesign (N9):** when a change the teacher asks for can only be made by redesigning a slide (rule «What the teacher praises stays fixed» in nami's SKILL.md), ask first, exactly: «Para hacer ese cambio habría que rediseñar la diapositiva <n>. ¿Desea que la rediseñe?» with the options «Sí, rediseñarla» / «No, solo el cambio mínimo».
 
 ## 2. Size and structure
