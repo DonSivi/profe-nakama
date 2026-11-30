@@ -437,6 +437,24 @@ def _runs_code(seg):
     return "/" in raw and not raw.startswith(SYSTEM_BINS)     # a file run as the command (./d.sh, /abs/d.py)
 
 
+APP_OPENERS = {"open", "osascript", "qlmanage", "qlmanage.app", "soffice", "libreoffice", "lowriter", "loimpress",
+               "automator", "shortcuts", "xdg-open", "start"}
+APP_REASON = ("En un trabajo de profe-nakama nunca se abre ni se maneja una aplicación de la persona docente (Word, "
+              "PowerPoint, Excel, Keynote, Pages, Vista Previa, Quick Look, LibreOffice): pide permisos de macOS y puede "
+              "cerrar un documento suyo. Para mirar un documento, usá las herramientas del plugin (preview.py para la "
+              "presentación) o revisá su contenido.")
+
+
+def app_refusal(data, command):
+    """Inside a job nothing opens or drives the teacher's apps (creator, nota 65: «no deberian saltar permisos asi
+    nunca … eso no puede volver a pasar»): open, AppleScript, Quick Look and LibreOffice are refused at any cwd."""
+    for seg in _segments(_tokens(_plain(command))):
+        verb, _ = _verb(_words(seg))
+        if verb and verb.lower() in APP_OPENERS:
+            return _deny(APP_REASON)
+    return None
+
+
 def code_refusal(data, command, depth=0):
     """Inside a job code runs only through the allowlist; every other way is refused without reading it (creator,
     2026-11-24)."""
@@ -1620,12 +1638,93 @@ def resumed_crew(data, tool_input):
     return str(meta.get("agentType") or "").startswith(CREW)
 
 
+APPROVAL_QUESTION = "¿Aprueba el contenido de"
+SHOWN_REASON = ("Antes de preguntar «¿Aprueba el contenido de «<tema>»?», mostrale a la persona docente, en un mensaje "
+                "visible, el contenido de ese tema: «El hilo» y sus diapositivas numeradas (nami, "
+                "content-and-approval.md). Una aprobación vale solo si la persona docente vio lo que aprueba.")
+CHANGE_LABELS = ("pedir cambios", "pedir más cambios")
+CHANGE_REASON = ("Un pedido de cambios se lanza solo después de que la persona docente eligió «Pedir cambios» (o «Pedir "
+                 "más cambios») y escribió qué desea cambiar. Si tiene dudas, respondéselas y esperá su decisión: nunca "
+                 "lances trabajo que no pidió.")
+
+
+def _shown_since_teacher(transcript):
+    """The text luffy showed (visible text blocks of the main conversation) since the teacher's last message or
+    button answer. Claude Code writes a message's text block before its tool call, so it is there when the hook runs."""
+    shown = []
+    try:
+        with open(transcript, encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("isSidechain") or e.get("isMeta"):
+                    continue
+                content = (e.get("message") or {}).get("content")
+                if e.get("type") == "assistant" and isinstance(content, list):
+                    shown += [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+                elif e.get("type") == "user":
+                    result = e.get("toolUseResult")
+                    typed = isinstance(content, str) or (isinstance(content, list) and any(
+                        isinstance(b, dict) and b.get("type") == "text" for b in content))
+                    if (isinstance(result, dict) and isinstance(result.get("answers"), dict)) or typed:
+                        shown = []
+    except (OSError, TypeError):
+        return ""
+    return "\n".join(shown)
+
+
+def approval_refusal(data, tool_input):
+    """Creator, nota 67: «nunca me mostró las cosas que debía mostrar, solo arrancó». The content approval of a theme
+    is asked only after its content («El hilo» and the numbered slides) was shown in a visible message."""
+    questions = [q for q in tool_input.get("questions") or [] if isinstance(q, dict)
+                 and str(q.get("question") or "").strip().startswith(APPROVAL_QUESTION)]
+    if not questions or data.get("agent_id"):
+        return None
+    shown = _norm(_shown_since_teacher(_main_transcript(data)))
+    for q in questions:
+        theme = re.search(r"«(.+)»", str(q.get("question")))
+        theme = _norm(theme.group(1).strip("«»")) if theme else ""
+        if _norm("El hilo") not in shown or not re.search(r"(?m)^\s*(?:\*\*)?\d+[.)]", _shown_since_teacher(
+                _main_transcript(data))) or (theme and theme not in shown):
+            return _deny(SHOWN_REASON)
+    return None
+
+
+def change_refusal(data, tool_input):
+    """Creator, nota 36: «DETENÉ A NAMI NUNCA TE PEDI HACER NADA». A change for a document («Cambios: <documento>»,
+    luffy rule 2) is launched only after the teacher chose «Pedir cambios» or «Pedir más cambios» and typed the
+    change; after that choice, the approval of the current document may launch the requested change of another."""
+    if data.get("agent_id") or not str(tool_input.get("subagent_type") or "").startswith(CREW) or \
+            not _norm(tool_input.get("description") or "").startswith(_norm("Cambios:")):
+        return None
+    events = _conversation(_main_transcript(data))
+    answers = [k for k, e in enumerate(events) if e[0] == "answer"]
+    asked = [k for k in answers if _norm(events[k][2]) in [_norm(x) for x in CHANGE_LABELS]]
+    if not asked:
+        return _deny(CHANGE_REASON)
+    typed_after = any(e[0] == "typed" for e in events[asked[-1] + 1:])
+    last = _norm(events[answers[-1]][2])
+    if not typed_after or last not in [_norm(x) for x in CHANGE_LABELS + ("Aprobar",)]:
+        return _deny(CHANGE_REASON)
+    return None
+
+
 def _decision(data):
     """The refusal for one tool call (hook input), or None. Read-only tools are never looked at."""
     tool = str(data.get("tool_name") or "")
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if tool == "SendMessage" and resumed_crew(data, tool_input):
         return _deny(RESUME_REASON)
+    if tool == "AskUserQuestion":
+        refused = approval_refusal(data, tool_input)
+        if refused:
+            return refused
+    if tool in ("Agent", "Task"):
+        refused = change_refusal(data, tool_input)
+        if refused:
+            return refused
     if tool in READ_TOOLS or (tool.startswith("mcp__") and read_only_mcp(tool, tool_input)):
         return None
     if (REPO / ".claude-plugin" / "marketplace.json").exists() and inside(data.get("cwd") or "", REPO):
@@ -1649,7 +1748,8 @@ def _decision(data):
                     return refused
         if not in_job(data, command):
             return None
-        return (config_refusal(data, command) or code_refusal(data, command) or substitution_refusal(data, command)
+        return (app_refusal(data, command) or config_refusal(data, command) or code_refusal(data, command)
+                or substitution_refusal(data, command)
                 or deletion_refusal(data) or crew_refusal(data) or protected_refusal(data))
     for command in (_commands(tool_input) if tool != "Write" else []):   # a tool that runs a shell command
         refused = _decision(dict(data, tool_input={"command": command}))

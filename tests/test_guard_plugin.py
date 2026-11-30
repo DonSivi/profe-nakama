@@ -1166,5 +1166,95 @@ class NoCrewMemberIsResumed(JobFixture):
         self.assertIsNone(self.resume(None))
 
 
+class NoTeacherAppIsOpened(JobFixture):
+    """Creator, nota 65: «ojo, me saltó eso, no deberian saltar permisos asi nunca» (a subagent made Word open a copy
+    and macOS asked for access). Inside a job, wherever the command runs from, nothing opens or drives an app."""
+
+    COMMANDS = ('open -a "Microsoft Word" "/tmp/a.docx"', 'open "/tmp/a.docx"', "open -a Preview x.png",
+                "qlmanage -p a.docx", "soffice --headless --convert-to pdf a.docx", "libreoffice --convert-to pdf a.docx",
+                "osascript -e 'tell application \"Keynote\" to activate'", "cd /tmp && open a.pptx")
+
+    def test_no_app_is_opened_by_luffy_or_the_crew_anywhere(self):
+        for agent in (None, "profe-nakama:robin", "profe-nakama:nami"):
+            for cwd in (self.material, self.hidden, self.elsewhere if agent else self.material):
+                for command in self.COMMANDS:
+                    with self.subTest(agent=agent, cwd=cwd, command=command):
+                        out = guard_plugin.decision(self.payload(command, agent=agent, cwd=cwd))
+                        self.assertIsNotNone(out)
+                        self.assertIn("aplicación", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_outside_a_job_the_teachers_own_work_goes_on(self):
+        self.assertIsNone(guard_plugin.decision(self.payload('open "/tmp/a.docx"', cwd=self.elsewhere)))
+
+
+class OnlyWhatTheTeacherSawAndAsked(JobFixture):
+    """Creator, nota 67: «nunca me mostró las cosas que debía mostrar, solo arrancó» (a theme approved without its
+    content); nota 36: «DETENÉ A NAMI NUNCA TE PEDI HACER NADA» (a change launched while the teacher still had
+    doubts). The transcript lines have the shape Claude Code writes: a message's text block before its tool call."""
+
+    CONTENT = ("**El hilo**\n\nEl tema parte de la pregunta base.\n\n**Diapositiva de sección:** «1» · «Modelos de "
+               "negocios»\n\n**1. ¿Qué es un modelo de negocio?**\n- Texto principal.")
+
+    def transcript(self, *entries):
+        path = self.tmp / "sess.jsonl"
+        lines = []
+        for kind, value in entries:
+            if kind == "typed":
+                lines.append({"type": "user", "message": {"role": "user", "content": value}})
+            elif kind == "said":
+                lines.append({"type": "assistant", "message": {"content": [{"type": "text", "text": value}]}})
+            elif kind == "answer":
+                lines.append({"type": "user", "toolUseResult": {"answers": dict([value])},
+                              "message": {"content": [{"type": "tool_result", "content": "x"}]}})
+        path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines), encoding="utf-8")
+        return str(path)
+
+    def call(self, tool, tool_input, transcript):
+        return guard_plugin.decision({"session_id": "s", "transcript_path": transcript, "cwd": str(self.material),
+                                      "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input,
+                                      "tool_use_id": "toolu_9"})
+
+    def approve(self, theme, transcript):
+        return self.call("AskUserQuestion", {"questions": [{"question": f"¿Aprueba el contenido de «{theme}»?",
+                                                            "options": [{"label": "Aprobar"}, {"label": "Pedir cambios"}]}]},
+                         transcript)
+
+    def test_a_theme_is_approved_only_after_its_content_was_shown(self):
+        shown = self.transcript(("typed", "Sí, comenzar"), ("said", self.CONTENT))
+        self.assertIsNone(self.approve("Modelos de negocios", shown))
+        for transcript in (self.transcript(("typed", "Sí, comenzar"), ("said", "Armé la propuesta del RA 5.")),
+                           self.transcript(("said", self.CONTENT), ("typed", "dale")),        # shown before, not now
+                           self.transcript(("typed", "Sí"), ("said", self.CONTENT.replace("Modelos de negocios", "Otro")))):
+            with self.subTest(transcript=transcript):
+                out = self.approve("Modelos de negocios", transcript)
+                self.assertIsNotNone(out)
+                self.assertIn("El hilo", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def change(self, transcript, description="Cambios: presentación del RA 2"):
+        return self.call("Agent", {"subagent_type": "profe-nakama:nami", "description": description,
+                                   "prompt": "x"}, transcript)
+
+    def test_a_change_is_launched_only_after_pedir_cambios_and_the_typed_change(self):
+        asked = ("answer", ("¿Lo aprueba?", "Pedir cambios"))
+        self.assertIsNone(self.change(self.transcript(asked, ("said", "¿Qué desea cambiar?"), ("typed", "Cambiá la 3"))))
+        # the approval of the current document launches the requested change of another (luffy rule 3)
+        self.assertIsNone(self.change(self.transcript(asked, ("typed", "y la Antología también"),
+                                                      ("answer", ("¿Lo aprueba?", "Aprobar")))))
+        for transcript in (self.transcript(("typed", "Cambiá la 3")),                      # never chose «Pedir cambios»
+                           self.transcript(asked),                                         # chose it, wrote nothing
+                           self.transcript(asked, ("typed", "Cambiá la 3"),
+                                           ("answer", ("¿Aprueba este esquema?", "tengo dudas todavía")))):
+            with self.subTest(transcript=transcript):
+                out = self.change(transcript)
+                self.assertIsNotNone(out)
+                self.assertIn("Pedir cambios", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_other_launches_and_questions_are_not_touched(self):
+        empty = self.transcript(("typed", "hola"))
+        self.assertIsNone(self.change(empty, description="Antología del RA 1"))
+        self.assertIsNone(self.call("Agent", {"subagent_type": "general-purpose", "description": "Cambios: x"}, empty))
+        self.assertIsNone(self.call("AskUserQuestion", {"questions": [{"question": "¿Comenzamos con la Antología?"}]}, empty))
+
+
 if __name__ == "__main__":
     unittest.main()
