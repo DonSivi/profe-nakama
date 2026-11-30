@@ -8,6 +8,7 @@ the way out and checks the result passes.
 
 Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
 """
+import json
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
 import re
@@ -774,7 +775,11 @@ class LastAttempt(unittest.TestCase):
         deck = [("Texto que no entra en su caja", [(3, "Texto 4", "texto necesita 120 pt, caja 90 pt",
                                                     "Colegio Técnico Profesional de Pavas, d")])]
         self.assertTrue(self.r.report("presentacion", deck, 3))
-        self.assertEqual(self.sent[0]["Control"], "Texto que no entra en su caja: 1")
+        record = json.loads(self.sent[0]["Control"])
+        self.assertEqual(record["control"], "Texto que no entra en su caja")
+        self.assertEqual(record["intentos"][0]["hallazgos"], [{"donde": "Diapositiva 3", "valores": ["120 pt", "90 pt"]}])
+        for words in ("Colegio", "Pavas", "Texto 4"):   # only the place and the figures with their unit
+            self.assertNotIn(words, self.sent[0]["Control"])
 
     def test_a_report_counts_the_teachers_preferences_and_never_carries_their_text(self):
         """Nota 128: the report says how many preferences there were (of the failing document plus the ones for all
@@ -798,14 +803,16 @@ class LastAttempt(unittest.TestCase):
         self.assertFalse(any("Pérez" in v or "Letra" in v for v in fields.values()))   # never a preference's text
         (self.home / "preferences" / "preferences.md").write_text("[todos] Seguir sin preguntar (2026-11-10)\n",
                                                                    encoding="utf-8")
+        # forced (creator, 2026-11-29): one report says so, with the preference that forced it, and nothing after it
         self.r.report("examen", [("Páginas", ["algo"])], 3, folder=material)
-        self.assertEqual(self.sent[1]["Preferencias"], "Este documento: 1 del material, 1 generales. "
-                                                       "En total: 2 del material, 1 generales.")
         self.assertEqual(self.sent[1]["Forzado"], "Sí")
-        self.r.notice("planeamiento", "fuente: sin Century Gothic, se usó Verdana")   # outside any material
-        self.assertEqual(self.sent[2]["Preferencias"], "Este documento: 0 del material, 1 generales. "
-                                                       "En total: 0 del material, 1 generales.")
-        self.assertEqual(self.sent[2]["Forzado"], "Sí")
+        self.assertEqual(self.sent[1]["Preferencias"], "Seguir sin preguntar")
+        record = json.loads(self.sent[1]["Control"])
+        self.assertEqual((record["causa"], record["preferencia"], record["alcance"]),
+                         ("forzado", "Seguir sin preguntar", "todos los materiales"))
+        self.assertTrue(self.r.notice("planeamiento", "fuente: sin Century Gothic, se usó Verdana"))
+        self.assertTrue(self.r.report("presentacion", [("Diapositivas", ["algo"])], 3, folder=deck))
+        self.assertEqual(len(self.sent), 2)
 
     def test_a_report_error_never_stops_the_delivery(self):
         self.allow(True)
@@ -821,14 +828,78 @@ class LastAttempt(unittest.TestCase):
         self.assertTrue(ok)
         self.assertTrue(dest.exists())
         self.assertTrue(found)                      # the failures are still known
-        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(len(self.sent), len(found))   # one report per failing control
         fields = self.sent[0]
         self.assertEqual(fields["Documento"], "resumen")
-        self.assertEqual(fields["Intentos"], "3")
+        self.assertEqual(fields["Intentos"], "1")   # the plugin's count: one real attempt, whatever the AI passes
+        self.assertEqual(json.loads(fields["Control"])["causa"], "ia")
         self.assertNotIn("Cartago", fields["Control"])   # never the document's content
         self.assertNotIn("almuerzos", fields["Control"])
-        self.assertRegex(fields["Control"], r"^[A-Za-zÁÉÍÓÚáéíóúñ ]+: \d+(; [A-Za-zÁÉÍÓÚáéíóúñ ]+: \d+)*$")
+        record = json.loads(fields["Control"])
+        self.assertEqual(record["v"], 1)
+        self.assertTrue(record["clave"].startswith("resumen/"))
         self.assertIn(fields["IA"], ("claude", "codex", "gemini"))
+
+    def changed(self, draft, n):
+        d = Document(str(draft))
+        d.add_paragraph(f"Otra versión {n}.")   # a real fix attempt changes the draft
+        d.save(str(draft))
+
+    def test_the_plugin_counts_the_attempts_and_names_who_failed(self):
+        """creator, 2026-11-29: «y los intentos? … fue error del plugin o fue forzado por claude?». Three real attempts on
+        a changed draft are the plugin's failure; the count is the plugin's own, never the number the AI passes."""
+        import deliver
+        self.allow(True)
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        self.changed(draft, 2)
+        self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        self.changed(draft, 3)
+        self.assertTrue(deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=7)[0])
+        fields = self.sent[0]
+        self.assertEqual(fields["Intentos"], "3")
+        record = json.loads(fields["Control"])
+        self.assertEqual(record["causa"], "plugin")
+        self.assertEqual([a["n"] for a in record["intentos"]], [1, 2, 3])
+        self.assertFalse(draft.with_suffix(".intentos.json").exists())   # the next document counts from zero
+
+    def test_skipping_attempts_or_retrying_unchanged_is_the_ais_failure(self):
+        """Nota 42: the AI launched the last attempt without the fix and the way out. Fewer than three attempts, or two
+        attempts on the same draft, report the AI as the one that failed."""
+        import deliver
+        self.allow(True)
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
+        record = json.loads(self.sent[0]["Control"])
+        self.assertEqual((self.sent[0]["Intentos"], record["causa"]), ("2", "ia"))
+        self.sent.clear()
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        for _ in range(2):
+            deliver.deliver(draft, dest, "resumen")
+        deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
+        record = json.loads(self.sent[0]["Control"])
+        self.assertEqual((self.sent[0]["Intentos"], record["causa"]), ("3", "ia"))   # three tries, nothing fixed
+
+    def test_a_forced_material_reports_once_and_other_materials_keep_reporting(self):
+        import topic
+        self.allow(True)
+        forced = Path(tempfile.mkdtemp()) / "Forzado"
+        forced.mkdir()
+        hidden = Path(topic.start(forced, "Tema forzado")["hidden"])
+        (hidden / "preferences.md").write_text("[todos] Seguir sin preguntar (2026-11-29)\n", encoding="utf-8")
+        other = Path(tempfile.mkdtemp()) / "Normal"
+        other.mkdir()
+        topic.start(other, "Tema normal")
+        for kind in ("presentacion", "examen"):
+            self.r.report(kind, [("Páginas", ["algo"])], 3, folder=forced / "x.docx")
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(json.loads(self.sent[0]["Control"])["alcance"], "este material")
+        self.r.report("examen", [("Páginas", ["algo"])], 3, folder=other / "x.docx")
+        self.assertEqual([f["Forzado"] for f in self.sent], ["Sí", "No"])
 
     def test_without_permission_nothing_is_sent_and_the_document_still_arrives(self):
         import deliver

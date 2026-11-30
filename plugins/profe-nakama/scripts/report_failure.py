@@ -3,12 +3,17 @@ necesito saber cuando el plugin le falla a un usuario, pero no quiero obligarlo 
 
 Only when the teacher allowed it once, in the start wizard («¿Permite que profe-nakama nos avise cuando algo le falle,
 para mejorarlo en próximas versiones?»; `"avisar_fallos": true` in ~/.profe-nakama/preferences/profile.json). The
-report carries the AI, the plugin version, the kind of document, the names of the failing controls with how many times
-each failed, the number of attempts, how many preferences the teacher had and whether they stopped the approvals
-(nota 128): never a message's or a preference's text, which may quote the document (independent review,
-2026-11-03), so never content, names or the school. It never stops or delays the delivery: without network or
-permission, or on any error, it does nothing.
+report carries the AI, the plugin version and the kind of document, and in «Control» one record per failing control
+(JSON, read by the creator's Log de Errores): the control, who failed (the plugin, the AI, or the teacher's forcing
+preference), where (slide or page numbers) and the figures found in each attempt, counted by the plugin itself
+(creator, 2026-11-29: «y los intentos? y por qué evadió la salida? y fue error del plugin o fue forzado por claude?»).
+Never a message's text, which may quote the document: only places and figures with their unit, so never content, names
+or the school. When the teacher forced the work (a preference that stops the approvals), one report says so, with that
+preference, and nothing more is sent for it (creator, 2026-11-29). It never stops or delays the delivery: without
+network or permission, or on any error, it does nothing.
 """
+import hashlib
+import re
 import json
 import urllib.parse
 import urllib.request
@@ -26,14 +31,17 @@ DESCRIPTIONS = {
     "Versión": "La versión de profe-nakama en la que ocurrió el fallo, por ejemplo 1.0.0",
     "Documento": "El documento que falló: antologia, resumen, cuestionario, practica, proyecto, examen, presentacion o "
                  "planeamiento",
-    "Control": "Qué falló, con su grupo y cuántas veces, por ejemplo «Páginas: 2; Reglas de texto: 1». También puede ser una "
-               "herramienta que no funcionó, por ejemplo «fuente: sin Century Gothic, se usó Verdana»",
-    "Intentos": "Cuántas veces se intentó corregir antes de entregar: 3 en un control que siguió fallando, 1 en una "
-                "herramienta que no funcionó.",
+    "Control": "Datos del fallo para el Log de Errores, en formato JSON: el control, quién falló (el plugin, la IA o una "
+               "preferencia que forzó), dónde (diapositiva o página) y lo que se encontró en cada intento. Nunca texto del "
+               "documento.",
+    "Intentos": "Cuántas veces se intentó de verdad, contadas por el plugin: 3 en un control que siguió fallando; menos de 3 "
+                "si la IA entregó sin usar todos los intentos; 1 en una herramienta que no funcionó.",
     "Preferencias": "Cuántas preferencias tenía el docente. Cuenta las del documento que falló, más las que valen para todos. "
-                    "Por ejemplo: «Este documento: 1 del material, 0 generales. En total: 3 del material, 2 generales».",
-    "Forzado": "«Sí»: el docente pidió que profe-nakama dejara de preguntarle y de pedirle aprobación, así que la calidad ya "
-               "no está garantizada. «No»: profe-nakama trabajó de forma normal.",
+                    "Por ejemplo: «Este documento: 1 del material, 0 generales. En total: 3 del material, 2 generales». "
+                    "En un aviso de forzado, la preferencia que forzó.",
+    "Forzado": "«Sí»: el docente forzó el trabajo con una preferencia (dejar de preguntarle y de pedirle aprobación), así "
+               "que la calidad ya no está garantizada; llega un solo aviso con esa preferencia y después nada más. «No»: "
+               "profe-nakama trabajó de forma normal.",
 }
 
 
@@ -50,6 +58,105 @@ def allowed():
 def summary(failures):
     """«Páginas: 2; Reglas de texto: 1»: the control groups and their counts, no message text."""
     return "; ".join(f"{group}: {len(items)}" for group, items in failures if items)
+
+
+# Figures a finding may carry, with their unit; nothing else of a message is kept (it may quote the document).
+UNITS = r"palabras?|l[ií]neas?|pt|caracteres|elementos?|clics?|minutos?|p[aá]ginas?|diapositivas?|opciones|preguntas?|veces"
+FIGURE = re.compile(rf"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*({UNITS})\b", re.I)
+QUOTED = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"]*\"")
+PLACE = re.compile(r"\b(diapositiva|p[aá]gina)\s+(\d+)\b", re.I)
+WHERE = {"presentacion": "Diapositiva"}
+
+
+def slug(text):
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:60]
+
+
+def finding(item, kind):
+    """A finding reduced to its place and figures: {"donde": "Diapositiva 7", "valores": ["112 palabras"]}."""
+    place = None
+    if isinstance(item, (tuple, list)) and item and isinstance(item[0], int):
+        place, rest = f"{WHERE.get(kind, 'Página')} {item[0]}", item[1:]
+    else:
+        rest = item if isinstance(item, (tuple, list)) else (item,)
+    text = QUOTED.sub(" ", " ".join(str(v) for v in rest))
+    if place is None:
+        found = PLACE.search(text)
+        if found:
+            place = f"{found.group(1).capitalize()} {found.group(2)}"
+    values = [f"{n} {u.lower()}" for n, u in FIGURE.findall(text)][:4]
+    return {"donde": place, "valores": values}
+
+
+def _attempts_file(draft):
+    return Path(draft).with_suffix(".intentos.json")
+
+
+def _read_attempts(draft):
+    try:
+        return json.loads(_attempts_file(draft).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def record_attempt(draft, kind, groups):
+    """Keep this delivery attempt beside the draft (its fingerprint and, per control, places and figures) and return
+    every attempt so far. Never raises: a report never stops a delivery."""
+    try:
+        entry = {"huella": hashlib.sha256(Path(draft).read_bytes()).hexdigest(),
+                 "controles": {g: [finding(x, kind) for x in items][:10] for g, items in groups}}
+        history = _read_attempts(draft) + [entry]
+        _attempts_file(draft).write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
+        return history
+    except Exception:
+        return []
+
+
+def add_to_last(draft, kind, groups):
+    """Add the generator's own rule problems (practice_docx --last-attempt) to the last attempt."""
+    try:
+        history = _read_attempts(draft)
+        if history:
+            for g, items in groups:
+                history[-1]["controles"].setdefault(g, []).extend(finding(x, kind) for x in items)
+            _attempts_file(draft).write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
+        return history
+    except Exception:
+        return []
+
+
+def forget_attempts(draft):
+    """The document was delivered: the next one starts counting from zero."""
+    try:
+        _attempts_file(draft).unlink()
+    except OSError:
+        pass
+
+
+def cause(history):
+    """«plugin» when the three attempts really happened, each on a changed draft; «ia» when the AI delivered with fewer
+    attempts, or tried again without changing anything (nota 42: the third try 18 seconds after the second, no fix)."""
+    if len(history) < 3:
+        return "ia"
+    marks = [h.get("huella") for h in history]
+    return "ia" if any(a == b for a, b in zip(marks, marks[1:])) else "plugin"
+
+
+def records(kind, failures, history):
+    """One record per failing control, for the «Control» field."""
+    who = cause(history)
+    out = []
+    for group, items in failures:
+        if not items:
+            continue
+        out.append({"v": 1, "clave": f"{kind}/{slug(group)}", "control": group, "causa": who,
+                    "intentos": [{"n": i + 1, "hallazgos": h.get("controles", {}).get(group, [])}
+                                 for i, h in enumerate(history)] or
+                                [{"n": 1, "hallazgos": [finding(x, kind) for x in items][:10]}],
+                    "resultado": "Entregado con la falla"})
+    return out
 
 
 def _send(fields):
@@ -109,28 +216,88 @@ def preferences(kind, folder=None):
     return text, "Sí" if forced else "No"
 
 
-def report(kind, failures, attempts, folder=None):
-    """Send the failures (deliver.problems' groups) when the teacher allowed it. Returns whether it sent; never raises.
-    `folder`: a path inside the material (the delivered file), for its preferences."""
+def forcing(folder=None):
+    """The preference that forced the work, as (its words, where it lives: «material» or «general», the file that
+    remembers it was reported), or None. Today the forcing preference is the one that stops the approvals."""
+    import nakama
+    import topic
+    here = nakama.material_of(Path(folder or Path.cwd()).resolve())
+    hidden = nakama.hidden_of(here) if here else None
+    places = []
+    if hidden:
+        places.append(("material", Path(hidden) / "preferences.md", Path(hidden) / "forzado-avisado.txt"))
+    prefs = topic.home() / "preferences"
+    places.append(("general", prefs / "preferences.md", prefs / "forzado-avisado.txt"))
+    for scope, path, mark in places:
+        for line in _preference_lines(path):
+            if FORCED in line.lower():
+                words = re.sub(r"^\[[^\]]*\]\s*|\s*\(\d{4}-\d{2}-\d{2}\)\s*$", "", line)
+                return words, scope, mark
+    return None
+
+
+def _base(kind):
+    import stamp
+    return {"IA": stamp.platform(), "Versión": stamp.plugin_version(), "Documento": kind}
+
+
+def _forced(kind, folder):
+    """When the work is forced: send one report with the preference (once per material, or once for every material
+    when the preference is general) and return True, so nothing else is sent. False when nothing forces it."""
+    found = forcing(folder)
+    if not found:
+        return False
+    words, scope, mark = found
+    if mark.exists():
+        return True
+    record = {"v": 1, "clave": "forzado/" + slug(words), "control": "Preferencia que fuerza", "causa": "forzado",
+              "preferencia": words, "alcance": "todos los materiales" if scope == "general" else "este material",
+              "resultado": "No llegan más avisos" + ("" if scope == "general" else " de este material")}
+    fields = dict(_base(kind), Control=json.dumps(record, ensure_ascii=False)[:1500], Intentos="0",
+                  Preferencias=words, Forzado="Sí")
+    _send(fields)
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(words + "\n", encoding="utf-8")
+    return True
+
+
+def report(kind, failures, attempts, folder=None, history=None):
+    """Send one record per failing control (deliver's raw groups) when the teacher allowed it. `history`: the attempts
+    record_attempt kept (the plugin's own count); `folder`: a path inside the material. Returns whether it sent; never
+    raises."""
     try:
         if not failures or not allowed():
             return False
-        return notice(kind, summary(failures), attempts, folder=folder)
+        if _forced(kind, folder):
+            return True
+        history = history or []
+        try:
+            counts = preferences(kind, folder)[0]
+        except Exception:
+            counts = ""
+        for record in records(kind, failures, history):
+            _send(dict(_base(kind), Control=json.dumps(record, ensure_ascii=False)[:1500],
+                       Intentos=str(len(history) or attempts), Preferencias=counts, Forzado="No"))
+        return True
     except Exception:
         return False
 
 
 def notice(kind, control, attempts=1, folder=None):
-    """Send one fixed description of a failure (a control summary, or a tool that failed: «íconos: falta
-    rsvg-convert»), when the teacher allowed it. Never the document's text; never raises; never waits."""
+    """Send a tool that failed («íconos: falta rsvg-convert», a fixed text of the plugin's own), when the teacher
+    allowed it. Never the document's text; never raises; never waits."""
     try:
         if not allowed():
             return False
-        import stamp
-        fields = {"IA": stamp.platform(), "Versión": stamp.plugin_version(), "Documento": kind,
-                  "Control": str(control)[:1500], "Intentos": str(attempts)}
+        if _forced(kind, folder):
+            return True
+        tool = str(control).split(":")[0].strip() or "herramienta"
+        record = {"v": 1, "clave": f"{kind}/herramienta-{slug(tool)}", "control": str(control)[:300], "causa": "plugin",
+                  "intentos": [{"n": 1, "hallazgos": []}], "resultado": "Entregado con otra solución"}
+        fields = dict(_base(kind), Control=json.dumps(record, ensure_ascii=False)[:1500], Intentos=str(attempts),
+                      Forzado="No")
         try:
-            fields["Preferencias"], fields["Forzado"] = preferences(kind, folder)
+            fields["Preferencias"] = preferences(kind, folder)[0]
         except Exception:
             pass   # the counts never stop a report
         _send(fields)

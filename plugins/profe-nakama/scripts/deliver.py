@@ -54,6 +54,18 @@ def problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=Non
     """Every failing check as (group, [findings]); an empty list means the document may be delivered.
     scope: the unit hashes whose findings count (None: the whole document); own: the slides the deck-wide checks
     count (None: every slide)."""
+    return _joined(raw_problems(draft, kind, fonts, terms, images, scope, own))
+
+
+def _joined(groups):
+    """A finding as one line: a tuple's parts joined by « | »."""
+    return [(g, [str(x) if not isinstance(x, tuple) else " | ".join(str(v) for v in x if v != "") for x in found])
+            for g, found in groups]
+
+
+def raw_problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None):
+    """problems() with each finding as the check gave it (a tuple keeps its slide or page number apart), for the
+    failure report: report_failure keeps only places and figures, never the document's words."""
     import content_checks
     groups = [("Reglas de texto", content_checks.check(draft, scope)), ("Idioma", _language(draft, scope))]
     if kind in PAGED:
@@ -67,8 +79,7 @@ def problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=Non
             # way-out: nofonts
             sys.exit("Falta --fonts: la presentación se controla con sus fuentes reales.")
         groups += pptx_checks.deck_report(draft, fonts, terms, images, scope=scope, own=own)
-    return [(g, [str(x) if not isinstance(x, tuple) else " | ".join(str(v) for v in x if v != "") for x in found])
-            for g, found in groups if found]
+    return [(g, list(found)) for g, found in groups if found]
 
 
 def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace=False, last_attempt=False,
@@ -93,17 +104,22 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     readable = ownership.readable(draft)
     record, changed = (ownership.after_fix(destination, draft) if replace and readable else
                        (set(ownership.units(draft)) if readable else set(), None))
-    found = problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record)
+    raw = raw_problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record)
+    found = _joined(raw)
+    import report_failure
+    history = report_failure.record_attempt(draft, kind, raw)   # the plugin counts the attempts, not the AI
     if found and not last_attempt:
         return False, found
     rules = draft.with_suffix(".fallos.json")
     if last_attempt and rules.is_file():
         # The rule problems a generator could not fix (practice_docx --last-attempt), reported once, with the gate's.
         import json
-        found = found + [tuple(g) for g in json.loads(rules.read_text(encoding="utf-8"))]
+        extra = [tuple(g) for g in json.loads(rules.read_text(encoding="utf-8"))]
+        found, raw = found + extra, raw + extra
+        history = report_failure.add_to_last(draft, kind, extra) or history
     if found:
-        import report_failure
-        report_failure.report(kind, found, attempts, folder=destination)
+        report_failure.report(kind, raw, attempts, folder=destination, history=history)
+    report_failure.forget_attempts(draft)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         import backup

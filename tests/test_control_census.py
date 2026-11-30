@@ -107,11 +107,11 @@ def census():
 
 
 def gate_calls():
-    """The module functions deliver.problems and its helpers call («module.function»)."""
+    """The module functions deliver.problems (through raw_problems) and its helpers call («module.function»)."""
     tree = ast.parse((SCRIPTS / "deliver.py").read_text(encoding="utf-8"))
     calls = set()
     for fn in tree.body:
-        if isinstance(fn, ast.FunctionDef) and fn.name in ("problems", "_language"):
+        if isinstance(fn, ast.FunctionDef) and fn.name in ("problems", "raw_problems", "_language"):
             for node in ast.walk(fn):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
                         and isinstance(node.func.value, ast.Name) and (SCRIPTS / f"{node.func.value.id}.py").is_file():

@@ -299,7 +299,8 @@ Para que no tenga que reportar nada a mano, Profe Nakama puede avisarle solo al 
 
 - **Solo si usted lo permite.** Al empezar, Luffy le pregunta una sola vez por computadora: «¿Permite que profe-nakama nos avise cuando algo le falle, para mejorarlo en próximas versiones?». Si dice que no, nunca se envía nada.
 - **Cuándo se envía:** cuando un documento sigue sin pasar algún control después del tercer intento; cuando una herramienta falla (por ejemplo, no se pudieron bajar los íconos o una fuente); cuando un programa del plugin se cae al armar un documento; y cuando Luffy tuvo que hacerle una pregunta que no está entre sus textos fijos.
-- **Qué se envía:** la IA que usa (Claude, Codex o Gemini), la versión del plugin, el tipo de documento, una descripción fija de lo que falló (por ejemplo, «íconos: falta rsvg-convert»), cuántos intentos hubo, cuántas preferencias suyas había (solo el número) y si pidió seguir sin preguntar.
+- **Qué se envía:** la IA que usa (Claude, Codex o Gemini), la versión del plugin, el tipo de documento, el control que falló (por ejemplo, «Diapositiva con más de 80 palabras»), en qué diapositiva o página pasó y las cifras que encontró en cada intento (por ejemplo, «112 palabras»), cuántos intentos hubo de verdad y cuántas preferencias suyas había (solo el número).
+- **Si pidió seguir sin preguntar:** se envía un solo aviso que lo dice, y desde ahí no se envía nada más de ese material (o de ningún material, si lo pidió para todos).
 - **Qué nunca se envía:** el texto de sus documentos ni de sus preferencias, su nombre, el de sus estudiantes ni el de su colegio.
 - **A dónde va:** a un formulario de Google del creador del plugin. No necesita cuenta de GitHub ni de Google.
 - **Nunca lo frena:** se envía en segundo plano. Sin internet, o si algo sale mal al enviarlo, simplemente no se envía, y su trabajo sigue igual.

@@ -23,22 +23,22 @@ const FIELDS = [
   },
   {
     "title": "Control",
-    "help": "Qué falló, con su grupo y cuántas veces, por ejemplo «Páginas: 2; Reglas de texto: 1». También puede ser una herramienta que no funcionó, por ejemplo «fuente: sin Century Gothic, se usó Verdana»",
+    "help": "Datos del fallo para el Log de Errores, en formato JSON: el control, quién falló (el plugin, la IA o una preferencia que forzó), dónde (diapositiva o página) y lo que se encontró en cada intento. Nunca texto del documento.",
     "long": true
   },
   {
     "title": "Intentos",
-    "help": "Cuántas veces se intentó corregir antes de entregar: 3 en un control que siguió fallando, 1 en una herramienta que no funcionó.",
+    "help": "Cuántas veces se intentó de verdad, contadas por el plugin: 3 en un control que siguió fallando; menos de 3 si la IA entregó sin usar todos los intentos; 1 en una herramienta que no funcionó.",
     "long": false
   },
   {
     "title": "Preferencias",
-    "help": "Cuántas preferencias tenía el docente. Cuenta las del documento que falló, más las que valen para todos. Por ejemplo: «Este documento: 1 del material, 0 generales. En total: 3 del material, 2 generales».",
+    "help": "Cuántas preferencias tenía el docente. Cuenta las del documento que falló, más las que valen para todos. Por ejemplo: «Este documento: 1 del material, 0 generales. En total: 3 del material, 2 generales». En un aviso de forzado, la preferencia que forzó.",
     "long": true
   },
   {
     "title": "Forzado",
-    "help": "«Sí»: el docente pidió que profe-nakama dejara de preguntarle y de pedirle aprobación, así que la calidad ya no está garantizada. «No»: profe-nakama trabajó de forma normal.",
+    "help": "«Sí»: el docente forzó el trabajo con una preferencia (dejar de preguntarle y de pedirle aprobación), así que la calidad ya no está garantizada; llega un solo aviso con esa preferencia y después nada más. «No»: profe-nakama trabajó de forma normal.",
     "long": false
   }
 ];
