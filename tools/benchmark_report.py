@@ -583,18 +583,37 @@ mark { background: none; color: var(--red); font-weight: 700; }
 
 /* ---- header and tabs */
 .bar { display: flex; align-items: center; gap: 12px; padding-top: 22px; padding-bottom: 22px; flex-wrap: wrap; }
-.bar .mark { width: 40px; height: 40px; }
+.bar .mark { width: 84px; height: 84px; flex: none; }
 .wm { font-size: 20px; }
+/* header lockup: the apple holds «profe-nakama» and the current view's title (creator, 2026-11-29, option C) */
+.lockup { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lockup .wm { line-height: 1.1; color: var(--ink-2); }
+.ptrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ptitle { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1; }
+.ptrow .info { width: 34px; height: 34px; } .ptrow .info svg { width: 26px; height: 26px; }
+.head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 700px) { .bar .mark { width: 60px; height: 60px; } .lockup .wm { font-size: 16px; } }
 .tabs { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs a { text-decoration: none; padding: 8px 14px; font-weight: 700; font-size: 15px; border: 2.5px solid transparent;
   transition: border-color 160ms var(--ease-out); }
 .tabs a:hover { border-color: var(--ink); }
 .tabs a[aria-current="page"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+/* the tabs fold into a menu button when they no longer fit beside the lockup */
+.menu-btn { display: none; margin-left: auto; min-height: 44px; padding: 0 14px; border: 2.5px solid var(--ink); background: var(--panel); color: var(--ink);
+  font: 700 15px "Zen Kaku Gothic New", system-ui, sans-serif; align-items: center; gap: 8px; cursor: pointer; }
+.menu-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }
+@media (max-width: 1000px) {
+  .menu-btn { display: inline-flex; }
+  .bar .tabs { display: none; width: 100%; margin-left: 0; flex-direction: column; gap: 0; border: 2.5px solid var(--ink); background: var(--panel); }
+  .bar .tabs.open { display: flex; animation: rise 200ms var(--ease-out); }
+  .bar .tabs a { padding: 12px 16px; border: 0; border-top: 1.5px solid var(--tone); }
+  .bar .tabs a:first-child { border-top: 0; }
+}
 
 .view { padding-bottom: 40px; }
 .view:not([hidden]) { animation: rise 260ms var(--ease-out); }
 @keyframes rise { from { transform: translateY(8px); } }
-.head { padding: 26px 0 8px; }
+.head { padding: 4px 0 8px; }
 .titlerow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap: balance; }
 .timeline { list-style: none; margin: 40px 0 0; padding: 0 0 0 40px; position: relative; max-width: 78ch; }
@@ -658,7 +677,7 @@ h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); line-height: 1; margin: 0; text-wrap
 .delta.good, .delta.bad { color: var(--ink); }
 
 .sec { margin-top: 48px; }
-.sec h2, .block > h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
+.sec h2, main .block > h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
 .intro { font-size: 18px; line-height: 1.6; color: var(--ink-2); margin: 8px 0 0; max-width: 92ch; text-wrap: pretty; }
 .detail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, 1fr); grid-auto-flow: column;
   gap: 14px; margin-top: 20px; }
@@ -857,15 +876,16 @@ footer .mark { width: 32px; height: 32px; } footer .wm { font-size: 17px; } foot
 </style>
 </head>
 <body>
-<header class="wrap bar">__LOGO__<span class="wm disp">profe-nakama</span>
-  <nav class="tabs" aria-label="Vistas">
+<header class="wrap bar">__LOGO__<div class="lockup"><span class="wm disp">profe-nakama</span><div class="ptrow"><span class="ptitle disp" id="ptitle" aria-hidden="true"></span><span id="home-info"></span></div></div>
+  <button type="button" class="menu-btn" aria-expanded="false" aria-controls="tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menú</button>
+  <nav class="tabs" id="tabs" aria-label="Vistas">
     <a href="#version" data-view="home" id="tab-home">Versión actual</a><a href="#comparar" data-view="compare">Benchmarks</a><a href="#versiones" data-view="history">Versiones</a><a href="#skills" data-view="crewview">Skills</a>
   </nav>
 </header>
 
 <main class="wrap">
   <section class="view" id="home" aria-labelledby="h-home">
-    <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1><span id="home-info"></span></div>
+    <div class="head"><div class="titlerow"><h1 class="disp" id="h-home">Benchmarks</h1></div>
       <div class="lead" id="lead"></div><div class="scale" data-scale hidden></div></div>
     <div class="tiles" id="tiles"></div>
     <div id="checks" style="margin-top:16px" hidden></div>
@@ -1086,7 +1106,22 @@ function show() {
   document.querySelectorAll(".tabs a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   hideTip();
   if (v === "compare") compare();
+  title();
+  menu(false);
 }
+const menuBtn = document.querySelector(".menu-btn");
+function menu(open) {
+  menuBtn.setAttribute("aria-expanded", open);
+  document.getElementById("tabs").classList.toggle("open", open);
+}
+menuBtn.addEventListener("click", () => menu(menuBtn.getAttribute("aria-expanded") !== "true"));
+// the header shows the current view's title; the view keeps its own h1 for screen readers
+function title() {
+  const v = VIEWS[location.hash] || "home";
+  document.getElementById("ptitle").textContent = document.querySelector(`#${v} h1`).textContent;
+  document.getElementById("home-info").hidden = v !== "home";
+}
+for (const h of document.querySelectorAll(".head h1")) new MutationObserver(title).observe(h, {childList: true, characterData: true, subtree: true});
 window.addEventListener("hashchange", show);
 
 // ---- tooltips: one floating label, kept inside the viewport (flipped above when there is no room below)
@@ -1256,7 +1291,7 @@ const CARDS = [
 function home() {
   if (!cur) {
     // Nothing measured yet: the same layout, each tile, card and row empty, saying what it will show
-    document.getElementById("h-home").textContent = "Todavía no hay mediciones";
+    document.getElementById("h-home").textContent = "Sin mediciones";
     document.getElementById("lead").textContent = "Aparecen aquí después de medir la primera versión del plugin con gentle-ai. " +
       "Mientras tanto, cada tarjeta muestra la pregunta que va a responder.";
     document.getElementById("checks").hidden = true;

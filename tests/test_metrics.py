@@ -939,7 +939,7 @@ class NoAlfaAndNoMeasurements(unittest.TestCase):
                                            "--readme", str(readme)]), 0)
         page = html.read_text(encoding="utf-8")
         self.assertEqual(json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])["versions"], [])
-        self.assertIn("Todavía no hay mediciones", page)
+        self.assertIn("Sin mediciones", page)
         self.assertIn("_Todavía no hay mediciones._", readme.read_text(encoding="utf-8"))
 
     def test_there_is_no_alfa_option_nor_alfa_version(self):
@@ -1753,7 +1753,7 @@ class Results(unittest.TestCase):
         data = json.loads(page.split("const D = ", 1)[1].split(";\nconst css", 1)[0])
         self.assertEqual(data["versions"], [])                                   # no figure at all
         self.assertEqual(len(data["measures"]), 6)                               # the questions the empty tiles ask
-        for text in ("Todavía no hay mediciones", "Sin medir todavía", "Se llena con la primera medición.",
+        for text in ("Sin mediciones", "Sin medir todavía", "Se llena con la primera medición.",
                      "Todavía no hay versiones medidas. Cada gráfico se llena", "Primera versión",
                      "Todavía no hay versiones descritas", "Modelo y esfuerzo"):
             self.assertIn(text, page)
