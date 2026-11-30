@@ -4,7 +4,11 @@ Lo que hay en esta carpeta es solo del creador. Vive en la rama `going-merry` y 
 
 | Archivo | Qué es |
 | --- | --- |
-| `log-de-errores.html` | La página del Log de Errores. Se publica como página privada de claude.ai: solo la abre el creador. |
+| `log-de-errores.html` | La página del Log de Errores, ya armada. Se publica como página privada de claude.ai (solo la abre el creador) y su copia va como `index.html` al repo privado `profe-nakama-log`. No se edita a mano. |
+| `page.html`, `page.js` | El diseño aprobado y lo que hace la página: lee la planilla en vivo, guarda las decisiones, crea issues y marca lo sospechoso. |
+| `build_page.py` | Arma `log-de-errores.html` con el logo, los íconos, las versiones del plugin y las explicaciones de los controles: `python3 tools/error-log/build_page.py`. |
+| `controles.json` | El título y la explicación de cada control, sacados de su código. |
+| `ai-icons.json` | Los logos de Claude, Codex y Gemini (Simple Icons). |
 | `create_form.gs` | El programa que vuelve a crear el formulario de avisos si se borra. |
 | `form_script.py` | Arma `create_form.gs` con las preguntas que manda el plugin (`report_failure.py`). No se edita a mano el `.gs`. |
 
