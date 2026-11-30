@@ -19,7 +19,8 @@ import skill_icons  # noqa: E402
 
 SHEET = {"id": "1DBP1sKcS8t_4GVFyoajOk6i3w5Kh1YHCRpPbw5s3R4k", "range": "'Respuestas de formulario 1'!A:H"}
 REPO = {"owner": "DonSivi", "name": "profe-nakama-log"}       # private: the copy of the data
-ISSUES = {"owner": "DonSivi", "name": "profe-nakama"}         # the plugin's repo: issues for log errors only
+ISSUES = {"owner": "DonSivi", "name": "profe-nakama-log"}     # private too: issues for log errors only, never public
+CODE = {"owner": "DonSivi", "name": "profe-nakama"}           # the plugin's repo: the commits that fix them
 DOCS = {"presentacion": ["Nami", "Presentación"], "antologia": ["Robin", "Antología"], "resumen": ["Clover", "Resumen"],
         "cuestionario": ["Usopp", "Cuestionario"], "practica": ["Brook", "Práctica"], "proyecto": ["Sanji", "Proyecto"],
         "examen": ["Zoro", "Examen"], "planeamiento": ["Franky", "Planeamiento"]}
@@ -48,7 +49,7 @@ def page():
     controls.pop("_nota", None)
     ai = json.loads((HERE / "ai-icons.json").read_text(encoding="utf-8"))
     icons = {doc[0]: skill_icons.ICONS[doc[0].lower()][2] for doc in DOCS.values()}
-    config = {"sheet": SHEET, "repo": REPO, "issues": ISSUES, "docs": DOCS, "versions": versions(), "controls": controls,
+    config = {"sheet": SHEET, "repo": REPO, "issues": ISSUES, "code": CODE, "docs": DOCS, "versions": versions(), "controls": controls,
               "formScript": (HERE / "create_form.gs").read_text(encoding="utf-8")}
     js = (HERE / "page.js").read_text(encoding="utf-8")
     js = (js.replace("__CONFIG__", json.dumps(config, ensure_ascii=False).replace("<", "\\u003c"))

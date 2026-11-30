@@ -10,7 +10,7 @@ const HAND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V6a2 2 0
 const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 const XI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-const REPO = `https://github.com/${CFG.issues.owner}/${CFG.issues.name}/commit/`, ISSUES = `https://github.com/${CFG.issues.owner}/${CFG.issues.name}/issues/`;
+const REPO = `https://github.com/${CFG.code.owner}/${CFG.code.name}/commit/`, ISSUES = `https://github.com/${CFG.issues.owner}/${CFG.issues.name}/issues/`;
 const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const longDate = d => { const [a, b, c] = d.split('/'); return (+a) + ' de ' + MONTHS[b - 1] + ' de ' + c; };
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -21,7 +21,9 @@ const PAGE = 20;
 const TABS = [['nuevo','Nuevos'],['corregir','Issues'],['corregido','Corregidos'],['noaplica','No aplica'],['forzado','Forzadas'],['sospechoso','Sospechosos']];
 const STATE = {nuevo: ['', 'Nuevo'], corregir: ['t-fix', 'Issue'], corregido: ['t-done', 'Corregido'], noaplica: ['t-out', 'No aplica'], forzado: ['t-forced', 'Forzada'], sospechoso: ['t-out', 'Sospechoso']};
 const S = {view: 'errores', tab: 'nuevo', shown: PAGE, q: '', v: '', doc: '', open: {}};
-let ROWS = [], DATA = [], DEC = {}, SHEET = {state: 'loading', at: null}, DB = null, MCP = null, SYNC = '';
+// The chosen tile survives a reload (F5); kept only in this browser, as a convenience.
+try { const t = localStorage.getItem('log-tab'); if (t && TABS.some(([id]) => id === t)) S.tab = t; } catch (e) { /* no storage: start on Nuevos */ }
+let ROWS = [], DATA = [], DEC = {}, SHEET = {state: 'loading', at: null}, DB = null, MCP = null, SYNC = '', SYNC_BAD = false;
 
 /* ---------- versions and validation ---------- */
 const VERS = CFG.versions;
@@ -173,7 +175,7 @@ function card(p, i) {
  <div class="top"><div class="who">${skillSq(p)}<span><strong>${esc(p.skill)}</strong><small>${esc(p.doc)}</small></span></div>
  ${p.isAgain && p.status === 'nuevo' ? '<span class="tag t-again">Volvió a pasar</span>' : ''}<span class="tag ${STATE[p.status][0]}">${STATE[p.status][1]}</span></div>
  <h2>${esc(p.title)}</h2>${p.what && p.cause !== 'sospechoso' ? `<p class="what">${esc(p.what)}</p>` : ''}${causeBox(p)}
- ${p.status === 'corregir' ? `<div class="box issue">${p.issue ? `<a href="${ISSUES}${esc(p.issue)}">Issue #${esc(p.issue)}</a>` : '<b>Issue pendiente de crear en GitHub</b>'}, abierto el ${longDate(p.reqDate)}: ${esc(p.reqNote || 'sin descripción.')}</div>` : ''}
+ ${p.status === 'corregir' ? `<div class="box issue"><span>${p.issue ? `<a href="${ISSUES}${esc(p.issue)}">Issue #${esc(p.issue)}</a>` : '<b>Issue pendiente de crear en GitHub</b>'}: ${esc(p.reqNote || 'sin descripción.')}</span><span class="when">${esc(p.reqDate)}</span></div>` : ''}
  ${p.status === 'noaplica' && p.reqNote ? `<p class="where">Por qué no aplica: ${esc(p.reqNote)}</p>` : ''}
  ${p.status === 'corregido' && p.fix ? okBox(p.issue, p.fix) : ''}
  <div class="foot"><button type="button" class="btn" data-toggle="${esc(p.id)}" aria-expanded="${open}">${label(p, open)}</button>${bottom(p)}</div>
@@ -230,8 +232,10 @@ function charts() {
 function status() {
   const t = SHEET.at ? new Date(SHEET.at) : null, when = t ? `${dmy(t)} ${pad(t.getHours())}:${pad(t.getMinutes())}` : '';
   const msg = {loading: 'Leyendo la planilla…', live: `Datos de la planilla al ${when}.`, copy: 'No se pudo leer la planilla: se muestra la copia guardada.' + (SHEET.why ? ' ' + SHEET.why : ''), none: 'Esta página lee los datos solo abierta en claude.ai.'}[SHEET.state];
-  $('status').textContent = msg + (SYNC ? ' ' + SYNC : '');
-  $('status').classList.toggle('warn', SHEET.state === 'copy' || SHEET.state === 'none');
+  // «GitHub» in the copy message links to the private repo, with its mark, whether the copy worked or not.
+  const gh = `<a class="gh" href="https://github.com/${CFG.repo.owner}/${CFG.repo.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GH_ICON}"/></svg>GitHub</a>`;
+  $('status').innerHTML = esc(msg) + (SYNC ? ' ' + esc(SYNC).replace('GitHub', gh) : '');
+  $('status').classList.toggle('warn', SHEET.state === 'copy' || SHEET.state === 'none' || SYNC_BAD);
 }
 function render() { status(); if (S.view === 'graficos') charts(); else if (S.view === 'errores') { tiles(); list(); } }
 function view() {
@@ -261,6 +265,12 @@ function ask(kind, id, opener) {
  <label class="lbl" for="cnote">${req ? 'Qué hay que corregir (opcional)' : 'Por qué no aplica (opcional)'}</label><textarea id="cnote"></textarea>
  <p class="where" id="cerr" hidden></p>
  <div class="dacts"><button type="button" class="btn" data-close="1">Cancelar</button><button type="submit" class="btn ${req ? 'solid' : 'red'}">${req ? 'Crear Issue' : 'Descartar'}</button></div></form>`, opener);
+}
+function bubble(n, show) {
+  document.querySelectorAll('.fresh').forEach(e => e.remove());
+  const b = document.createElement('div'); b.className = 'fresh'; b.setAttribute('role', 'status');
+  b.innerHTML = `<span>${n === 1 ? '1 aviso nuevo' : n + ' avisos nuevos'}</span><button type="button">Ver</button>`; document.body.appendChild(b);
+  b.querySelector('button').onclick = () => { b.remove(); show(); };
 }
 function toast(msg, undo) {
   document.querySelectorAll('.toast').forEach(e => e.remove());
@@ -299,14 +309,26 @@ async function readCopy() {
 }
 
 /* ---------- GitHub: issues and the mirror in the private repo (only when the connector offers the tools) ---------- */
+let GH_ASKED = null;
+const GH_ICON = 'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12';
+function ghAllow() {
+  // describeTool answers only after the viewer allowed the connector for this page, and describing never asks: ask once.
+  if (!GH_ASKED) GH_ASKED = (async () => {
+    const perms = window.claude && window.claude.use ? await window.claude.use('permissions').catch(() => null) : null;
+    if (!perms) return true;
+    const r = await perms.request(['mcp:GitHub']).catch(() => ({}));
+    return r['mcp:GitHub'] !== 'denied';
+  })();
+  return GH_ASKED;
+}
 async function ghTools() {
-  if (!MCP) return {};
+  if (!MCP || !(await ghAllow())) return {};
   try { const l = await MCP.listTools('GitHub'); const s = l.servers[0]; return s ? Object.fromEntries(s.tools.map(t => [t.name, t])) : {}; } catch (e) { return {}; }
 }
 async function ghInput(tool, base) {
   // Only members the tool's schema names; never guessed.
-  const d = await MCP.describeTool('GitHub', tool), props = (d.inputSchema && d.inputSchema.properties) || {};
-  return Object.fromEntries(Object.entries(base).filter(([k]) => k in props));
+  const d = await MCP.describeTool('GitHub', tool).catch(() => null), props = d && d.inputSchema && d.inputSchema.properties;
+  return props ? Object.fromEntries(Object.entries(base).filter(([k]) => k in props)) : base;
 }
 async function createIssue(p, note) {
   const tools = await ghTools(), name = ['create_issue', 'issue_write'].find(t => tools[t]);
@@ -319,19 +341,42 @@ async function createIssue(p, note) {
   const res = await MCP.callTool('GitHub', name, input), pl = res.payload || {};
   return pl.number || (pl.issue && pl.issue.number) || (String(pl.html_url || pl.url || '').match(/issues\/(\d+)/) || [])[1] || null;
 }
+async function pending() {
+  // An issue saved while the GitHub connector was missing is created as soon as the page can reach it.
+  for (const p of DATA.filter(p => p.status === 'corregir' && !p.issue)) {
+    const prev = DEC[p.key];
+    try {
+      const n = await createIssue(p, p.reqNote);
+      if (!n) return;
+      const data = Object.assign({}, prev, {issue: n, pendiente: false});
+      DEC[p.key] = data; await saveDecision(p.key, data); build(); render(); toast(`Issue #${n} creado`);
+    } catch (e) { return; }
+  }
+}
+function fileOf(res) {
+  // The GitHub connector answers get_file_contents either as JSON ({sha, content in base64}) or as a text line
+  // «… (SHA: <sha>)» plus the file as an embedded resource; read both.
+  const pl = res.payload, blocks = res.content || [];
+  const texts = blocks.map(b => b.text || (b.resource && b.resource.text) || '').concat(typeof pl === 'string' ? [pl] : []);
+  const sha = (pl && pl.sha) || (texts.join(' ').match(/SHA:\s*([0-9a-f]{40})/i) || [])[1];
+  let text = (blocks.find(b => b.resource && typeof b.resource.text === 'string') || {}).resource;
+  text = text ? text.text : null;
+  if (text === null && pl && typeof pl.content === 'string') { try { text = decodeURIComponent(escape(atob(pl.content.replace(/\s/g, '')))); } catch (e) { text = null; } }
+  return {sha, text};
+}
 async function mirror() {
   // Copy the rows and the decisions to the private repo, so the data never depends on Google or on this page.
   const tools = await ghTools();
-  if (!tools.create_or_update_file || !tools.get_file_contents) { SYNC = 'Copia en GitHub: el conector de GitHub no está disponible.'; status(); return; }
+  if (!tools.create_or_update_file || !tools.get_file_contents) { SYNC = 'Copia en GitHub: el conector de GitHub no está disponible.'; SYNC_BAD = true; status(); return; }
   try {
     for (const [path, data] of [['data/registros.json', ROWS.map(r => [r.ts, r.ia, r.version, r.kind, r.control, r.intentos, r.prefs, r.forzado])], ['data/decisiones.json', DEC]]) {
       const text = JSON.stringify(data, null, 1);
       let sha;
-      try { const got = await MCP.callTool('GitHub', 'get_file_contents', await ghInput('get_file_contents', {owner: CFG.repo.owner, repo: CFG.repo.name, path})); sha = (got.payload || {}).sha; const old = (got.payload || {}).content; if (old && (old === text || (() => { try { return decodeURIComponent(escape(atob(old.replace(/\s/g, '')))) === text; } catch (e) { return false; } })())) continue; } catch (e) { /* first copy */ }
+      try { const got = await MCP.callTool('GitHub', 'get_file_contents', await ghInput('get_file_contents', {owner: CFG.repo.owner, repo: CFG.repo.name, path})); const f = fileOf(got); sha = f.sha; if (f.text === text) continue; } catch (e) { /* first copy */ }
       await MCP.callTool('GitHub', 'create_or_update_file', await ghInput('create_or_update_file', {owner: CFG.repo.owner, repo: CFG.repo.name, path, content: text, message: 'data: copia del Log de Errores', branch: 'main', sha}));
     }
-    SYNC = 'Copia en GitHub al día.';
-  } catch (e) { SYNC = 'Copia en GitHub: no se pudo actualizar (' + (e.code || 'error') + ').'; }
+    SYNC = 'Copia en GitHub al día.'; SYNC_BAD = false;
+  } catch (e) { SYNC = 'Copia en GitHub: no se pudo actualizar (' + (e.code || 'error') + (e.message ? ': ' + String(e.message).slice(0, 160) : '') + ').'; SYNC_BAD = true; }
   status();
 }
 
@@ -339,7 +384,7 @@ async function mirror() {
 document.addEventListener('click', e => {
   const b = e.target.closest('button,.ov'); if (!b) return;
   if (b.dataset.close && (b.classList.contains('ov') ? e.target === b : true)) { hide(); return; }
-  if (b.dataset.tab) { S.tab = b.dataset.tab; S.shown = PAGE; render(); return; }
+  if (b.dataset.tab) { S.tab = b.dataset.tab; S.shown = PAGE; try { localStorage.setItem('log-tab', S.tab); } catch (e) { /* not kept */ } render(); return; }
   if (b.id === 'more') { S.shown += PAGE; list(); return; }
   if (b.id === 'copy-script') { navigator.clipboard.writeText(CFG.formScript).then(() => toast('Script copiado. Pegalo en script.google.com.'), () => toast('No se pudo copiar: seleccioná el texto de abajo.')); return; }
   if (b.dataset.toggle) { toggle(b); return; }
@@ -362,7 +407,7 @@ document.addEventListener('submit', async e => {
     catch (err) { data.issue = null; data.pendiente = true; }
   }
   back = null; hide();
-  setDecision(p.key, data, prev, req ? (data.issue ? `Issue #${data.issue} creado` : 'Guardado. El issue se crea en GitHub cuando Claude lo atienda.') : 'Descartado');
+  setDecision(p.key, data, prev, req ? (data.issue ? `Issue #${data.issue} creado` : 'Guardado. El issue se crea en GitHub apenas la página pueda llegar a GitHub.') : 'Descartado');
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('layer').innerHTML) hide(); });
 let timer = null;
@@ -389,13 +434,22 @@ view();
     if (copy.length) apply([[]].concat(copy), 'copy', null); else { SHEET = {state: 'none'}; render(); }
     return;
   }
-  let first = true;
+  let first = true, stale = false, mirrored = false;
   MCP.watchTool('Google Sheets', 'get_values', {spreadsheetId: CFG.sheet.id, range: CFG.sheet.range}, async ev => {
     if (ev.type === 'data') {
-      const values = (ev.result.payload || {}).values || [];
-      apply(values, 'live', ev.result.cache ? ev.result.cache.storedAt : Date.now());
-      try { await keepCopy(ROWS); } catch (e) { /* the copy is kept on the next read */ }
-      if (first) { first = false; mirror(); }
+      // A cached answer may be older than the sheet (rows deleted since): show it, but never copy it, and let the
+      // first fresh read replace it without waiting behind the bubble.
+      const values = (ev.result.payload || {}).values || [], cached = !!ev.result.cache, at = cached ? ev.result.cache.storedAt : Date.now();
+      if (first || stale) { apply(values, 'live', at); stale = cached; }
+      else {
+        // Never redraw under the creator: new reports wait behind a bubble until they choose to see them.
+        const seen = new Set(ROWS.map(r => r.id)), fresh = readRows(values).filter(r => !seen.has(r.id));
+        SHEET.at = at; status();
+        if (fresh.length) bubble(fresh.length, () => apply(values, 'live', at));
+      }
+      if (cached) { first = false; return; }
+      try { await keepCopy(readRows(values)); } catch (e) { /* the copy is kept on the next read */ }
+      if (!mirrored) { mirrored = true; first = false; await pending(); mirror(); }
     } else {
       const copy = await readCopy().catch(() => []);
       const why = {needs_reauth: 'Volvé a conectar Google Sheets en claude.ai, Configuración, Conectores.', server_not_connected: 'Agregá el conector de Google Sheets en claude.ai, Configuración, Conectores.', tool_error: 'La planilla no existe o cambió: mirá la pestaña Ayuda.', not_in_manifest: 'Le negaste a esta página el acceso a Google Sheets.'}[ev.error.code] || '';

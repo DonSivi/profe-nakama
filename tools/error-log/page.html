@@ -43,8 +43,10 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible,
 .sel select:hover{background:var(--tone2)}
 .sel svg{position:absolute;right:12px;top:50%;width:18px;height:18px;margin-top:-9px;stroke:var(--ink);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
-.status{margin:-14px 0 0;font-size:15px;color:var(--ink2)}
+.status{margin:0 0 18px;flex-basis:100%;text-align:center;font-size:15px;color:var(--ink2)}
 .status.warn{color:var(--bad);font-weight:700}
+.status .gh{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.status .gh svg{width:1em;height:1em;vertical-align:-.13em;margin-right:.3em;fill:currentColor}
 .help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .help ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px}
 .help a{color:var(--ink);font-weight:700;text-underline-offset:4px}
@@ -76,7 +78,8 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible,
 .cause{background:var(--tone2)}
 .forced{background:var(--bad-bg);border:2.5px solid var(--bad)}
 .forced b,.forced .csq{color:var(--bad)}
-.issue{background:var(--warn-bg);border:2.5px solid var(--warn);display:block}
+.issue{background:var(--warn-bg);border:2.5px solid var(--warn);justify-content:space-between;flex-wrap:wrap;gap:4px 16px}
+.issue .when{font-size:14px;color:var(--warn);white-space:nowrap;font-variant-numeric:tabular-nums}
 .issue a{color:var(--warn);font-weight:700;text-underline-offset:4px}
 .csq{width:32px;height:32px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;margin-top:-2px}
 .csq svg{width:20px;height:20px}
@@ -152,6 +155,9 @@ textarea{width:100%;min-height:96px;font-size:16px;line-height:1.5;font-family:i
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--bg);padding:12px 12px 12px 18px;display:flex;align-items:center;gap:16px;font-weight:700;animation:pop 260ms var(--ease) both;max-width:calc(100% - 32px)}
 .toast button{background:none;border:2px solid var(--bg);color:var(--bg);min-height:38px;padding:0 12px;font-weight:700}
 .toast button:hover{background:var(--bg);color:var(--ink)}
+.fresh{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:29;background:var(--warn-bg);color:var(--ink);border:2.5px solid var(--warn);padding:10px 10px 10px 18px;display:flex;align-items:center;gap:16px;font-weight:700;animation:pop 260ms var(--ease) both;max-width:calc(100% - 32px)}
+.fresh button{background:none;border:2px solid var(--ink);color:var(--ink);min-height:38px;padding:0 14px;font-weight:700}
+.fresh button:hover{background:var(--ink);color:var(--warn-bg)}
 .charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .chart{background:var(--panel);border:2.5px solid var(--ink);padding:22px 24px;display:flex;flex-direction:column;gap:14px;animation:rise 380ms var(--ease) both}
 .chart.wide{grid-column:1/-1}
@@ -185,7 +191,7 @@ textarea{width:100%;min-height:96px;font-size:16px;line-height:1.5;font-family:i
 .lol .ln i{position:absolute;left:0;top:0;height:100%;background:var(--ink)}
 .lol .ln b{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;background:var(--red);border:2px solid var(--panel)}
 .lol>b{text-align:right}
-.fbrand{max-width:1240px;margin:72px auto 0;padding:0 28px 48px;display:flex;align-items:center;justify-content:center;gap:12px}
+.fbrand{max-width:1240px;margin:72px auto 0;padding:0 28px 48px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 12px}
 .fbrand svg{width:32px;height:32px}
 .fbrand span{font-size:17px}
 .again{display:flex;flex-direction:column;gap:14px}
@@ -220,7 +226,6 @@ textarea{width:100%;min-height:96px;font-size:16px;line-height:1.5;font-family:i
     </div>
   </header>
   <p class="lead">Los controles que siguieron fallando después de tres intentos, agrupados por error.</p>
-  <p class="status" id="status" role="status"></p>
   <div class="filters">
     <label class="sel"><span hidden>Versión</span><select id="fv"><option value="">Todas las versiones</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></label>
     <label class="sel"><span hidden>Documento</span><select id="fd"><option value="">Todos los documentos</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></label>
@@ -250,10 +255,10 @@ textarea{width:100%;min-height:96px;font-size:16px;line-height:1.5;font-family:i
     <article class="chart"><h2>Dónde están los datos</h2><ol>
       <li>Los avisos llegan al formulario de Google y a su planilla.</li>
       <li>Esta página guarda una copia de cada aviso y tus decisiones en su almacén privado, y los copia al repositorio privado <b>profe-nakama-log</b> de GitHub cuando el conector de GitHub lo permite.</li>
-      <li>Los issues viven en el repositorio del plugin, en GitHub.</li></ol></article>
+      <li>Los issues viven en el mismo repositorio privado <b>profe-nakama-log</b>, para que nadie de afuera vea los fallos; el commit que corrige cada uno está en el repositorio del plugin.</li></ol></article>
   </section>
 </div>
-<footer class="fbrand">__LOGO_FOOT__<span class="disp">profe-nakama</span></footer>
+<footer class="fbrand"><p class="status" id="status" role="status"></p>__LOGO_FOOT__<span class="disp">profe-nakama</span></footer>
 <div id="layer"></div>
 
 <script>__PAGE_JS__</script>
