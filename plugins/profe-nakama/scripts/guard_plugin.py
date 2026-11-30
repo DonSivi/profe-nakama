@@ -1601,10 +1601,31 @@ def decision(data):
         return _deny(CRASH_REASON) if job else None
 
 
+RESUME_REASON = ("Nunca se retoma un integrante de la tripulación: arrastra todo su trabajo anterior en cada paso. "
+                 "Lanzá un subagente nuevo con un traspaso corto (lo hecho y lo que falta, anotado en el registro del "
+                 "trabajo) y, si corresponde, la respuesta de la persona docente.")
+
+
+def resumed_crew(data, tool_input):
+    """Whether a SendMessage resumes a crew member (creator, notas 28 and 51). «to» is the agent id; Claude Code keeps
+    each subagent's record as <session>/subagents/agent-<id>.meta.json, whose «agentType» names it."""
+    to = re.sub(r"^agent-", "", str(tool_input.get("to") or "").strip())
+    path = Path(_main_transcript(data) or "")
+    if not to or not re.fullmatch(r"[\w-]+", to) or not path.name:
+        return False
+    try:
+        meta = json.loads((path.with_suffix("") / "subagents" / f"agent-{to}.meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return str(meta.get("agentType") or "").startswith(CREW)
+
+
 def _decision(data):
     """The refusal for one tool call (hook input), or None. Read-only tools are never looked at."""
     tool = str(data.get("tool_name") or "")
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if tool == "SendMessage" and resumed_crew(data, tool_input):
+        return _deny(RESUME_REASON)
     if tool in READ_TOOLS or (tool.startswith("mcp__") and read_only_mcp(tool, tool_input)):
         return None
     if (REPO / ".claude-plugin" / "marketplace.json").exists() and inside(data.get("cwd") or "", REPO):

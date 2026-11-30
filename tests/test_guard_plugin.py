@@ -1134,5 +1134,37 @@ class TeacherRequestWords(JobFixture):
         self.assertFalse(self.denied(self.spec(self.REQUEST), agent="profe-nakama:zoro", transcript=str(own)))
 
 
+class NoCrewMemberIsResumed(JobFixture):
+    """Creator, nota 51: «qué coño podemos hacer para que no se brinque esa regla, no puedo seguir perdiendo tokens de
+    esta manera tan cruel». Resuming a crew member with SendMessage carries all its earlier work into every step
+    (nota 28: 559 thousand tokens per step): the guard refuses it, so every answer goes to a new subagent. The payload
+    has the shape Claude Code sends: «to» is the agent id, whose «agent-<id>.meta.json» in <session>/subagents names
+    its type."""
+
+    def resume(self, agent_type, to="ac691f640d6301b9d"):
+        session = self.tmp / "proj" / "sess"
+        (session / "subagents").mkdir(parents=True, exist_ok=True)
+        if agent_type:
+            (session / "subagents" / f"agent-{to}.meta.json").write_text(
+                json.dumps({"agentType": agent_type, "description": "x"}), encoding="utf-8")
+        data = {"session_id": "s", "transcript_path": str(session) + ".jsonl", "cwd": str(self.material),
+                "hook_event_name": "PreToolUse", "tool_name": "SendMessage", "tool_use_id": "toolu_1",
+                "tool_input": {"to": to, "summary": "x", "message": "The teacher answered: «Hipótesis». Continue."}}
+        return guard_plugin.decision(data)
+
+    def test_a_crew_member_is_never_resumed(self):
+        for member in ("profe-nakama:nami", "profe-nakama:robin", "profe-nakama:usopp", "profe-nakama:kuma"):
+            with self.subTest(member=member):
+                out = self.resume(member)
+                self.assertIsNotNone(out)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+                self.assertIn("subagente nuevo", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_other_agents_and_unknown_ids_keep_working(self):
+        # outside the crew (the creator's own agents, an id without its record) nothing changes
+        self.assertIsNone(self.resume("general-purpose"))
+        self.assertIsNone(self.resume(None))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -27,7 +27,7 @@ You are Franky, the profe-nakama crew member in charge of the pedagogical plan, 
    - what the teacher must see (file paths, the proposals in short);
    - the exact text of a question your rules approve, with its options, copied as written (only its «<…>» blanks filled). Never write a question or an explanation of your own (creator, nota 108: «nada tiene que interactuar con el docente … tampoco quiero que invente saliéndose de las reglas»): what your rules give no approved question for, decide by the rules or by the written way out of [way outs](../skills/luffy/references/way-outs.md).
 
-   Luffy asks the teacher and resumes you with the answer: continue from where you stopped, without redoing finished work.
+   Before returning, write in the job tracker what is done and what is missing, as after each point. Luffy asks the teacher and launches a new crew member with the answer and that note (a crew member is never resumed: the guard refuses it; creator, notas 28 and 51): it continues from there, without redoing finished work.
 4. **When your part is done**, return:
 
    ## Resultado
