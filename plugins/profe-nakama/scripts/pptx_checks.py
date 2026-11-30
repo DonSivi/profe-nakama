@@ -12,8 +12,9 @@ Convenciones de nombres del generador de presentaciones: una forma cuyo nombre e
 deliberada (se omite en solapes y centrado); «Título…» marca los títulos (tamaño mínimo 30 pt); «Fondo de etiqueta»
 y «~Pantalla…» marcan las píldoras sobre una pantalla.
 
-Uso: pn pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-of-scope "DNS,IP,…"] [--images <index.json>]
+Uso: pn pptx_checks.py <presentación.pptx> --fonts <carpeta de fuentes> [--out-of-scope "DNS,IP,…"] [--images <index.json>] [--slides 7,8]
   --out-of-scope  términos que esta unidad NO enseña (de la matriz de cobertura); se buscan en las diapositivas.
+  --slides        solo las diapositivas recién cambiadas y sus vecinas, antes de entregar (la entrega revisa todas).
   --images        el index.json de la carpeta de imágenes: como máximo 2 fotos seguidas de la misma categoría.
 Sale con 1 cuando encuentra problemas.
 
@@ -1812,15 +1813,37 @@ def deck_report(deck, fonts, terms=(), images=None, scope=None, own=None):
     return report
 
 
+def slides_scope(deck, numbers):
+    """The slide hashes (ownership.py) of the slides just changed and of their neighbours, for deck_report's scope:
+    a fix is checked before delivery without the rest of the deck (creator, nota 68). The neighbours count because the
+    rotation of resources compares each slide with the ones beside it; the deck-wide groups still judge every slide."""
+    import ownership
+    from pptx import Presentation
+    hashes = [ownership.slide_hash(s) for s in Presentation(deck).slides]
+    wrong = [n for n in numbers if not 1 <= n <= len(hashes)]
+    if wrong:
+        # invariant: a wrong slide number from the crew, refused before any check runs; it refuses no document
+        raise ValueError(f"La presentación tiene {len(hashes)} diapositivas: no existe la {', '.join(map(str, wrong))}.")
+    return {hashes[k - 1] for n in numbers for k in (n - 1, n, n + 1) if 1 <= k <= len(hashes)}
+
+
 def main(argv):
     if not argv or "--fonts" not in argv:
         print(__doc__.split("\n\n")[3]); return 2
     deck = argv[0]
+    scope = None
+    if "--slides" in argv:   # only the slides just changed and their neighbours (nota 68); deliver.py checks all
+        try:
+            numbers = [int(n) for n in argv[argv.index("--slides") + 1].split(",") if n.strip()]
+            scope = slides_scope(deck, numbers)
+        except (ValueError, IndexError) as exc:
+            print(exc if str(exc).startswith("La presentación") else "--slides lleva números de diapositiva: 7 o 7,8.")
+            return 2
     terms = []
     if "--out-of-scope" in argv:
         terms = [t.strip() for t in argv[argv.index("--out-of-scope") + 1].split(",") if t.strip()]
     images = argv[argv.index("--images") + 1] if "--images" in argv else None
-    report = deck_report(deck, argv[argv.index("--fonts") + 1], terms, images)
+    report = deck_report(deck, argv[argv.index("--fonts") + 1], terms, images, scope=scope)
     total = 0
     for title, problems in report:    # only the failures, never counters at zero (creator, 2026-11-02)
         if not problems:

@@ -171,6 +171,28 @@ def write_pending(deck, path, pending=None):
 
 
 # ------------------------------------------------------------------ build
+def slide_builders(folder):
+    """{slide key: builder} from a folder with one file per slide (creator, nota 68): «<key>.py» defines
+    build(sl, c) for that slide, so a fix opens only that file. Files starting with «_» are helpers, never slides; the
+    design's shared components live beside the folder (e.g. presentacion/componentes.py) and are imported by name."""
+    import importlib.util
+    folder = Path(folder)
+    if str(folder.parent) not in sys.path:
+        sys.path.insert(0, str(folder.parent))
+    builders = {}
+    for path in sorted(folder.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        spec = importlib.util.spec_from_file_location("slide_" + re.sub(r"\W", "_", path.stem), path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if not callable(getattr(module, "build", None)):
+            # invariant: a slide file written wrong by nami stops its own build with the file's name; it refuses no document
+            raise ValueError(f"{path.name} no define build(sl, c): cada archivo de diapositiva define su build.")
+        builders[path.stem] = module.build
+    return builders
+
+
 def build(slides, builders, output, families=(), fonts_dir=None, title_font=None, body_font=None,
               index_path=None, credits=None, approximate=None, reasons=None, pending=None, partial=False, replace=False):
     output = Path(output).expanduser()
