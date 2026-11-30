@@ -110,5 +110,17 @@ class NoOwnChecks(SlideFiles):
         self.assertEqual(presentation_pptx.own_checks(presentation_pptx.slide_builders(self.folder)), [])
 
 
+class OwnChecksInSharedCode(SlideFiles):
+    """Review of group 1: a check hidden in the design (diseno.py) or in a helper beside the slides is found too."""
+
+    def test_the_design_and_the_helpers_are_read_too(self):
+        self.write("ra1-t1-s1.py", "def build(sl, c):\n    pass\n")
+        self.write("_medidas.py", "def ancho(x):\n    assert x < 900\n    return x\n")
+        (self.tmp / "presentacion" / "diseno.py").write_text("def tarjeta():\n    raise ValueError('tope')\n",
+                                                             encoding="utf-8")
+        found = presentation_pptx.own_checks(presentation_pptx.slide_builders(self.folder))
+        self.assertEqual(sorted((f, w) for f, _, w in found), [("_medidas.py", "assert"), ("diseno.py", "raise")])
+
+
 if __name__ == "__main__":
     unittest.main()

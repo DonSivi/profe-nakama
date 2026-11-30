@@ -1256,5 +1256,61 @@ class OnlyWhatTheTeacherSawAndAsked(JobFixture):
         self.assertIsNone(self.call("AskUserQuestion", {"questions": [{"question": "¿Comenzamos con la Antología?"}]}, empty))
 
 
+class ChangeFlowsAfterReview(OnlyWhatTheTeacherSawAndAsked):
+    """The independent review of group 1 (2026-11-30): the change guard refused flows the rules run (the documents a
+    change also touches, removing slides, a review's corrections, the change typed in the question's text field) and
+    the approval guard missed common layouts of the shown content and was reset by system notices."""
+
+    ASKED = ("answer", ("Presentación está lista. ¿Lo aprueba?", "Pedir cambios"))
+
+    def test_the_fixed_questions_inside_a_change_keep_it_open(self):
+        typed = ("typed", "Sacá la 4 y la 5")
+        for follow in (("¿Qué desea hacer?", "Cambiar también la Antología y el resumen"),
+                       ("¿Qué desea hacer?", "Solo cambiar la presentación"),
+                       ("¿Desea eliminarlas igual?", "Sí, eliminarlas"),
+                       ("La presentación quedó corregida. ¿Lo aprueba?", "Aprobar")):
+            with self.subTest(follow=follow):
+                self.assertIsNone(self.change(self.transcript(self.ASKED, typed, ("answer", follow))))
+        # several documents follow one request, each approved in turn
+        self.assertIsNone(self.change(self.transcript(self.ASKED, typed, ("answer", ("¿Lo aprueba?", "Aprobar")),
+                                                      ("answer", ("¿Lo aprueba?", "Aprobar")))))
+
+    def test_a_review_or_the_text_field_starts_a_change(self):
+        self.assertIsNone(self.change(self.transcript(("answer", ("¿Qué desea hacer?", "Corregir todo")))))
+        self.assertIsNone(self.change(self.transcript(("answer", ("¿Qué desea hacer?", "Elegir qué corregir")),
+                                                      ("typed", "1, 3"))))
+        self.assertIsNone(self.change(self.transcript(("answer", ("Presentación está lista. ¿Lo aprueba?",
+                                                                  "Cambiá el título de la 3")))))
+
+    def test_a_closed_change_or_a_doubt_launches_nothing(self):
+        typed = ("typed", "Sacá la 4")
+        for closing in (("¿Qué desea hacer?", "No hacer nada"), ("¿Desea eliminarlas igual?", "No eliminarlas"),
+                        ("¿Comenzamos con la Antología del RA 2?", "Sí, comenzar")):
+            with self.subTest(closing=closing):
+                self.assertIsNotNone(self.change(self.transcript(self.ASKED, typed, ("answer", closing))))
+        stale = self.transcript(self.ASKED, typed, ("answer", ("¿Lo aprueba?", "Aprobar")),
+                                ("answer", ("¿Comenzamos con la Antología del RA 2?", "Sí, comenzar")),
+                                ("answer", ("¿Lo aprueba?", "Aprobar")))
+        self.assertIsNotNone(self.change(stale))     # an old «Pedir cambios» never opens a later change
+
+    def test_every_layout_of_the_shown_content_counts(self):
+        for numbered in ("### 1. ¿Qué es?", "Diapositiva 1 — ¿Qué es?", "- **1.** ¿Qué es?", "| 1 | ¿Qué es? |",
+                         "Diapositiva 1: ¿Qué es?", "**1. ¿Qué es?**"):
+            content = "**El hilo**\n\nEl tema parte de Modelos de negocios.\n\n" + numbered
+            with self.subTest(numbered=numbered):
+                self.assertIsNone(self.approve("Modelos de negocios", self.transcript(("typed", "Sí"), ("said", content))))
+
+    def test_a_system_notice_is_not_the_teacher(self):
+        notice = ("typed", "<task-notification>agent finished</task-notification>")
+        self.assertIsNone(self.approve("Modelos de negocios",
+                                       self.transcript(("typed", "Sí"), ("said", self.CONTENT), notice)))
+
+    def test_outside_a_job_the_approval_guard_is_quiet(self):
+        out = guard_plugin.decision({"session_id": "s", "transcript_path": self.transcript(("typed", "hola")),
+                                     "cwd": str(self.elsewhere), "tool_name": "AskUserQuestion",
+                                     "tool_input": {"questions": [{"question": "¿Aprueba el contenido de «X»?"}]}})
+        self.assertIsNone(out)
+
+
 if __name__ == "__main__":
     unittest.main()

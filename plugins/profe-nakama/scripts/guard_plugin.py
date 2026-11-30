@@ -1642,7 +1642,16 @@ APPROVAL_QUESTION = "¿Aprueba el contenido de"
 SHOWN_REASON = ("Antes de preguntar «¿Aprueba el contenido de «<tema>»?», mostrale a la persona docente, en un mensaje "
                 "visible, el contenido de ese tema: «El hilo» y sus diapositivas numeradas (nami, "
                 "content-and-approval.md). Una aprobación vale solo si la persona docente vio lo que aprueba.")
-CHANGE_LABELS = ("pedir cambios", "pedir más cambios")
+# A numbered slide in the shown content, in any layout luffy writes it: «1.», «**1.**», «### 1.», «- **1.**»,
+# «Diapositiva 1: …», «Diapositiva 1 — …» or a table row «| 1 | … |».
+SLIDE_NUMBER = re.compile(r"(?mi)^\s*(?:#+\s*)?(?:[-*]\s+)?(?:\*\*)?(?:diapositiva\s+)?\d+(?:\*\*)?\s*[.):—–-]|"
+                          r"^\s*\|\s*\d+\s*\|")
+# Answers that start a change (creator, nota 36), close one, or come inside one (notas 17 and the chopper review).
+CHANGE_START = ("pedir cambios", "pedir más cambios")
+REVIEW_START = ("corregir todo", "sí, hacerlos", "elegir qué corregir", "elegir cuáles")
+CHANGE_CLOSE = ("no hacer nada", "no eliminarlas", "dejarlo para después", "dejarlo como está", "más tarde",
+                "sí, comenzar")
+CHANGE_INSIDE = ("aprobar", "sí, eliminarlas", "solo cambiar", "cambiar también")
 CHANGE_REASON = ("Un pedido de cambios se lanza solo después de que la persona docente eligió «Pedir cambios» (o «Pedir "
                  "más cambios») y escribió qué desea cambiar. Si tiene dudas, respondéselas y esperá su decisión: nunca "
                  "lances trabajo que no pidió.")
@@ -1666,8 +1675,10 @@ def _shown_since_teacher(transcript):
                     shown += [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
                 elif e.get("type") == "user":
                     result = e.get("toolUseResult")
-                    typed = isinstance(content, str) or (isinstance(content, list) and any(
-                        isinstance(b, dict) and b.get("type") == "text" for b in content))
+                    text = content if isinstance(content, str) else " ".join(
+                        b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text") \
+                        if isinstance(content, list) else ""
+                    typed = bool(INJECTED.sub(" ", text).strip())   # a notice or reminder is not the teacher
                     if (isinstance(result, dict) and isinstance(result.get("answers"), dict)) or typed:
                         shown = []
     except (OSError, TypeError):
@@ -1680,33 +1691,45 @@ def approval_refusal(data, tool_input):
     is asked only after its content («El hilo» and the numbered slides) was shown in a visible message."""
     questions = [q for q in tool_input.get("questions") or [] if isinstance(q, dict)
                  and str(q.get("question") or "").strip().startswith(APPROVAL_QUESTION)]
-    if not questions or data.get("agent_id"):
+    if not questions or data.get("agent_id") or not in_job(data, ""):
         return None
-    shown = _norm(_shown_since_teacher(_main_transcript(data)))
+    raw = _shown_since_teacher(_main_transcript(data))
+    shown = _norm(raw)
     for q in questions:
         theme = re.search(r"«(.+)»", str(q.get("question")))
         theme = _norm(theme.group(1).strip("«»")) if theme else ""
-        if _norm("El hilo") not in shown or not re.search(r"(?m)^\s*(?:\*\*)?\d+[.)]", _shown_since_teacher(
-                _main_transcript(data))) or (theme and theme not in shown):
+        if _norm("El hilo") not in shown or not SLIDE_NUMBER.search(raw) or (theme and theme not in shown):
             return _deny(SHOWN_REASON)
     return None
 
 
 def change_refusal(data, tool_input):
     """Creator, nota 36: «DETENÉ A NAMI NUNCA TE PEDI HACER NADA». A change for a document («Cambios: <documento>»,
-    luffy rule 2) is launched only after the teacher chose «Pedir cambios» or «Pedir más cambios» and typed the
-    change; after that choice, the approval of the current document may launch the requested change of another."""
+    luffy rule 3) is launched only inside a change the teacher started: «Pedir cambios» (or «Pedir más cambios») with
+    the change typed after it or in the question's own text field, or a correction chosen in a review. Inside it,
+    the answers of the change's fixed questions (approve, the documents it also touches, removing slides) keep it
+    open, so several documents can follow; «No hacer nada», «Dejarlo…», «Más tarde» or a new stage close it, and
+    a doubt answered in free text to any other question never launches anything."""
     if data.get("agent_id") or not str(tool_input.get("subagent_type") or "").startswith(CREW) or \
             not _norm(tool_input.get("description") or "").startswith(_norm("Cambios:")):
         return None
     events = _conversation(_main_transcript(data))
     answers = [k for k, e in enumerate(events) if e[0] == "answer"]
-    asked = [k for k in answers if _norm(events[k][2]) in [_norm(x) for x in CHANGE_LABELS]]
-    if not asked:
+    if not answers:
         return _deny(CHANGE_REASON)
-    typed_after = any(e[0] == "typed" for e in events[asked[-1] + 1:])
-    last = _norm(events[answers[-1]][2])
-    if not typed_after or last not in [_norm(x) for x in CHANGE_LABELS + ("Aprobar",)]:
+    label = lambda k: _norm(events[k][2])
+    delivery = lambda k: "¿lo aprueba?" in _norm(events[k][1])
+    known = lambda k: any(label(k).startswith(x) for x in CHANGE_START + REVIEW_START + CHANGE_CLOSE + CHANGE_INSIDE)
+    typed_after = lambda k: any(e[0] == "typed" for e in events[k + 1:])
+
+    def starts(k):
+        if label(k) in CHANGE_START or label(k) in ("elegir qué corregir", "elegir cuáles"):
+            return typed_after(k)
+        return label(k) in REVIEW_START or (delivery(k) and not known(k))   # the change typed in the text field
+    closed = max((k for k in answers if label(k) in CHANGE_CLOSE), default=-1)
+    last = answers[-1]
+    inside = known(last) and label(last) not in CHANGE_CLOSE or (delivery(last) and not known(last))
+    if not inside or not any(starts(k) for k in answers if k > closed):
         return _deny(CHANGE_REASON)
     return None
 

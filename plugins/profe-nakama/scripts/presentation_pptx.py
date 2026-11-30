@@ -199,13 +199,22 @@ def own_checks(builders):
     exit that approves or refuses. The job's code designs freely; only the plugin decides what is wrong."""
     import ast
     import inspect
-    found, seen = [], set()
+    found, seen, files = [], set(), []
     for fn in builders.values():
         try:
             path = inspect.getsourcefile(fn)
         except TypeError:
             continue
-        if not path or path in seen or Path(path).resolve().parent == HERE:
+        if not path or Path(path).resolve().parent == HERE:
+            continue
+        here = Path(path).resolve().parent
+        # the slide's own file, the helpers beside it («_…py») and the design they share: diseno.py beside an old
+        # single diapositivas.py, or one folder up from diapositivas/
+        files += [Path(path)] + sorted(here.glob("_*.py")) + [d for d in (here / "diseno.py", here.parent / "diseno.py")
+                                                               if d.is_file()]
+    for path in files:
+        path = str(path.resolve())
+        if path in seen:
             continue
         seen.add(path)
         try:
