@@ -842,6 +842,13 @@ def crew_refusal(data):
 # ---------------------------------------------------------------- consent proven by the transcript (review blocker 1)
 SCOPE_QUESTION = "¿Para qué materiales desea guardarlo?"
 STOP_QUESTION = "Profe-nakama está pensado para que su criterio experto"
+# The whole «No me pregunte más» question with its warning (luffy rule 7; creator, L159: «Si por favor añade eso»):
+# only <IA> changes.
+STOP_WHOLE = re.compile(
+    r"profe-nakama está pensado para que su criterio experto se aplique al revisar y aprobar cada documento antes de "
+    r"empezar el siguiente: así se cuida la calidad del material y el uso de su plan de [^.?¿]+\. si prefiere que "
+    r"siga sin preguntarle, puedo guardarlo como preferencia suya, pero no podemos garantizar que todo funcione bien "
+    r"ni la calidad que asegura profe-nakama\. ¿desea que siga sin preguntarle\?")
 SCOPE_ANSWERS = ("Solo para el material de esta carpeta", "Para este y futuros materiales de profe-nakama")
 STOP_ANSWER = "Sí, seguir sin preguntar"
 # A request against a rule forces the plugin (creator, nota 83); a preference is removed only after the teacher
@@ -965,7 +972,7 @@ def consent_refusal(data, args):
         before = [k for k in answers if events[k][3] < last_call]
         earlier = events[before[-1]] if before else ("", "", "", 0)
         if not (_same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS)
-                and _norm(earlier[1]).startswith(_norm(STOP_QUESTION)) and _same(earlier[2], STOP_ANSWER)):
+                and STOP_WHOLE.fullmatch(_norm(earlier[1])) and _same(earlier[2], STOP_ANSWER)):
             return "La persona docente no respondió las dos preguntas fijas de «No me pregunte más»."
         return None
     if args[:1] == ["remove"]:
@@ -978,16 +985,20 @@ def consent_refusal(data, args):
     if args[:1] == ["force"]:
         fixed = _norm(question).startswith(_norm(FORCE_QUESTION)) and any(_same(label, a) for a in FORCE_ANSWERS)
         if fixed:
-            why = _force_binding(question, opts)
+            why = _force_binding(question, args[1:])
             if why:
                 return why
     else:
         fixed = _same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS)
     if not fixed:
         return "La última pregunta respondida no es la pregunta fija de preferencias."
-    words = _norm(opts.get("--words"))
+    # the teacher's words without ` $ \ on both sides: a key pressed by mistake never stops a save, and those signs never
+    # reach the command (creator, L160: «que el texto vaya sin ellos a las preferencias y listo»)
+    # (_norm already turned ` into ', so the comparison leaves out every ' too, on both sides)
+    unsigned = lambda text: " ".join(re.sub(r"[`'$\\]", "", text or "").split())
+    words = unsigned(_norm(opts.get("--words")))
     pattern = re.compile(r"(?<!\w)" + re.escape(words) + r"(?!\w)") if words else None
-    typed = [e[1] for e in events[:last] if e[0] == "typed"]
+    typed = [unsigned(e[1]) for e in events[:last] if e[0] == "typed"]
     if not pattern or not any(pattern.search(t) for t in typed):
         return ("--words no son palabras enteras que la persona docente escribió, tal cual, antes de responder la "
                 "pregunta de preferencias.")
@@ -1001,17 +1012,51 @@ def _unaccented(text):
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
-def _force_binding(question, opts):
-    """Why --document and --control are not what the forcing question showed the teacher, or None: the question names
-    the document («todos los documentos» for todos) and the control («(control «<id>»)»)."""
-    shown = re.search(r'\(control "([^"]+)"\)', _norm(question))
-    control = _unaccented(opts.get("--control") or "").replace(" ", "")
-    if not shown or not control or _unaccented(shown.group(1)).replace(" ", "") != control:
-        return "--control no es el control que la pregunta fija de forzar le mostró a la persona docente."
-    document = _unaccented(opts.get("--document") or "")
-    named = "todos los documentos" if document == "todos" else document
-    if not document or not re.search(r"(?<!\w)" + re.escape(named) + r"(?!\w)", _unaccented(question)):
-        return "--document no es el documento que la pregunta fija de forzar le mostró a la persona docente."
+FORCE_PIECE = r'en ([^.,;:()"]+?) profe-nakama deja de responder por esa parte \(control "([^"]+)"\)'
+FORCE_NAMES = {"todos": "todos los documentos", "word": "los documentos word"}
+
+
+def _force_parts(args):
+    """{(document, control)} a force call saves: each --part «<mark>=<control>», and the --document with --control."""
+    out, k = set(), 0
+    opts = _options(args)
+    while k < len(args):
+        if args[k] == "--part" and k + 1 < len(args):
+            document, _, name = str(args[k + 1]).partition("=")
+            out.add((document, name))
+            k += 2
+        else:
+            k += 1
+    if opts.get("--document") or opts.get("--control"):
+        out.add((opts.get("--document") or "", opts.get("--control") or ""))
+    norm = lambda d: FORCE_NAMES.get(_unaccented(d).strip(), _unaccented(d).strip())
+    return {(norm(d), _unaccented(c).replace(" ", "")) for d, c in out}
+
+
+def _force_binding(question, args):
+    """Why the parts of a force call are not, exactly, the ones the forcing question showed the teacher, or None. The
+    question shows each part in its fixed place, after «forzando el plugin, pero»: «en <documento> profe-nakama deja de
+    responder por esa parte (control «<id>»)», several joined by « y » (creator, L155: «Máximo 50 diapositivas y los
+    word deben ser en letra calibri»); «todos los documentos» is todos, «los documentos Word» is word. A document or
+    control named only in the rule explained before it never counts."""
+    q = _unaccented(question)
+    whole = re.fullmatch(r"lo que pide va contra una regla de profe-nakama: .+?\. puedo hacerlo forzando el plugin, "
+                         r"pero (.+) y no podemos garantizar que funcione bien\. ¿desea forzarlo\?", q)
+    # the whole fixed question, with its whole warning (creator, L156: «siempre se le advierte que eso forzará al
+    # plugin…?»), and its fixed parts once: a second «forzando el plugin, pero» never chooses what is saved
+    if not whole or q.count("forzando el plugin, pero ") != 1 or q.count("no podemos garantizar") != 1:
+        return ("La pregunta no es, entera, la pregunta fija de forzar, con su aviso: «Lo que pide va contra una regla "
+                "de profe-nakama: … Puedo hacerlo forzando el plugin, pero en <documento> profe-nakama deja de "
+                "responder por esa parte (control «<id>») y no podemos garantizar que funcione bien. ¿Desea forzarlo?»")
+    segment = whole.group(1).strip()
+    if not re.fullmatch(FORCE_PIECE + r"(?: y " + FORCE_PIECE + r")*", segment):
+        return ("La pregunta fija de forzar no muestra cada parte en su lugar: «en <documento> profe-nakama deja de "
+                "responder por esa parte (control «<id>»)».")
+    shown = {(d.strip(), c.replace(" ", "")) for d, c in re.findall(FORCE_PIECE, segment)}
+    called = _force_parts(args)
+    if not called or called != shown:
+        return ("--part (documento y control) no es, exactamente, lo que la pregunta fija de forzar le mostró a la "
+                "persona docente: cada parte mostrada, y ninguna más.")
     return None
 
 
@@ -1099,13 +1144,78 @@ def request_refusal(data, command):
     return None
 
 
+PREFERENCE_FLAGS = {"save": {"--answer", "--document", "--words", "--material"},
+                    "stop-asking": {"--confirmation", "--answer", "--material"},
+                    "force": {"--answer", "--part", "--document", "--control", "--words", "--material"},
+                    "remove": {"--line", "--confirmation", "--material"}}
+SHELL_REASON = ("Una orden de preferencias va sin nada que la terminal cambie antes de correrla: sin $, `, \\, llaves "
+                "{ }, comodines (* ? [) fuera de comillas. Escriba cada valor entre comillas tal cual; las palabras de "
+                "la persona docente van sin $, ` ni \\ (se guardan sin ellos).")
+
+
+def _shell_changes(command):
+    """Whether bash or zsh would change the words of this command before running it, so the guard would not see what
+    the program gets (verifier, L156: «{--part,todos=encima}», «$'--part'»): outside single quotes $ (variables,
+    $'…', $(…)), backquotes and backslashes; outside any quote, braces and wildcards; a quote left open. The
+    launcher's own two variables are the only ones allowed."""
+    # the launcher's two variables only before «preferences.py», whole (recheck, L157: «$CLAUDE_PLUGIN_DATAX»,
+    # «$CLAUDE_PLUGIN_DATA[0]», a value assigned in the same command), never assigned and never in a value
+    at = command.find("preferences.py")
+    if at < 0:
+        return True
+    launcher = re.sub(r"\$\{CLAUDE_PLUGIN_(?:ROOT|DATA)\}|\$CLAUDE_PLUGIN_(?:ROOT|DATA)(?![\w\[:{])", "PLUGIN",
+                      command[:at])
+    command = launcher + command[at:]
+    if "CLAUDE_PLUGIN_" in command:
+        return True
+    quote = None
+    for c in command:
+        if quote == "'":
+            quote = None if c == "'" else quote
+        elif c in "$`\\":
+            return True
+        elif quote == '"':
+            quote = None if c == '"' else quote
+        elif c in "'\"":
+            quote = c
+        elif c in "{}*?[()<>&|;\n":   # also anything that joins, groups or redirects commands
+            return True
+    return quote is not None
+
+
+def _stray_arguments(args):
+    """Why the words of a preferences.py call are not all «--flag value» pairs it knows, or None: the guard and the
+    program must read the same parts (verifier, L156: a stray «--zzz» made the program skip a part)."""
+    known, k, seen = PREFERENCE_FLAGS.get(args[0] if args else "", set()), 1, set()
+    while k < len(args):
+        flag = args[k]
+        if flag not in known or k + 1 >= len(args) or args[k + 1].startswith("--"):
+            return f"«{flag}» no es una opción de preferences.py {args[0]} seguida de su valor."
+        if flag != "--part" and flag in seen:
+            return f"«{flag}» va una sola vez."
+        seen.add(flag)
+        k += 2
+    return None
+
+
 def preferences_call_refusal(data, command):
     calls = [(n, a) for n, a in (_launcher(seg) for seg in _segments(_tokens(_plain(command))))
              if n == "preferences.py" and a[:1] in (["save"], ["stop-asking"], ["force"], ["remove"])]
     if len(calls) > 1:
         return _deny("Una sola preferencia por orden, con su propia respuesta. " + PREFERENCES_REASON)
+    # a command that names preferences.py with a verb that writes is a preference call even when the words above did
+    # not find it (recheck, L160: «dirname() ( … );» glued «);» to the call, which then went unseen)
+    named = "preferences.py" in command and re.search(r"(?<![\w-])(?:save|stop-asking|force|remove)(?![\w-])", command)
+    if named and not calls:
+        return _deny("Una orden de preferencias va sola, sin otra orden antes ni después. " + PREFERENCES_REASON)
+    if calls and _shell_changes(command):
+        return _deny(SHELL_REASON + " " + PREFERENCES_REASON)
+    # the call goes alone: nothing before or after it can change what runs (recheck, L159: a «dirname() (…)» function
+    # defined first made the launcher run another copy that added a part)
+    if calls and len(_segments(_tokens(_plain(command)))) != 1:
+        return _deny("Una orden de preferencias va sola, sin otra orden antes ni después. " + PREFERENCES_REASON)
     for _, args in calls:
-        why = consent_refusal(data, args)
+        why = _stray_arguments(args) or consent_refusal(data, args)
         if why:
             return _deny(why + " " + PREFERENCES_REASON)
     return None

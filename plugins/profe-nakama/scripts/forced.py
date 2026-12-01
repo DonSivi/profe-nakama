@@ -29,6 +29,29 @@ LINE = re.compile(r"^\[([^\]]+)\]\s+Forzado\s+\(([^)]+)\)\s+«(.+)»\s+\(\d{4}-\
 # The mark of each kind the gate receives (deliver.py KINDS), as the preference lines write it.
 MARKS = {"antologia": "antología", "resumen": "resumen", "cuestionario": "cuestionario", "practica": "práctica",
          "proyecto": "proyecto", "examen": "examen", "presentacion": "presentación", "planeamiento": "planeamiento"}
+WORD = "word"   # every Word document: all but the deck (creator, L155: «los word deben ser en letra calibri»)
+DECK = "presentacion"
+
+
+def canonical(kind):
+    """The kind as deliver.py names it («presentacion»), from any spelling of it or of its mark («Presentación»), or
+    None for an unknown kind."""
+    k = key(kind)
+    return next((name for name, mark in MARKS.items() if k in (key(name), key(mark))), None)
+
+
+def is_word(kind):
+    """Whether the kind is a Word document: a known kind that is not the deck (verifier, L156: never an unknown or
+    accented spelling of the deck)."""
+    name = canonical(kind)
+    return name is not None and name != DECK
+
+
+def applies(mark, kind):
+    """Whether a line with this mark is for this kind: its own mark, «todos», or «word» for every Word document."""
+    name = canonical(kind)
+    own = key(MARKS[name]) if name else key(kind)
+    return mark in (own, "todos") or (mark == WORD and is_word(kind))
 
 
 def key(text):
@@ -89,14 +112,14 @@ def parse(line):
 
 
 def entries(kind, folder=None):
-    """[(scope, control, words, line)] of every forced line that applies to this kind: its mark or «todos»."""
-    mark = key(MARKS.get(kind, kind))
+    """[(scope, control, words, line)] of every forced line that applies to this kind: its mark, «todos», or «word»
+    for every Word document."""
     out = []
     try:
         for scope, path in files(folder):
             for line in lines(path):
                 found = parse(line)
-                if found and found[0] in (mark, "todos"):
+                if found and applies(found[0], kind):
                     out.append((scope, found[1], found[2], line))
     except Exception:
         return []

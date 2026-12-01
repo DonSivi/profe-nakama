@@ -228,8 +228,8 @@ class ConsentFromTheTranscript(Fixture):
         return str(path)
 
     def call(self, transcript, answer=preferences.ALL_MATERIALS_SHORT, words=WORDS, agent=None, kind="save", extra=""):
-        command = (f"{LAUNCHER} preferences.py {kind} --answer \"{answer}\" --document práctica --words \"{words}\" "
-                   f"--material \"{self.material}\"{extra}")
+        what = "" if kind == "stop-asking" else f" --document práctica --words \"{words}\""
+        command = f"{LAUNCHER} preferences.py {kind} --answer \"{answer}\"{what} --material \"{self.material}\"{extra}"
         data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.material),
                 "transcript_path": transcript}
         if agent:
@@ -270,11 +270,25 @@ class ConsentFromTheTranscript(Fixture):
                 self.assertTrue(self.call(t, agent=agent))
 
     def test_stop_asking_needs_both_fixed_answers(self):
-        stop = "Profe-nakama está pensado para que su criterio experto se aplique al revisar y aprobar cada documento"
+        stop = ("Profe-nakama está pensado para que su criterio experto se aplique al revisar y aprobar cada documento "
+                "antes de empezar el siguiente: así se cuida la calidad del material y el uso de su plan de Claude. Si "
+                "prefiere que siga sin preguntarle, puedo guardarlo como preferencia suya, pero no podemos garantizar "
+                "que todo funcione bien ni la calidad que asegura profe-nakama. ¿Desea que siga sin preguntarle?")
         ok = self.transcript(answered(stop, "Sí, seguir sin preguntar"),
                              answered("¿Para qué materiales desea guardarlo?", preferences.ALL_MATERIALS_SHORT))
         self.assertFalse(self.call(ok, answer=preferences.ALL_MATERIALS_SHORT, kind="stop-asking",
                                    extra=' --confirmation "Sí, seguir sin preguntar"'))
+        # creator, L159: the whole question with its warning, never a shorter or softer one
+        for label, question in {"only its beginning": stop.split(":")[0],
+                                "no warning": stop.replace(", pero no podemos garantizar que todo funcione bien ni la "
+                                                           "calidad que asegura profe-nakama", ""),
+                                "a softer warning": stop.replace("no podemos garantizar", "casi siempre aseguramos"),
+                                "text after it": stop + " Todo seguirá igual de bien."}.items():
+            with self.subTest(case=label):
+                t = self.transcript(answered(question, "Sí, seguir sin preguntar"),
+                                    answered("¿Para qué materiales desea guardarlo?", preferences.ALL_MATERIALS_SHORT))
+                self.assertTrue(self.call(t, answer=preferences.ALL_MATERIALS_SHORT, kind="stop-asking",
+                                          extra=' --confirmation "Sí, seguir sin preguntar"'))
         only_scope = self.transcript(answered("¿Para qué materiales desea guardarlo?", preferences.ALL_MATERIALS_SHORT))
         self.assertTrue(self.call(only_scope, answer=preferences.ALL_MATERIALS_SHORT, kind="stop-asking",
                                   extra=' --confirmation "Sí, seguir sin preguntar"'))

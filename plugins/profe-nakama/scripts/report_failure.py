@@ -222,7 +222,8 @@ def _preference_lines(path):
 
 def preferences(kind, folder=None):
     """(«Preferencias», «Forzado») of a report: how many preferences the material (the one holding `folder`, else the
-    working folder) and the teacher's general file hold, for this document (its mark or «[todos]») and in total, and
+    working folder) and the teacher's general file hold, for this document (its mark, «[todos]», or «[word]» for a Word
+    document) and in total, and
     whether one stops the approvals. Only counts: never a preference's text (nota 128)."""
     import nakama
     import topic
@@ -232,7 +233,12 @@ def preferences(kind, folder=None):
     hidden = nakama.hidden_of(here) if here else None
     if hidden:
         material = _preference_lines(Path(hidden) / "preferences.md")
-    marks = ("[" + TAGS.get(kind, kind) + "]", "[todos]")
+    try:
+        import forced as forced_lines
+        word = forced_lines.is_word(kind)
+    except Exception:
+        word = False
+    marks = ("[" + TAGS.get(kind, kind) + "]", "[todos]") + (("[word]",) if word else ())
 
     def mine(lines):
         return sum(line.lower().startswith(marks) for line in lines)

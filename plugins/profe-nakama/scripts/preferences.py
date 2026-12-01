@@ -12,21 +12,27 @@ fuerzan el plugin!»): `force` saves it with the control it skips (forced.py). A
 removed only with `remove`, after the teacher confirmed that very line («debemos pensad tambien como puede un usuario
 quitar alguna preferencia de la que se arrepienta»).
 
+One request may force several parts at once (creator, L155: «Máximo 50 diapositivas y los word deben ser en letra
+calibri»): one fixed question shows every part, one answer saves one line per part (`--part`, repeated). The mark
+«word» is every Word document (all but the deck): «los word» never forces the presentation.
+
 Usage:
   pn preferences.py save --answer "<option the teacher chose>" --document <mark> --words "<the teacher's words>"
                          --material "<material folder>"
-  pn preferences.py force --answer "<option the teacher chose>" --document <mark> --control <id or encima>
+  pn preferences.py force --answer "<option the teacher chose>" --part "<mark>=<id or encima>" [--part …]
                          --words "<the teacher's words>" --material "<material folder>"
+  (one part may also be given as --document <mark> --control <id or encima>)
   pn preferences.py stop-asking --confirmation "Sí, seguir sin preguntar" --answer "<scope option the teacher chose>"
                          --material "<material folder>"
   pn preferences.py list --material "<material folder>"
   pn preferences.py remove --line "<the line, as list printed it>" --confirmation "Sí, quitarla"
                          --material "<material folder>"
-<mark>: antología, resumen, cuestionario, práctica, proyecto, examen, presentación, planeamiento or todos.
+<mark>: antología, resumen, cuestionario, práctica, proyecto, examen, presentación, planeamiento, word (every Word
+document, all but the deck) or todos.
 <id>: the control the delivery gate named («salida «<id>»»); «encima» for a change the programs cannot make.
 The line: «[<mark>] «<the teacher's words>» (<fecha>)», «[<mark>] Forzado (<id>) «<the teacher's words>» (<fecha>)»,
 or «[todos] Seguir sin preguntar (<fecha>)» (luffy rule 7).
-save, force and stop-asking print «GUARDADA: <line>» (or «YA ESTABA: <line>»); list prints the numbered lines; remove
+save, force and stop-asking print «GUARDADA: <line>» (or «YA ESTABA: <line>»; force, one per part); list prints the numbered lines; remove
 prints «QUITADA: <line>»; each ends with 0. Otherwise it prints why nothing changed and ends with 2.
 """
 import datetime
@@ -50,7 +56,8 @@ FORCE_ALL = "Sí, forzar en este y futuros materiales de profe-nakama"
 FORCE_SCOPES = {FORCE_THIS: "material", FORCE_ALL: "todos"}
 REMOVE = "Sí, quitarla"
 SCOPE_NAMES = {"material": "solo el material de esta carpeta", "todos": "este y futuros materiales"}
-MARKS = ["antología", "resumen", "cuestionario", "práctica", "proyecto", "examen", "presentación", "planeamiento", "todos"]
+MARKS = ["antología", "resumen", "cuestionario", "práctica", "proyecto", "examen", "presentación", "planeamiento", "word",
+         "todos"]   # «word»: every Word document, all but the deck (creator, L155)
 
 
 def _key(text):
@@ -65,6 +72,12 @@ def _scope(answer):
 
 def _mark(document):
     return next((m for m in MARKS if _key(m) == _key(document)), None) if document else None
+
+
+def _unsigned(words):
+    """The teacher's words without ` $ \\ (a key pressed by mistake; the guard compares the same way) and with their
+    spacing collapsed (creator, L160: «que el texto vaya sin ellos a las preferencias y listo»)."""
+    return " ".join(re.sub(r"[`$\\]", "", words or "").split())
 
 
 def target(scope, material):
@@ -94,7 +107,7 @@ def append(path, line):
 def save(answer, document, words, material, today=None):
     """(written, line) or a str with why nothing was saved."""
     scope, mark = _scope(answer), _mark(document)
-    words = " ".join((words or "").split())
+    words = _unsigned(words)
     if not scope:
         return ("No se guardó nada: falta la respuesta de la persona docente a la pregunta fija de preferencias "
                 f"(«{THIS_MATERIAL}» o «{ALL_MATERIALS}»).")
@@ -121,28 +134,47 @@ def stop_asking(confirmation, answer, material, today=None):
     return append(path, f"[todos] Seguir sin preguntar ({today or datetime.date.today().isoformat()})")
 
 
-def force(answer, document, name, words, material, today=None):
-    """(written, line) or a str with why nothing was saved."""
+def force(answer, parts, words, material, today=None):
+    """[(written, line)], one per part, or a str with why nothing was saved. `parts` is [(document, control)]: every
+    part is checked before any line is written, so a request is saved whole or not at all."""
     import forced
     scope = next((s for option, s in FORCE_SCOPES.items() if _key(option) == _key(answer)), None) if answer else None
-    mark, words = _mark(document), " ".join((words or "").split())
+    words = _unsigned(words)
     if not scope:
         return (f"No se guardó nada: falta la respuesta de la persona docente a la pregunta fija de forzar («{FORCE_THIS}» "
                 f"o «{FORCE_ALL}»).")
-    if not mark:
-        return "No se guardó nada: el documento debe ser uno de " + ", ".join(MARKS) + "."
-    found = forced.control(name)
-    if not found:
-        return (f"No se guardó nada: «{name}» no es un control que se pueda forzar. Use el nombre de la salida que dio la "
-                "entrega («salida «<nombre>»») o «encima» para un cambio que los programas no hacen. Que el documento "
-                "abra, que solo kuma borre, que las preferencias se guarden y se quiten con confirmación y la marca de "
-                "versión nunca se fuerzan.")
+    if not parts:
+        return "No se guardó nada: falta qué se fuerza (--part \"<documento>=<control>\")."
+    lines = []
+    for document, name in parts:
+        mark = _mark(document)
+        if not mark:
+            return "No se guardó nada: el documento debe ser uno de " + ", ".join(MARKS) + "."
+        found = forced.control(name)
+        if not found:
+            return (f"No se guardó nada: «{name}» no es un control que se pueda forzar. Use el nombre de la salida que dio "
+                    "la entrega («salida «<nombre>»») o «encima» para un cambio que los programas no hacen. Que el "
+                    "documento abra, que solo kuma borre, que las preferencias se guarden y se quiten con confirmación "
+                    "y la marca de versión nunca se fuerzan.")
+        lines.append((mark, found))
     if not words:
         return "No se guardó nada: faltan las palabras de la persona docente, tal cual las dijo."
     path = target(scope, material)
     if path is None:
         return "No se guardó nada: esta carpeta no tiene un material de profe-nakama."
-    return append(path, f"[{mark}] Forzado ({found}) «{words}» ({today or datetime.date.today().isoformat()})")
+    date = today or datetime.date.today().isoformat()
+    return [append(path, f"[{mark}] Forzado ({found}) «{words}» ({date})") for mark, found in dict.fromkeys(lines)]
+
+
+def parts_of(opts, many):
+    """[(document, control)] of a force call: each --part «<mark>=<control>», or the one --document and --control."""
+    out = []
+    for part in many:
+        document, sep, name = str(part).partition("=")
+        out.append((document.strip(), name.strip()) if sep else (document.strip(), ""))
+    if opts.get("--document") or opts.get("--control"):
+        out.append((opts.get("--document") or "", opts.get("--control") or ""))
+    return out
 
 
 def listed(material):
@@ -199,21 +231,39 @@ def _forget_reported(folder, line):
         pass
 
 
+FLAGS = {"save": {"--answer", "--document", "--words", "--material"},
+         "stop-asking": {"--confirmation", "--answer", "--material"},
+         "force": {"--answer", "--part", "--document", "--control", "--words", "--material"},
+         "list": {"--material"},
+         "remove": {"--line", "--confirmation", "--material"}}
+
+
 def main(argv):
-    opts, k = {}, 1
+    opts, many, k = {}, [], 1
+    known = FLAGS.get(argv[0] if argv else "", set())
     while k < len(argv):
-        if argv[k].startswith("--") and k + 1 < len(argv):
-            opts[argv[k]] = argv[k + 1]
-            k += 2
+        # every word is a known «--flag value» pair, read as the guard reads it (verifier, L156): a stray word or flag
+        # saves nothing, so a request is never saved in part
+        flag = argv[k]
+        if flag not in known or k + 1 >= len(argv) or argv[k + 1].startswith("--") or (flag != "--part" and flag in opts):
+            print(f"No se guardó nada: «{flag}» no es una opción de preferences.py {argv[0]} seguida de su valor, o va "
+                  "repetida.")
+            return 2
+        if flag == "--part":
+            many.append(argv[k + 1])
         else:
-            k += 1
+            opts[flag] = argv[k + 1]
+        k += 2
     if argv[:1] == ["save"]:
         out = save(opts.get("--answer"), opts.get("--document"), opts.get("--words"), opts.get("--material"))
     elif argv[:1] == ["stop-asking"]:
         out = stop_asking(opts.get("--confirmation"), opts.get("--answer"), opts.get("--material"))
     elif argv[:1] == ["force"]:
-        out = force(opts.get("--answer"), opts.get("--document"), opts.get("--control"), opts.get("--words"),
-                    opts.get("--material"))
+        out = force(opts.get("--answer"), parts_of(opts, many), opts.get("--words"), opts.get("--material"))
+        if isinstance(out, list):
+            for written, line in out:
+                print(f"{'GUARDADA' if written else 'YA ESTABA'}: {line}")
+            return 0
     elif argv[:1] == ["list"]:
         print(show(opts.get("--material")))
         return 0

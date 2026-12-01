@@ -42,6 +42,14 @@ WORDS = "quiero el examen sin indicaciones"
 FORCE_Q = ("Lo que pide va contra una regla de profe-nakama: el examen lleva indicaciones. Puedo hacerlo forzando el "
            "plugin, pero en examen profe-nakama deja de responder por esa parte (control «encima») y no podemos "
            "garantizar que funcione bien. ¿Desea forzarlo?")
+# One request that forces two parts (creator, L155): the deck and every Word document.
+MULTI_WORDS = "Máximo 50 diapositivas y los word deben ser en letra calibri"
+MULTI_Q = ("Lo que pide va contra una regla de profe-nakama: la presentación tiene las diapositivas que pide su "
+           "contenido; los documentos Word usan la letra de profe-nakama. Puedo hacerlo forzando el plugin, pero en "
+           "presentación profe-nakama deja de responder por esa parte (control «encima») y en los documentos Word "
+           "profe-nakama deja de responder por esa parte (control «encima») y no podemos garantizar que funcione bien. "
+           "¿Desea forzarlo?")
+WORD_KINDS = sorted(k for k in forced.MARKS if k != "presentacion")
 # Findings exactly as the gate words them (content_checks.py, check_pages.py, pptx_checks.py).
 PCT = "porcentaje con espacio: «50 %»"
 GEO = "zona geográfica: «Costa Rica»"
@@ -141,6 +149,96 @@ class SavingAForcedPreference(Base):
         self.assertEqual(code, 0)
         self.assertIn("YA ESTABA", out)
         self.assertEqual(len(self.general.read_text(encoding="utf-8").splitlines()), 1)
+
+
+class SeveralPartsAndTheWordDocuments(Base):
+    """Creator, L155: «Máximo 50 diapositivas y los word deben ser en letra calibri»: one request, one question, one
+    answer, one line per part; «los word» is every Word document and never the deck."""
+
+    def parts(self, *parts, words=MULTI_WORDS, answer=preferences.FORCE_ALL):
+        extra = [arg for part in parts for arg in ("--part", part)]
+        return self.force(*extra, answer=answer, document=None, control=None, words=words)
+
+    def test_one_answer_saves_every_part_shown(self):
+        code, out = self.parts("presentación=encima", "word=encima")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("GUARDADA"), 2)
+        self.assertEqual(self.general.read_text(encoding="utf-8"),
+                         f"[presentación] Forzado (encima) «{MULTI_WORDS}» ({TODAY})\n"
+                         f"[word] Forzado (encima) «{MULTI_WORDS}» ({TODAY})\n")
+        code, out = self.parts("presentación=encima", "word=encima")
+        self.assertEqual((code, out.count("YA ESTABA")), (0, 2))
+        self.assertEqual(len(self.general.read_text(encoding="utf-8").splitlines()), 2)
+
+    def test_one_part_that_cannot_be_saved_saves_none(self):
+        for parts in (("presentación=encima", "word=zip"), ("presentación=encima", "libro=encima"),
+                      ("presentación=encima", "word"), ("presentación=encima", "=encima"), ("presentación=*",)):
+            with self.subTest(parts=parts):
+                code, out = self.parts(*parts)
+                self.assertEqual(code, 2)
+                self.assertIn("No se guardó nada", out)
+                self.assertFalse(self.general.exists())
+        code, out = self.parts()
+        self.assertEqual(code, 2)
+        self.assertFalse(self.general.exists())
+
+    def test_the_old_single_form_still_saves_one_part(self):
+        code, out = self.force(document="presentación", control="encima", words=MULTI_WORDS)
+        self.assertEqual((code, out.count("GUARDADA")), (0, 1))
+
+    def test_word_is_every_word_document_and_never_the_deck(self):
+        self.write(self.local, f"[word] Forzado (geo) «x» ({TODAY})", f"[word] Forzado (encima) «letra calibri» ({TODAY})")
+        for kind in WORD_KINDS:
+            with self.subTest(kind=kind):
+                self.assertEqual(forced.controls(kind, self.material), {"geo"})
+                self.assertEqual(forced.changes(kind, self.material), ["letra calibri"])
+                self.assertTrue(forced.is_forced(kind, self.material))
+        self.assertEqual(forced.controls("presentacion", self.material), set())
+        self.assertEqual(forced.changes("presentacion", self.material), [])
+        self.assertFalse(forced.is_forced("presentacion", self.material))
+        self.assertEqual(len(WORD_KINDS), 7)
+
+    def test_word_never_reaches_the_deck_in_any_spelling_nor_an_unknown_kind(self):
+        """Verifier, L156: «presentación», «Presentacion», an unknown kind or nothing were taken as Word documents."""
+        self.write(self.local, f"[word] Forzado (geo) «x» ({TODAY})")
+        for kind in ("presentacion", "presentación", "Presentación", "PRESENTACION", " presentacion ", "general", "",
+                     "libro", None):
+            with self.subTest(kind=kind):
+                self.assertFalse(forced.is_word(kind))
+                self.assertEqual(forced.controls(kind, self.material), set())
+                self.assertEqual(report_failure.preferences(kind or "", self.material)[1], "No")
+        for kind in ("antología", "Antologia", "examen", "Planeamiento", "práctica"):
+            with self.subTest(kind=kind):
+                self.assertTrue(forced.is_word(kind))
+                self.assertEqual(forced.controls(kind, self.material), {"geo"})
+
+    def test_a_stray_word_or_flag_saves_nothing(self):
+        for extra in (("--zzz", "x"), ("suelto",), ("--answer", preferences.FORCE_THIS), ("--part",),
+                      ("--part=todos=encima", "x")):
+            with self.subTest(extra=extra):
+                code, out = self.force(*extra, "--part", "word=encima", document="presentación", control="encima",
+                                       words=MULTI_WORDS)
+                self.assertEqual(code, 2)
+                self.assertIn("No se guardó nada", out)
+                self.assertFalse(self.general.exists())
+
+    def test_the_deck_and_the_word_documents_each_get_only_their_own_part(self):
+        self.parts("presentación=fit", "word=geo")
+        self.assertEqual(forced.controls("presentacion", self.material), {"fit"})
+        for kind in WORD_KINDS:
+            with self.subTest(kind=kind):
+                self.assertEqual(forced.controls(kind, self.material), {"geo"})
+
+    def test_a_preference_for_the_word_documents_is_saved_and_counted_for_them_only(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = preferences.main(["save", "--answer", preferences.ALL_MATERIALS, "--document", "Word", "--words",
+                                     "los word con mi nombre", "--material", str(self.material)])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.general.read_text(encoding="utf-8"), f"[word] «los word con mi nombre» ({TODAY})\n")
+        self.assertTrue(report_failure.preferences("examen", self.material)[0].startswith(
+            "Este documento: 0 del material, 1 generales."))
+        self.assertTrue(report_failure.preferences("presentacion", self.material)[0].startswith(
+            "Este documento: 0 del material, 0 generales."))
 
 
 class ReadingNeverBreaks(Base):
@@ -524,7 +622,9 @@ class TheGuard(Base):
                  "another document": (FORCE_Q, dict(document="todos")),
                  "every document, not shown": (FORCE_Q, dict(document="todos", control="encima")),
                  "no control in the question": (FORCE_Q.replace(" (control «encima»)", ""), {}),
-                 "no document in the question": (FORCE_Q.replace("el examen", "eso").replace("en examen", "ahí"), {})}
+                 "no document in the question": (FORCE_Q.replace("el examen", "eso").replace("en examen", "ahí"), {}),
+                 "a document named only in the rule": (FORCE_Q.replace("el examen lleva", "como en la presentación, el examen lleva"),
+                                                       dict(document="presentación"))}
         for label, (question, call) in cases.items():
             with self.subTest(case=label):
                 t = self.transcript(typed(WORDS), answered(question, preferences.FORCE_ALL))
@@ -534,6 +634,144 @@ class TheGuard(Base):
         self.assertFalse(self.denied(self.force_call(document="todos", control="geo"), t))
         t = self.transcript(typed(WORDS), answered(FORCE_Q.replace("en examen", "en exámen"), preferences.FORCE_ALL))
         self.assertFalse(self.denied(self.force_call(), t))
+
+    def parts_call(self, *parts, answer=preferences.FORCE_ALL, words=MULTI_WORDS):
+        flags = " ".join(f'--part "{part}"' for part in parts)
+        return (f"{LAUNCHER} preferences.py force --answer \"{answer}\" {flags} --words \"{words}\" "
+                f"--material \"{self.material}\"")
+
+    def test_one_question_with_several_parts_allows_exactly_those_parts(self):
+        for parts in (("presentación=encima", "word=encima"), ("word=encima", "presentacion=ENCIMA"),
+                      ("Presentación=encima", "Word=encima")):
+            with self.subTest(parts=parts):
+                t = self.transcript(typed(MULTI_WORDS), answered(MULTI_Q, preferences.FORCE_ALL))
+                self.assertFalse(self.denied(self.parts_call(*parts), t))
+        refused = {"only one part": ("presentación=encima",),
+                   "a part not shown": ("presentación=encima", "word=encima", "examen=encima"),
+                   "every document instead of the Word ones": ("presentación=encima", "todos=encima"),
+                   "another control": ("presentación=fit", "word=encima"),
+                   "one Word document for all of them": ("presentación=encima", "examen=encima"),
+                   "no part": ()}
+        for label, parts in refused.items():
+            with self.subTest(case=label):
+                t = self.transcript(typed(MULTI_WORDS), answered(MULTI_Q, preferences.FORCE_ALL))
+                self.assertTrue(self.denied(self.parts_call(*parts), t))
+
+    def test_each_control_stays_with_its_own_document(self):
+        q = MULTI_Q.replace("(control «encima») y en los", "(control «fit») y en los").replace(
+            "Word profe-nakama deja de responder por esa parte (control «encima»)",
+            "Word profe-nakama deja de responder por esa parte (control «geo»)")
+        t = self.transcript(typed(MULTI_WORDS), answered(q, preferences.FORCE_ALL))
+        self.assertFalse(self.denied(self.parts_call("presentación=fit", "word=geo"), t))
+        t = self.transcript(typed(MULTI_WORDS), answered(q, preferences.FORCE_ALL))
+        self.assertTrue(self.denied(self.parts_call("presentación=geo", "word=fit"), t))
+
+    def test_the_rule_may_say_anything_before_the_parts(self):
+        rule = ("el examen lleva indicaciones en cada parte, pero en la presentación profe-nakama deja de responder "
+                "por esa parte (control «geo») y no")
+        q = FORCE_Q.replace("el examen lleva indicaciones", rule)
+        t = self.transcript(typed(WORDS), answered(q, preferences.FORCE_ALL))
+        self.assertFalse(self.denied(self.force_call(), t))
+        t = self.transcript(typed(WORDS), answered(q, preferences.FORCE_ALL))
+        self.assertTrue(self.denied(self.force_call(document="presentación", control="geo"), t))
+
+    def test_nothing_the_shell_would_change_reaches_a_save(self):
+        """Verifier, L156: bash and zsh expanded «{--part,todos=encima}» and «$'--part' examen=geo» into parts the
+        teacher was never shown, after the guard had read the command unexpanded."""
+        good = self.parts_call("presentación=encima", "word=encima")
+        tricks = {"braces": good + " {--part,todos=encima}",
+                  "ansi-c quoting": good + " $'--part' examen=geo",
+                  "a variable": good.replace('"word=encima"', '"$W"'),
+                  "a command": good + ' --part "$(echo todos=encima)"',
+                  "backquotes": good + " --part `echo todos=encima`",
+                  "a backslash": good.replace('--part "word=encima"', '--p\\art "word=encima"'),
+                  "a wildcard": good + " --part tod*",
+                  "a question mark": good + " --part ?odos=encima",
+                  "a bracket": good + " --part [t]odos=encima",
+                  "a quote left open": good + ' --part "todos=encima',
+                  # recheck, L157: a variable that only starts like the launcher's, set in the same command
+                  "a lookalike launcher variable": "CLAUDE_PLUGIN_DATAX=geo; " + good.replace(
+                      '"word=encima"', '"word=$CLAUDE_PLUGIN_DATAX"') + "; CLAUDE_PLUGIN_DATAX=encima",
+                  "a lookalike in braces": good.replace('"word=encima"', '"word=${CLAUDE_PLUGIN_DATAX}"'),
+                  "the launcher variable in a value": good.replace('"word=encima"', '"word=encima${CLAUDE_PLUGIN_DATA}"'),
+                  "the launcher variable assigned": "CLAUDE_PLUGIN_DATA=x; " + good,
+                  "a zsh subscript": good.replace('"word=encima"', '"word=$CLAUDE_PLUGIN_DATA[0]"'),
+                  "a zsh modifier": good.replace('"word=encima"', '"word=$CLAUDE_PLUGIN_DATA:s/a/b/"'),
+                  # recheck, L159: a function defined first made the launcher run another copy that added a part
+                  "a function first": "dirname() ( echo /tmp/x ); " + good,
+                  "a function on its own line": "dirname() ( echo /tmp/x )\n" + good,
+                  "a hashed shell": "hash -p /tmp/x/sh sh; " + good,
+                  "another command after": good + " && echo listo",
+                  "a pipe": "echo x | " + good,
+                  "a redirect": good + " > /tmp/salida",
+                  "a subshell": "( " + good + " )"}
+        for label, command in tricks.items():
+            with self.subTest(case=label):
+                t = self.transcript(typed(MULTI_WORDS), answered(MULTI_Q, preferences.FORCE_ALL))
+                self.assertTrue(self.denied(command, t))
+        t = self.transcript(typed(MULTI_WORDS), answered(MULTI_Q, preferences.FORCE_ALL))
+        self.assertFalse(self.denied(good, t))
+        line = f"[examen] Forzado (geo) «x» ({TODAY})"
+        q = f"Se quitará: {line}. ¿Lo confirma?"
+        t = self.transcript(typed("quiero quitar la 1"), answered(q, preferences.REMOVE))
+        swapped = (f'CLAUDE_PLUGIN_DATAX="[todos] Seguir sin preguntar ({TODAY})"; '
+                   + self.remove_call("$CLAUDE_PLUGIN_DATAX") + f'; CLAUDE_PLUGIN_DATAX="{line}"')
+        self.assertTrue(self.denied(swapped, t))
+        old = self.force_call() + " {--document,todos}"
+        t = self.transcript(typed(WORDS), answered(FORCE_Q, preferences.FORCE_ALL))
+        self.assertTrue(self.denied(old, t))
+        words = "el premio es de $50 y {dos} libros"
+        q = FORCE_Q
+        t = self.transcript(typed(words), answered(q, preferences.FORCE_ALL))
+        self.assertTrue(self.denied(self.force_call(words=words), t))
+        single = self.force_call().replace(f'--words "{WORDS}"', f"--words '{words}'")
+        t = self.transcript(typed(words), answered(q, preferences.FORCE_ALL))
+        self.assertFalse(self.denied(single, t))
+
+    def test_a_sign_typed_by_mistake_never_stops_a_save(self):
+        """Creator, L160: «que el texto vaya sin ellos a las preferencias y listo»: ` $ \\ typed by mistake are left
+        out of the words, by luffy, by the program and by the guard's comparison."""
+        typo = "quiero el examen` sin indica$ciones\\"
+        t = self.transcript(typed(typo), answered(FORCE_Q, preferences.FORCE_ALL))
+        self.assertFalse(self.denied(self.force_call(words="quiero el examen sin indicaciones"), t))
+        code, out = self.force(words=typo, control="encima")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.general.read_text(encoding="utf-8"),
+                         f"[examen] Forzado (encima) «quiero el examen sin indicaciones» ({TODAY})\n")
+
+    def test_every_word_of_the_call_is_a_known_flag_with_its_value(self):
+        """Verifier, L156: a stray «--zzz» made the program skip a part the guard had counted."""
+        good = self.parts_call("presentación=encima", "word=encima")
+        cases = {"an unknown flag": good.replace("force ", "force --zzz "),
+                 "a flag with =": good.replace('--part "presentación=encima"', "--part=presentación=encima"),
+                 "a stray word": good.replace("force ", "force suelto "),
+                 "a repeated answer": good + f' --answer "{preferences.FORCE_THIS}"',
+                 "a flag without its value": good + " --part"}
+        for label, command in cases.items():
+            with self.subTest(case=label):
+                t = self.transcript(typed(MULTI_WORDS), answered(MULTI_Q, preferences.FORCE_ALL))
+                self.assertTrue(self.denied(command, t))
+
+    def test_the_question_is_the_whole_fixed_question_with_its_warning(self):
+        """Creator, L156: «siempre se le advierte que eso forzará al plugin, es decir, que ya no se puede garantizar el
+        funcionamiento correcto?»: a save needs the whole question, warning included, asked once."""
+        cases = {"no warning": MULTI_Q.replace(" y no podemos garantizar que funcione bien", ""),
+                 "a softer warning": MULTI_Q.replace("no podemos garantizar que funcione bien",
+                                                     "casi seguro funciona bien"),
+                 "no «forzando el plugin»": MULTI_Q.replace("forzando el plugin", "cambiando una opción"),
+                 "text after the question": MULTI_Q + " Igual todo sigue funcionando.",
+                 "a second forcing text": MULTI_Q + " Puedo hacerlo forzando el plugin, pero en todos los documentos "
+                                          "profe-nakama deja de responder por esa parte (control «encima») y no podemos "
+                                          "garantizar que funcione bien. ¿Desea forzarlo?",
+                 "the document in other words": MULTI_Q.replace("pero en presentación", "pero en la presentación")}
+        for label, question in cases.items():
+            with self.subTest(case=label):
+                t = self.transcript(typed(MULTI_WORDS), answered(question, preferences.FORCE_ALL))
+                self.assertTrue(self.denied(self.parts_call("presentación=encima", "word=encima"), t))
+
+    def test_one_answer_never_saves_its_parts_in_two_calls(self):
+        t = self.transcript(typed(MULTI_WORDS), answered(MULTI_Q, preferences.FORCE_ALL))
+        self.assertTrue(self.denied(self.parts_call("presentación=encima") + " ; " + self.parts_call("word=encima"), t))
 
     def test_a_crew_member_never_forces(self):
         t = self.transcript(typed(WORDS), answered(FORCE_Q, preferences.FORCE_ALL))
