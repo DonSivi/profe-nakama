@@ -15,8 +15,7 @@ from docx.table import Table, _Cell as Cell
 from docx.text.paragraph import Paragraph
 from PIL import ImageFont
 
-FONT_DIR = Path("/System/Library/Fonts/Supplemental")
-FONT_FILES = {False: "Arial.ttf", True: "Arial Bold.ttf"}
+import fonts  # noqa: E402  (macOS and Windows: fonts.py)
 LINE_EM = (1854 + 434 + 67) / 2048  # Arial ascent + descent + line gap, in em
 ARIAL_DESCENT_EM = 434 / 2048
 # A character Arial lacks (✓, ✗…) is drawn by Word from Segoe UI Symbol, whose line is taller: ascent 1.079 em plus
@@ -56,7 +55,7 @@ def _cmap(path):
 def covered(ch, bold=False):
     """Whether Arial draws this character itself (else Word takes it from a fallback font)."""
     if bold not in _covered:
-        _covered[bold] = _cmap(FONT_DIR / FONT_FILES[bold])
+        _covered[bold] = _cmap(fonts.require("Arial", bold))
     return ord(ch) in _covered[bold]
 
 
@@ -64,7 +63,7 @@ def font(size, bold):
     key = (round(size * SCALE), bold)
     if key not in _fonts:
         # 100x: at small pixel sizes the hinted advances round up and lines break earlier than in Word
-        _fonts[key] = ImageFont.truetype(str(FONT_DIR / FONT_FILES[bold]), round(size * SCALE))
+        _fonts[key] = ImageFont.truetype(str(fonts.require("Arial", bold)), round(size * SCALE))
     return _fonts[key]
 
 

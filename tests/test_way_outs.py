@@ -1121,16 +1121,17 @@ class ToolsThatFail(unittest.TestCase):
         self.assertEqual(self.notices, [("presentacion", "íconos: Falta el programa rsvg-convert")])
 
     def test_without_century_gothic_the_plan_takes_a_similar_font(self):
+        import fonts
         import teaching_plan_docx as t
-        saved_dirs, saved_font = t.FONT_DIRS, t.FONT
-        t.FONT_DIRS = [Path("/System/Library/Fonts/Supplemental")]   # Verdana and Arial, no Century Gothic
+        saved_dirs, saved_font = fonts.folders, t.FONT
+        fonts.folders = lambda: [Path("/System/Library/Fonts/Supplemental")]   # Verdana and Arial, no Century Gothic
         try:
             if t._font_file(False, "Verdana") is None:
                 self.skipTest("needs the macOS Verdana")
             self.assertEqual(t.choose_font(), "Verdana")
             self.assertGreater(t.measure("Plan", 10), 0)
         finally:
-            t.FONT_DIRS, t.FONT = saved_dirs, saved_font
+            fonts.folders, t.FONT = saved_dirs, saved_font
         self.assertEqual(self.notices, [("planeamiento", "fuente: sin Century Gothic, se usó Verdana")])
 
 

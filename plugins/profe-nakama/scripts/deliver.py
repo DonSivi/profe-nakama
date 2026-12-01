@@ -9,10 +9,18 @@ checks still run, the best version is delivered all the same («ENTREGADO») and
 teacher allowed it (report_failure.py): the teacher never hears of them (creator, 2026-11-03). A last attempt on the
 very draft of the attempt before (no fix) is refused, and nothing is delivered or reported (nota 42).
 
+What the teacher forced (forced.py; creator, nota 83) is the one exception, and only the teacher's confirmed preference
+makes it: the gate skips only the forced controls, only for this document and scope. A change forced «encima» is made
+by the crew on a copy of the draft after the draft passed every control, and given with --change-on-top: it is
+delivered only if it is the same kind of file, keeps the draft's version stamp and still opens (never forceable); if
+not, or when the last attempt comes without it, the normal draft is delivered with a fixed notice. A document a forced
+preference applies to is marked as forced («profe-nakama-forzado», «encima» only when the change reached it) and sends
+no failure report.
+
 Usage:
   pn deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
                      [--fonts <fonts folder>] [--out-of-scope "term1,term2"] [--images <index.json>] [--replace]
-                     [--last-attempt]
+                     [--last-attempt] [--change-on-top <the draft with the forced change on top>]
   pn deliver.py --removed <draft of a fix> <delivered document>   lists the paragraphs the fix removes whole (no change)
 --replace: the destination already exists (an in-place change of a delivered document): it is backed up first
 (backup.py, one copy) and replaced. Without it, an existing destination is never overwritten.
@@ -83,8 +91,77 @@ def raw_problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own
     return [(g, list(found)) for g, found in groups if found]
 
 
+FORCED_MARK = "profe-nakama-forzado"
+BROKEN_CHANGE = ("FORZADO NO APLICADO: el cambio forzado dañaba el documento (ya no abría); se entregó el documento sin ese "
+                 "cambio.")
+MISSING_CHANGE = ("FORZADO NO APLICADO: el último intento llegó sin la copia con el cambio forzado; se entregó el documento "
+                  "sin ese cambio.")
+FOREIGN_CHANGE = ("FORZADO NO APLICADO: la copia con el cambio forzado no es del mismo tipo que el borrador o perdió la marca "
+                  "de versión; se entregó el documento sin ese cambio.")
+
+
+def _forced_checks(kind, destination, forced_change, last_attempt=False):
+    """The forced controls of this document, and the change forced on top to deliver (None if there is none); exits
+    when the call does not match the teacher's saved preferences. Forced preferences that cannot be read count as
+    none: they never stop a delivery."""
+    try:
+        import forced
+        ids, changes = forced.controls(kind, destination), forced.changes(kind, destination)
+    except Exception:
+        ids, changes = set(), []
+    if changes and forced_change is None and last_attempt:
+        print(MISSING_CHANGE)   # the last attempt always delivers: the normal document, without the change
+        return ids, None
+    if changes and forced_change is None:
+        # way-out: forcedchange
+        sys.exit("Este documento tiene un cambio forzado por la persona docente («" + "», «".join(changes) + "»): "
+                 "aplíquelo encima de una copia del borrador, en drafts/, y entregue con --change-on-top <esa copia>.")
+    if forced_change is not None and not changes:
+        # way-out: noforced
+        sys.exit("No hay ningún cambio forzado guardado para este documento: entregue sin --change-on-top. Solo la "
+                 "persona docente fuerza un cambio, con la pregunta fija de forzar (preferences.py force).")
+    if forced_change is not None and not Path(forced_change).is_file():
+        # invariant: the crew gives the copy it just changed; a wrong path is a wrong call
+        sys.exit(f"No existe el borrador con el cambio forzado {forced_change}")
+    return ids, (Path(forced_change) if forced_change is not None else None)
+
+
+def _on_top_source(draft, on_top):
+    """The file to deliver: the copy with the change forced on top only when it is the same kind of file as the draft,
+    keeps the draft's version stamp (never forceable) and still opens; else the draft, with the gate's notice."""
+    try:
+        import forced
+        import stamp
+        if on_top.suffix.lower() != draft.suffix.lower() or stamp.read(on_top) != stamp.read(draft):
+            print(FOREIGN_CHANGE)
+            return draft
+        if not forced.opens(on_top):
+            print(BROKEN_CHANGE)
+            return draft
+        return on_top
+    except Exception:
+        print(BROKEN_CHANGE)
+        return draft
+
+
+def _mark_forced(destination, kind, on_top_applied=False):
+    """Mark the delivered document as forced, or clear the mark when no forced preference applies any more. «encima»
+    is written only when the change on top really reached the teacher."""
+    try:
+        import forced
+        import stamp
+        if forced.is_forced(kind, destination):
+            # what was forced, for chopper: the controls skipped, and «encima» when a change was made on top
+            value = sorted(forced.controls(kind, destination)) + ([forced.ON_TOP] if on_top_applied else [])
+            stamp.write(destination, {FORCED_MARK: ",".join(value) or "sí"})
+        elif FORCED_MARK in stamp.properties(destination):
+            stamp.write(destination, {}, drop=lambda name: name == FORCED_MARK)
+    except Exception:
+        pass   # the mark never stops a delivery
+
+
 def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace=False, last_attempt=False,
-            attempts=3):
+            attempts=3, forced_change=None):
     """Copy the draft to the destination only when every check passes, or on the last attempt whatever they find (the
     failures then go to the creator). Returns (delivered, failures)."""
     draft, destination = Path(draft), Path(destination)
@@ -94,6 +171,7 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if not draft.is_file():
         # invariant: the crew delivers the draft it just built; a wrong path is a wrong call
         sys.exit(f"No existe el borrador {draft}")
+    forced_ids, on_top = _forced_checks(kind, destination, forced_change, last_attempt)
     import report_failure
     if last_attempt and report_failure.unchanged(draft):
         # way-out: samedraft
@@ -112,6 +190,12 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     record, changed = (ownership.after_fix(destination, draft) if replace and readable else
                        (set(ownership.units(draft)) if readable else set(), None))
     raw = raw_problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record)
+    if forced_ids:
+        try:
+            import forced
+            raw = forced.without(raw, forced_ids)
+        except Exception:
+            pass   # a forced control that cannot be applied is checked as always
     found = _joined(raw)
     history = report_failure.record_attempt(draft, kind, raw)   # the plugin counts the attempts, not the AI
     if found and not last_attempt:
@@ -130,9 +214,11 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if destination.exists():
         import backup
         backup.save(destination)
-    shutil.copy2(draft, destination)
+    source = _on_top_source(draft, on_top) if on_top is not None else draft
+    shutil.copy2(source, destination)
     if readable:
         ownership.write_record(destination, record)
+    _mark_forced(destination, kind, on_top_applied=source != draft)
     return True, found
 
 
@@ -214,7 +300,7 @@ def main(argv):
     opt = lambda name: argv[argv.index(name) + 1] if name in argv else None
     terms = [t.strip() for t in (opt("--out-of-scope") or "").split(",") if t.strip()]
     ok, found = deliver(argv[0], argv[1], opt("--kind"), opt("--fonts"), terms, opt("--images"), "--replace" in argv,
-                        "--last-attempt" in argv)
+                        "--last-attempt" in argv, forced_change=opt("--change-on-top"))
     if ok:
         # On the last attempt the document arrives; what still failed already went to the creator.
         print(f"{'ENTREGADO' if found else 'APROBADO'}: {argv[1]}")

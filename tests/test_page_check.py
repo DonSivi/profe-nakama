@@ -24,7 +24,7 @@ from docx.shared import Pt  # noqa: E402
 import check_pages  # noqa: E402
 import docx_pages  # noqa: E402
 
-ARIAL = docx_pages.FONT_DIR / docx_pages.FONT_FILES[False]
+ARIAL = docx_pages.fonts.require("Arial")
 WIDTH, HEIGHT = 432.0, 648.0   # text area of python-docx's default page (Letter, 1 in and 1.25 in margins)
 TEXT = ("La seguridad de los datos depende de cómo se configuran los dispositivos conectados, "
         "de quién puede acceder a ellos y de qué se hace con la información que recogen cada día.")

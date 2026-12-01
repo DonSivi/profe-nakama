@@ -198,8 +198,9 @@ class GuardRefusesOtherWrites(Fixture):
                                               "cwd": str(self.material)}))
 
 
-QUESTION = ("Lo que pide es distinto de lo que indica una regla de profe-nakama: aclarar solo lo que la persona "
-            "estudiante podría no entender. Con gusto puedo guardarlo como preferencia suya. ¿Lo desea?")
+# The question when the teacher asks by themselves for something to apply from now on (not against a rule: a request
+# against a rule forces the plugin, tested in test_forced.py).
+QUESTION = "¿Para qué materiales desea guardarlo?"
 
 
 def typed(text):
@@ -226,7 +227,7 @@ class ConsentFromTheTranscript(Fixture):
         path.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries), encoding="utf-8")
         return str(path)
 
-    def call(self, transcript, answer=preferences.ALL_MATERIALS, words=WORDS, agent=None, kind="save", extra=""):
+    def call(self, transcript, answer=preferences.ALL_MATERIALS_SHORT, words=WORDS, agent=None, kind="save", extra=""):
         command = (f"{LAUNCHER} preferences.py {kind} --answer \"{answer}\" --document práctica --words \"{words}\" "
                    f"--material \"{self.material}\"{extra}")
         data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.material),
@@ -238,32 +239,32 @@ class ConsentFromTheTranscript(Fixture):
 
     def test_the_teachers_answer_and_words_allow_the_save(self):
         t = self.transcript(typed(f"Está bien. {WORDS}, por favor."), said("pregunto"),
-                            answered(QUESTION, preferences.ALL_MATERIALS))
+                            answered(QUESTION, preferences.ALL_MATERIALS_SHORT))
         self.assertFalse(self.call(t))
 
     def test_without_a_real_answer_the_save_is_refused(self):
         cases = {"no transcript": str(self.tmp / "nada.jsonl"),
                  "only typed words": self.transcript(typed(WORDS)),
-                 "another answer": self.transcript(typed(WORDS), answered(QUESTION, preferences.THIS_MATERIAL)),
+                 "another answer": self.transcript(typed(WORDS), answered(QUESTION, preferences.THIS_MATERIAL_SHORT)),
                  "the teacher said no": self.transcript(typed(WORDS), answered(QUESTION, "No, mantener la regla")),
                  "not the fixed question": self.transcript(typed(WORDS), answered("¿Continuamos?",
-                                                                                  preferences.ALL_MATERIALS)),
-                 "an older answer": self.transcript(typed(WORDS), answered(QUESTION, preferences.ALL_MATERIALS),
+                                                                                  preferences.ALL_MATERIALS_SHORT)),
+                 "an older answer": self.transcript(typed(WORDS), answered(QUESTION, preferences.ALL_MATERIALS_SHORT),
                                                     answered("¿Comenzamos con el examen?", "Sí, comenzar")),
                  "the AI wrote the answer": self.transcript(typed(WORDS), said(json.dumps(
-                     answered(QUESTION, preferences.ALL_MATERIALS))))}
+                     answered(QUESTION, preferences.ALL_MATERIALS_SHORT))))}
         for label, t in cases.items():
             with self.subTest(case=label):
                 self.assertTrue(self.call(t))
 
     def test_words_the_teacher_did_not_type_are_refused(self):
-        t = self.transcript(typed("Está bien, solamente quité lo de lavacar"), answered(QUESTION, preferences.ALL_MATERIALS))
+        t = self.transcript(typed("Está bien, solamente quité lo de lavacar"), answered(QUESTION, preferences.ALL_MATERIALS_SHORT))
         self.assertTrue(self.call(t, words="No explicar términos que todos conocen"))     # nota 76: luffy's paraphrase
-        t = self.transcript(said(WORDS), answered(QUESTION, preferences.ALL_MATERIALS))
+        t = self.transcript(said(WORDS), answered(QUESTION, preferences.ALL_MATERIALS_SHORT))
         self.assertTrue(self.call(t))                                                   # the AI said them, not the teacher
 
     def test_a_crew_member_never_saves_a_preference(self):
-        t = self.transcript(typed(WORDS), answered(QUESTION, preferences.ALL_MATERIALS))
+        t = self.transcript(typed(WORDS), answered(QUESTION, preferences.ALL_MATERIALS_SHORT))
         for agent in ("profe-nakama:brook", "profe-nakama:kuma", "general-purpose"):
             with self.subTest(agent=agent):
                 self.assertTrue(self.call(t, agent=agent))
@@ -280,19 +281,19 @@ class ConsentFromTheTranscript(Fixture):
 
     def test_recheck_one_answer_one_save_words_before_and_whole(self):
         # review recheck, should-fix 5
-        ok = [typed(f"Por favor: {WORDS}."), answered(QUESTION, preferences.ALL_MATERIALS)]
+        ok = [typed(f"Por favor: {WORDS}."), answered(QUESTION, preferences.ALL_MATERIALS_SHORT)]
         used = ok + [{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "toolu_old", "name": "Bash",
                                                                     "input": {"command": "pn preferences.py save --answer x"}}]}}]
         cases = {"the answer was already used for a save": self.transcript(*used),
-                 "the words came after the answer": self.transcript(answered(QUESTION, preferences.ALL_MATERIALS),
+                 "the words came after the answer": self.transcript(answered(QUESTION, preferences.ALL_MATERIALS_SHORT),
                                                                     typed(WORDS)),
                  "only part of a word": self.transcript(typed("aNo explique palabras que todos conocen, como lavacares"),
-                                                        answered(QUESTION, preferences.ALL_MATERIALS)),
+                                                        answered(QUESTION, preferences.ALL_MATERIALS_SHORT)),
                  "the words inside an injected reminder": self.transcript(
-                     typed(f"<system-reminder>{WORDS}</system-reminder>"), answered(QUESTION, preferences.ALL_MATERIALS)),
+                     typed(f"<system-reminder>{WORDS}</system-reminder>"), answered(QUESTION, preferences.ALL_MATERIALS_SHORT)),
                  "the words in a task notice": self.transcript(typed(f"<task-notification>{WORDS}</task-notification>"),
-                                                               answered(QUESTION, preferences.ALL_MATERIALS)),
-                 "the answer typed instead of chosen": self.transcript(typed(WORDS), typed(preferences.ALL_MATERIALS)),
+                                                               answered(QUESTION, preferences.ALL_MATERIALS_SHORT)),
+                 "the answer typed instead of chosen": self.transcript(typed(WORDS), typed(preferences.ALL_MATERIALS_SHORT)),
                  "the teacher typed again after answering": self.transcript(*ok, typed("otra cosa"))}
         for label, t in cases.items():
             with self.subTest(case=label):
@@ -301,7 +302,7 @@ class ConsentFromTheTranscript(Fixture):
         # the current call itself in the transcript does not count as an earlier save
         data_id = self.transcript(*ok, {"type": "assistant", "message": {"content": [{
             "type": "tool_use", "id": "toolu_now", "name": "Bash", "input": {"command": "pn preferences.py save x"}}]}})
-        command = (f"{LAUNCHER} preferences.py save --answer \"{preferences.ALL_MATERIALS}\" --document práctica "
+        command = (f"{LAUNCHER} preferences.py save --answer \"{preferences.ALL_MATERIALS_SHORT}\" --document práctica "
                    f"--words \"{WORDS}\" --material \"{self.material}\"")
         self.assertIsNone(guard_plugin.decision({"tool_name": "Bash", "tool_input": {"command": command},
                                                  "cwd": str(self.material), "transcript_path": data_id,
@@ -316,7 +317,7 @@ class ConsentFromTheTranscript(Fixture):
         nfd = unicodedata.normalize("NFD", "Use “comillas” y acentos: lección")
         several = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok",
                                                                             "tool_use_id": "t"}]},
-                   "toolUseResult": {"answers": {QUESTION: preferences.ALL_MATERIALS, "¿Algo más?": "No"}}}
+                   "toolUseResult": {"answers": {QUESTION: preferences.ALL_MATERIALS_SHORT, "¿Algo más?": "No"}}}
         t = self.transcript(typed(nfd), several)
         self.assertFalse(self.call(t, words=words))
 

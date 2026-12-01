@@ -22,11 +22,11 @@ from docx.shared import Inches, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 from PIL import ImageFont
 
+import fonts  # noqa: E402  (macOS and Windows: fonts.py)
+
 INK, BAND, HEAD, LIGHT, LINE, WHITE, MUTED = "1F2937", "D9D9D9", "E5E7EB", "F3F4F6", "BFC4CC", "FFFFFF", "4B5563"
 OUTCOME_FILL = "D1D5DB"   # the callout's bluish grey scale, two steps darker (creator, 2026-10-15)
-_FONTS = "/System/Library/Fonts/Supplemental/"
-_F = {(b, i): ImageFont.truetype(_FONTS + {(0, 0): "Arial.ttf", (1, 0): "Arial Bold.ttf", (0, 1): "Arial Italic.ttf",
-                                          (1, 1): "Arial Bold Italic.ttf"}[(b, i)], 44) for b in (0, 1) for i in (0, 1)}
+_F = {(b, i): ImageFont.truetype(str(fonts.require("Arial", b, i)), 44) for b in (0, 1) for i in (0, 1)}
 CELL_PAD_PT = 11 + 8   # left+right cell margins (110 twips each) plus a safety margin
 
 

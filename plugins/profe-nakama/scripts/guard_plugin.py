@@ -840,12 +840,16 @@ def crew_refusal(data):
 
 
 # ---------------------------------------------------------------- consent proven by the transcript (review blocker 1)
-CONTRADICTION_QUESTION = "Lo que pide es distinto de lo que indica una regla de profe-nakama"
 SCOPE_QUESTION = "¿Para qué materiales desea guardarlo?"
 STOP_QUESTION = "Profe-nakama está pensado para que su criterio experto"
-CONTRADICTION_ANSWERS = ("Sí, solo para el material de esta carpeta", "Sí, para este y futuros materiales de profe-nakama")
 SCOPE_ANSWERS = ("Solo para el material de esta carpeta", "Para este y futuros materiales de profe-nakama")
 STOP_ANSWER = "Sí, seguir sin preguntar"
+# A request against a rule forces the plugin (creator, nota 83); a preference is removed only after the teacher
+# confirmed that very line (creator, 2026-11-30).
+FORCE_QUESTION = "Lo que pide va contra una regla de profe-nakama"
+FORCE_ANSWERS = ("Sí, forzar solo en el material de esta carpeta", "Sí, forzar en este y futuros materiales de profe-nakama")
+REMOVE_QUESTION = "Se quitará:"
+REMOVE_ANSWER = "Sí, quitarla"
 
 
 QUOTES = str.maketrans({c: '"' for c in "“”«»„‟″〝〞＂"} | {c: "'" for c in "‘’‚‛′＇`´"})
@@ -888,7 +892,7 @@ def _events(transcript, size, mtime):
                 if e.get("type") == "assistant":
                     for b in content if isinstance(content, list) else []:
                         command = str(((b or {}).get("input") or {}).get("command") or "") if isinstance(b, dict) else ""
-                        if b.get("type") == "tool_use" and re.search(r"preferences\.py\W+(?:save|stop-asking)", command):
+                        if b.get("type") == "tool_use" and re.search(r"preferences\.py\W+(?:save|stop-asking|force|remove)", command):
                             out.append(("save", b.get("id")))
                     continue
                 if e.get("type") != "user" or e.get("isMeta"):
@@ -946,11 +950,12 @@ def consent_refusal(data, args):
     # the last AskUserQuestion call may hold several questions: the fixed one is found among all its answers
     last_call = events[answers[-1]][3]
     in_call = [k for k in answers if events[k][3] == last_call]
-    fixed_q = lambda q: str(_norm(q)).startswith(_norm(CONTRADICTION_QUESTION)) or _same(q, SCOPE_QUESTION)
+    fixed_q = lambda q: any(str(_norm(q)).startswith(_norm(s)) for s in (FORCE_QUESTION, REMOVE_QUESTION)) or \
+        _same(q, SCOPE_QUESTION)
     last = next((k for k in in_call if fixed_q(events[k][1])), in_call[-1])
     _, question, label, _ = events[last]
     last = in_call[-1]
-    if not _same(label, opts.get("--answer")):
+    if not _same(label, opts.get("--confirmation" if args[:1] == ["remove"] else "--answer")):
         return "La última respuesta de la persona docente no es la que se pasó en --answer."
     if any(e[0] == "save" and e[1] != data.get("tool_use_id") for e in events[last + 1:]):
         return "Esa respuesta ya se usó para guardar una preferencia: una respuesta, una preferencia."
@@ -963,9 +968,21 @@ def consent_refusal(data, args):
                 and _norm(earlier[1]).startswith(_norm(STOP_QUESTION)) and _same(earlier[2], STOP_ANSWER)):
             return "La persona docente no respondió las dos preguntas fijas de «No me pregunte más»."
         return None
-    fixed = (_norm(question).startswith(_norm(CONTRADICTION_QUESTION)) and
-             any(_same(label, a) for a in CONTRADICTION_ANSWERS)) or \
-        (_same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS))
+    if args[:1] == ["remove"]:
+        line = _norm(opts.get("--line") or "")
+        if not (_norm(question).startswith(_norm(REMOVE_QUESTION)) and _same(label, REMOVE_ANSWER)):
+            return "La última pregunta respondida no es la pregunta fija para quitar una preferencia."
+        if not line or line not in _norm(question):
+            return "--line no es la preferencia que la pregunta fija le mostró a la persona docente."
+        return None
+    if args[:1] == ["force"]:
+        fixed = _norm(question).startswith(_norm(FORCE_QUESTION)) and any(_same(label, a) for a in FORCE_ANSWERS)
+        if fixed:
+            why = _force_binding(question, opts)
+            if why:
+                return why
+    else:
+        fixed = _same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS)
     if not fixed:
         return "La última pregunta respondida no es la pregunta fija de preferencias."
     words = _norm(opts.get("--words"))
@@ -974,6 +991,27 @@ def consent_refusal(data, args):
     if not pattern or not any(pattern.search(t) for t in typed):
         return ("--words no son palabras enteras que la persona docente escribió, tal cual, antes de responder la "
                 "pregunta de preferencias.")
+    return None
+
+
+def _unaccented(text):
+    """Comparison form without accents: «antologia» is «antología»."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", _norm(text))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _force_binding(question, opts):
+    """Why --document and --control are not what the forcing question showed the teacher, or None: the question names
+    the document («todos los documentos» for todos) and the control («(control «<id>»)»)."""
+    shown = re.search(r'\(control "([^"]+)"\)', _norm(question))
+    control = _unaccented(opts.get("--control") or "").replace(" ", "")
+    if not shown or not control or _unaccented(shown.group(1)).replace(" ", "") != control:
+        return "--control no es el control que la pregunta fija de forzar le mostró a la persona docente."
+    document = _unaccented(opts.get("--document") or "")
+    named = "todos los documentos" if document == "todos" else document
+    if not document or not re.search(r"(?<!\w)" + re.escape(named) + r"(?!\w)", _unaccented(question)):
+        return "--document no es el documento que la pregunta fija de forzar le mostró a la persona docente."
     return None
 
 
@@ -1063,7 +1101,7 @@ def request_refusal(data, command):
 
 def preferences_call_refusal(data, command):
     calls = [(n, a) for n, a in (_launcher(seg) for seg in _segments(_tokens(_plain(command))))
-             if n == "preferences.py" and a[:1] in (["save"], ["stop-asking"])]
+             if n == "preferences.py" and a[:1] in (["save"], ["stop-asking"], ["force"], ["remove"])]
     if len(calls) > 1:
         return _deny("Una sola preferencia por orden, con su propia respuesta. " + PREFERENCES_REASON)
     for _, args in calls:

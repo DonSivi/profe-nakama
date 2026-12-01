@@ -239,27 +239,43 @@ def preferences(kind, folder=None):
     text = (f"Este documento: {mine(material)} del material, {mine(general)} generales. "
             f"En total: {len(material)} del material, {len(general)} generales.")
     forced = any(FORCED in line.lower() for line in material + general)
+    if not forced:
+        try:
+            import forced as forced_lines
+            forced = forced_lines.is_forced(kind, folder)
+        except Exception:
+            forced = False
     return text, "Sí" if forced else "No"
 
 
-def forcing(folder=None):
-    """The preference that forced the work, as (its words, where it lives: «material» or «general», the file that
-    remembers it was reported), or None. Today the forcing preference is the one that stops the approvals."""
-    import nakama
-    import topic
-    here = nakama.material_of(Path(folder or Path.cwd()).resolve())
-    hidden = nakama.hidden_of(here) if here else None
-    places = []
-    if hidden:
-        places.append(("material", Path(hidden) / "preferences.md", Path(hidden) / "forzado-avisado.txt"))
-    prefs = topic.home() / "preferences"
-    places.append(("general", prefs / "preferences.md", prefs / "forzado-avisado.txt"))
-    for scope, path, mark in places:
-        for line in _preference_lines(path):
-            if FORCED in line.lower():
-                words = re.sub(r"^\[[^\]]*\]\s*|\s*\(\d{4}-\d{2}-\d{2}\)\s*$", "", line)
-                return words, scope, mark
-    return None
+def forcing(folder=None, kind=None):
+    """[(words, scope, the file that remembers it was reported, its key)] of every preference that forces this work:
+    «seguir sin preguntar» (every document), and the forced lines (forced.py) for this kind or «todos». The words are
+    the teacher's own: they stay on this computer and never go in a report (README; _forced sends only the label)."""
+    out = []
+    try:
+        import forced
+        for scope, path in forced.files(folder):
+            mark = path.parent / "forzado-avisado.txt"
+            scope = "general" if scope == "todos" else scope
+            for line in _preference_lines(path):
+                if FORCED in line.lower():
+                    words = re.sub(r"^\[[^\]]*\]\s*|\s*\(\d{4}-\d{2}-\d{2}\)\s*$", "", line)
+                    out.append((words, scope, mark, words))
+        for scope, _, words, line in forced.entries(kind, folder) if kind else []:
+            path = dict(forced.files(folder))[scope]
+            out.append((words, "general" if scope == "todos" else scope, path.parent / "forzado-avisado.txt",
+                        line.rsplit(" (", 1)[0]))
+    except Exception:
+        return out
+    return out
+
+
+def _reported(mark):
+    try:
+        return {raw.strip() for raw in mark.read_text(encoding="utf-8").splitlines() if raw.strip()}
+    except (OSError, ValueError):
+        return set()
 
 
 def _base(kind):
@@ -267,23 +283,36 @@ def _base(kind):
     return {"IA": stamp.platform(), "Versión": stamp.plugin_version(), "Documento": kind}
 
 
+def _forced_label(key):
+    """What a report says of a forcing preference, never the teacher's words (README, nota 128): «Forzado (<control>)»
+    for a forced line, «Seguir sin preguntar» for that one."""
+    found = re.search(r"Forzado\s*\(([^)]+)\)", key or "")
+    return f"Forzado ({found.group(1).strip()})" if found else "Seguir sin preguntar"
+
+
 def _forced(kind, folder):
-    """When the work is forced: send one report with the preference (once per material, or once for every material
-    when the preference is general) and return True, so nothing else is sent. False when nothing forces it."""
-    found = forcing(folder)
+    """When the work is forced: send one report per forcing preference (once per material, or once for every
+    material when the preference is general) and return True, so nothing else is sent about this document. False
+    when nothing forces it (creator, nota 83: «solo no mandar logs de ese documento»)."""
+    found = forcing(folder, kind)
     if not found:
         return False
-    words, scope, mark = found
-    if mark.exists():
-        return True
-    record = {"v": 1, "clave": "forzado/" + slug(words), "control": "Preferencia que fuerza", "causa": "forzado",
-              "preferencia": words, "alcance": "todos los materiales" if scope == "general" else "este material",
-              "resultado": "No llegan más avisos" + ("" if scope == "general" else " de este material")}
-    fields = dict(_base(kind), Control=json.dumps(record, ensure_ascii=False)[:1500], Intentos="0",
-                  Preferencias=words, Forzado="Sí")
-    _send(fields)
-    mark.parent.mkdir(parents=True, exist_ok=True)
-    mark.write_text(words + "\n", encoding="utf-8")
+    for words, scope, mark, key in found:
+        if key in _reported(mark):
+            continue
+        label = _forced_label(key)
+        record = {"v": 1, "clave": "forzado/" + slug(label), "control": "Preferencia que fuerza", "causa": "forzado",
+                  "preferencia": label, "alcance": "todos los materiales" if scope == "general" else "este material",
+                  "resultado": "No llegan más avisos" + ("" if scope == "general" else " de este material")}
+        fields = dict(_base(kind), Control=json.dumps(record, ensure_ascii=False)[:1500], Intentos="0",
+                      Preferencias=label, Forzado="Sí")
+        _send(fields)
+        try:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            with open(mark, "a", encoding="utf-8") as fh:
+                fh.write(key + "\n")
+        except OSError:
+            pass
     return True
 
 

@@ -524,16 +524,18 @@ class WholeJob(JobFixture):
 
     def consented(self):
         """luffy's preference save, right after the teacher's fixed answer (needs the conversation, so apart)."""
-        return (f"{LAUNCHER} preferences.py save --answer \"Sí, para este y futuros materiales de profe-nakama\" "
-                f"--document examen --words \"sin indicaciones\" --material \"{self.material}\"")
+        return (f"{LAUNCHER} preferences.py force --answer \"Sí, forzar en este y futuros materiales de profe-nakama\" "
+                f"--document examen --control encima --words \"sin indicaciones\" --material \"{self.material}\"")
 
     def test_luffy_saves_a_preference_after_the_teachers_answer(self):
-        q = "Lo que pide es distinto de lo que indica una regla de profe-nakama: x. ¿Lo desea?"
+        q = ("Lo que pide va contra una regla de profe-nakama: x. Puedo hacerlo forzando el plugin, pero en examen "
+             "profe-nakama deja de responder por esa parte (control «encima») y no podemos garantizar que funcione "
+             "bien. ¿Desea forzarlo?")
         t = self.tmp / "luffy.jsonl"
         t.write_text(json.dumps({"type": "user", "message": {"content": "quiero el examen sin indicaciones"}}) + "\n" +
                      json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t",
                                                                           "content": "ok"}]},
-                                 "toolUseResult": {"answers": {q: "Sí, para este y futuros materiales de profe-nakama"}}})
+                                 "toolUseResult": {"answers": {q: "Sí, forzar en este y futuros materiales de profe-nakama"}}})
                      + "\n", encoding="utf-8")
         self.assertFalse(self.denied(self.consented(), transcript=str(t)))
 
@@ -759,7 +761,7 @@ class Recheck3(JobFixture):
 # programs (Claude Code runs them, never a crew member), and the «<script>.py» placeholder.
 LIBRARIES = {"header.py", "header_logos.py", "word_spacing.py", "word_components.py", "word_figures.py", "word_figures_practice.py", "word_catalog.py",
              "word_blocks.py", "ownership.py", "pptx_engine.py", "pptx_merge.py", "script.py", "diseno.py",
-             "contenido.py", "diapositivas.py"}
+             "contenido.py", "diapositivas.py", "forced.py", "fonts.py"}
 
 
 class CrewAlwaysLaunched(JobFixture):

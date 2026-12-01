@@ -13,7 +13,8 @@ Checks, per document:
   slides per theme and per learning outcome) always run; text fit, sizes, overlaps, centring and the section number's
   glyph need --fonts, the job's fonts folder. The learning outcome of each theme is read from the job's Antología.
 What the teacher did is approved, never reviewed (creator, nota 106.3): a document without the profe-nakama stamp is
-the teacher's and gets no finding at all (listed with «del_docente» in --json); in a stamped document with a record of
+the teacher's and gets no finding at all (listed with «del_docente» in --json); a document the teacher forced
+(forced.py, nota 83) gets no finding of what was forced (listed with «forzado»); in a stamped document with a record of
 the units the plugin made (ownership.py, written by deliver.py), only those paragraphs or slides are reviewed, and the
 deck-wide rules count only those slides; a stamped document without a record (made before it existed) is reviewed
 whole.
@@ -200,6 +201,14 @@ def diagnose(job, opts):
                 seal = stamp.read(path) if not teachers(path) else {"version": None, "documento": None}
                 entry = {"archivo": str(path.relative_to(job)), "version": seal["version"], "documento": seal["documento"],
                          "hallazgos": document_findings(path, cat, unit, opts)}
+                try:
+                    import forced
+                    was_forced = forced.marked(path)
+                    if was_forced:   # what the teacher forced is not a finding (nota 83)
+                        entry["hallazgos"] = forced.diagnosis_kept(entry["hallazgos"], was_forced)
+                        entry["forzado"] = sorted(was_forced)
+                except Exception:
+                    pass   # a forced mark that cannot be read counts as none: the document is diagnosed whole
                 if teachers(path):
                     entry["del_docente"] = True
                 older = earlier_version(path)
@@ -237,6 +246,9 @@ def text_report(report):
         for d in cat["documentos"]:
             if d.get("version_anterior"):   # information, never a finding (nota 108)
                 lines.append(f"  · {Path(d['archivo']).name} (información): {d['version_anterior']}")
+            if d.get("forzado"):   # information, never a finding (nota 83)
+                lines.append(f"  · {Path(d['archivo']).name} (información): forzado por la persona docente; "
+                             "profe-nakama no responde por lo que se forzó")
     for h in report.get("fuera_de_lugar", []):
         lines.append(f"\nFuera de lugar: {h['detalle']}")
     return "\n".join(lines)

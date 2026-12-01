@@ -746,7 +746,8 @@ def marked_picture(fig):
     d = ImageDraw.Draw(img)
     r = max(14, int(w * 0.025))
     try:
-        f = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", int(r * 1.2))
+        import fonts
+        f = ImageFont.truetype(str(fonts.require("Arial", True)), int(r * 1.2))
     except OSError:
         f = ImageFont.load_default()
     for n, (x, y) in enumerate(fig["partes"], 1):

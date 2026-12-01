@@ -7,7 +7,8 @@ import math
 
 from PIL import Image, ImageDraw, ImageFont
 
-_D = "/System/Library/Fonts/Supplemental/"
+import fonts  # noqa: E402  (macOS and Windows: fonts.py)
+
 class FigureError(ValueError):
     """A figure whose texts do not fit its canvas: word_blocks refuses the component with its source line (row afig)."""
 
@@ -17,7 +18,7 @@ W = 1700
 
 
 def font(px, bold=False):
-    return ImageFont.truetype(_D + ("Arial Bold.ttf" if bold else "Arial.ttf"), px)
+    return ImageFont.truetype(str(fonts.require("Arial", bold)), px)
 
 
 def wrap(d, text, f, width):

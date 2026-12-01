@@ -37,8 +37,6 @@ PLAN_COLS = [2.0, 2.09, 2.3, 2.09, 1.09]   # MEP template «Plantilla-Practica-P
 LABEL = 12   # labels and table headings
 BODY = 10    # every cell of the plan rows
 CELL_PAD = 5.4   # Word's default left/right cell margin, points
-FONT_DIRS = [Path("/Applications/Microsoft Word.app/Contents/Resources/DFonts"), Path("/Library/Fonts"),
-             Path.home() / "Library/Fonts", Path("/System/Library/Fonts/Supplemental"), Path("C:/Windows/Fonts")]
 
 
 CATALOGS = json.loads((Path(__file__).resolve().parent.parent / "assets" / "plan-catalogs.json").read_text(encoding="utf-8"))
@@ -81,8 +79,8 @@ def combo(p, name, value, size):
 
 
 def _font_file(bold, family=None):
-    names = next(c for c in FONT_CHOICES if c[0] == (family or FONT))
-    return next((d / names[2 if bold else 1] for d in FONT_DIRS if (d / names[2 if bold else 1]).exists()), None)
+    import fonts   # macOS and Windows file names and folders
+    return fonts.path(family or FONT, bold)
 
 
 def choose_font():
