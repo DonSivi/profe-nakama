@@ -101,17 +101,43 @@ def _read_attempts(draft):
         return []
 
 
+def fingerprint(draft):
+    """The draft's content: every part of its package (name and bytes) in name order, so the same document built again
+    has the same fingerprint although Word and PowerPoint write the time of saving into the file (nota 42). A file
+    that is not a package is fingerprinted as it is."""
+    import zipfile
+    h = hashlib.sha256()
+    try:
+        with zipfile.ZipFile(draft) as z:
+            for name in sorted(z.namelist()):
+                h.update(name.encode("utf-8"))
+                h.update(z.read(name))
+    except (zipfile.BadZipFile, OSError):
+        return hashlib.sha256(Path(draft).read_bytes()).hexdigest()
+    return h.hexdigest()
+
+
 def record_attempt(draft, kind, groups):
     """Keep this delivery attempt beside the draft (its fingerprint and, per control, places and figures) and return
     every attempt so far. Never raises: a report never stops a delivery."""
     try:
-        entry = {"huella": hashlib.sha256(Path(draft).read_bytes()).hexdigest(),
+        entry = {"huella": fingerprint(draft),
                  "controles": {g: [finding(x, kind) for x in items][:10] for g, items in groups}}
         history = _read_attempts(draft) + [entry]
         _attempts_file(draft).write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
         return history
     except Exception:
         return []
+
+
+def unchanged(draft):
+    """True when the draft has the content of the one of the attempt before (nota 42: a retry with no fix). Never
+    raises: a draft or a history that cannot be read is not called unchanged."""
+    try:
+        history = _read_attempts(draft)
+        return bool(history) and history[-1].get("huella") == fingerprint(draft)
+    except Exception:
+        return False
 
 
 def add_to_last(draft, kind, groups):

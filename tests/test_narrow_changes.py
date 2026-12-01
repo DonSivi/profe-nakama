@@ -65,6 +65,26 @@ class Rules(unittest.TestCase):
     def test_the_small_fix_rule_runs_the_removed_report(self):
         self.assertIn("deliver.py --removed", LUFFY)
 
+    def test_a_question_or_a_discussion_changes_nothing(self):
+        """Nota 42: «no te estoy pidiendo que lo hagas así, solamente quiero que debatamos»; luffy dropped the new slide
+        from the plan and asked to approve a plan it had not shown again."""
+        rule = LUFFY[LUFFY.index("**A question or a discussion is not a request"):]
+        rule = rule[:rule.index("\n")]
+        for idea in ("solamente quiero que debatamos", "changes nothing", "launches nothing",
+                     "shows the whole plan again"):
+            with self.subTest(idea=idea):
+                self.assertIn(idea, rule)
+
+    def test_a_slide_changed_without_being_asked_is_told_with_a_fixed_text(self):
+        """Nota 42: luffy showed the deck without saying the check had named changed and missing slides."""
+        for idea in ("--removed <the slide numbers the approved plan removes>",
+                     "«Al hacer lo que pidió también cambió la diapositiva <N>, que ya estaba aprobada. ¿Desea mantener "
+                     "ese cambio?»", "«Cambiar también la diapositiva <N>»", "«Solo cambiar lo que pedí»",
+                     "«Al hacer lo que pidió también se agregó la diapositiva <N>, que no pidió. ¿Desea mantenerla?»",
+                     "«Mantener la diapositiva <N>»", "the ones the fix adds"):
+            with self.subTest(idea=idea):
+                self.assertIn(idea, LUFFY)
+
 
 class StepLimits(unittest.TestCase):
     """Creator (nota 45; 2026-11-21): «el menor gasto posible, con la mejor calidad posible… con los limites de pasos,

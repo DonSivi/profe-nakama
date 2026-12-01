@@ -6,7 +6,8 @@ failures (never counters at zero), leaves the draft where it is and exits 1. No 
 
 On the third attempt (`--last-attempt`, after two fixes and the way out of skills/luffy/references/way-outs.md), the
 checks still run, the best version is delivered all the same («ENTREGADO») and the failures go to the creator when the
-teacher allowed it (report_failure.py): the teacher never hears of them (creator, 2026-11-03).
+teacher allowed it (report_failure.py): the teacher never hears of them (creator, 2026-11-03). A last attempt on the
+very draft of the attempt before (no fix) is refused, and nothing is delivered or reported (nota 42).
 
 Usage:
   pn deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
@@ -93,6 +94,12 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if not draft.is_file():
         # invariant: the crew delivers the draft it just built; a wrong path is a wrong call
         sys.exit(f"No existe el borrador {draft}")
+    import report_failure
+    if last_attempt and report_failure.unchanged(draft):
+        # way-out: samedraft
+        sys.exit("El último intento repite el borrador del intento anterior sin ningún cambio: aplique la salida de "
+                 "cada falla (skills/luffy/references/way-outs.md), vuelva a armar el borrador y entréguelo otra vez "
+                 "con --last-attempt.")
     if destination.exists() and not replace:
         # way-out: exists
         sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
@@ -106,7 +113,6 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
                        (set(ownership.units(draft)) if readable else set(), None))
     raw = raw_problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record)
     found = _joined(raw)
-    import report_failure
     history = report_failure.record_attempt(draft, kind, raw)   # the plugin counts the attempts, not the AI
     if found and not last_attempt:
         return False, found
@@ -214,10 +220,15 @@ def main(argv):
         print(f"{'ENTREGADO' if found else 'APROBADO'}: {argv[1]}")
         return 0
     print(f"NO APROBADO (no se entregó; el borrador sigue en {argv[0]}): {sum(len(f) for _, f in found)} falla(s)")
-    for group, items in found:
+    import way_outs
+    for group, items in found:   # each finding carries its way out (nota 43)
         print(f"{group}:")
         for item in items[:50]:
             print(f"   {item}")
+        for line in way_outs.lines(group, items):
+            print(line)
+    print("La salida de cada falla está en skills/luffy/references/way-outs.md: nunca hace falta leer el código del "
+          "plugin.")
     return 1
 
 

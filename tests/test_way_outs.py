@@ -872,6 +872,7 @@ class LastAttempt(unittest.TestCase):
         draft = self.failing_draft()
         dest = draft.parent / "entrega" / "Documento.docx"
         self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        self.changed(draft, 2)
         deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
         record = json.loads(self.sent[0]["Control"])
         self.assertEqual((self.sent[0]["Intentos"], record["causa"]), ("2", "ia"))
@@ -880,9 +881,58 @@ class LastAttempt(unittest.TestCase):
         dest = draft.parent / "entrega" / "Documento.docx"
         for _ in range(2):
             deliver.deliver(draft, dest, "resumen")
+        self.changed(draft, 3)
         deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
         record = json.loads(self.sent[0]["Control"])
-        self.assertEqual((self.sent[0]["Intentos"], record["causa"]), ("3", "ia"))   # three tries, nothing fixed
+        self.assertEqual((self.sent[0]["Intentos"], record["causa"]), ("3", "ia"))   # two tries on the same draft
+
+    def test_the_last_attempt_on_an_unchanged_draft_is_refused(self):
+        """Nota 42: the third try went 18 seconds after the second, with no fix and no way out. The last attempt on the
+        draft of the attempt before is refused: nothing is delivered or reported, and the attempts are kept. Applying
+        the way out (a changed draft) delivers it."""
+        import deliver
+        self.allow(True)
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        self.changed(draft, 2)
+        self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        with self.assertRaises(SystemExit) as refused:
+            deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
+        self.assertIn("sin ningún cambio", str(refused.exception.code))
+        self.assertFalse(dest.exists())
+        self.assertEqual(self.sent, [])
+        self.assertTrue(draft.with_suffix(".intentos.json").exists())
+        with self.assertRaises(SystemExit):   # the command line refuses it the same way
+            deliver.main([str(draft), str(dest), "--kind", "resumen", "--last-attempt"])
+        self.changed(draft, 3)
+        self.assertTrue(deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)[0])
+        self.assertTrue(dest.exists())
+        self.assertEqual(json.loads(self.sent[0]["Control"])["causa"], "plugin")
+
+    def test_the_same_draft_saved_again_is_still_unchanged(self):
+        """Review of group 2: Word and PowerPoint write the time of saving into the package, so the same document
+        built again had other bytes and got past the refusal. The draft is compared by its content."""
+        import deliver
+        import zipfile
+        self.allow(True)
+        draft = self.failing_draft()
+        dest = draft.parent / "entrega" / "Documento.docx"
+        self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        self.changed(draft, 2)
+        self.assertFalse(deliver.deliver(draft, dest, "resumen")[0])
+        with zipfile.ZipFile(draft) as z:   # saved again a minute later: same parts, other times
+            parts = [(i, z.read(i.filename)) for i in z.infolist()]
+        before = draft.read_bytes()
+        with zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED) as z:
+            for info, data in parts:
+                info.date_time = (2030, 1, 1, 0, 1, 0)
+                z.writestr(info, data)
+        self.assertNotEqual(draft.read_bytes(), before)
+        with self.assertRaises(SystemExit) as refused:
+            deliver.deliver(draft, dest, "resumen", last_attempt=True, attempts=3)
+        self.assertIn("sin ningún cambio", str(refused.exception.code))
+        self.assertFalse(dest.exists())
 
     def test_a_forced_material_reports_once_and_other_materials_keep_reporting(self):
         import topic

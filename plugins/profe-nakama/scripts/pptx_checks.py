@@ -1772,6 +1772,46 @@ def renumber(groups, prs, kept, flag=None, outcomes=None):
     return out
 
 
+# The row of skills/luffy/references/way-outs.md of every group deck_report can print (nota 43: the crew learns what a
+# control wants from its way out, never from this code). A new group fails tests/test_slide_files.py until it is here.
+WAY_OUTS = dict(zip(
+    ["texto que no entra en su caja", "tamaño de letra menor al mínimo", "formas encimadas o fuera de la diapositiva",
+     "contenido no centrado en su contenedor", "etiquetas fuera del borde de la pantalla",
+     "términos fuera del alcance de la unidad", "fotos de la misma categoría seguidas",
+     "elementos que entran «con anterior»", "paquete que no está como lo escribe office",
+     "diapositiva de contenido con mucho espacio vacío", "portada con datos de más",
+     "diapositiva final con datos de más", "tabla con filas de alturas distintas", "punto decorativo suelto",
+     "imagen y tarjeta de alturas distintas", "imagen de baja resolución", "foto borrosa o pixelada",
+     "animación fuera del orden del flujo", "elementos animados en bloque", "introducción sola esperando un clic",
+     "forma visible sin animación", "conector en otro paso que su elemento", "cadena automática sin pausa",
+     "hermanos con texto en un mismo clic", "nota en medio de una serie", "flechas del ciclo desparejas o cruzadas",
+     "chips desalineados, huérfanos o repetidos", "más de tres elementos enumerados en un párrafo",
+     "resaltado fuera de la paleta", "recursos repetidos", "ra sin imagen o sin fondo invertido",
+     "diapositiva con más de 80 palabras", "tabla junto a media diapositiva de texto",
+     "texto de contenido de otro tamaño o menor a 20 pt", "íconos de más de un juego", "texto mayor que el título",
+     "escala tipográfica", "números de tarjetas a distinta altura", "elemento de cierre repetido",
+     "cantidad de diapositivas", "número no centrado", "marcador no alineado con su texto",
+     "flecha encima de un texto", "subtítulo sin aire abajo", "párrafo largo en cursiva", "tabla con mucho texto"],
+    ["fit", "minsize", "overlap", "centring", "pills", "scope", "photobal", "withprev", "zip", "empty", "cover",
+     "thanks", "tablerows", "dots", "imgcard", "resolution", "sharpness", "flow", "block", "intro", "unanim",
+     "connector", "chain", "siblings", "note", "cycle", "chips", "listed", "highlight", "rotation", "variety",
+     "words80", "besidetable", "contentsize", "icons", "emphasis", "typescale", "cardnums", "closing", "counts",
+     "numcentre", "marker", "arrowtext", "subtitle", "italic", "tabletext"]))
+
+
+def way_out(title):
+    """(row id, way out) of way-outs.md for one group title of deck_report, or None when it has no row."""
+    import way_outs
+    row = WAY_OUTS.get(title.lower())
+    return way_outs.row(row) if row else None
+
+
+def way_out_line(title):
+    """The line the check and the delivery gate print under a group: its way out, so no code is read to learn it."""
+    found = way_out(title)
+    return f"   salida «{found[0]}» (way-outs.md): {found[1]}" if found else None
+
+
 def deck_report(deck, fonts, terms=(), images=None, scope=None, own=None):
     """Every deck check as (title, problems), in the order the report prints them. scope: the slide hashes
     (ownership.py) whose findings count; own: the other slides of the plugin the deck-wide checks also count (None for
@@ -1852,6 +1892,8 @@ def main(argv):
         print(f"{title}: {len(problems)}")
         for pr in problems[:50]:
             print("   diapositiva " + " | ".join(str(x) for x in pr if x != ""))
+        if way_out_line(title):
+            print(way_out_line(title))
     fonts = fonts_report(deck)
     print(f"Fuentes incrustadas: {fonts['families'] or 'ninguna'}")
     print("APROBADO" if not total else f"NO APROBADO: {total} falla(s)")

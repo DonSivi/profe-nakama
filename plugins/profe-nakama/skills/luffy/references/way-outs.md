@@ -25,6 +25,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | foreign | language marks other than Spanish | all | generator | Every generator calls `language.spanish` after saving; rebuild. | `test_foreign_way_out` |
 | replace | words to replace («póster») | all | content | Use the Spanish word the rule gives («cartel»). | `test_poster_becomes_cartel_keeping_case_and_number` |
 | exists | destination already exists | all | input | Deliver with `--replace` (it backs up the delivered file first). | `test_replace_backs_up_the_delivered_document_first` |
+| samedraft | last attempt on an unchanged draft | all | content | Apply the way out of each failure in this table to the draft, rebuild it, and only then deliver it again with `--last-attempt` (nota 42). | `test_the_last_attempt_on_an_unchanged_draft_is_refused` |
 | nofonts | deck without `--fonts` | deck | input | Pass `--fonts <topic's hidden folder>/fonts` (and `--images`, `--out-of-scope`). | `test_nofonts_way_out` |
 | blank | blank page before a page break | Word | content | Remove the empty paragraphs before the break; spacing comes from real paragraphs. | `test_blank_way_out` |
 | breakgap | gap left by a page break (hard or «page break before»; in a practice, an exam or any non-book document from the first page on, except before the rubric, answers, distribution or «Fuentes») | Word | content | Remove the forced break and leave the air before the next block (space before), so the next block starts where it fits. | `test_breakgap_way_out` |

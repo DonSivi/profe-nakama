@@ -122,5 +122,104 @@ class OwnChecksInSharedCode(SlideFiles):
         self.assertEqual(sorted((f, w) for f, _, w in found), [("_medidas.py", "assert"), ("diseno.py", "raise")])
 
 
+class FindingsCarryTheirWayOut(unittest.TestCase):
+    """Nota 43 (a): the deck subagent read pptx_checks.py and deliver.py to learn what a control wanted. Every deck
+    finding the gate prints carries its row of way-outs.md, so the plugin's code is never read."""
+    setUp, tearDown = ChangedSlides.setUp, ChangedSlides.tearDown
+
+    def rows(self):
+        text = (SCRIPTS.parent / "skills" / "luffy" / "references" / "way-outs.md").read_text(encoding="utf-8")
+        return {line.strip("|").split("|")[0].strip() for line in text.splitlines() if line.startswith("| ")}
+
+    def test_every_deck_finding_names_its_way_out(self):
+        titles = [title for title, _ in pptx_checks.deck_report(self.deck, t.FONTS)]
+        titles += ["Fotos de la misma categoría seguidas", "Paquete que no está como lo escribe Office"]
+        self.assertGreater(len(titles), 40)
+        rows = self.rows()
+        for title in titles:
+            with self.subTest(title=title):
+                found = pptx_checks.way_out(title)
+                self.assertIsNotNone(found)
+                self.assertIn(found[0], rows)
+                self.assertGreater(len(found[1]), 20)
+        self.assertEqual(pptx_checks.way_out("Texto que no entra en su caja")[0], "fit")
+        self.assertEqual(pptx_checks.way_out("Diapositiva con más de 80 palabras")[0], "words80")
+        self.assertEqual(pptx_checks.way_out("Recursos repetidos")[0], "rotation")
+
+    def test_the_check_and_the_gate_print_the_way_out(self):
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / ".python-packages"), os.environ.get("PYTHONPATH", "")]))
+        out = subprocess.run([sys.executable, str(SCRIPTS / "pptx_checks.py"), self.deck, "--fonts", str(t.FONTS)],
+                             capture_output=True, text=True, env=env).stdout
+        line = "   salida «fit» (way-outs.md): " + pptx_checks.way_out("Texto que no entra en su caja")[1]
+        self.assertIn(line, out)
+        dest = Path(tempfile.mkdtemp()) / "U.pptx"
+        try:
+            gate = subprocess.run([sys.executable, str(SCRIPTS / "deliver.py"), self.deck, str(dest), "--kind",
+                                   "presentacion", "--fonts", str(t.FONTS)], capture_output=True, text=True,
+                                  env=env).stdout
+        finally:
+            shutil.rmtree(dest.parent, ignore_errors=True)
+        self.assertIn("NO APROBADO", gate)
+        self.assertIn(line, gate)
+
+    def test_nami_previews_only_the_changed_slides_and_never_reads_the_plugin(self):
+        engine = (SCRIPTS.parent / "skills" / "nami" / "references" / "engine.md").read_text(encoding="utf-8")
+        fix = engine[engine.index("**A fix to some slides"):]
+        fix = fix[:fix.index("\n")]
+        self.assertIn("preview.py", fix)
+        self.assertIn("--slides <the same numbers>", fix)
+        self.assertIn("never the plugin's code", engine)
+
+    def test_every_text_language_and_page_finding_names_its_way_out(self):
+        """Review of group 2: the text, language and page findings (of a deck and of every Word document) carried no
+        way out. Every message those checks write names its row."""
+        import re
+        import way_outs
+        rows = self.rows()
+        literal = re.compile(r'f?"((?:[^"\\]|\\.)*)"')
+        for name in ("content_checks.py", "check_pages.py", "deliver.py"):
+            for line in (SCRIPTS / name).read_text(encoding="utf-8").splitlines():
+                code = line.strip()
+                if not (code.startswith(("out.append(", "flag(", "return [f\"", "return [\"")) and literal.search(code)):
+                    continue
+                text = re.sub(r"\{[^{}]*\}", "1", literal.search(code).group(1))
+                if " " not in text.strip():   # the text gathering and the layout tags («block»), not findings
+                    continue
+                with self.subTest(check=name, message=text):
+                    self.assertTrue(way_outs.of_finding(text) in rows, text)
+        self.assertEqual(way_outs.of_finding("porcentaje con espacio «94 %»: se escribe «94%»"), "pct")
+
+    def test_a_word_document_refused_prints_each_way_out(self):
+        import contextlib
+        import io
+        import deliver
+        import way_outs
+        from docx import Document
+        folder = Path(tempfile.mkdtemp())
+        try:
+            draft = folder / "Resumen.docx"
+            d = Document()
+            d.add_paragraph("Una soda en Cartago vende almuerzos al 94 %.")
+            d.save(draft)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(deliver.main([str(draft), str(folder / "entrega" / "R.docx"), "--kind", "resumen"]), 1)
+            for rid in ("geo", "pct"):
+                self.assertIn(way_outs.line(way_outs.row(rid)), out.getvalue())
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def test_a_missing_table_never_breaks_the_refusal(self):
+        import way_outs
+        saved = way_outs.TABLE
+        try:
+            way_outs.TABLE = Path(tempfile.gettempdir()) / "no-existe" / "way-outs.md"
+            self.assertIsNone(way_outs.row("fit"))
+            self.assertIsNone(pptx_checks.way_out_line("Texto que no entra en su caja"))
+            self.assertEqual(way_outs.lines("Reglas de texto", ["porcentaje con espacio «9 %»"]), [])
+        finally:
+            way_outs.TABLE = saved
+
+
 if __name__ == "__main__":
     unittest.main()
