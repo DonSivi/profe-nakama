@@ -78,7 +78,9 @@ class CaseNames(unittest.TestCase):
 
     def test_plain_human_names_pass(self):
         for name in ("La veterinaria", "Pulpería", "Salón de belleza", "Gimnasio", "Una óptica", "La Agencia de Viajes",
-                     "Un estudio de fotografía", "El hostal"):
+                     "Un estudio de fotografía", "El hostal",
+                     # nota 74: plain names without an article, and invented business names alone
+                     "Floristería", "Taller de impresoras", "Alquiler de mobiliario", "Magenta", "Party Mob"):
             self.assertEqual(cc.case_names([name]), [], name)
 
 

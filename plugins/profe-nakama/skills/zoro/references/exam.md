@@ -83,6 +83,7 @@ Most of the points go to block 1 (fast to grade); block 2 always exists but stay
 ### Format
 
 - Value: the percentage the teacher gave («Before building» question 3; creator, note 87), written «Valor porcentual: 30%» (no space before «%», creator, 2026-10-20). `exam_docx.py` prints the spec's `porcentaje`; a spec made before this question existed has none and keeps its 25%.
+- Answer lines follow the expected answer: one line for an answer of one line, two for two, 3 to 5 for an elaborate one, never more than 5 (creator, nota 73: «si es una pregunta que se responde en una línea, con una línea basta. Si es de dos, dos, y si es algo muy elaborado podés pensar de 3 a 4, incluso 5, nunca más»). `exam_docx.py` sizes them from `respuesta` and refuses `lineas` outside 1 to 5.
 - Generous spacing between lines and items (MEP recommendation); body font stays Arial 12 (the MEP's 14 pt is not adopted).
 - Selección de respuesta: simple (a question, statement or incomplete sentence) or context (a text, figure or scheme preceded by an introductory sentence); options always vertical.
 - Block 1 instructions always say «Cada respuesta correcta vale 1 punto.»

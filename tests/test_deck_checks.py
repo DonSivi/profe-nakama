@@ -334,19 +334,20 @@ def words(n):
 
 
 class TextLoad(unittest.TestCase):
-    """Text per slide (slide-design.md): 80 words at most, no table beside half a slide of text, one content size."""
+    """Text per slide (slide-design.md): 85 words at most, no table beside half a slide of text, one content size."""
 
-    def test_more_than_80_words_under_the_title_are_reported(self):
+    def test_more_than_85_words_under_the_title_are_reported(self):
+        # creator, nota 32: «el techo debería ser 85 siempre, no cuando haga falta, pero no es una meta»
         prs = deck()
         sl = slide(prs)
         text(sl, "Título", words(10), 72, 40, 1100, 60, 34)
         text(sl, "Texto", words(50), 72, 150, 560, 300, 22)
-        text(sl, "Tarjeta", words(31), 700, 150, 500, 300, 22)
-        self.assertEqual([f[2] for f in c.check_text_load(prs)], ["81 palabras sin contar el título: máximo 80"])
+        text(sl, "Tarjeta", words(36), 700, 150, 500, 300, 22)
+        self.assertEqual([f[2] for f in c.check_text_load(prs)], ["86 palabras sin contar el título: máximo 85"])
 
-    def test_80_words_pass(self):
+    def test_85_words_pass(self):
         prs = deck()
-        text(slide(prs), "Texto", words(80), 72, 150, 560, 400, 22)
+        text(slide(prs), "Texto", words(85), 72, 150, 560, 400, 22)
         self.assertEqual(c.check_text_load(prs), [])
 
     def table_slide(self, n_words, rows):

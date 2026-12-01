@@ -11,6 +11,7 @@ TABLE = Path(__file__).resolve().parent.parent / "skills" / "luffy" / "reference
 # (words of a finding's message, row id): content_checks.py, deliver._language and check_pages.py.
 FINDINGS = [
     (r"^zona geográfica", "geo"),
+    (r"^menciona otro documento del plugin", "otherdoc"),
     (r"^porcentaje con espacio", "pct"),
     (r"^marcas de Markdown visibles", "md"),
     (r"^el número de la Figura .* se repite|^falta la Figura", "fignum"),

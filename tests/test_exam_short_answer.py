@@ -168,8 +168,10 @@ class Builds(unittest.TestCase):
 
 
 class LinesFollowTheAnswer(unittest.TestCase):
-    def test_a_longer_expected_answer_gets_more_lines_and_never_fewer_than_two(self):
-        self.assertEqual(exam_docx.written_lines("Sí"), 2)
+    def test_a_longer_expected_answer_gets_more_lines_from_one_to_five(self):
+        # Beta nota 73: «si es una pregunta que se responde en una línea, con una línea basta [...] nunca más»
+        self.assertEqual(exam_docx.written_lines("Sí"), 1)
+        self.assertEqual(exam_docx.written_lines(["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete"]), 5)
         self.assertEqual(exam_docx.written_lines(["Uno", "Dos", "Tres"]), 3)
         long = "La fibra óptica transmite con luz, por eso no la afectan las interferencias eléctricas de motores cercanos."
         self.assertGreater(exam_docx.written_lines([long, long]), exam_docx.written_lines(["Luz", "Cobre"]))
@@ -318,6 +320,17 @@ class WayOuts(unittest.TestCase):
             return spec
         bad = exam(with_item(SHORT, pregunta="La velocidad se mide en", completar=True, respuesta="Bit por segundo"))
         self.assert_way_out(bad, fix, "shortend", "termina en «en»")
+
+    def test_exlines_way_out(self):
+        bad = exam(with_item(SHORT, lineas=7))
+        self.assertIn("exlines", {i for _, _, i in exam_docx.line_problems(bad)})
+        r, out = build(bad)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("van de 1 a 5", r.stderr)
+        fixed = exam(with_item(SHORT, lineas=3))
+        self.assertEqual(exam_docx.line_problems(fixed), [])
+        r, _ = build(fixed)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_shortcount_way_out(self):
         self.assertIn("shortcount", ids(exam(with_item(SHORT, pregunta="Cite medios de transmisión."))))

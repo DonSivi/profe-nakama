@@ -90,6 +90,7 @@ WORD_COUNTS = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete":
 # The fields each part and question may carry (creator, 2026-11-19: «nunca un caso para respuesta breve, ni rubricas ni
 # nada, no corresponde en esa sección»): anything else, a case or a rubric by whatever name, is refused.
 PART_FIELDS = {"tipo", "instrumento", "ra", "instruccion", "items"}
+MAX_LINES = 5   # answer lines never pass 5 (creator, nota 73)
 ITEM_FIELDS = {"respuesta_corta": {"pregunta", "respuesta", "ra", "lineas", "completar"},
                "respuesta_restringida": {"pregunta", "respuesta", "ra", "lineas", "puntos", "criterios"}}
 # One direct sentence, short enough to read at once: a longer statement is a situation or a case in disguise.
@@ -680,6 +681,19 @@ def identification_answers(part):
         return []
 
 
+def line_problems(spec):
+    """[(where, problem, way-out id)] of answer lines outside 1 to 5 (creator, nota 73: «nunca más»; it applies to
+    practices, exams and questionnaires)."""
+    out = []
+    for n, part in enumerate(spec["partes"]):
+        for k, it in enumerate(part.get("items") or [], 1):
+            lines = it.get("lineas") if isinstance(it, dict) else None
+            if lines is not None and not (isinstance(lines, int) and 1 <= lines <= MAX_LINES):
+                out.append((f"{ROMAN[n]} Parte, pregunta {k}", f"pide {lines!r} líneas de respuesta: van de 1 a "
+                            f"{MAX_LINES}, las que ocupa la respuesta esperada", "exlines"))
+    return out
+
+
 def instrument_problems(spec):
     """[(where, problem, way-out id)] of the exam's mix of instruments: at most two correspondences (ideally one), each
     of at most 5 points and built on one topic (creator, 2026-11-21); at most one case or development part, with short
@@ -776,13 +790,15 @@ def written_answer(doc, k, answer):
 
 def written_lines(answer):
     """Answer lines for a short or restricted question: what the expected answers take written by hand (about 1.6
-    times the printed width), at least one line per answer and never fewer than 2."""
+    times the printed width), at least one line per answer and never more than 5 (creator, nota 73: «si es una
+    pregunta que se responde en una línea, con una línea basta. Si es de dos, dos, y si es algo muy elaborado podés
+    pensar de 3 a 4, incluso 5, nunca más»)."""
     entries = answer if isinstance(answer, list) else [answer]
     lines = 0
     for entry in entries:
         text = entry[0] if isinstance(entry, list) else entry
         lines += max(1, math.ceil(font(12, False).getlength(str(text)) / SCALE * 1.6 / (6.9 * 72)))
-    return max(2, lines)
+    return min(MAX_LINES, lines)
 
 
 def blank_length(answer):
@@ -893,9 +909,9 @@ def build(spec, out, narrower=0.0):
         # way-out: extipo
         sys.exit("Tipo de parte que el programa no arma: " + ", ".join(f"«{u}»" for u in unknown)
                  + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
-    bad = written_answer_problems(spec) + instrument_problems(spec)
+    bad = written_answer_problems(spec) + instrument_problems(spec) + line_problems(spec)
     if bad:
-        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters, exrequest, expicture
+        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters, exrequest, expicture, exlines
         sys.exit("El examen no cumple las reglas de sus partes:\n"
                  + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
@@ -1047,7 +1063,7 @@ def build(spec, out, narrower=0.0):
                     keep(para(doc, f"**{k}.** {question} ({'1 pt' if pts_ == 1 else f'{pts_} pts'})", before=12, after=8))
                     continue
                 keep(para(doc, f"**{k}.** {question} ({'1 pt' if pts_ == 1 else f'{pts_} pts'})", before=12, after=2))
-                answer_lines(doc, max(it.get("lineas", 0), written_lines(it["respuesta"])))
+                answer_lines(doc, min(MAX_LINES, max(it.get("lineas", 0), written_lines(it["respuesta"]))))
                 if t == "respuesta_restringida":
                     # Its rubric goes with the item, as the MEP defines it (creator, 2026-11-21: «La respuesta
                     # restringida debe llevar su rubrica en efecto! como dice el MEP! Hazlo asi!»).

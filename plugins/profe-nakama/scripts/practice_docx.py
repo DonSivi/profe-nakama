@@ -7,7 +7,7 @@ Indicaciones generales, case title and Caso, numbered parts with answer lines,
 then «Rúbricas» on its own page and «Respuestas correctas» on another page.
 Arial 12, justified text, no fields that make Word prompt on open.
 The build refuses a practice that breaks the rules `check_practice` checks (creator, 2026-11-01): an instruction or
-item that asks to draw, a case under 4 lines, a written question with fewer than 2 answer lines and no declared
+item that asks to draw, a case under 4 lines, a written question with no answer lines (or more than 5) and no declared
 space to build («construir»: height in inches of a blank frame, for a diagram, a table or a chart), and a practice
 whose «modalidad» is not individual or parejas (groups are only for the project: creator, nota 84) or whose directions
 state the modality the program writes.
@@ -92,7 +92,7 @@ def bullet(doc, text):
 
 
 LINES_AIR = 18  # points of air between the last answer line and the next question («hay que dejar aire siempre»)
-MIN_LINES = 2    # every written question has at least 2 answer lines (creator, 2026-11-01)
+MIN_LINES, MAX_LINES = 1, 5   # answer lines follow the expected answer: 1, 2, 3 to 5, never more (creator, nota 73)
 MIN_CASE_LINES = 4
 MAX_TABLE_ROWS = 15   # creator, 2026-11-02: «una tabla de más de 15 filas me parece obsceno»
 CASE_PAD = 5     # points between the case's box and its text
@@ -608,8 +608,12 @@ def check_practice(spec):
                 out.append((item["id"], "líneas de respuesta debajo de una lista sin rótulo: agregue «rotulo_lineas» "
                                         "con lo que se escribe en ellas"))
             if written(item) and item.get("lineas", 3) < MIN_LINES and not item.get("construir"):
-                out.append((item["id"], f"pregunta escrita con menos de {MIN_LINES} líneas de respuesta: ponga "
-                                        f"{MIN_LINES} o más, o declare un espacio para construir («construir»)"))
+                out.append((item["id"], "pregunta escrita sin líneas de respuesta: ponga las líneas que ocupa la "
+                                        "respuesta esperada (de 1 a 5), o declare un espacio para construir («construir»)"))
+            if written(item) and item.get("lineas", 3) > MAX_LINES:
+                # Beta nota 73: «si es algo muy elaborado podés pensar de 3 a 4, incluso 5, nunca más»
+                out.append((item["id"], f"pregunta escrita con {item['lineas']} líneas de respuesta: como máximo "
+                                        f"{MAX_LINES}; deje las que ocupa la respuesta esperada"))
     return out
 
 

@@ -234,7 +234,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Una diapositiva se divide en dos solo cuando hace falta de verdad.
 - Primero se aprueba la cantidad, después el contenido, y después se arman las diapositivas.
 - **Dos aprobaciones por resultado de aprendizaje:** primero las diapositivas **sin fotos**; cuando las aprueba, le pregunta si comienza a agregar las fotos. Las fotos nunca empiezan sin su visto bueno.
-- **80 palabras** como máximo por diapositiva, sin contar el título.
+- **85 palabras** como máximo por diapositiva, sin contar el título: es un techo, nunca una meta.
 - Una diapositiva de contenido deja como máximo un **30 %** de su espacio vacío (debajo del título): tiene que tener contenido suficiente para explicar el tema.
 - Texto de contenido de **20 a 22 puntos**, siempre del mismo tamaño en toda la presentación.
 - Como máximo **4 estilos de letra** por diapositiva. La negrita dentro de un texto no cuenta como estilo aparte.
@@ -260,12 +260,15 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 **Todas las tablas**
 - Todas las celdas, títulos incluidos, van con alineación vertical al centro.
 
+**Todos los documentos**
+- Ningún documento del estudiante nombra la Antología ni otro documento de Profe Nakama, porque usted decide cuáles entrega. Solo la Antología se nombra a sí misma, y el planeamiento, que es suyo, puede nombrarla.
+
 **Todos los documentos de Word**
 - El comienzo de un párrafo (una o dos líneas) nunca queda solo al pie de una página mientras el resto del párrafo pasa a la siguiente con su tabla o figura.
 
 **Prácticas, proyecto y examen**
 - Hasta **3 partes**, con una sola consigna por parte salvo que haga falta más.
-- El caso ocupa **al menos 4 líneas**, y cada pregunta escrita tiene **al menos 2 líneas** para responder.
+- El caso ocupa **al menos 4 líneas**. Cada pregunta escrita tiene las líneas que ocupa la respuesta esperada: **una** si se responde en una, **dos** si en dos, de **3 a 5** si es elaborada, **nunca más de 5** (también en el examen).
 - Asocie como máximo **5 pares**.
 - Ninguna pregunta, tabla ni ejercicio queda partido entre dos páginas.
 - Una tabla tiene como máximo **15 filas**, nunca se parte ni sigue en otra tabla, y la misma tabla no se reparte entre dos puntos seguidos.
@@ -305,7 +308,7 @@ Para que no tenga que reportar nada a mano, Profe Nakama puede avisarle solo al 
 
 - **Solo si usted lo permite.** Al empezar, Luffy le pregunta una sola vez por computadora: «¿Permite que profe-nakama nos avise cuando algo le falle, para mejorarlo en próximas versiones?». Si dice que no, nunca se envía nada.
 - **Cuándo se envía:** cuando un documento sigue sin pasar algún control después del tercer intento; cuando una herramienta falla (por ejemplo, no se pudieron bajar los íconos o una fuente); cuando un programa del plugin se cae al armar un documento; y cuando Luffy tuvo que hacerle una pregunta que no está entre sus textos fijos.
-- **Qué se envía:** la IA que usa (Claude, Codex o Gemini), la versión del plugin, el tipo de documento, el control que falló (por ejemplo, «Diapositiva con más de 80 palabras»), en qué diapositiva o página pasó y las cifras que encontró en cada intento (por ejemplo, «112 palabras»), cuántos intentos hubo de verdad y cuántas preferencias suyas había (solo el número).
+- **Qué se envía:** la IA que usa (Claude, Codex o Gemini), la versión del plugin, el tipo de documento, el control que falló (por ejemplo, «Diapositiva con más de 85 palabras»), en qué diapositiva o página pasó y las cifras que encontró en cada intento (por ejemplo, «112 palabras»), cuántos intentos hubo de verdad y cuántas preferencias suyas había (solo el número).
 - **Si pidió seguir sin preguntar:** se envía un solo aviso que lo dice, y desde ahí no se envía nada más de ese material (o de ningún material, si lo pidió para todos).
 - **Qué nunca se envía:** el texto de sus documentos ni de sus preferencias, su nombre, el de sus estudiantes ni el de su colegio.
 - **A dónde va:** a un formulario de Google del creador del plugin. No necesita cuenta de GitHub ni de Google.

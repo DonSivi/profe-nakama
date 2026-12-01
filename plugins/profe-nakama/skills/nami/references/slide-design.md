@@ -69,7 +69,7 @@ Each point below was sent back by the creator; `scripts/pptx_checks.py` checks t
 - **Italics, short (creator, 2026-11-01; checked):** italic text is at most one line, or sets a title or subtitle apart; never a paragraph of two or more lines in italics, because it does not read well on a slide.
 - **Subtitles that read as subtitles (creator, 2026-11-01):** «que los subtítulos realmente lo parezcan … no necesariamente deben ser grandes o llamativos, simplemente que no se pierdan». A subtitle stands out from what it heads (weight, colour, size, a container or another resource) without having to be big or loud, and never gets lost among figures or texts of the same weight. «hay que saber aplicar una solución a cada caso particular»: the solution fits what surrounds it (e.g. beside a table with a filled header, a chip would compete with that header).
 - **Text per slide (creator, 2026-10-26 and 2026-11-01):**
-  - At most 80 words on a slide, its title aside (checked).
+  - At most 85 words on a slide, its title aside (checked). The cap is a ceiling, never a target (creator, nota 32: «el techo debería ser 85 siempre, no cuando haga falta, pero no es una meta»): each slide carries the words its idea really needs, in complete sentences, never clipped to telegraphic fragments and never stretched or trimmed toward the number.
   - Two large text blocks are told apart by component, with air between them: one in a card and the other loose or in another figure; never by the font style alone.
   - When the text already takes half the slide (40 words or more), no table goes beside it, unless a table of one row with little text: the content goes in two slides (checked).
   - Two long paragraphs enter one per click, to give time to read.

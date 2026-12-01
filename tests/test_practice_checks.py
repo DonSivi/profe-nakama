@@ -84,11 +84,14 @@ class CaseLength(unittest.TestCase):
 
 
 class AnswerLines(unittest.TestCase):
-    def test_one_line_is_refused(self):
-        self.assertIn("menos de 2 líneas", " ".join(problems(spec_with(lineas=1))))
+    def test_one_to_five_lines_pass_and_more_are_refused(self):
+        # Beta nota 73: «si es una pregunta que se responde en una línea, con una línea basta [...] nunca más»
+        for n in (1, 2, 5):
+            self.assertNotIn("líneas de respuesta", " ".join(problems(spec_with(lineas=n))), n)
+        self.assertIn("como máximo 5", " ".join(problems(spec_with(lineas=6))))
 
     def test_no_lines_without_a_space_to_build_is_refused(self):
-        self.assertIn("menos de 2 líneas", " ".join(problems(spec_with(lineas=0))))
+        self.assertIn("sin líneas de respuesta", " ".join(problems(spec_with(lineas=0))))
 
     def test_an_activity_done_in_class_needs_no_lines(self):
         # Beta 2026-11-02: «esto es la presentación, acá no deben escribir nada, que hacen esas líneas ahi?»
@@ -178,10 +181,10 @@ class Build(unittest.TestCase):
         return r, out
 
     def test_the_build_refuses_a_bad_practice(self):
-        r, out = self.run_build(spec_with(pregunta="Dibuje la soda.", lineas=1))
+        r, out = self.run_build(spec_with(pregunta="Dibuje la soda.", lineas=6))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("pide dibujar", r.stderr)
-        self.assertIn("menos de 2 líneas", r.stderr)
+        self.assertIn("como máximo 5", r.stderr)
         self.assertFalse(out.exists())
 
     def test_air_after_the_last_answer_line_and_the_case_in_a_box(self):

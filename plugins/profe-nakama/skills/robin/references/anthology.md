@@ -37,7 +37,7 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 
 ## Theme headings
 
-- Retain literal source theme and subtheme titles, order and nesting; titles never end with a period (see [shared-documents](../../luffy/references/shared-documents.md) «Titles»).
+- Retain literal source theme and subtheme titles and nesting; within each learning outcome the themes go in the order that teaches best (creator, nota 37; [shared-documents](../../luffy/references/shared-documents.md) «Content that teaches»); titles never end with a period (see [shared-documents](../../luffy/references/shared-documents.md) «Titles»).
 - In the book every major theme heading (and its table-of-contents entry) carries its number, matching the deck's section slides: «1. Internet de todo», only the number and a period, never the word «Tema» (user, 2026-10-11); subthemes and «Fuentes» stay unnumbered.
 
 ## Developing each theme

@@ -184,6 +184,18 @@ def glossary(texts):
             if _GLOSSARY.fullmatch(fold(t))]
 
 
+# ---------------------------------------------------------------- other documents (nota 73)
+# Creator, 2026-11-19: «nunca debe mencionar la antología ni el resumen ni NADA! Nada le asegura al docente que le vaya
+# a entregar alguno de esos documentos». «Antología» is the document's own name, never a common word; «resumen»,
+# «presentación» or «cuestionario» are common words, so only the rule covers them.
+_OTHER_DOC = re.compile(r"\bantologias?\b")
+
+
+def other_documents(texts):
+    return [f"menciona otro documento del plugin (la Antología): «{_short(t)}»" for t in texts
+            if _OTHER_DOC.search(fold(t))]
+
+
 # ---------------------------------------------------------------- case names (Q3, Q19, Q20)
 # On the name folded with its capitals kept (text_forms: no accents, single spaces).
 _ART = r"(?:El|La|Los|Las|Un|Una)"
@@ -191,7 +203,7 @@ CASE_RULES = [
     (re.compile(r"\bde (don|dona)\b", re.I), "«de don/doña X»: nombre el lugar o el caso, sin personajes"),
     (re.compile(r"\bde l[oa]s [A-Z]"), "«de los X» (una familia por su apellido)"),
     (re.compile(rf"^{_ART}\s+\S+\s+(del|de la|de las|de los|de el|de un|de una)\s", re.I),
-     "«<objeto> de(l) <lugar>»: un docente escribe el lugar mismo («El hostal», «La Agencia de Viajes»)"),
+     "«<objeto> de(l) <lugar>»: un docente escribe el lugar mismo («Hostal», «Agencia de viajes»)"),
     (re.compile(r"\b(de barrio|del barrio|del vecindario|de la esquina|pequen[oa]s?|pequenit[oa]s?|chiquit[oa]s?|"
                 r"grandes?|median[oa]s?|familiar|"
                 r"del pueblo)\b", re.I),
@@ -497,6 +509,10 @@ def check(path, scope=None):
         out += table_rules(doc, scope)
         name and texts.append(name)
     out += geography(texts)
+    stem = fold(path.stem)
+    # the Antología names itself; the plan is the teacher's document, never a student's (nota 73)
+    if "antologia" not in stem and "plan de practica pedagogica" not in stem:
+        out += other_documents(texts)
     out += percent_space(texts)
     out += markdown(texts)
     return list(dict.fromkeys(out))

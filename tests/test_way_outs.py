@@ -272,6 +272,38 @@ class WordContent(unittest.TestCase):
         self.assertTrue(cc.geography(["Una soda en Cartago vende almuerzos."]))
         self.assertEqual(cc.geography(["Una soda de un barrio vende almuerzos."]), [])
 
+    def test_no_document_names_another(self):
+        """Creator, nota 73: «nunca debe mencionar la antología ni el resumen ni NADA!»: «Antología» is refused in
+        every document but the Antología itself; the way out (remove the mention) passes."""
+        import way_outs
+        from pptx import Presentation
+        tmp = Path(tempfile.mkdtemp())
+        for name in ("Práctica RA1.docx", "Examen.docx", "Resumen RA1.docx", "Proyecto Grupo 1.docx"):
+            with self.subTest(document=name):
+                d = Document()
+                d.add_paragraph("Lean el caso completo y respondan con la antología de la unidad.")
+                d.save(str(tmp / name))
+                found = [f for f in cc.check(tmp / name) if f.startswith("menciona otro documento")]
+                self.assertEqual(len(found), 1)
+                self.assertEqual(way_outs.of_finding(found[0]), "otherdoc")
+                d = Document()
+                d.add_paragraph("Lean el caso completo y respondan en esta hoja.")
+                d.save(str(tmp / name))
+                self.assertFalse([f for f in cc.check(tmp / name) if f.startswith("menciona otro documento")])
+        d = Document()
+        d.add_paragraph("Antología de Modelos de negocios")
+        d.save(str(tmp / "Antología RA1.docx"))
+        self.assertFalse([f for f in cc.check(tmp / "Antología RA1.docx") if f.startswith("menciona otro documento")])
+        d.save(str(tmp / "Plan de práctica pedagógica.docx"))
+        self.assertFalse([f for f in cc.check(tmp / "Plan de práctica pedagógica.docx")
+                          if f.startswith("menciona otro documento")])
+        prs = Presentation()
+        sl = prs.slides.add_slide(prs.slide_layouts[5])
+        sl.shapes.title.text = "Repaso de las ANTOLOGÍAS"
+        prs.save(str(tmp / "Presentación.pptx"))
+        self.assertTrue([f for f in cc.check(tmp / "Presentación.pptx") if f.startswith("menciona otro documento")])
+        shutil.rmtree(tmp, ignore_errors=True)
+
     def test_md_way_out(self):
         self.assertTrue(cc.markdown(["El **router** conecta la red."]))
         self.assertEqual(cc.markdown(["El router conecta la red."]), [])
@@ -541,7 +573,9 @@ class PracticeBuild(unittest.TestCase):
     def test_lone_way_out(self):
         import copy
         s = copy.deepcopy(self.SPEC)
-        s["partes"][0]["items"][0]["lineas"] = 8
+        # a frame to build fills the page (8 answer lines did before nota 73 set the ceiling at 5)
+        s["partes"][0]["items"][0].pop("lineas", None)
+        s["partes"][0]["items"][0]["construir"] = 2.8
         with self.assertRaises(SystemExit) as raised:
             self.fitted(s)
         self.assertIn("queda solo", str(raised.exception))

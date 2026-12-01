@@ -14,6 +14,7 @@ A short version of the finished book: only the most important ideas of each lear
 
 ## Content
 
+- Shortening never joins: each concept keeps its own row, card or title, as in the book (creator, nota 22: «es bastante jodido que modifique, mezcle, o presente de una forma totalmente distinta algo tan importante como en este caso el canva»); see [shared documents](../../luffy/references/shared-documents.md) «Content that teaches».
 - Only what matters most: the key definitions, distinctions and relationships of each theme, the book's own key ideas («Idea clave», «Concepto clave», «Síntesis») and, at most, one short example per theme taken from the book. No questions, no exercises, no sources section.
 - Not a list of bullets: short paragraphs with the key terms in bold, plus the approved components where they order the content (a table to compare stages or types, a card grid for an even set of parts or pillars, a callout for the key idea). One component per theme is usually enough.
 - Same rules as the book for the page layout: no component split across pages, no gaps left by a component that jumps (in this new document, add real content from the book to fill a gap, never filler), checked with `scripts/check_pages.py`.
