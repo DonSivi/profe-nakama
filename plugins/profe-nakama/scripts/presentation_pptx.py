@@ -77,15 +77,17 @@ def eot_wrap(ttf_bytes):
 
 def embed_fonts(path, families, fonts_dir, title_font, body_font):
     """Embed the job's fonts (ppt/fonts/fontN.fntdata + embeddedFontLst), so the deck looks the same on any classroom
-    computer, and set the theme fonts. familias: [(typeface, regular file or None, bold file or None)]; a file is a
+    computer, and set the theme fonts. familias: [(typeface, regular file or None, bold file or None[, italic file or
+    None, bold italic file or None])]; a file is a
     font of the fonts folder, or a face of a collection by its spec («Optima.ttc#1», font_files), embedded as a
     standalone font. A font PowerPoint could not embed and show on any computer (font_files.refusal: CFF outlines,
     a licence that forbids editable embedding, no Windows character map or names) is refused before the deck
     changes."""
     import font_files
     faces = {}
-    for family, reg, bold in families:
-        for fname in (reg, bold):
+    families = [tuple(f) + (None,) * (5 - len(f)) for f in families]   # the italic slots are optional
+    for family, *files in families:
+        for fname in files:
             if fname and fname not in faces:
                 faces[fname] = font_files.face_bytes(Path(fonts_dir) / fname)
                 why = font_files.refusal(faces[fname])
@@ -102,9 +104,9 @@ def embed_fonts(path, families, fonts_dir, title_font, body_font):
     rels = items["ppt/_rels/presentation.xml.rels"].decode("utf8")
     pres = items["ppt/presentation.xml"].decode("utf8")
     entries, n, new_parts = [], 0, {}
-    for family, reg, bold in families:
+    for family, reg, bold, italic, bold_italic in families:
         slots = []
-        for slot, fname in (("regular", reg), ("bold", bold)):
+        for slot, fname in (("regular", reg), ("bold", bold), ("italic", italic), ("boldItalic", bold_italic)):
             if not fname:
                 continue
             n += 1

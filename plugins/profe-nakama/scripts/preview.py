@@ -58,12 +58,12 @@ DEFAULT_FACE = ""    # used when a run names no typeface: the family that has a 
 _FONTS = {}
 
 
-def font_names(path, index=0):
+def font_names(path, index=0, data=None):
     """(family, style) of a TTF/OTF, or of face `index` of a collection (.ttc): the typographic names (name IDs 16 and
     17) when present, else the legacy ones (IDs 1 and 2). Static fonts list weights such as SemiBold as separate legacy families («Lexend SemiBold» /
     «Regular»), so the typographic names are needed to group them under one family («Lexend» / «SemiBold»)."""
     import font_files
-    data = Path(path).read_bytes()
+    data = Path(path).read_bytes() if data is None else data      # the bytes, when the caller already read them
     # A font may name its styles in many languages (the system fonts of macOS and Windows: «Regular», «Normal»,
     # «Cursiva»…): font_files.names reads every font in the same language order, English first.
     names = font_files.names(data, font_files.offsets(data)[index])

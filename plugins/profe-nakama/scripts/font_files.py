@@ -65,13 +65,17 @@ def face_bytes(face):
     rebuilt as a font of its own (its tables copied, each table's checksum and the head's whole-file adjustment
     computed again), so it embeds in a deck like any other font."""
     path, index = split(face)
-    data = path.read_bytes()
+    return face_from(path.read_bytes(), index, path.name)
+
+
+def face_from(data, index=0, name="la fuente"):
+    """face_bytes for a file's bytes already read: the font itself, or face `index` of a collection rebuilt."""
     if not is_collection(data):
         return data
     faces = offsets(data)
     if index >= len(faces):
         # invariant: specs come from the fonts folder index or the font census, never typed by hand
-        raise ValueError(f"{path.name} tiene {len(faces)} estilos (del 0 al {len(faces) - 1}); no existe el {index}")
+        raise ValueError(f"{name} tiene {len(faces)} estilos (del 0 al {len(faces) - 1}); no existe el {index}")
     base = faces[index]
     found = directory(data, base)
     tags = sorted(t for t in found if t != b"DSIG")     # a collection's signature never belongs to one face
