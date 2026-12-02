@@ -15,7 +15,8 @@ Text model (shared with verificar_entrega.py): each line is `pitch` tall (spcPts
 baseline sits at pitch * ascent / (ascent + descent) from the top of the line (calibrated against a PowerPoint
 screenshot of the badges: error under 1 px).
 
-Usage:  pn preview.py <deck.pptx> <out_dir> --fonts <fonts_dir> [--slides 52-97] [--scale 1.5]
+Usage:  pn preview.py <deck.pptx> <out_dir> --fonts <fonts_dir> [--slides 52-97] [--scale 1.5] [--sheets]
+--sheets also writes thumbnail sheets, four slides an image (hoja-05-08.png), for the visual review.
 <fonts_dir> holds the deck's TTF/OTF files (e.g. ~/.profe-nakama/topics/<Tema>/fonts). Each typeface the
 deck names («Lexend SemiBold», «Manrope») is matched to those files by the family and style stored in each font.
 """
@@ -922,6 +923,61 @@ def parse_range(s, n):
     return [k for k in out if 1 <= k <= n]
 
 
+SHEET_TILE = 772     # px: two tiles a row fill 1568 px, the widest image that is read without being shrunk
+SHEET_GAP = 8
+SHEET_LABEL = 30
+SHEET_SLIDES = 4    # slides a sheet
+
+
+def thumbnail(image):
+    """The copy of a rendered slide a sheet shows: kept in memory instead of the full image (a full slide is about
+    8 MB, its thumbnail about 1 MB)."""
+    return image.convert("RGB").resize((SHEET_TILE, round(SHEET_TILE * 9 / 16)), Image.LANCZOS)
+
+
+def sheet_name(numbers):
+    """«hoja-05-08.png» for consecutive slides, «hoja-03_09_40.png» for others, «hoja-07.png» for one."""
+    if len(numbers) == 1:
+        return f"hoja-{numbers[0]:02d}.png"
+    if numbers == list(range(numbers[0], numbers[0] + len(numbers))):
+        return f"hoja-{numbers[0]:02d}-{numbers[-1]:02d}.png"
+    return "hoja-" + "_".join(f"{n:02d}" for n in numbers) + ".png"
+
+
+def sheets(rendered, outdir, per_sheet=SHEET_SLIDES):
+    """Thumbnail sheets for the visual review (creator, 2026-12-01, odd task presentacion-consumo S3): `rendered` is
+    [(slide number, image or its thumbnail)], four slides a sheet in two columns, each under its number, so one image
+    read looks at four slides; the large slide (diapositiva-NN.png) is opened only when a tile looks wrong. Each sheet
+    is named by its slides (sheet_name). Sheets of earlier runs stay in the folder until kuma's cleanup: only the
+    sheets a run prints are that run's. Returns [(path, numbers)]."""
+    outdir = Path(outdir)
+    tile_h = round(SHEET_TILE * 9 / 16)
+    try:
+        label_font = ImageFont.load_default(size=22)
+    except TypeError:            # Pillow before 10.1: the bitmap default font
+        label_font = ImageFont.load_default()
+    made = []
+    for start in range(0, len(rendered), per_sheet):
+        group = rendered[start:start + per_sheet]
+        rows = (len(group) + 1) // 2
+        width = 2 * SHEET_TILE + 3 * SHEET_GAP
+        height = rows * (tile_h + SHEET_LABEL) + (rows + 1) * SHEET_GAP
+        sheet = Image.new("RGB", (width, height), (255, 255, 255))
+        draw = ImageDraw.Draw(sheet)
+        for i, (number, image) in enumerate(group):
+            x = SHEET_GAP + (i % 2) * (SHEET_TILE + SHEET_GAP)
+            y = SHEET_GAP + (i // 2) * (tile_h + SHEET_LABEL + SHEET_GAP)
+            draw.text((x, y + 2), f"Diapositiva {number}", fill=(20, 20, 20), font=label_font)
+            thumb = image if image.size == (SHEET_TILE, tile_h) and image.mode == "RGB" else thumbnail(image)
+            sheet.paste(thumb, (x, y + SHEET_LABEL))
+            draw.rectangle([x - 1, y + SHEET_LABEL - 1, x + SHEET_TILE, y + SHEET_LABEL + tile_h], outline=(120, 120, 120))
+        numbers = [n for n, _ in group]
+        path = outdir / sheet_name(numbers)
+        sheet.save(path)
+        made.append((path, numbers))
+    return made
+
+
 def main(argv):
     from pptx import Presentation
     deck, outdir = Path(argv[0]), Path(argv[1])
@@ -935,10 +991,19 @@ def main(argv):
     slides = list(prs.slides)
     idx = parse_range(rng, len(slides)) if rng else list(range(1, len(slides) + 1))
     outdir.mkdir(parents=True, exist_ok=True)
+    pending, made = [], []
     for k in idx:
         im = render_slide(slides[k - 1], scale)
         im.save(outdir / f"diapositiva-{k:02d}.png")
+        if "--sheets" in argv:
+            pending.append((k, thumbnail(im)))   # only the small copy stays, and only until its sheet is drawn
+            if len(pending) == SHEET_SLIDES:
+                made += sheets(pending, outdir)
+                pending = []
+    made += sheets(pending, outdir)
     print(f"OK: {len(idx)} diapositivas en {outdir}")
+    for path, numbers in made:
+        print(f"Hoja: {path.name} (diapositivas {', '.join(map(str, numbers))})")
 
 
 if __name__ == "__main__":
