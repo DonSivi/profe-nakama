@@ -39,13 +39,11 @@ def _ttf_tables(data):
 
 
 def _name_strings(name_table):
-    fmt, count, str_off = struct.unpack(">HHH", name_table[:6])
-    out = {}
-    for i in range(count):
-        pid, eid, lid, nid, ln, off = struct.unpack(">HHHHHH", name_table[6 + 12 * i:18 + 12 * i])
-        if pid == 3 and eid == 1 and nid not in out:
-            out[nid] = name_table[str_off + off:str_off + off + ln].decode("utf-16-be")
-    return out
+    """The names written into the embedded font's header, read in the plugin's one language order (font_files): the
+    names the deck and the measuring use, never another language's («Normal», «Negreta»), and the Macintosh English
+    record where Windows has none (Optima's family)."""
+    import font_files
+    return font_files.names_from_table(name_table)
 
 
 def eot_wrap(ttf_bytes):
@@ -79,7 +77,22 @@ def eot_wrap(ttf_bytes):
 
 def embed_fonts(path, families, fonts_dir, title_font, body_font):
     """Embed the job's fonts (ppt/fonts/fontN.fntdata + embeddedFontLst), so the deck looks the same on any classroom
-    computer, and set the theme fonts. familias: [(typeface, regular file or None, bold file or None)]."""
+    computer, and set the theme fonts. familias: [(typeface, regular file or None, bold file or None)]; a file is a
+    font of the fonts folder, or a face of a collection by its spec («Optima.ttc#1», font_files), embedded as a
+    standalone font. A font PowerPoint could not embed and show on any computer (font_files.refusal: CFF outlines,
+    a licence that forbids editable embedding, no Windows character map or names) is refused before the deck
+    changes."""
+    import font_files
+    faces = {}
+    for family, reg, bold in families:
+        for fname in (reg, bold):
+            if fname and fname not in faces:
+                faces[fname] = font_files.face_bytes(Path(fonts_dir) / fname)
+                why = font_files.refusal(faces[fname])
+                if why:
+                    # way-out: efontembed
+                    sys.exit(f"La fuente {Path(fname).name} no se puede incrustar en la presentación: {why}. Elegí "
+                             "otra fuente que cumpla.")
     with zipfile.ZipFile(path) as z:
         items = {n: z.read(n) for n in z.namelist()}
         order = z.namelist()
@@ -96,7 +109,7 @@ def embed_fonts(path, families, fonts_dir, title_font, body_font):
                 continue
             n += 1
             part = f"ppt/fonts/font{n}.fntdata"
-            new_parts[part] = eot_wrap((Path(fonts_dir) / fname).read_bytes())
+            new_parts[part] = eot_wrap(faces[fname])
             rid = f"rIdFont{n}"
             rels = rels.replace("</Relationships>", f'<Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/font{n}.fntdata"/></Relationships>')
             slots.append(f'<p:{slot} r:id="{rid}"/>')

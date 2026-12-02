@@ -37,72 +37,75 @@ P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 RNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 EMU_PX = 9525.0
 # Weight of each style name, to pick the closest non-bold file when a family lacks «Regular».
-STYLE_WEIGHT = {"thin": 100, "extralight": 200, "light": 300, "regular": 400, "book": 400, "medium": 500,
-                "semibold": 600, "demibold": 600, "bold": 700, "extrabold": 800, "black": 900}
+STYLE_WEIGHT = {"thin": 100, "hairline": 100, "extralight": 200, "ultralight": 200, "light": 300, "regular": 400,
+                "book": 400, "roman": 400, "medium": 500, "semibold": 600, "demibold": 600, "demi": 600, "bold": 700,
+                "extrabold": 800, "ultrabold": 800, "heavy": 900, "black": 900, "extrablack": 950, "ultrablack": 950}
+
+
+# The weight words cut off the end of a legacy family name («Lexend SemiBold» / «Regular» → «Lexend» / «SemiBold»): only
+# the words the plugin always cut, never the newer ones that can end a family's own name («Roman» of «Times New Roman»)
+NAME_TAIL_WEIGHTS = {"thin", "extralight", "light", "regular", "book", "medium", "semibold", "demibold", "bold",
+                     "extrabold", "black"}
+
+
+def style_weight(style):
+    """The weight a style name holds, by the longest weight word in it («condensedbold» 700, «extrablack» 950,
+    «lightitalic» 300); 400 when it names none."""
+    found = [w for w in STYLE_WEIGHT if w in style]
+    return STYLE_WEIGHT[max(found, key=len)] if found else 400
 FAMILIES = {}        # family -> {style (lower case, no spaces): file path}
 DEFAULT_FACE = ""    # used when a run names no typeface: the family that has a «Regular» style
 _FONTS = {}
 
 
-def font_names(path):
-    """(family, style) of a TTF/OTF: the typographic names (name IDs 16 and 17) when present, else the legacy ones
-    (IDs 1 and 2). Static fonts list weights such as SemiBold as separate legacy families («Lexend SemiBold» /
+def font_names(path, index=0):
+    """(family, style) of a TTF/OTF, or of face `index` of a collection (.ttc): the typographic names (name IDs 16 and
+    17) when present, else the legacy ones (IDs 1 and 2). Static fonts list weights such as SemiBold as separate legacy families («Lexend SemiBold» /
     «Regular»), so the typographic names are needed to group them under one family («Lexend» / «SemiBold»)."""
-    import struct
+    import font_files
     data = Path(path).read_bytes()
-    num = struct.unpack(">H", data[4:6])[0]
-    for i in range(num):
-        tag, _, offset, _ = struct.unpack(">4sIII", data[12 + 16 * i:28 + 16 * i])
-        if tag == b"name":
-            break
-    else:
-        return ImageFont.truetype(str(path), 10).getname()
-    _, count, strings = struct.unpack(">HHH", data[offset:offset + 6])
     # A font may name its styles in many languages (the system fonts of macOS and Windows: «Regular», «Normal»,
-    # «Cursiva»…). The English record wins, so every font is indexed by the same names whatever language comes first
-    # (creator, 2026-12-02: «no podés medir con un idioma y luego aplicar otro, debería ser parejo, siempre»):
-    # Windows English (US), then the Macintosh English record, then any Windows record.
-    names, rank = {}, {}
-    for k in range(count):
-        plat, enc, lang, nid, length, off = struct.unpack(">6H", data[offset + 6 + 12 * k:offset + 18 + 12 * k])
-        if nid not in (1, 2, 16, 17):
-            continue
-        order = 0 if (plat, lang) == (3, 0x409) else 1 if (plat, enc, lang) == (1, 0, 0) else 2 if plat == 3 else None
-        if order is None or order >= rank.get(nid, 3):
-            continue
-        raw = data[offset + strings + off:offset + strings + off + length]
-        names[nid], rank[nid] = raw.decode("mac_roman" if plat == 1 else "utf-16-be", "ignore"), order
+    # «Cursiva»…): font_files.names reads every font in the same language order, English first.
+    names = font_files.names(data, font_files.offsets(data)[index])
+    if not names:
+        return ImageFont.truetype(str(path), 10, index=index).getname()
     family = names.get(16) or names.get(1)
     style = names.get(17) or names.get(2) or "Regular"
     if not family:
-        family, style = ImageFont.truetype(str(path), 10).getname()
+        family, style = ImageFont.truetype(str(path), 10, index=index).getname()
     # Without typographic names, a weight may still sit at the end of the legacy family («Lexend SemiBold»).
     words = family.split()
     if style.lower() == "regular":
         for n in (2, 1):
             tail = "".join(words[-n:]).lower()
-            if len(words) > n and tail in STYLE_WEIGHT:
+            if len(words) > n and tail in NAME_TAIL_WEIGHTS:
                 return " ".join(words[:-n]), "".join(words[-n:])
     return family, style
 
 
 def use_fonts(fonts_dir):
-    """Index the job's font files by the family and style each file declares."""
+    """Index the job's font files by the family and style each face declares: single fonts (.ttf, .otf) and every
+    face of a collection (.ttc), indexed by its spec («Optima.ttc#1», font_files)."""
     global DEFAULT_FACE
+    import font_files
     FAMILIES.clear(); _FONTS.clear()
     for f in sorted(Path(fonts_dir).iterdir()):
-        if f.suffix.lower() in (".ttf", ".otf"):
-            family, style = font_names(f)
-            FAMILIES.setdefault(family, {})[style.lower().replace(" ", "")] = str(f)
+        if f.suffix.lower() in (".ttf", ".otf", ".ttc"):
+            for index in range(font_files.count(f)):
+                family, style = font_names(f, index)
+                if family.startswith("."):     # Apple's own interface faces («.SF NS»): no deck can name them
+                    continue
+                FAMILIES.setdefault(family, {})[style.lower().replace(" ", "")] = font_files.spec(f, index)
     if not FAMILIES:
         # invariant: the job's fonts folder is filled at the design stage; an empty folder is a wrong call (nofonts)
-        sys.exit(f"No hay fuentes .ttf u .otf en {fonts_dir}")
+        sys.exit(f"No hay fuentes .ttf, .otf ni .ttc en {fonts_dir}")
     with_regular = [fam for fam, styles in FAMILIES.items() if "regular" in styles]
     DEFAULT_FACE = (with_regular or sorted(FAMILIES))[0]
 
 
 def font_file(face, bold):
-    """File for a typeface name as the deck writes it («Lexend SemiBold», «Manrope») and its bold flag."""
+    """File (its spec, font_files: «Optima.ttc#1» for a face of a collection) for a typeface name as the deck writes it
+    («Lexend SemiBold», «Manrope») and its bold flag."""
     family = next((fam for fam in sorted(FAMILIES, key=len, reverse=True)
                    if face == fam or face.startswith(fam + " ")), DEFAULT_FACE)
     styles = FAMILIES[family]
@@ -111,7 +114,7 @@ def font_file(face, bold):
     # A bold run takes the family's Bold, the heavier file a deck embeds as the bold of a lighter weight («Lexend
     # SemiBold» → Lexend Bold). A face that names a weight as heavy as Bold or heavier («Arial Black») has nothing
     # heavier: PowerPoint bolds that same file, so it is measured with its own.
-    named_heavy = hint in styles and STYLE_WEIGHT.get(hint, 400) >= STYLE_WEIGHT["bold"]
+    named_heavy = hint in styles and style_weight(hint) >= STYLE_WEIGHT["bold"]
     if bold and "bold" in styles and not named_heavy:
         return styles["bold"]
     if hint in styles:
@@ -124,14 +127,15 @@ def font_file(face, bold):
     # no style of that name: the upright style nearest to a regular weight (an italic only when the family has nothing
     # upright), never the first file of the folder
     plain = [s for s in styles if s != "bold" and "italic" not in s] or [s for s in styles if s != "bold"] or list(styles)
-    return styles[min(plain, key=lambda s: abs(STYLE_WEIGHT.get(s, 400) - 400))]
+    return styles[min(plain, key=lambda s: abs(style_weight(s) - 400))]
 
 
 # ------------------------------------------------------------------ fonts and text model
 def font(face, bold, size_px):
     key = (face, bool(bold), round(size_px * 4) / 4)
     if key not in _FONTS:
-        _FONTS[key] = ImageFont.truetype(font_file(face, bold), max(1, int(round(size_px * 4))) )
+        import font_files
+        _FONTS[key] = font_files.open_font(font_file(face, bold), max(1, int(round(size_px * 4))))
     return _FONTS[key]
 
 
@@ -848,7 +852,8 @@ def draw_text(cv, el, box):
         for (t, size, face, bold, color, rx, rw) in ln["runs"]:
             if not t.strip():
                 continue
-            fnt = ImageFont.truetype(font_file(face, bold), max(1, int(round(size / 0.75 * cv.k))))
+            import font_files
+            fnt = font_files.open_font(font_file(face, bold), max(1, int(round(size / 0.75 * cv.k))))
             d.text(((x + rx) * cv.k, (y + ln["baseline"]) * cv.k), t, font=fnt, fill=hex_rgb(color) + (255,), anchor="ls")
 
 

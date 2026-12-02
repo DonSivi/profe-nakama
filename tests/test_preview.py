@@ -234,8 +234,8 @@ class OneWeightFamilies(unittest.TestCase):
 
 
 class LighterNamedWeight(unittest.TestCase):
-    """Kept as the resolver always did: whether PowerPoint draws a bold run in «Lexend SemiBold» with Lexend Bold or
-    with SemiBold bolded by the program is still to be settled in PowerPoint (odd task presentacion-consumo, L29)."""
+    """Settled in PowerPoint for Mac (odd task presentacion-consumo, L35): in a deck built as nami builds it, a bold run
+    in «Lexend SemiBold» is drawn as wide as Lexend Bold (656 vs 658 px; SemiBold without bold 642 px)."""
 
     def test_a_lighter_named_weight_takes_the_family_bold_in_a_bold_run(self):
         keep_fonts(self)
@@ -243,6 +243,26 @@ class LighterNamedWeight(unittest.TestCase):
         preview.FAMILIES["Lexend"] = {"semibold": "Lexend-SemiBold.ttf", "bold": "Lexend-Bold.ttf"}
         self.assertEqual(preview.font_file("Lexend SemiBold", True), "Lexend-Bold.ttf")
         self.assertEqual(preview.font_file("Lexend SemiBold", False), "Lexend-SemiBold.ttf")
+
+
+TIMES = next((f for f in (Path("/System/Library/Fonts/Supplemental/Times New Roman.ttf"),
+                          Path("C:/Windows/Fonts/times.ttf")) if f.exists()), None)
+
+
+@unittest.skipUnless(TIMES, "needs the system's Times New Roman (macOS or Windows)")
+class WordsOfTheName(unittest.TestCase):
+    """A word that belongs to a family's name («Roman» in «Times New Roman») is never cut off as a weight."""
+
+    def test_times_new_roman_keeps_its_name_and_its_regular_file(self):
+        self.assertEqual(preview.font_names(TIMES), ("Times New Roman", "Regular"))
+        keep_fonts(self)
+        fonts = Path(tempfile.mkdtemp(prefix="pn-times-"))
+        self.addCleanup(shutil.rmtree, fonts, True)
+        for f in TIMES.parent.iterdir():
+            if f.name.lower().startswith(("times new roman", "times")) and f.suffix.lower() == ".ttf":
+                shutil.copy(f, fonts / f.name)
+        preview.use_fonts(fonts)
+        self.assertEqual(Path(preview.font_file("Times New Roman", False)).name, TIMES.name)
 
 
 class StyleWithoutRegular(unittest.TestCase):

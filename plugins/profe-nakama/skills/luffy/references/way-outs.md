@@ -171,6 +171,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | ebg | unknown background | deck | content | Use one of the engine's backgrounds (engine.md). | `test_background_uses_the_design` |
 | ecycle | cycle boxes too close | deck | content | Spread the boxes so the arrows fit between them. | `test_engine_cycle_arrows_pass_and_sit_behind_the_boxes` |
 | etimeline | timeline events missing, too many or too long for the slide | deck | content | Give at least 2 events with `fecha` and `etiqueta`; use as many events as the message says fit, shorten the labels, or place it higher. | `test_etimeline_way_out` |
+| efontembed | font a deck cannot embed and show on any computer: CFF outlines, a licence that forbids editable embedding or declares none, or no Windows character map or names | deck | content | Choose another font that meets all three: a downloaded TrueType one (Google Fonts) or a system font that does. | `test_efontembed_way_out` |
 | ehl | highlight outside the palette | deck | content | Use a palette colour. | `test_a_highlight_from_the_palette_passes` |
 | emark | marker without text to align | deck | content | Give `align_marker` the text box the marker belongs to. | `test_a_marker_sits_on_the_first_line_capitals` |
 | einv | inverted slide without «inverted» in the design | deck | content | Declare `inverted` in the design (`use_design(inverted=…)`). | `test_an_inverted_slide_takes_the_inverted_background_and_text_colours` |

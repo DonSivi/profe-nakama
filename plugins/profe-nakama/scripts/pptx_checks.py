@@ -58,7 +58,8 @@ def _font(face, bold):
     from PIL import ImageFont
     key = (face, bool(bold))
     if key not in _CACHE:
-        _CACHE[key] = ImageFont.truetype(preview.font_file(face, bold), 200)
+        import font_files
+        _CACHE[key] = font_files.open_font(preview.font_file(face, bold), 200)   # a face of a collection included
     return _CACHE[key]
 
 
