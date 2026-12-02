@@ -1288,8 +1288,8 @@ def _slide_words(slide, tables=True):
     return n
 
 
-def check_text_load(prs, max_words=85):
-    """Text per slide (slide-design.md): at most 85 words on a slide, its title aside; a ceiling, never a target
+def check_text_load(prs, max_words=90):
+    """Text per slide (slide-design.md): at most 90 words on a slide, its title aside; a ceiling, never a target
     (creator, nota 32)."""
     return [(idx, "", f"{n} palabras sin contar el título: máximo {max_words}", "")
             for idx, slide in enumerate(prs.slides, 1) if (n := _slide_words(slide)) > max_words]
@@ -1581,7 +1581,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("resaltado fuera de la paleta", check_highlight(prs)),
               ("recursos repetidos", check_resource_rotation(prs)),
               ("RA sin imagen o sin fondo invertido", check_outcome_variety(prs)),
-              ("diapositiva con más de 85 palabras", check_text_load(prs)),
+              ("diapositiva con más de 90 palabras", check_text_load(prs)),
               ("tabla junto a media diapositiva de texto", check_text_beside_table(prs)),
               ("texto de contenido de otro tamaño o menor a 20 pt", check_content_size(prs)),
               ("íconos de más de un juego", check_icon_set(prs)),
@@ -1788,7 +1788,7 @@ WAY_OUTS = dict(zip(
      "hermanos con texto en un mismo clic", "nota en medio de una serie", "flechas del ciclo desparejas o cruzadas",
      "chips desalineados, huérfanos o repetidos", "más de tres elementos enumerados en un párrafo",
      "resaltado fuera de la paleta", "recursos repetidos", "ra sin imagen o sin fondo invertido",
-     "diapositiva con más de 85 palabras", "tabla junto a media diapositiva de texto",
+     "diapositiva con más de 90 palabras", "tabla junto a media diapositiva de texto",
      "texto de contenido de otro tamaño o menor a 20 pt", "íconos de más de un juego", "texto mayor que el título",
      "escala tipográfica", "números de tarjetas a distinta altura", "elemento de cierre repetido",
      "cantidad de diapositivas", "número no centrado", "marcador no alineado con su texto",

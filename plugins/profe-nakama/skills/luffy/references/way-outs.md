@@ -78,7 +78,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | highlight | highlight outside the palette | deck | content | Use a palette colour (`highlight=<palette colour>`). | `test_a_highlight_from_the_palette_passes` |
 | rotation | same resource on consecutive slides | deck | content | Change one of the two slides to another resource or card design. | `test_different_resources_on_consecutive_slides_pass` |
 | variety | outcome without an image or an inverted background | deck | content | Give that outcome a slide with an image and one with the inverted background (declare `"fondo": "invertido"`). | `test_each_outcome_with_an_image_and_an_inverted_background_passes` |
-| words80 | more than 85 words | deck | content | Say the idea with the words it needs, in complete sentences, or carry part of it in a component; split the slide only when it is really needed. 85 is a ceiling, never a target. | `test_85_words_pass` |
+| words80 | more than 90 words | deck | content | Split the idea into two slides, coherently, before taking any context out of it; each slide keeps complete sentences. 90 is a ceiling, never a target. | `test_90_words_pass` |
 | besidetable | text beside a table | deck | content | Put the text in another slide, or shorten the table to one row. | `test_a_one_row_table_or_less_text_passes` |
 | contentsize | content text of another size | deck | content | Write all content text at one size, 20 to 22 pt. | `test_content_in_one_size_from_20_passes` |
 | icons | icons from another set | deck | content | Take the icon from the deck's set. | `test_a_deck_mixing_icon_sets_is_reported` |

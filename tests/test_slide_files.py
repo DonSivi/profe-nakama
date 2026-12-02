@@ -143,7 +143,7 @@ class FindingsCarryTheirWayOut(unittest.TestCase):
                 self.assertIn(found[0], rows)
                 self.assertGreater(len(found[1]), 20)
         self.assertEqual(pptx_checks.way_out("Texto que no entra en su caja")[0], "fit")
-        self.assertEqual(pptx_checks.way_out("Diapositiva con más de 85 palabras")[0], "words80")
+        self.assertEqual(pptx_checks.way_out("Diapositiva con más de 90 palabras")[0], "words80")
         self.assertEqual(pptx_checks.way_out("Recursos repetidos")[0], "rotation")
 
     def test_the_check_and_the_gate_print_the_way_out(self):

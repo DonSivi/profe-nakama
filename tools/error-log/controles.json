@@ -3,6 +3,7 @@
   "recursos-repetidos": {"titulo": "Recursos repetidos", "explica": "Un mismo recurso (tarjetas, chips, una foto o un ícono) se repite en diapositivas seguidas, cuando los recursos tienen que ir rotando."},
   "diapositiva-con-mas-de-80-palabras": {"titulo": "Diapositivas con más de 80 palabras", "explica": "Una diapositiva pasa de 80 palabras sin contar el título y queda saturada, demasiado cargada de texto."},
   "diapositiva-con-mas-de-85-palabras": {"titulo": "Diapositivas con más de 85 palabras", "explica": "Una diapositiva pasa de 85 palabras sin contar el título y queda saturada, demasiado cargada de texto."},
+  "diapositiva-con-mas-de-90-palabras": {"titulo": "Diapositivas con más de 90 palabras", "explica": "Una diapositiva pasa de 90 palabras sin contar el título y queda saturada, demasiado cargada de texto."},
   "texto-que-no-entra-en-su-caja": {"titulo": "Texto que no entra en su caja", "explica": "El texto necesita más alto que la caja que lo contiene y se desborda."},
   "formas-encimadas-o-fuera-de-la-diapositiva": {"titulo": "Formas encimadas o fuera de la diapositiva", "explica": "Dos formas se tapan sin querer, un texto queda dentro de otra forma con texto, o una forma se sale de la diapositiva."},
   "elementos-animados-en-bloque": {"titulo": "Elementos animados en bloque", "explica": "Varios elementos entran con una sola animación cuando cada uno debía animarse por separado, por ejemplo las cajas de unos pasos o una flecha entre dos cajas."},
