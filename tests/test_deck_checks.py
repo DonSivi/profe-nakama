@@ -685,6 +685,8 @@ class SectionNumber(unittest.TestCase):
         for r, texts in enumerate(rows):
             for col, t in enumerate(texts):
                 frame.table.cell(r, col).text = t
+                for run in frame.table.cell(r, col).text_frame.paragraphs[0].runs:
+                    run.font.name = "Arial"   # measured with the face it names, never the folder's fallback face
         return [f[2] for f in c.check_table_text(prs)]
 
     def test_a_short_table_passes(self):
@@ -702,6 +704,8 @@ class SectionNumber(unittest.TestCase):
     def italic(self, sentence, italic=True):
         prs = deck()
         tb = text(slide(prs), "Destacado", sentence, 72, 300, 500, 120)
+        tb.text_frame.word_wrap = True    # a box that wraps, as on a real slide (python-pptx draws it on one line)
+        tb.text_frame.margin_left = tb.text_frame.margin_right = 0   # declared, so the check and PowerPoint wrap alike
         for run in tb.text_frame.paragraphs[0].runs:
             run.font.italic = italic
         return c.check_long_italic(prs)
@@ -710,7 +714,7 @@ class SectionNumber(unittest.TestCase):
 
     def test_an_italic_paragraph_of_two_or_more_lines_is_reported(self):
         self.assertEqual([f[2] for f in self.italic(self.LONG)],
-                         ["párrafo en cursiva de 4 líneas: la cursiva ocupa una línea como máximo"])
+                         ["párrafo en cursiva de 3 líneas: la cursiva ocupa una línea como máximo"])
 
     def test_an_italic_line_passes(self):
         self.assertEqual(self.italic("Una actitud, no un título."), [])

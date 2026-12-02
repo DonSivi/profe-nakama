@@ -58,12 +58,20 @@ def font_names(path):
     else:
         return ImageFont.truetype(str(path), 10).getname()
     _, count, strings = struct.unpack(">HHH", data[offset:offset + 6])
-    names = {}
+    # A font may name its styles in many languages (the system fonts of macOS and Windows: «Regular», «Normal»,
+    # «Cursiva»…). The English record wins, so every font is indexed by the same names whatever language comes first
+    # (creator, 2026-12-02: «no podés medir con un idioma y luego aplicar otro, debería ser parejo, siempre»):
+    # Windows English (US), then the Macintosh English record, then any Windows record.
+    names, rank = {}, {}
     for k in range(count):
         plat, enc, lang, nid, length, off = struct.unpack(">6H", data[offset + 6 + 12 * k:offset + 18 + 12 * k])
-        if plat == 3 and nid in (1, 2, 16, 17) and nid not in names:
-            raw = data[offset + strings + off:offset + strings + off + length]
-            names[nid] = raw.decode("utf-16-be", "ignore")
+        if nid not in (1, 2, 16, 17):
+            continue
+        order = 0 if (plat, lang) == (3, 0x409) else 1 if (plat, enc, lang) == (1, 0, 0) else 2 if plat == 3 else None
+        if order is None or order >= rank.get(nid, 3):
+            continue
+        raw = data[offset + strings + off:offset + strings + off + length]
+        names[nid], rank[nid] = raw.decode("mac_roman" if plat == 1 else "utf-16-be", "ignore"), order
     family = names.get(16) or names.get(1)
     style = names.get(17) or names.get(2) or "Regular"
     if not family:
@@ -100,11 +108,22 @@ def font_file(face, bold):
     styles = FAMILIES[family]
     matched = face == family or face.startswith(family + " ")
     hint = (face[len(family):].strip().lower().replace(" ", "") or "regular") if matched else "regular"
-    if bold and "bold" in styles:
+    # A bold run takes the family's Bold, the heavier file a deck embeds as the bold of a lighter weight («Lexend
+    # SemiBold» → Lexend Bold). A face that names a weight as heavy as Bold or heavier («Arial Black») has nothing
+    # heavier: PowerPoint bolds that same file, so it is measured with its own.
+    named_heavy = hint in styles and STYLE_WEIGHT.get(hint, 400) >= STYLE_WEIGHT["bold"]
+    if bold and "bold" in styles and not named_heavy:
         return styles["bold"]
     if hint in styles:
         return styles[hint]
-    plain = [s for s in styles if s != "bold"] or list(styles)
+    # the weight the face names exists only in italics («Fraunces 72pt Light» with only Fraunces-LightItalic): that
+    # file has the weight PowerPoint draws, never another weight
+    same_weight = [s for s in styles if hint != "regular" and s.startswith(hint) and s[len(hint):] == "italic"]
+    if same_weight:
+        return styles[same_weight[0]]
+    # no style of that name: the upright style nearest to a regular weight (an italic only when the family has nothing
+    # upright), never the first file of the folder
+    plain = [s for s in styles if s != "bold" and "italic" not in s] or [s for s in styles if s != "bold"] or list(styles)
     return styles[min(plain, key=lambda s: abs(STYLE_WEIGHT.get(s, 400) - 400))]
 
 

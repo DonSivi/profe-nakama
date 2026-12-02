@@ -75,8 +75,9 @@ class ThumbnailSheets(unittest.TestCase):
                          [("hoja-03-06.png", [3, 4, 5, 6]), ("hoja-07.png", [7])])
         first = Image.open(self.out / "hoja-03-06.png")
         self.assertLessEqual(first.width, 1568)
-        self.assertEqual(Image.open(self.out / "hoja-07.png").height,
-                         round(preview.SHEET_TILE * 9 / 16) + preview.SHEET_LABEL + 2 * preview.SHEET_GAP)
+        with Image.open(self.out / "hoja-07.png") as last:
+            self.assertEqual(last.height,
+                             round(preview.SHEET_TILE * 9 / 16) + preview.SHEET_LABEL + 2 * preview.SHEET_GAP)
         tile = (preview.SHEET_GAP + preview.SHEET_TILE + preview.SHEET_GAP + 100,
                 preview.SHEET_GAP + preview.SHEET_LABEL + 100)
         self.assertEqual(first.getpixel(tile), (160, 90, 120))   # slide 4 sits right of slide 3
@@ -118,6 +119,145 @@ class ThumbnailSheets(unittest.TestCase):
 
     def test_no_slides_no_sheet(self):
         self.assertEqual(preview.sheets([], self.out), [])
+
+
+def keep_fonts(case):
+    """Put the font index back as the test found it, so no later test measures with this test's fonts."""
+    families, default = {k: dict(v) for k, v in preview.FAMILIES.items()}, preview.DEFAULT_FACE
+
+    def restore():
+        preview.FAMILIES.clear()
+        preview.FAMILIES.update(families)
+        preview.DEFAULT_FACE = default
+        preview._FONTS.clear()
+    case.addCleanup(restore)
+
+
+# A system font whose style names come in many languages (odd task presentacion-consumo, T5a): the macOS copy of
+# Verdana, or the Windows one. Its first name record is not the English one.
+VERDANA = next((d for d in (Path("/System/Library/Fonts/Supplemental"), Path("C:/Windows/Fonts"))
+                if (d / "Verdana.ttf").exists() or (d / "verdana.ttf").exists()), None)
+
+
+@unittest.skipUnless(VERDANA, "needs the system's Verdana (macOS or Windows)")
+class LocalizedFontNames(unittest.TestCase):
+    """A font names its styles in many languages; the plugin always reads the English name, so it measures, centres
+    and previews with the same file PowerPoint draws (creator, 2026-12-02: «no podés medir con un idioma y luego
+    aplicar otro, debería ser parejo, siempre»)."""
+
+    def setUp(self):
+        self.fonts = Path(tempfile.mkdtemp(prefix="pn-fontnames-"))
+        self.addCleanup(shutil.rmtree, self.fonts, True)
+        for f in sorted(VERDANA.iterdir()):
+            if f.name.lower().startswith("verdana") and f.suffix.lower() == ".ttf":
+                shutil.copy(f, self.fonts / f.name)
+        keep_fonts(self)
+
+    def file_of(self, style):
+        """The copied file whose English style name is `style` (its PIL name, which reads the English record)."""
+        from PIL import ImageFont
+        return next(f for f in self.fonts.iterdir() if ImageFont.truetype(str(f), 10).getname()[1] == style)
+
+    def test_the_style_name_is_read_in_english(self):
+        self.assertEqual(preview.font_names(self.file_of("Regular")), ("Verdana", "Regular"))
+        self.assertEqual(preview.font_names(self.file_of("Bold Italic")), ("Verdana", "Bold Italic"))
+
+    def test_the_regular_and_bold_runs_take_their_own_files(self):
+        preview.use_fonts(self.fonts)
+        self.assertEqual(Path(preview.font_file("Verdana", False)), self.file_of("Regular"))
+        self.assertEqual(Path(preview.font_file("Verdana", True)), self.file_of("Bold"))
+
+
+def name_only_font(path, records):
+    """A file holding only a font's name table: what preview.font_names reads. records: [(platform, encoding,
+    language, name id, text)]."""
+    import struct
+    strings, entries = b"", []
+    for plat, enc, lang, nid, text in records:
+        raw = text.encode("mac_roman" if plat == 1 else "utf-16-be")
+        entries.append(struct.pack(">6H", plat, enc, lang, nid, len(raw), len(strings)))
+        strings += raw
+    table = struct.pack(">HHH", 0, len(records), 6 + 12 * len(records)) + b"".join(entries) + strings
+    head = struct.pack(">IHHHH", 0x00010000, 1, 16, 0, 0) + struct.pack(">4sIII", b"name", 0, 28, len(table))
+    Path(path).write_bytes(head + table)
+    return Path(path)
+
+
+class NameRecordOrder(unittest.TestCase):
+    """Windows English first, then the Macintosh English record, then any Windows record."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="pn-names-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_the_macintosh_english_record_wins_over_a_windows_record_in_another_language(self):
+        f = name_only_font(self.tmp / "a.ttf", [(3, 1, 0x0403, 1, "Muestra"), (3, 1, 0x0403, 2, "Normal"),
+                                                (1, 0, 0, 1, "Muestra"), (1, 0, 0, 2, "Regular")])
+        self.assertEqual(preview.font_names(f), ("Muestra", "Regular"))
+
+    def test_the_windows_english_record_wins_over_the_macintosh_one(self):
+        f = name_only_font(self.tmp / "b.ttf", [(1, 0, 0, 1, "Muestra"), (1, 0, 0, 2, "Book"),
+                                                (3, 1, 0x0409, 1, "Muestra"), (3, 1, 0x0409, 2, "Regular")])
+        self.assertEqual(preview.font_names(f), ("Muestra", "Regular"))
+
+    def test_without_an_english_record_the_first_windows_one_is_read(self):
+        f = name_only_font(self.tmp / "c.ttf", [(3, 1, 0x0403, 1, "Muestra"), (3, 1, 0x0403, 2, "Negreta")])
+        self.assertEqual(preview.font_names(f), ("Muestra", "Negreta"))
+
+
+ARIAL_BLACK = next((f for f in (Path("/System/Library/Fonts/Supplemental/Arial Black.ttf"),
+                                Path("C:/Windows/Fonts/ariblk.ttf")) if f.exists()), None)
+
+
+@unittest.skipUnless(ARIAL_BLACK, "needs the system's Arial Black (macOS or Windows)")
+class OneWeightFamilies(unittest.TestCase):
+    """A bold run takes the family's Bold, the heavier file a deck embeds as the bold of a lighter weight; a face that
+    names a weight as heavy as Bold or heavier («Arial Black») has nothing heavier, and PowerPoint bolds that same file."""
+
+    def setUp(self):
+        self.fonts = Path(tempfile.mkdtemp(prefix="pn-oneweight-"))
+        self.addCleanup(shutil.rmtree, self.fonts, True)
+        keep_fonts(self)
+        for f in sorted(ARIAL_BLACK.parent.iterdir()):
+            if f.suffix.lower() == ".ttf" and f.stem.lower().replace(" ", "") in (
+                    "arial", "arialbold", "arialblack", "arialbd", "ariblk"):
+                shutil.copy(f, self.fonts / f.name)
+        preview.use_fonts(self.fonts)
+
+    def test_arial_black_keeps_its_file_with_bold_on_and_off(self):
+        for bold in (False, True):
+            self.assertEqual(Path(preview.font_file("Arial Black", bold)).name, ARIAL_BLACK.name, bold)
+
+    def test_plain_arial_still_takes_its_bold_file_when_bold(self):
+        self.assertNotEqual(Path(preview.font_file("Arial", True)).name, ARIAL_BLACK.name)
+        self.assertNotEqual(preview.font_file("Arial", True), preview.font_file("Arial", False))
+
+
+class LighterNamedWeight(unittest.TestCase):
+    """Kept as the resolver always did: whether PowerPoint draws a bold run in «Lexend SemiBold» with Lexend Bold or
+    with SemiBold bolded by the program is still to be settled in PowerPoint (odd task presentacion-consumo, L29)."""
+
+    def test_a_lighter_named_weight_takes_the_family_bold_in_a_bold_run(self):
+        keep_fonts(self)
+        preview.FAMILIES.clear()
+        preview.FAMILIES["Lexend"] = {"semibold": "Lexend-SemiBold.ttf", "bold": "Lexend-Bold.ttf"}
+        self.assertEqual(preview.font_file("Lexend SemiBold", True), "Lexend-Bold.ttf")
+        self.assertEqual(preview.font_file("Lexend SemiBold", False), "Lexend-SemiBold.ttf")
+
+
+class StyleWithoutRegular(unittest.TestCase):
+    def test_an_upright_style_is_preferred_to_an_italic_one(self):
+        keep_fonts(self)
+        preview.FAMILIES.clear()
+        preview.FAMILIES["Muestra"] = {"lightitalic": "a-light-italic.ttf", "medium": "a-medium.ttf"}
+        self.assertEqual(preview.font_file("Muestra", False), "a-medium.ttf")
+
+    def test_a_weight_that_exists_only_in_italics_keeps_its_file(self):
+        keep_fonts(self)
+        preview.FAMILIES.clear()
+        preview.FAMILIES["Fraunces 72pt"] = {"lightitalic": "Fraunces-LightItalic.ttf", "regular": "Fraunces-Regular.ttf"}
+        self.assertEqual(preview.font_file("Fraunces 72pt Light", False), "Fraunces-LightItalic.ttf")
+        self.assertEqual(preview.font_file("Fraunces 72pt", False), "Fraunces-Regular.ttf")
 
 
 if __name__ == "__main__":
