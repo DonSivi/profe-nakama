@@ -92,13 +92,17 @@ class PerformanceExam(unittest.TestCase):
         self.assertIn("RA 2 (6 pts)", text)
         self.assertIn(EJECUCION["respuesta"], text)
 
-    def test_spec_instructions_override_the_defaults(self):
+    def test_the_program_always_writes_the_general_instructions(self):
+        # Creator, 2026-12-01: «la IA NO PODRÁ ESCRIBIR indicaciones [...] Igual aplica para los otros documentos,
+        # proyecto, examen»: a spec's «instrucciones_generales» never replaces the program's list
         spec = dict(self.spec, instrucciones_generales=["Trabaje en la computadora asignada."])
         result, out = build(spec)
         self.assertEqual(result.returncode, 0, result.stderr)
         text = paragraphs(out)
-        self.assertIn("1- Trabaje en la computadora asignada.", text)
-        self.assertIn("2- El examen consta de dos partes: selección de respuesta y ejecución en SQLite Studio.", text)
+        self.assertNotIn("Trabaje en la computadora asignada.", text)
+        self.assertIn("1- Lea cuidadosamente las instrucciones de cada parte antes de iniciar.", text)
+        self.assertTrue(any(t.endswith("- El examen consta de dos partes: selección de respuesta y ejecución en SQLite "
+                                       "Studio.") for t in text))
 
 
 class WrittenExamUnchanged(unittest.TestCase):

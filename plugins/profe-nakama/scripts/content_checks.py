@@ -187,8 +187,9 @@ def glossary(texts):
 # ---------------------------------------------------------------- other documents (nota 73)
 # Creator, 2026-11-19: «nunca debe mencionar la antología ni el resumen ni NADA! Nada le asegura al docente que le vaya
 # a entregar alguno de esos documentos». «Antología» is the document's own name, never a common word; «resumen»,
-# «presentación» or «cuestionario» are common words, so only the rule covers them.
-_OTHER_DOC = re.compile(r"\bantologias?\b")
+# «presentación» or «cuestionario» are common words, so only the rule covers them. «El libro de la unidad» is the
+# Antología under another name (the practice's default directions said it until 2026-12-01).
+_OTHER_DOC = re.compile(r"\bantologias?\b|\blibro de (la|esta) unidad\b")
 
 
 def other_documents(texts):

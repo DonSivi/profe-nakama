@@ -117,6 +117,12 @@ DRAW_MAKE = re.compile(r"(?<!\w)(?:haga|hagan|haz|realice|realicen|realiza|elabo
                        rf"{DRAW_NOUN}(?!\w)(?! dad[oa]s?)")
 DRAW_PHRASE = re.compile(r"(?<!\w)vinetas (?:en blanco|vacias)(?!\w)")
 SPREADSHEET = re.compile(r"(?<!\w)(?:celdas?|hoja de calculo|relleno|filas?|columnas?)(?!\w)")   # «coloree las celdas»
+# The general directions are always the program's, like the header (creator, 2026-12-01: «la IA NO PODRÁ ESCRIBIR
+# indicaciones, prohibido terminantemente, y siempre usaremos las que el programa tiene»): a spec's «indicaciones» or
+# «instrucciones» are never read. Each part's own directions are the AI's. No «Material de apoyo» (nota 73).
+GENERAL_DIRECTIONS = ["Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará de forma "
+                      "formativa.",
+                      "Lea con atención las indicaciones de cada parte antes de responder."]
 NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
 # A diagram or a map «de» something that is not a technical subject is a free drawing even in a space to build
 # («Construya un diagrama de un perro»), and so is one «con dibujos».
@@ -265,12 +271,6 @@ def puzzle_problems(spec):
     out = []
     parts = spec["partes"]
     any_puzzle = any(puzzle_kind(it) for part in parts for it in part.get("items", []))
-    for where, text in [("indicaciones", t) for t in spec.get("instrucciones", []) + spec.get("indicaciones", [])]:
-        if asks_to_make_puzzle(text):
-            out.append((where, f"«{text}» pide que la persona estudiante haga el juego: désele hecho, para resolverlo"))
-        elif PUZZLE_WORD.search(fold(text)) and not any_puzzle:
-            out.append((where, f"«{text}» nombra un crucigrama o una sopa de letras que la práctica no trae: póngalo en "
-                               "«crucigrama» o «sopa_letras» del punto que lo resuelve"))
     for part in parts:
         items = part.get("items", [])
         text = part.get("consigna") or ""
@@ -352,8 +352,6 @@ def group_problems(spec):
     parejas, one case per part (no case per group), and the directions never talk about the modality: the program
     writes its line."""
     out = [("modalidad", x) for x in modality_problems(spec, PRACTICE_MODALITIES)]
-    said = list(spec.get("instrucciones", [])) + list(spec.get("indicaciones", []))
-    out += [("indicaciones", x) for x in stated_groups(said)]
     for part in spec["partes"]:
         # a part's directions never talk about the modality either (final review, N1); the leading "" keeps the
         # rules only meant for the first line of the general directions off the part's text
@@ -1054,12 +1052,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
 
     # General indications, adapted to the practice: delivery, modality and what each practice needs.
     para(doc, "Indicaciones generales", align=L, after=4)
-    directions = spec.get("indicaciones") or (
-        ["Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará de forma formativa."]
-        + spec["instrucciones"]
-        + ["Lea con atención las indicaciones de cada parte antes de responder.",
-           "Material de apoyo: el libro de la unidad y los apuntes de clase."])
-    for line in [modality_line(spec)] + list(directions):   # the modality line is the program's
+    for line in [modality_line(spec)] + GENERAL_DIRECTIONS:   # always the program's, never the spec's
         bullet(doc, line)
     para(doc, after=6)
     part_case = any(part.get("caso") for part in spec["partes"])

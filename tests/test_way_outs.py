@@ -272,6 +272,15 @@ class WordContent(unittest.TestCase):
         self.assertTrue(cc.geography(["Una soda en Cartago vende almuerzos."]))
         self.assertEqual(cc.geography(["Una soda de un barrio vende almuerzos."]), [])
 
+    def test_the_unit_book_is_another_document(self):
+        """Creator, nota 73: the Antología under another name («el libro de la unidad») is refused too."""
+        import way_outs
+        found = cc.other_documents(["Material de apoyo: el libro de la unidad y los apuntes de clase."])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(way_outs.of_finding(found[0]), "otherdoc")
+        self.assertEqual(cc.other_documents(["Material de apoyo: los apuntes de clase."]), [])
+        self.assertEqual(cc.other_documents(["Busque el libro de cocina de la biblioteca."]), [])
+
     def test_no_document_names_another(self):
         """Creator, nota 73: «nunca debe mencionar la antología ni el resumen ni NADA!»: «Antología» is refused in
         every document but the Antología itself; the way out (remove the mention) passes."""
@@ -641,6 +650,24 @@ class ProjectBuild(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         (tmp / "p.json").write_text(json.dumps(spec), encoding="utf-8")
         return run("project_docx.py", tmp / "p.json", tmp / "out"), tmp / "out"
+
+    def test_the_program_always_writes_the_general_directions(self):
+        # Creator, 2026-12-01: the AI never writes general directions, in the project either; the spec's are ignored
+        import copy
+        from docx import Document
+        s = copy.deepcopy(PROJECT)
+        s["indicaciones"] = ["Material de apoyo: la antología de la unidad."]
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = [p.text for p in Document(str(next(out.glob("*.docx")))).paragraphs]
+        start = lines.index("Indicaciones generales")
+        self.assertEqual([t.lstrip("•\xa0 ") for t in lines[start + 2:start + 4]],
+                         ["Lean con atención las indicaciones de cada parte antes de empezar.",
+                          "Entreguen el trabajo en la fecha y hora establecidas; si lo entregan después, se revisará "
+                          "de forma formativa."])
+        self.assertNotIn("antología", " ".join(lines))
+        s.pop("indicaciones")
+        self.assertEqual(self.build(s)[0].returncode, 0)
 
     def test_pintro_way_out(self):
         import copy

@@ -49,7 +49,7 @@ Follow the «Written or performance exam» block of [exam](references/exam.md):
 
 1. Ask «¿Ya sabe qué programas usar?» and, after «No», propose free programs, saying what each needs (installation, account, files to hand out), with the fixed texts of the exam rules «Written or performance exam».
 2. Then the questions of «Before building»: coverage (only the learning outcomes that are clear performance candidates may be in the exam; the others may be covered by the project, practices or class work), difficulty and percentage.
-3. Write the spec with `"modalidad": "ejecucion"`; the full exam header, opening texts and parts stay. The general instructions switch to a performance list, which is provisional until the creator's real examples arrive. A spec key `instrucciones_generales` (list) replaces them when the teacher wants other wording.
+3. Write the spec with `"modalidad": "ejecucion"`; the full exam header, opening texts and parts stay. The general instructions switch to a performance list, which is provisional until the creator's real examples arrive. The general instructions are always the program's: the AI never writes them (creator, 2026-12-01).
 4. Each performance part has `"tipo": "ejecucion"` with:
    - `instrumento` (e.g. «Ejecución en Cisco Packet Tracer»), `ra` and `instruccion`;
    - optional `contexto` and `archivos` (what the student receives);

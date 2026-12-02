@@ -8,8 +8,8 @@ ejecucion. «respuesta_corta» and «respuesta_restringida» are direct question
 answer has no rubric (creator, note 77: «nunca un caso para respuesta breve, ni rubricas ni nada, no corresponde en esa
 sección»); the restricted answer prints its rubric («criterios») with the item, as the MEP defines it (creator, 2026-11-21).
 Spec «modalidad»: «escrito» (default) or «ejecucion» (performance exam: tasks done in a tool, delivered as files;
-skills/zoro/references/exam.md). «instrucciones_generales» (list) replaces the default general instructions;
-the two «El examen consta de…» lines are always added.
+skills/zoro/references/exam.md). The general instructions are always the program's (creator, 2026-12-01: «la IA NO PODRÁ ESCRIBIR
+indicaciones»): a spec's «instrucciones_generales» is never read; the two «El examen consta de…» lines are always added.
 """
 import json
 import math
@@ -966,7 +966,7 @@ def build(spec, out, narrower=0.0):
     parts_txt = ", ".join(parts[:-1]) + " y " + parts[-1] if len(parts) > 1 else parts[0]
     n_words = ["una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho"]
     default = PERFORMANCE_INSTRUCTIONS if spec.get("modalidad") == "ejecucion" else WRITTEN_INSTRUCTIONS
-    instr = list(spec.get("instrucciones_generales", default)) + [
+    instr = list(default) + [   # always the program's, never the spec's (creator, 2026-12-01)
         f"El examen consta de {n_words[len(parts) - 1]} partes: {parts_txt}.",
         f"El examen consta de {spec.get('paginas', '__')} páginas."]
     para(doc, "Instrucciones generales:", bold=True, align=L, before=14, after=6)

@@ -225,11 +225,12 @@ class Modality(Evasion):
 
     def test_the_way_out_is_to_remove_the_phrase(self):
         from test_practice_checks import SPEC
-        s = dict(SPEC, modalidad="parejas", instrucciones=["Trabajen en parejas."])
+        s = copy.deepcopy(dict(SPEC, modalidad="parejas"))
+        s["partes"][0]["consigna"] = "Trabajen en parejas y respondan las preguntas."
         found = [w for _x, w in pd.group_problems(s)]
         self.assertTrue(found)
         self.assertIn("quiten esa frase: la modalidad la escribe el programa", found[0])
-        s["instrucciones"] = ["Comparen sus respuestas al final."]
+        s["partes"][0]["consigna"] = "Comparen sus respuestas al final."
         self.assertEqual(pd.group_problems(s), [])
 
     def test_a_part_never_talks_about_the_modality_either(self):
@@ -257,9 +258,9 @@ class Modality(Evasion):
         import project_docx
         from test_way_outs import PROJECT
         s = copy.deepcopy(PROJECT)
-        s["indicaciones"] = ["Trabajo en grupos de 3 estudiantes.", "Lean las indicaciones de cada parte."]
+        s["partes"][0]["indicaciones"] = ["Trabajo en grupos de 3 estudiantes.", "Investiguen en fuentes confiables."]
         self.assertTrue(project_docx.group_problems(s))
-        s["indicaciones"] = ["Lean las indicaciones de cada parte."]
+        s["partes"][0]["indicaciones"] = ["Investiguen en fuentes confiables."]
         self.assertEqual(project_docx.group_problems(s), [])
 
     def test_pairs_and_individual_practices_pass(self):

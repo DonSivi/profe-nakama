@@ -31,6 +31,14 @@ import text_forms
 PART_ORDER = ["investigacion", "documento", "presentacion", "elaboracion"]
 
 
+
+# The general directions are always the program's, like the header (creator, 2026-12-01: «la IA NO PODRÁ ESCRIBIR
+# indicaciones [...] Igual aplica para los otros documentos, proyecto, examen»): a spec's «indicaciones» is never read;
+# each part's own «indicaciones» stay the AI's.
+GENERAL_DIRECTIONS = ["Lean con atención las indicaciones de cada parte antes de empezar.",
+                      "Entreguen el trabajo en la fecha y hora establecidas; si lo entregan después, se revisará de "
+                      "forma formativa."]
+
 def slug(text):
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_")
@@ -53,7 +61,7 @@ def build(spec, group, out):
 
     # Short general indications: what belongs to one component is explained inside its own part (creator, 2026-10-14).
     para(doc, "Indicaciones generales", align=L, after=4)
-    for line in [modality_line(spec, "distribucion")] + list(spec["indicaciones"]):   # the modality line is the program's
+    for line in [modality_line(spec, "distribucion")] + GENERAL_DIRECTIONS:   # always the program's, never the spec's
         bullet(doc, line)
     para(doc, after=6)
     para(doc, f"Grupo {group['numero']}: {group['tema']}", bold=True, size=14, align=C, after=4)
@@ -109,8 +117,7 @@ def group_problems(spec):
     """The teacher's distribution for this project («distribucion»: members of each group, which may differ, and the
     section size when known; creator, 2026-11-01): one topic per group, no group beyond the distribution, the groups
     cover the section, and the directions say the same numbers."""
-    said = [str(x) for x in spec.get("instrucciones", []) + spec.get("indicaciones", [])]
-    out = modality_problems(spec, ("grupos",)) + stated_groups(said)
+    out = modality_problems(spec, ("grupos",))
     for part in spec.get("partes", []):   # a part's intro and directions never talk about the groups (final review, N1)
         out += stated_groups([""] + [str(part.get("intro", ""))] + [str(x) for x in part.get("indicaciones", [])])
     dist = spec.get("distribucion")

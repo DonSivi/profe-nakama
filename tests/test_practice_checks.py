@@ -9,6 +9,7 @@ import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form
 import copy
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -274,10 +275,37 @@ class OtherDocuments(unittest.TestCase):
         project_docx.check_drawing({"partes": [{"intro": "Investiguen el tema."}]})   # passes
 
 
+class GeneralDirections(unittest.TestCase):
+    def test_the_program_always_writes_the_general_directions(self):
+        # Creator, 2026-12-01: «la IA NO PODRÁ ESCRIBIR indicaciones, prohibido terminantemente, y siempre usaremos
+        # las que el programa tiene»; like the header, nothing the spec says reaches them. Nota 73: never another
+        # document («Material de apoyo: el libro de la unidad» was the old default).
+        import content_checks as cc
+        tmp = Path(tempfile.mkdtemp())
+        out = tmp / "Práctica 1 RA1.docx"
+        s = copy.deepcopy(SPEC)
+        s["indicaciones"] = ["Material de apoyo: la antología de la unidad y los apuntes de clase."]
+        s["instrucciones"] = ["Lean el caso completo antes de empezar."]
+        p.build(s, str(out))
+        lines = [par.text for par in Document(str(out)).paragraphs]
+        start = lines.index("Indicaciones generales")
+        self.assertEqual([t.lstrip("•\xa0 ") for t in lines[start + 1:start + 4]],
+                         ["Trabajo individual.",
+                          "Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará "
+                          "de forma formativa.",
+                          "Lea con atención las indicaciones de cada parte antes de responder."])
+        text = " ".join(lines)
+        for gone in ("Material de apoyo", "antología", "Lean el caso completo antes de empezar."):
+            self.assertNotIn(gone, text)
+        self.assertFalse([f for f in cc.check(out) if f.startswith("menciona otro documento")])
+        shutil.rmtree(tmp)
+
+
 class ProjectGroups(unittest.TestCase):
     def spec(self, sizes=(3, 3, 3, 3, 4), section=16, numbers=(1,), said=None):
         said = said or "Lean las indicaciones de cada parte."
-        return {"modalidad": "grupos", "distribucion": {"integrantes": list(sizes), "seccion": section}, "instrucciones": [said],
+        return {"modalidad": "grupos", "distribucion": {"integrantes": list(sizes), "seccion": section},
+                "partes": [{"indicaciones": [said]}],   # general directions are the program's: only a part's are read
                 "grupos": [{"numero": n, "tema": f"Tema {n}"} for n in numbers]}
 
     def test_the_first_group_of_a_coherent_distribution_passes(self):
