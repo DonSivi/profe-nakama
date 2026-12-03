@@ -92,12 +92,14 @@ def _merged_images(merged, built, built_path):
     found = []
 
     def walk(shapes, n):
+        # not pptx_engine._all_shapes: a matched photo or pending frame is a group whose inner parts are no photos,
+        # so the walk stops there and descends only into other groups
         for sh in shapes:
             if sh.name.startswith("Foto: "):
                 found.append((n, sh.name[len("Foto: "):], "foto"))
             elif sh.name.startswith(pe.PENDING):
                 found.append((n, sh.name[len(pe.PENDING):], "pendiente"))
-            elif sh.shape_type == 6:
+            elif sh.shape_type == pe.MSO_SHAPE_TYPE.GROUP:
                 walk(sh.shapes, n)
     for n, slide in enumerate(Presentation(str(merged)).slides, 1):
         walk(slide.shapes, n)
@@ -206,11 +208,13 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
             if missing:
                 _refuse(f"La presentación del docente no tiene diapositivas con estos títulos: {'; '.join(missing)}.")
         before = {ownership.slide_hash(s) for s in Presentation(str(base)).slides}
-        sketch = hidden / "drafts" / f"{title}-borrador.pptx"
-        report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(sketch), redo=set(redo))
+        # only this outcome's slides; `draft` is the merged deck
+        outcome_draft = hidden / "drafts" / f"{title}-borrador.pptx"
+        report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo))
         print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
         if index_path and credits:   # every photo of the merged deck, the earlier outcomes' included (CC BY)
-            pp.write_credits(_merged_images(draft, built, sketch), index_path, credits, approximate, reasons, pending)
+            images = _merged_images(merged=draft, built=built, built_path=outcome_draft)
+            pp.write_credits(images, index_path, credits, approximate, reasons, pending)
     else:
         if destination is not None and destination.is_file():
             _refuse(f"La presentación ya está entregada ({destination.name}): nunca se rehace (nota 107). Agregá o "

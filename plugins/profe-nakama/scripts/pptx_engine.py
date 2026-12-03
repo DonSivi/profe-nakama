@@ -27,7 +27,7 @@ from lxml import etree
 from xml.sax.saxutils import escape
 from PIL import Image
 from pptx import Presentation
-from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.oxml.ns import qn
 from pptx.util import Emu
@@ -578,7 +578,7 @@ def _all_shapes(shapes):
     """Every shape, the ones inside groups included."""
     for sh in shapes:
         yield sh
-        if sh.shape_type == 6:
+        if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
             yield from _all_shapes(sh.shapes)
 
 
