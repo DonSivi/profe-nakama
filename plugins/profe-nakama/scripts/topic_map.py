@@ -5,7 +5,7 @@ end and the plugin's code for a signature. This prints all of that at once and c
 
 Usage: pn topic_map.py <topic's hidden folder> [--ra N] [--engine]
   --ra N     only the storyboard rows of that learning outcome
-  --engine   also the engine's functions (pptx_engine, presentation_pptx, pptx_merge, deck_job), one line each with
+  --engine   also the engine's functions (pptx_engine, pptx_pieces, presentation_pptx, pptx_merge, deck_job), one line each with
              its first doc line, so no plugin code is read to find a call
 """
 import ast
@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-ENGINE = ("pptx_engine.py", "presentation_pptx.py", "pptx_merge.py", "deck_job.py")
+ENGINE = ("pptx_engine.py", "pptx_pieces.py", "presentation_pptx.py", "pptx_merge.py", "deck_job.py")
 
 
 def _when(path):

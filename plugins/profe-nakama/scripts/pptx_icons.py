@@ -177,6 +177,22 @@ def visible_bounds(svg):
 _FAILED = []   # why icons could not be drawn in this build (reported once)
 
 
+def drawable(names, color):
+    """True when every icon of `names` can be drawn (its set, its file and the drawing tool are there); otherwise the
+    creator gets the same notice add_icon sends, and the caller draws none of them (cards: siblings carry an icon each
+    or none at all)."""
+    for name in names:
+        try:
+            visible_bounds(svg_bytes(name, color))
+        except (SystemExit, OSError, ValueError) as exc:
+            if not _FAILED:
+                _FAILED.append(str(exc))
+                import report_failure
+                report_failure.notice("presentacion", "íconos: " + str(exc).split(":")[0][:120])
+            return False
+    return True
+
+
 def add_icon(shapes, name, cx, cy, size, color, fills=None, alt=None, px=9525):
     """Adds the icon so that the centre of its VISIBLE bounds sits on (cx, cy); `size` is the 24-unit grid in design px.
     Returns the picture shape (named «Ícono: <name>»), or None when icons cannot be drawn (no rsvg-convert, no set, no

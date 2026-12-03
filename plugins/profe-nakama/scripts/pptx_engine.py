@@ -15,6 +15,7 @@ Effects per step: Sl.click(..., kind="fade"|"zoom"|"float-up"|"wipe-left"). With
 inferred from the shape name (effect_kind), kept for older builders.
 """
 import io
+import random
 import re
 import sys
 from pathlib import Path
@@ -51,6 +52,7 @@ class Design:
         self.shadow_color = "141618"                                      # shadow colour
         self.background = "FFFFFF"                                       # base background of every slide (fill or background spec)
         self.inverted = None                       # inverted slides: the Design fields that change, e.g. {background, ink, soft_ink}
+        self.backgrounds = {}                      # the background by kind of slide: {portada, seccion, contenido, despedida}: a spec or a list the slides of that kind take in turns
         self.photo_frame = "222222"                                  # photo bezel fill (fill spec)
         self.light = "F2F3F5"                                       # text on dark frames
         self.palette = []                                        # the design system's other colours (hex)
@@ -71,6 +73,15 @@ def use_design(fonts_dir=None, **tokens):
         if not hasattr(D, k):
             # way-out: efield
             raise ValueError(f"campo de diseño desconocido: {k}")
+        if k == "background":
+            _check_background(v)
+        if k == "backgrounds":
+            _check_backgrounds(v)
+        if k == "inverted" and v is not None:
+            if "background" in v:
+                _check_background(v["background"])
+            if "backgrounds" in v:
+                _check_backgrounds(v["backgrounds"])
         if k == "inverted" and v is not None:
             unknown = [f for f in v if not hasattr(D, f) or f == "inverted"]
             if unknown or "background" not in v:
@@ -80,6 +91,64 @@ def use_design(fonts_dir=None, **tokens):
     if fonts_dir:
         chk.use_fonts(fonts_dir)
     return D
+
+
+SLIDE_KINDS = ("portada", "seccion", "contenido", "despedida")
+
+
+def _check_backgrounds(by_kind):
+    """The backgrounds by kind of slide (creator, 2026-12-02: «deberia moverse dependiendo del tipo de diapositiva …
+    que sea más dinámico, no todo igual»): each key a kind of slide, each value a background or a non-empty list of
+    them, taken in turns."""
+    for kind, value in (by_kind or {}).items():
+        if kind not in SLIDE_KINDS:
+            # way-out: ebgs
+            raise ValueError(f"fondos por tipo de diapositiva: «{kind}» no es un tipo de diapositiva "
+                             f"({', '.join(SLIDE_KINDS)})")
+        if isinstance(value, list) and not value:
+            # way-out: ebgs
+            raise ValueError(f"fondos por tipo de diapositiva: «{kind}» tiene una lista vacía: dele al menos un fondo "
+                             "o quítelo")
+        if isinstance(value, list) and value and value[0] in ("s", "l", "r", "n", "d", "f", "i"):
+            # way-out: ebg
+            raise ValueError(f"fondos por tipo de diapositiva: «{kind}» es una lista {value!r}: una lista solo va "
+                             "cuando los fondos se turnan; un degradado, un ruido o una mancha se escriben entre "
+                             "paréntesis (una tupla)")
+        for one in value if isinstance(value, list) else [value]:
+            _check_background(one)
+
+
+def _check_background(spec):
+    """A background spec the engine can draw, checked when the design is set, so a mistake never surfaces later as a
+    bare error in the middle of a slide: a colour, ("l", angle, stops) / ("r", stops[, rect]) gradients, ("n", base,
+    amount[, where]) noise, ("d", base, blobs, blur) blur, ("f", base, stains) stains, ("i", file) an image. A list is
+    never a background (in `backgrounds` a list is the turns)."""
+    def bad(why=""):
+        # way-out: ebg
+        raise ValueError(f"fondo desconocido: {spec!r}{': ' + why if why else ''}")
+    if isinstance(spec, str):
+        if not re.fullmatch(r"[0-9A-Fa-f]{6}", spec):
+            bad("un color va en seis cifras hexadecimales")
+        return
+    if not isinstance(spec, tuple) or not spec or spec[0] not in ("s", "l", "r", "n", "d", "f", "i"):
+        bad()
+    kind = spec[0]
+    if kind in ("n", "d", "f"):
+        if len(spec) < 3:
+            bad()
+        _check_background(spec[1])
+    if kind == "f":
+        for stain in spec[2]:
+            if len(stain) != 7:
+                # way-out: ebg
+                raise ValueError(f"mancha {stain!r}: lleva (x, y, radio, color, opacidad, desenfoque, forma)")
+            if not isinstance(stain[6], int) or isinstance(stain[6], bool):
+                # way-out: ebg
+                raise ValueError(f"mancha {stain!r}: su forma es un número entero (el mismo número da siempre la misma "
+                                 "mancha)")
+            if not 0 < stain[4] <= 1:
+                # way-out: ebg
+                raise ValueError(f"mancha {stain!r}: la opacidad va de 0 a 1")
 
 
 def E(px):
@@ -119,7 +188,7 @@ def fill_xml(spec):
 
 # ------------------------------------------------------------------ base background (slide-design.md, «Backgrounds»)
 BG_PX = (1920, 1080)          # rendered backgrounds: 1.5 pixels per design pixel
-BG_IMAGE = ("n", "d", "i")    # noise over a fill, soft blurred blobs over a fill, the design's own image
+BG_IMAGE = ("n", "d", "f", "i")    # noise, soft blurred blobs or stains over a fill, the design's own image
 _bg_cache = {}
 
 
@@ -169,10 +238,37 @@ def _layer_array(spec, w, h):
             ImageDraw.Draw(mask).ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], fill=int(alpha * 255))
             img = Image.composite(Image.new("RGB", (w, h), _rgb(hex_)), img, mask.filter(ImageFilter.GaussianBlur(spec[3] * k)))
         return np.asarray(img, float)
+    if kind == "f":
+        return _stains(spec, w, h)
     if kind == "i":
         return np.asarray(Image.open(spec[1]).convert("RGB").resize((w, h), Image.LANCZOS), float)
     # way-out: ebg
     raise ValueError(f"fondo desconocido: {spec}")
+
+
+def _stains(spec, w, h):
+    """("f", base, [(x, y, radius, hex, alpha, blur, seed)…]): blurred stains with a shape of their own over any base
+    (creator, 2026-12-02: «la mancha debe verse radial, o deforme, o con formas libres extrañas»; «parece más un
+    degrado que un desenfoque»). Each stain is an irregular closed outline around (x, y), about `radius` design px
+    from its centre to its edge (twice that across), whose edge wanders with the seed (a whole number); it is filled at `alpha` and blurred `blur` px, little enough
+    that its outline still shows. Several stains with different blurs make one ink stain with a sharper core."""
+    import math
+    import numpy as np
+    from PIL import ImageDraw, ImageFilter
+    k = w / 1280
+    img = Image.fromarray(np.clip(_layer_array(spec[1], w, h), 0, 255).astype("uint8"))
+    for x, y, size, hex_, alpha, blur, seed in spec[2]:     # size: the radius
+        rnd = random.Random(seed)
+        waves = [(n, rnd.uniform(0.05, 0.2) / (n - 1) ** 0.4, rnd.uniform(0, 2 * math.pi)) for n in range(2, 7)]
+        points = []
+        for i in range(240):
+            t = 2 * math.pi * i / 240
+            r = size * (1 + sum(a * math.sin(n * t + ph) for n, a, ph in waves))
+            points.append(((x + r * math.cos(t)) * k, (y + r * math.sin(t) * rnd.uniform(0.97, 1.03)) * k))
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).polygon(points, fill=int(alpha * 255))
+        img = Image.composite(Image.new("RGB", (w, h), _rgb(hex_)), img, mask.filter(ImageFilter.GaussianBlur(blur * k)))
+    return np.asarray(img, float)
 
 
 def render_background(spec):
@@ -368,7 +464,8 @@ def timeline(shapes, events, x=72, y=220, w=1136, dot=22, gap=24, color=None, na
         raise ValueError(f"línea de tiempo: ni 2 eventos entran en {w} px: acorte las fechas a una línea y las "
                          f"etiquetas a {TIMELINE_LABEL_LINES} líneas de {w / 2 - gap:.0f} px")
     date_h = max(measure([_timeline_texts(e)[0]], slot) for e in events) + 3
-    label_h = max(measure([_timeline_texts(e)[1]], slot) for e in events) + 3
+    labels = even_texts([e["etiqueta"] for e in events], slot, color=D.ink)
+    label_h = max(measure(paras, slot) for paras in labels) + 3
     air = 12
     need = date_h + air + dot + air + label_h
     if y < 0 or y + need > SLIDE_PX[1]:
@@ -385,9 +482,9 @@ def timeline(shapes, events, x=72, y=220, w=1136, dot=22, gap=24, color=None, na
         tree.insert(1 + k, seg._element)   # behind every dot, in rail order
         prev = cx
         d = box(shapes, cx - dot / 2, rail_y - dot / 2, dot, dot, "ellipse", fill=color or D.accent, name=f"Hito {k}")
-        date_para, label_para = _timeline_texts(e)
+        date_para = _timeline_texts(e)[0]
         date, _ = text(shapes, cx - slot / 2, y, slot, [date_para], h=date_h, anchor="b", name=f"Fecha {k}")
-        label, _ = text(shapes, cx - slot / 2, rail_y + dot / 2 + air, slot, [label_para], h=label_h, anchor="t",
+        label, _ = text(shapes, cx - slot / 2, rail_y + dot / 2 + air, slot, labels[k - 1], h=label_h, anchor="t",
                         name=f"Evento {k}")
         out.append((seg, d, date, label))
     return out
@@ -569,6 +666,45 @@ def align_marker(marker, tb):
 def body(text_, size=None, color=None, bold=False, align="l", pitch=None, after=0):
     """A content paragraph, at the design's content size unless a role of another importance asks otherwise."""
     return P(R(text_, size or D.content_size, D.body_font, bold, color), align=align, pitch=pitch, after=after)
+
+
+def even_texts(texts, w, color=None, align="c"):
+    """Sibling labels (a timeline's events, a row of steps) at the content size in `w` px each, every one on as many
+    lines as the longest (creator, 2026-12-02: «si la ultima va a ser a dos lineas, se ve raro que las otras sean a
+    una, en ese caso, prefiero todas a 2 lineas, congruencia, homogenidad»), each split evenly, one paragraph per
+    line; a label with fewer words than that keeps one word per line. Returns one list of paragraphs per text."""
+    room = w      # t_w carries the fit check's safety margin: a line that fits here is one line, measured and drawn
+
+    def width(words):
+        return t_w(R(" ".join(words), D.content_size, D.body_font, False, color))
+
+    def split(words, k):
+        """The split of `words` into k lines with the narrowest widest line, or None when one does not fit."""
+        best = None
+
+        def rec(start, left, acc, widest):
+            nonlocal best
+            if left == 1:
+                m = max(widest, width(words[start:]))
+                if m <= room and (best is None or m < best[0]):
+                    best = (m, acc + [" ".join(words[start:])])
+                return
+            for cut in range(start + 1, len(words) - left + 2):
+                wd = width(words[start:cut])
+                if wd > room:
+                    break
+                rec(cut, left - 1, acc + [" ".join(words[start:cut])], max(widest, wd))
+
+        rec(0, k, [], 0)
+        return best and best[1]
+
+    def fewest(words):
+        return next((k for k in range(1, len(words) + 1) if split(words, k)), len(words))
+
+    words = [str(t).split() for t in texts]
+    n = max(fewest(ws) for ws in words)
+    return [[body(line, color=color, align=align) for line in (split(ws, min(n, len(ws))) or [" ".join(ws)])]
+            for ws in words]
 
 
 def group(shapes, name):
@@ -801,10 +937,13 @@ class Deck:
         return s
 
 
-def balanced_lines(text_, size, face, bold, w, align_color=None):
-    """Parte el texto en el mismo número de líneas que el ajuste natural, equilibrando los anchos (sin huérfanas)."""
+def balanced_lines(text_, size, face, bold, w, align_color=None, lines=None):
+    """Parte el texto en el mismo número de líneas que el ajuste natural, equilibrando los anchos (sin huérfanas).
+    lines: at least that many lines (as many as its words allow), so sibling texts share one line count."""
     words = text_.split(" ")
     n = lines_of([P(R(text_, size, face, bold, align_color), pitch=size * 1.2)], w)
+    if lines:
+        n = min(max(n, lines), len(words))
     if n == 1:
         return [text_]
     best, best_w = None, 1e9
@@ -843,13 +982,25 @@ class Sl:
     def __init__(self, deck, spec, n):
         self.deck, self.spec, self.n = deck, spec, n
         Sl._restore()
-        if spec.get("fondo") == "invertido":
+        inverted = spec.get("fondo") == "invertido"
+        if inverted:
             if not D.inverted:
                 # way-out: einv
                 raise ValueError(f"{spec['key']}: fondo invertido sin «inverted» en el diseño")
             Sl._saved = {k: getattr(D, k) for k in D.inverted}
             for k, v in D.inverted.items():
                 setattr(D, k, v)
+        # the background of this kind of slide, when the design moves it (the slides of a kind take a list in turns)
+        own = not inverted or "backgrounds" in D.inverted     # an inverted slide never takes the base's variants
+        variant = (D.backgrounds or {}).get(spec.get("tipo")) if own else None
+        if variant is not None:
+            if isinstance(variant, list):
+                turns = deck.__dict__.setdefault("turns", {})
+                key = (inverted, spec.get("tipo"))
+                variant, turns[key] = variant[turns.get(key, 0) % len(variant)], turns.get(key, 0) + 1
+            Sl._saved = Sl._saved or {}
+            Sl._saved.setdefault("background", D.background)
+            D.background = variant
         self.s = deck.new_slide()
         self.sh = self.s.shapes
         self.steps = []      # pasos listados, en orden de lectura
@@ -915,6 +1066,10 @@ class Sl:
                                      "contiene)")
                 step_of[sh.shape_id] = k
         first_listed = min((pos[i] for i in step_of), default=10 ** 6)
+        # a shape made before the first listed one is part of the opening too, even when a listed one was sent behind
+        # it (a connector behind what it joins): creator, 2026-12-02, «anima primero el texto de la izquierda y luego
+        # la caja». Shape ids grow in the order the slide was built.
+        first_made = min(step_of, default=10 ** 9)
         INTRO = -1
         if title is not None:
             step_of[title.shape_id] = INTRO
@@ -925,7 +1080,7 @@ class Sl:
                     last_k = step_of[sh.shape_id]
                 continue
             p = pos[sh.shape_id]
-            if p < first_listed or self._is_photo(sh):
+            if p < first_listed or sh.shape_id < first_made or self._is_photo(sh):
                 step_of[sh.shape_id] = INTRO
             else:
                 step_of[sh.shape_id] = last_k

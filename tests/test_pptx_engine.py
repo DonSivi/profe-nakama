@@ -271,6 +271,87 @@ class Centring(unittest.TestCase):
         self.assertEqual(m.chk.check_marker_alignment(self.deck.prs), [])
 
 
+class MovingBackgrounds(unittest.TestCase):
+    """Backgrounds that move with the kind of slide (creator, 2026-12-02: «no me gusta que siempre sale la mancha en el
+    mismo sitio, deberia moverse dependiendo del tipo de diapositiva … que sea más dinámico, no todo igual») and a
+    blurred stain with a shape of its own («la mancha debe verse radial, o deforme, o con formas libres extrañas»)."""
+
+    def setUp(self):
+        Design.setUp(self)
+        self.addCleanup(m.use_design, backgrounds={}, inverted=None)
+
+    def colour(self, slide):
+        bg = slide._element.find(m.qn("p:cSld")).find(m.qn("p:bg"))
+        return bg.find(".//" + m.qn("a:srgbClr")).get("val")
+
+    def slides(self, kinds, **extra):
+        deck = m.Deck()
+        out = []
+        for n, kind in enumerate(kinds, 1):
+            spec = dict(key=f"s{n}", tipo=kind, clics=0, **extra)
+            if kind == "contenido":
+                spec.update(ra=1, recursos=["texto"])
+            sl = m.Sl(deck, spec, n)
+            sl.title("Título")
+            sl.finalize(auto="todo" if kind != "contenido" else 1)
+            out.append(sl.s)
+        return out
+
+    def test_each_kind_of_slide_takes_its_own_background_and_content_slides_take_turns(self):
+        m.use_design(backgrounds={"portada": "111111", "contenido": ["222222", "333333"], "despedida": "444444"})
+        made = self.slides(["portada", "contenido", "contenido", "contenido", "seccion", "despedida"])
+        self.assertEqual([self.colour(s) for s in made], ["111111", "222222", "333333", "222222", "F4F6FA", "444444"])
+        self.assertEqual(m.D.background, "F4F6FA")       # the base comes back after every slide
+
+    def test_inverted_slides_take_turns_among_their_own_backgrounds(self):
+        m.use_design(inverted=dict(background="101820", ink="F4F6FA", backgrounds={"contenido": ["202020", "303030"]}))
+        made = self.slides(["contenido", "contenido"], fondo="invertido")
+        self.assertEqual([self.colour(s) for s in made], ["202020", "303030"])
+
+    def test_an_inverted_slide_without_backgrounds_of_its_own_keeps_the_inverted_one(self):
+        m.use_design(backgrounds={"contenido": ["222222"]}, inverted=dict(background="101820", ink="F4F6FA"))
+        made = self.slides(["contenido"], fondo="invertido") + self.slides(["contenido"])
+        self.assertEqual([self.colour(s) for s in made], ["101820", "222222"])
+
+    def test_ebgs_way_out(self):
+        with self.assertRaisesRegex(ValueError, "tipo de diapositiva"):
+            m.use_design(backgrounds={"intermedia": "111111"})
+        with self.assertRaisesRegex(ValueError, "lista vacía"):
+            m.use_design(backgrounds={"contenido": []})
+        m.use_design(backgrounds={"contenido": ["111111"]})
+        self.assertEqual(self.colour(self.slides(["contenido"])[0]), "111111")
+
+    def test_ebg_way_out_a_background_is_checked_when_the_design_is_set(self):
+        for bad, words in ((("x", 1), "fondo desconocido"), (["l", 90, [(0, "FFFFFF", 1)]], "solo va cuando los fondos se turnan"),
+                           (("f", "FFFFFF", [(640, 360, 100, "FF0000", 0.2, 6, None)]), "número"),
+                           (("f", "FFFFFF", [(640, 360, 100, "FF0000", 2.0, 6, 1)]), "opacidad")):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, words):
+                    m.use_design(backgrounds={"seccion": bad})
+        with self.assertRaisesRegex(ValueError, "fondo desconocido"):
+            m.use_design(inverted=dict(background="101820", backgrounds={"contenido": [("x", 1)]}))
+        m.use_design(backgrounds={"seccion": ("f", "FFFFFF", [(640, 360, 100, "FF0000", 0.2, 6, 1)])})
+        self.assertEqual(m.D.backgrounds["seccion"][0], "f")
+
+    def test_a_free_form_stain_has_a_shape_of_its_own(self):
+        import math
+        arr = m._layer_array(("f", "FFFFFF", [(640, 360, 220, "FF0000", 1.0, 6, 3)]), 1280, 720)
+        reach = []
+        for k in range(16):                              # how far the stain reaches along 16 directions
+            a = 2 * math.pi * k / 16
+            r = 0
+            while r < 400 and arr[int(360 + r * math.sin(a)), int(640 + r * math.cos(a))][1] < 128:
+                r += 1
+            reach.append(r)
+        self.assertGreater(min(reach), 60)
+        self.assertGreater(max(reach) / min(reach), 1.25, reach)    # not a circle: an irregular edge
+        self.assertGreater(arr[360, 640][1], -1)
+        self.assertEqual(tuple(arr[5, 5].astype(int)), (255, 255, 255))
+        m.use_design(backgrounds={"contenido": ("f", "FFFFFF", [(640, 360, 220, "FF0000", 0.2, 6, 3)])})
+        bg = self.slides(["contenido"])[0]._element.find(m.qn("p:cSld")).find(m.qn("p:bg"))
+        self.assertIsNotNone(bg.find(".//" + m.qn("a:blip")))       # a slide on a stain draws it as its picture
+
+
 class PictureSlot(unittest.TestCase):
     """creator, 2026-11-03/04: a frame left for a missing image is a default image «con las animaciones y orden
     establecido», in the frame's shape, changed with «Cambiar imagen › Desde un archivo»; «"papel" para diapositivas
@@ -346,7 +427,8 @@ class Timeline(unittest.TestCase):
         dates = [sh.text_frame.text for sh in shapes if sh.name.startswith("Fecha")]
         labels = [sh.text_frame.text for sh in shapes if sh.name.startswith("Evento")]
         self.assertEqual(dates, ["1969", "1991", "2007"])
-        self.assertEqual(labels, [e["etiqueta"] for e in self.EVENTS])
+        self.assertEqual([" ".join(t.split()) for t in labels], [e["etiqueta"] for e in self.EVENTS])
+        self.assertEqual(len({t.count("\n") for t in labels}), 1)     # every label on as many lines as the longest
         self.assertEqual([d.left for d in dots], sorted(d.left for d in dots))                # left to right, in time
         self.assertEqual(len({d.top for d in dots}), 1)                                      # one horizontal rail
         rail = [k for k, n in enumerate(names) if n.startswith("~Riel")]

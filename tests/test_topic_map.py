@@ -105,6 +105,7 @@ class TopicMap(unittest.TestCase):
         out = self.map(None, True)
         self.assertIn("deck_job.run(title, families=()", out)
         self.assertIn("pptx_merge.add(", out)
+        self.assertIn("pptx_pieces.cards(sl, items, x, y, w, lk", out)
 
     def test_it_changes_nothing(self):
         before = snapshot(self.tmp)
