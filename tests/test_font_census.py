@@ -82,6 +82,33 @@ class Census(unittest.TestCase):
         arial = next(f for f in font_census.census([self.system, other]) if f["family"] == "Arial")
         self.assertEqual([p.name for p in arial["files"]].count("Arial.ttf"), 1)
 
+    def test_generic_office_fonts_are_marked_as_plan_b_only(self):
+        """Calibri, Arial, Times New Roman and the like are never plan A (creator, 2026-12-02: «esas que mencionas
+        están prohibidas como plan A … esas aparecerán como plan B cuando tenga problemas de descarga»)."""
+        import font_census
+        by_family = {e["family"]: e for e in self.census()}
+        self.assertTrue(by_family["Arial"]["generic"])
+        self.assertFalse(by_family["Baskerville"]["generic"])
+        lines = font_census.report([self.system])
+        self.assertIn("genérica: solo plan B", next(line for line in lines if line.startswith("Arial |")))
+        self.assertNotIn("genérica", next(line for line in lines if line.startswith("Baskerville |")))
+        self.assertTrue(font_census.generic("Arial Narrow") and font_census.generic("Calibri Light"))
+        self.assertFalse(font_census.generic("Arialish") or font_census.generic("Bodoni 72"))
+        # the two most common of each further row the creator was shown (2026-12-03), and no others
+        for family in ("Verdana", "Georgia", "Cambria", "Garamond", "Courier New", "Palatino", "Palatino Linotype"):
+            self.assertTrue(font_census.generic(family), family)
+        for family in ("Tahoma", "Segoe UI", "Helvetica", "Candara", "Corbel", "Constantia", "Gill Sans"):
+            self.assertFalse(font_census.generic(family), family)
+
+    @unittest.skipUnless((MAC / "Supplemental" / "Comic Sans MS.ttf").exists(), "a macOS Comic Sans file")
+    def test_comic_sans_is_never_listed(self):
+        """Creator, 2026-12-03: «Comic Sans del todo queda prohibida, esa nunca se usará»: not even as plan B."""
+        import font_census
+        shutil.copy(MAC / "Supplemental" / "Comic Sans MS.ttf", self.system / "Comic Sans MS.ttf")
+        self.assertFalse([e for e in self.census() if e["family"].startswith("Comic Sans")])
+        self.assertIsNone(font_census.copy("Comic Sans MS", [self.system], self.tmp))
+        self.assertFalse(font_census.generic("Comic Sans MS"))   # banned, never a plan B
+
     def test_the_report_is_one_line_per_family(self):
         import font_census
         lines = font_census.report([self.system])

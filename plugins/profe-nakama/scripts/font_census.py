@@ -24,6 +24,20 @@ import font_files  # noqa: E402
 
 SPANISH = "ñÑáéíóúÁÉÍÓÚüÜ¿¡"
 FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
+# Office's default and generic faces: never plan A for a deck, only the closest replacement when a download fails
+# (creator, 2026-12-02: «esas que mencionas están prohibidas como plan A … esas aparecerán como plan B cuando tenga
+# problemas de descarga, pero deberá responder a un análisis, de la letra que habia elegido vs la que más se parece»)
+GENERIC = ("Calibri", "Aptos", "Arial", "Times New Roman", "Rockwell", "Franklin Gothic", "Century Gothic",
+           # the two most common of each further row the creator was shown (2026-12-03)
+           "Verdana", "Georgia", "Cambria", "Garamond", "Courier New", "Palatino")
+# never listed, not even as plan B (creator, 2026-12-03: «Comic Sans del todo queda prohibida, esa nunca se usará»)
+BANNED = ("Comic Sans",)
+
+
+def generic(family):
+    """Whether a family is one of Office's default or generic faces (GENERIC), its variants included («Arial
+    Narrow», «Calibri Light»)."""
+    return any(family == g or family.startswith(g + " ") for g in GENERIC)
 
 
 def system_folders(platform=None, home=None, env=None):
@@ -174,6 +188,8 @@ def census(folders=None):
                     typeface = legacy.get(1, family)
                     if family.startswith((".", "System Font")) or typeface.startswith((".", "System Font")):
                         continue        # the system's own interface fonts: no document names them
+                    if family.startswith(BANNED) or typeface.startswith(BANNED):
+                        continue        # banned outright (BANNED)
                     weight, italic, width, xheight = _face(font)
                     candidates.append(dict(family=family, typeface=typeface, slot=_slot(font), weight=weight,
                                            italic=italic, width=width, xheight=xheight, kind=kind(font), path=path,
@@ -208,7 +224,7 @@ def census(folders=None):
     for family in sorted(families, key=str.lower):
         e = families[family]
         out.append(dict(family=family, kind=e["kind"], faces=sorted(e["specs"]), specs=e["specs"],
-                        files=sorted(e["files"].values()), typefaces=e["typefaces"], narrow=min(e["widths"]) < 5,
+                        generic=generic(family), files=sorted(e["files"].values()), typefaces=e["typefaces"], narrow=min(e["widths"]) < 5,
                         xheight=round(sum(e["xheights"]) / len(e["xheights"]), 2) if e["xheights"] else None))
     return out
 
@@ -224,7 +240,8 @@ def report(folders=None):
         typefaces = ", ".join(
             f"{t} ({', '.join(f'{w}{chr(105) if i else chr(32)}'.strip() for w, i in sorted(face_of[s] for s in slots.values()))})"
             for t, slots in sorted(e["typefaces"].items(), key=lambda kv: min(face_of[s] for s in kv[1].values())))
-        traits = [t for t in ("angosta" if e["narrow"] else "", f"x {e['xheight']}" if e["xheight"] else "") if t]
+        traits = [t for t in ("genérica: solo plan B" if e["generic"] else "", "angosta" if e["narrow"] else "",
+                              f"x {e['xheight']}" if e["xheight"] else "") if t]
         files = ", ".join(p.name for p in e["files"])
         lines.append(f"{e['family']} | {e['kind']} | {typefaces} | {', '.join(traits) or '-'} | {files}")
     return lines

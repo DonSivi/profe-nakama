@@ -343,5 +343,10 @@ def link(sl, a, b, gap=12, color=None, width=4, head=True, name="~Flecha"):
     arr = e.arrow(sl.sh, p1[0], p1[1], p2[0], p2[1], color=_visible(color, "flecha"), w=width, head=head, name=name)
     tree = sl.sh._spTree
     tree.remove(arr._element)
-    tree.insert(2, arr._element)        # behind what it joins
+    # just behind the lower of the two it joins, so a panel drawn before them stays behind the arrow
+    joined = [el for el in (a._element, b._element) if el.getparent() is tree]
+    if joined:
+        min(joined, key=list(tree).index).addprevious(arr._element)
+    else:
+        tree.insert(2, arr._element)
     return arr

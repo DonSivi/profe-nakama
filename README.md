@@ -237,13 +237,18 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - **90 palabras** como máximo por diapositiva, sin contar el título: es un techo, nunca una meta. Si una idea necesita más, se reparte en dos diapositivas antes de quitarle contexto.
 - Una diapositiva de contenido deja como máximo un **30 %** de su espacio vacío (debajo del título): tiene que tener contenido suficiente para explicar el tema.
 - Texto de contenido de **20 a 22 puntos**, siempre del mismo tamaño en toda la presentación.
+- Tarjetas hermanas: hasta **4** en una fila; si son más, van en dos filas.
+- Pasos en fila: cada texto de un paso ocupa como máximo **3 líneas**.
+- Las piezas de una diapositiva quedan al menos a **24 píxeles** del borde.
+- Una flecha entre dos elementos necesita al menos **16 píxeles** de largo entre ellos, además del aire a cada lado.
+- Revisión visual: **4 diapositivas** por hoja de miniaturas; la diapositiva grande se abre solo si algo se ve mal.
 - Como máximo **4 estilos de letra** por diapositiva. La negrita dentro de un texto no cuenta como estilo aparte.
 - Un texto destacado mide como máximo el **80 % del título** (con un título de 34 puntos, hasta 27).
 - Tablas cortas: cada celda ocupa **1 o 2 líneas** y la tabla entera tiene unas **60 palabras** como máximo.
 - Fotos repartidas entre hombres, mujeres, grupos y escenas sin personas: como máximo **2 seguidas** del mismo tipo.
 - Cada resultado de aprendizaje tiene al menos **una diapositiva con imagen** y **una con el fondo invertido**.
 - Todo entra animado, de a un elemento: cada elemento con texto para explicar va en su propio clic.
-- Ninguna oración termina en punto final; el punto entre dos oraciones sí se usa.
+- Ninguna oración termina en punto final; el punto entre dos oraciones sí se usa. El programa lo quita solo mientras arma cada diapositiva, también en las tablas y antes de unas comillas de cierre, sin rehacer nada ni gastar de más; la revisión de entrega lo vuelve a controlar. Se mantienen los puntos suspensivos, las abreviaturas («etc.», «a. C.», «p. ej.») y las siglas («EE. UU.», «S.A.»); «Sí.» o un «1.» suelto pierden el punto.
 - Un cierre (una idea que resume) solo va cuando la diapositiva de verdad lo necesita, y cada vez en otro lugar y con otro estilo, nunca siempre un párrafo al pie.
 - Los textos hermanos (las etiquetas de una línea de tiempo, de una fila de pasos) ocupan todos la misma cantidad de líneas.
 - Un texto nunca va del mismo color que la tarjeta que lo lleva.
@@ -253,7 +258,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Se muestran en la herramienta de diseño de Claude; si no está disponible, en una página que se abre en su navegador. Nunca solo descritas en texto.
 - Si rechaza una ronda, marca qué no le gustó (los colores, las letras, el estilo) y las nuevas direcciones no repiten los colores principales de las rechazadas.
 - Portada solo con la unidad y su nombre.
-- **Letras:** se eligen por diseño, entre las fuentes de su computadora que una presentación puede llevar consigo y las fuentes libres descargadas, sin preferir una fuente de origen sobre la otra. Solo se ofrecen las fuentes de su computadora que se pueden incrustar, se ven en Windows y escriben bien el español. Las letras genéricas de Office (Calibri, Arial, Aptos, Times New Roman y parecidas) nunca son la primera opción. Si una descarga falla, la reemplaza la fuente de su computadora más parecida en estilo, nunca la primera de una lista; una letra de Office solo entra ahí, si es la que más se parece.
+- **Letras:** se eligen por diseño, entre las fuentes de su computadora que una presentación puede llevar consigo y las fuentes libres descargadas, sin preferir una fuente de origen sobre la otra. Solo se ofrecen las fuentes de su computadora que se pueden incrustar, se ven en Windows y escriben bien el español. Las letras genéricas (Calibri, Aptos, Arial, Times New Roman, Rockwell, Franklin Gothic, Century Gothic, Verdana, Georgia, Cambria, Garamond, Courier New, Palatino) nunca son la primera opción. Comic Sans no se usa nunca. Si una descarga falla, la reemplaza la fuente de su computadora más parecida en estilo, nunca la primera de una lista; una letra de Office solo entra ahí, si es la que más se parece.
 - **Fondos:** cada dirección explica por qué elige sus fondos para ese tema. La portada, los títulos de sección y la despedida tienen cada uno su propio diseño, siempre igual en toda la presentación; solo las diapositivas de contenido van cambiando de fondo, con el mismo recurso en otro lugar y otra forma. Nunca se repite la misma fórmula en todas las propuestas.
 
 **Resumen de la Antología**

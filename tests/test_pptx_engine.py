@@ -271,6 +271,210 @@ class Centring(unittest.TestCase):
         self.assertEqual(m.chk.check_marker_alignment(self.deck.prs), [])
 
 
+class FinalPeriods(unittest.TestCase):
+    """The engine removes a final period by itself while it builds a slide: no rejection, no rebuild (creator,
+    2026-12-03: «quitar el punto y ya, no quiero gasto de tokens por un puto punto, se quita y YA»)."""
+
+    def test_the_final_period_is_removed_while_building(self):
+        m.D.__init__()
+        m.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
+                     body_bold_font="Arial", ink="1F2933", soft_ink="52606D", accent="C2410C", background="FFFFFF")
+        sl = m.Sl(m.Deck(), dict(key="k", tipo="contenido", titulo="T", clics=0, ra=1, recursos=["texto"]), 1)
+        sl.title("Una idea clara.")
+        cases = {"Una idea. Otra idea que la explica.": "Una idea. Otra idea que la explica",
+                 "Sí.": "Sí", "1.": "1", "Dijo: «basta.»": "Dijo: «basta»", "Espere...": "Espere...",
+                 "Así sigue…": "Así sigue…", "Llegó en 1450 d. C.": "Llegó en 1450 d. C.",
+                 "Una empresa de EE. UU.": "Una empresa de EE. UU.", "Herramientas, etc.": "Herramientas, etc."}
+        boxes = [m.text(sl.sh, 72, 120 + 50 * k, 900, [m.body(t)])[0] for k, t in enumerate(cases)]
+        two_runs, _ = m.text(sl.sh, 72, 620, 900, [m.P([m.R("Una parte ", 20), m.R("y otra.", 20)])])
+        sl.finalize(auto="todo")
+        self.assertEqual([b.text_frame.text for b in boxes], list(cases.values()))
+        self.assertEqual(two_runs.text_frame.text, "Una parte y otra")
+        self.assertEqual(sl.s.shapes.title.text_frame.text if sl.s.shapes.title else
+                         next(s.text_frame.text for s in sl.s.shapes if s.name.startswith("Título")), "Una idea clara")
+
+
+class FinalPeriodsAcrossLines(unittest.TestCase):
+    def setUp(self):
+        m.D.__init__()
+        m.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
+                     body_bold_font="Arial", ink="1F2933", soft_ink="52606D", accent="C2410C", background="FFFFFF")
+        self.sl = m.Sl(m.Deck(), dict(key="k", tipo="contenido", titulo="T", clics=0, ra=1, recursos=["texto"]), 1)
+
+    def test_a_label_split_over_lines_keeps_its_inner_period_and_loses_the_last(self):
+        labels = m.even_texts(["Primero. Después viene el segundo paso del proceso.", "Corto."], 160)
+        self.assertTrue(all(p.get("joined") for p in labels[0][:-1]))
+        boxes = [m.text(self.sl.sh, 72 + 200 * k, 300, 160, paras)[0] for k, paras in enumerate(labels)]
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        first = " ".join(p.text for p in boxes[0].text_frame.paragraphs)
+        self.assertIn("Primero.", first)
+        self.assertFalse(first.endswith("."))
+        self.assertEqual(boxes[1].text_frame.text, "Corto")
+
+    def test_the_gate_reads_a_label_or_title_split_over_lines_as_one_text(self):
+        """gentle-ai review R3: a line of a title or label split after an inner period keeps that period, and the
+        delivery gate reads the lines together, so the engine's own output is never rejected for it."""
+        import shutil
+        import tempfile
+        sys_path = str(Path(__file__).resolve().parents[1] / "plugins" / "profe-nakama" / "scripts")
+        import sys
+        sys.path.insert(0, sys_path)
+        import content_checks
+        labels = m.even_texts(["Primero. Después viene el segundo paso del proceso.", "Corto."], 160)
+        boxes = [m.text(self.sl.sh, 72 + 200 * k, 300, 160, paras)[0] for k, paras in enumerate(labels)]
+        first, second = m.body("Una idea."), m.body("Y la siguiente.")
+        first["joined"] = True
+        title_like, _ = m.text(self.sl.sh, 72, 500, 600, [first, second])
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        self.assertIn("Primero.", " ".join(p.text for p in boxes[0].text_frame.paragraphs))
+        self.assertEqual([p.text for p in title_like.text_frame.paragraphs], ["Una idea.", "Y la siguiente"])
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = tmp / "Presentación.pptx"
+        self.sl.deck.prs.save(str(path))
+        self.assertFalse([f for f in content_checks.check(path) if "punto final" in f])
+        lone = m.body("Una línea marcada que quedó sola.")
+        lone["joined"] = True
+        box, _ = m.text(self.sl.sh, 72, 600, 600, [lone])
+        self.sl.finalize(auto="todo")
+        self.assertEqual(box.text_frame.text, "Una línea marcada que quedó sola")
+        from pptx import Presentation
+        reopened = Presentation(str(path))     # the mark is valid OOXML: the file opens and keeps it
+        self.assertIn("A6E1F7C2-4B3D-4F5A-9C8E-2D7B1E0F3A91", m.etree.tostring(reopened.slides[0]._element).decode())
+
+    def test_a_line_break_before_an_abbreviation_keeps_it(self):
+        """T7 review G2: a break inside a paragraph reads as a space, so «etc.» is still an abbreviation; a word at the
+        end after a break is still a final period (creator: «"comida." entonces sería válido? tené cuidado»)."""
+        from pptx.util import Emu
+        tb = self.sl.sh.add_textbox(Emu(0), Emu(0), Emu(3000000), Emu(500000))
+        p = tb.text_frame.paragraphs[0]
+        p.add_run().text = "papel, tinta"
+        p.add_line_break()
+        p.add_run().text = "etc."
+        tb2 = self.sl.sh.add_textbox(Emu(0), Emu(600000), Emu(3000000), Emu(500000))
+        q = tb2.text_frame.paragraphs[0]
+        q.add_run().text = "Hay pan."
+        q.add_line_break()
+        q.add_run().text = "Y comida."
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        self.assertEqual(tb.text_frame.text, "papel, tinta\vetc.")
+        self.assertEqual(tb2.text_frame.text, "Hay pan.\vY comida")
+
+    def test_a_box_mixing_engine_lines_and_hand_written_lines_decides_line_by_line(self):
+        """T7 review G3: a joined line keeps its period; a line added or edited by hand loses its final period."""
+        first, second = m.body("Primero esto."), m.body("Luego aquello.")
+        first["joined"] = True
+        tb, _ = m.text(self.sl.sh, 72, 200, 300, [first, second], name="Etiqueta")
+        tb.text_frame.add_paragraph().text = "Nota añadida."
+        engine_box, _ = m.text(self.sl.sh, 72, 400, 600, [m.body("Un texto del motor")])
+        engine_box.text_frame.paragraphs[0].runs[-1].text = "Un texto editado después."
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        self.assertEqual([p.text for p in tb.text_frame.paragraphs], ["Primero esto.", "Luego aquello", "Nota añadida"])
+        self.assertEqual(engine_box.text_frame.text, "Un texto editado después")
+        self.assertNotIn("urn:profe-nakama", m.etree.tostring(self.sl.s._element).decode())
+
+    def test_chart_text_loses_its_final_period(self):
+        """T7 review G4: chart titles and labels live in the chart part."""
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.util import Emu
+        data = CategoryChartData()
+        data.categories = ["Uno", "Dos"]
+        data.add_series("Serie", (1, 2))
+        chart = self.sl.sh.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Emu(0), Emu(0), Emu(4000000), Emu(3000000),
+                                     data).chart
+        chart.has_title = True
+        chart.chart_title.text_frame.text = "Ventas por mes."
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        self.assertEqual(chart.chart_title.text_frame.text, "Ventas por mes")
+
+    def test_chart_category_and_series_names_lose_their_final_period(self):
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.util import Emu
+        data = CategoryChartData()
+        data.categories = ["Ventas.", "Compras"]
+        data.add_series("Serie anual.", (1, 2))
+        chart = self.sl.sh.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Emu(0), Emu(0), Emu(4000000), Emu(3000000),
+                                     data).chart
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        self.assertEqual(list(chart.plots[0].categories), ["Ventas", "Compras"])
+        self.assertEqual(chart.series[0].name, "Serie anual")
+        import io
+        import zipfile
+        book = zipfile.ZipFile(io.BytesIO(chart.part.chart_workbook.xlsx_part.blob))
+        strings = " ".join(book.read(n).decode("utf8") for n in book.namelist() if n.startswith("xl/sharedStrings"))
+        self.assertIn("Ventas<", strings)        # «Editar datos» shows the names without their period too
+        self.assertNotIn("Ventas.<", strings)
+        self.assertNotIn("Serie anual.<", strings)
+
+    def test_every_chart_text_and_its_data_sheet_lose_their_final_period(self):
+        """T7 review: every place a chart keeps text (title, categories of every level, series names written either way,
+        literal categories, trendline names) and the data sheet behind «Editar datos» (shared strings, inline strings,
+        formula strings); numbers, number formats and phonetic hints stay as they are."""
+        import io
+        import sys
+        import zipfile
+        from pptx.oxml.ns import qn
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_content_checks import chart_with_every_text
+        chart = chart_with_every_text(self.sl.sh)
+        part = chart.part.chart_workbook.xlsx_part
+        source = zipfile.ZipFile(io.BytesIO(part.blob))
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as target:
+            for info in source.infolist():
+                data = source.read(info.filename)
+                if info.filename == "xl/sharedStrings.xml":
+                    data = data.replace(b"<t>Norte.</t>", b'<t>Norte.</t><rPh sb="0" eb="1"><t>fono.</t></rPh>', 1)
+                if info.filename == "xl/worksheets/sheet1.xml":
+                    data = data.replace(b"</sheetData>", b'<row r="9"><c r="A9" t="inlineStr"><is><t>Interno.</t></is>'
+                                        b'</c><c r="B9" t="inlineStr"><is><r><t>Por </t></r><r><t>partes.</t></r></is></c>'
+                                        b'<c r="C9" t="str"><f>"x"</f><v>Calculado.</v></c><c r="D9"><v>2.5</v></c>'
+                                        b'</row></sheetData>', 1)
+                target.writestr(info, data)
+        part._blob = out.getvalue()
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        values = [v.text for v in chart._chartSpace.iter(qn("c:v"))]
+        for text in ("Norte.", "Enero.", "Ventas anuales.", "Gastos literales.", "Uno."):
+            self.assertNotIn(text, values)
+        for text in ("Norte", "Enero", "Ventas anuales", "Gastos literales", "Uno", "Dos", "EE. UU.", "1.5", "4.0"):
+            self.assertIn(text, values)
+        self.assertEqual(chart._chartSpace.find(".//" + qn("c:trendline")).find(qn("c:name")).text, "Tendencia")
+        self.assertEqual(chart.chart_title.text_frame.text, "Resultados")
+        self.assertEqual({f.text for f in chart._chartSpace.iter(qn("c:formatCode"))}, {"0.0"})
+        book = zipfile.ZipFile(io.BytesIO(chart.part.chart_workbook.xlsx_part.blob))
+        self.assertIsNone(book.testzip())
+        strings = book.read("xl/sharedStrings.xml").decode("utf8")
+        sheet = book.read("xl/worksheets/sheet1.xml").decode("utf8")
+        self.assertIn("<t>Norte</t>", strings)
+        self.assertIn("<t>fono.</t>", strings)       # a phonetic hint is never slide text
+        self.assertIn("<t>EE. UU.</t>", strings)
+        self.assertNotIn("Ventas anuales.<", strings)
+        for kept in ("<t>Interno</t>", "<t>partes</t>", "<v>Calculado</v>", "<v>2.5</v>"):
+            self.assertIn(kept, sheet)
+
+    def test_text_written_outside_the_engine_and_table_cells_lose_their_final_period(self):
+        from pptx.util import Emu
+        tb = self.sl.sh.add_textbox(Emu(0), Emu(0), Emu(3000000), Emu(500000))
+        tb.text_frame.text = "Un texto escrito a mano."
+        tb.text_frame.add_paragraph().text = "Otro punto de la lista."
+        table = self.sl.sh.add_table(1, 2, Emu(0), Emu(3000000), Emu(6000000), Emu(800000)).table
+        table.cell(0, 0).text = "Una celda."
+        table.cell(0, 1).text = "Sin punto"
+        self.sl.title("Título")
+        self.sl.finalize(auto="todo")
+        self.assertEqual([p.text for p in tb.text_frame.paragraphs], ["Un texto escrito a mano", "Otro punto de la lista"])
+        self.assertEqual([table.cell(0, 0).text, table.cell(0, 1).text], ["Una celda", "Sin punto"])
+
+
 class MovingBackgrounds(unittest.TestCase):
     """Backgrounds that move with the kind of slide (creator, 2026-12-02: «no me gusta que siempre sale la mancha en el
     mismo sitio, deberia moverse dependiendo del tipo de diapositiva … que sea más dinámico, no todo igual») and a

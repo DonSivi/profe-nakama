@@ -211,5 +211,192 @@ class VerticalAlignment(unittest.TestCase):
         self.assertEqual(self.cells(True), [])
 
 
+class DeckTitles(unittest.TestCase):
+    def test_deck_titles_are_still_checked_for_slogans_and_case_names(self):
+        """The slide titles keep feeding the slogan and case-name rules (pinned after a T7 edit broke it)."""
+        from pptx import Presentation
+        from pptx.util import Emu
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        prs = Presentation()
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        for k, (name, text) in enumerate((("Título", "Las redes no son magia"),
+                                          ("Título 2", "Ejemplo: El enrutador de don Mario"))):
+            tb = sl.shapes.add_textbox(Emu(0), Emu(k * 600000), Emu(6000000), Emu(500000))
+            tb.name = name
+            tb.text_frame.text = text
+        prs.save(str(tmp / "Presentación.pptx"))
+        found = cc.check(tmp / "Presentación.pptx")
+        self.assertTrue(has(found, "eslogan"), found)
+        self.assertTrue(has(found, "nombre de caso"), found)
+
+
+def chart_with_every_text(shapes):
+    """A python-pptx chart whose text sits in every place a chart keeps it: title, two-level categories, a series name
+    written as a literal, literal categories in a second series, a trendline name; each ends with a final period except
+    «EE. UU.»; numbers and their format stay numbers."""
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.oxml.ns import qn
+    from pptx.util import Emu
+    from lxml import etree
+    data = CategoryChartData(number_format="0.0")
+    north = data.add_category("Norte.")
+    north.add_sub_category("Enero.")
+    north.add_sub_category("EE. UU.")
+    data.add_series("Ventas anuales.", (1.5, 2.5))
+    data.add_series("Gastos.", (3.0, 4.0))
+    chart = shapes.add_chart(XL_CHART_TYPE.LINE, Emu(0), Emu(0), Emu(4000000), Emu(3000000), data).chart
+    chart.has_title = True
+    chart.chart_title.text_frame.text = "Resultados."
+    series = list(chart._chartSpace.iter(qn("c:ser")))
+    tx = series[1].find(qn("c:tx"))
+    for child in list(tx):
+        tx.remove(child)
+    etree.SubElement(tx, qn("c:v")).text = "Gastos literales."
+    cat = series[1].find(qn("c:cat"))
+    for child in list(cat):
+        cat.remove(child)
+    lit = etree.SubElement(cat, qn("c:strLit"))
+    etree.SubElement(lit, qn("c:ptCount"), val="2")
+    for k, text in enumerate(("Uno.", "Dos")):
+        pt = etree.SubElement(lit, qn("c:pt"), idx=str(k))
+        etree.SubElement(pt, qn("c:v")).text = text
+    trend = etree.Element(qn("c:trendline"))
+    etree.SubElement(trend, qn("c:name")).text = "Tendencia."
+    etree.SubElement(trend, qn("c:trendlineType"), val="linear")
+    series[0].find(qn("c:val")).addprevious(trend)
+    return chart
+
+
+class FinalPeriod(unittest.TestCase):
+    """No sentence on a slide ends with a final period (creator, 2026-12-02: «el punto y seguido claramente si
+    funciona, pero el punto final es totalmente innecesario»; T7, 2026-12-03: the gate checks it)."""
+
+    def deck(self, *texts):
+        from pptx import Presentation
+        from pptx.util import Emu
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        prs = Presentation()
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        for k, text in enumerate(texts):
+            tb = sl.shapes.add_textbox(Emu(0), Emu(k * 600000), Emu(6000000), Emu(500000))
+            tb.text_frame.text = text
+        path = tmp / "Presentación.pptx"
+        prs.save(str(path))
+        return path
+
+    def test_a_final_period_on_a_slide_is_rejected(self):
+        found = cc.check(self.deck("Una idea clara. Otra idea que la explica.", "Una etiqueta"))
+        self.assertTrue(has(found, "oración con punto final"), found)
+        self.assertTrue(has(found, "diapositiva 1"), found)
+        self.assertTrue(has(found, "Otra idea que la explica."), found)
+
+    def test_the_period_between_sentences_and_other_endings_pass(self):
+        texts = ("Una idea clara. Otra idea que la explica", "¿Qué es una red?", "Herramientas, materiales, etc.",
+                 "Y así sigue…", "Espere...", "Muchas gracias", "La imprenta llegó hacia 1450 d. C.",
+                 "Roma cayó en 476 a. C.", "Una empresa de EE. UU.", "Distribuidora S.A.", "Por ejemplo, p. ej.",
+                 "Materiales, herramientas, ej.")
+        self.assertFalse(has(cc.check(self.deck(*texts)), "punto final"))
+
+    def test_common_abbreviations_keep_their_period_and_odd_endings_hide_none(self):
+        """T7 review G1 and G4; creator, 2026-12-03: «siempre tratemos de hacer "trim" para eliminar espacios en blanco
+        o caracteres raros»."""
+        import text_forms
+        for text in ("Nombre del docente, Licda.", "Nombre, M.Sc.", "Distribuidora Ltda.", "Hermanos y Cía.",
+                     "Ver la fig.", "Calle 5, Av.", "Dra. Nombre, Ph.D.", "Ing.", "Tomo 2, vol.", "Lcda."):
+            self.assertIsNone(text_forms.final_period(text), text)
+        for text in ("Una empresa, S. A.", "Recursos de RR. HH.", "Una firma S.R.L."):
+            self.assertIsNone(text_forms.final_period(text), text)
+        for text in ("Grupo A. B.", "Las opciones A. B. C.", "Hola.\u200b", "Hola.\u2060", "Hola.\ufeff", "Hola. ", "Hola.\u00a0", "Dijo ‹hola.›",
+                     "Fin.}", "Hecho.\t", "Listo.\n", "Así es.»\u200b ", "Comida."):
+            self.assertIsNotNone(text_forms.final_period(text), repr(text))
+
+    def test_short_words_and_a_lone_number_with_a_period_are_final_periods(self):
+        """Creator, 2026-12-03: «esas palabras cortas como Sí. eso no son siglas»; «1. NO es permitido»."""
+        for text in ("Sí. No.", "Lo es. Ya.", "1.", "Tema 1.", "Versión 2.0.", "Una sigla, la ONU.", "SÍ. NO."):
+            self.assertTrue(cc.final_periods([(1, text)]), text)
+
+    def test_a_period_inside_closing_quotes_or_in_a_table_is_rejected(self):
+        for text in ("Dijo: «basta.»", 'Dijo: "basta."', "Una idea (entre paréntesis.)"):
+            self.assertTrue(has(cc.check(self.deck(text)), "oración con punto final"), text)
+        from pptx import Presentation
+        from pptx.util import Emu
+        path = self.deck("Una etiqueta")
+        prs = Presentation(str(path))
+        table = prs.slides[0].shapes.add_table(1, 2, Emu(0), Emu(2000000), Emu(6000000), Emu(800000)).table
+        table.cell(0, 0).text = "Una celda corta"
+        table.cell(0, 1).text = "Una celda que termina en punto."
+        prs.save(str(path))
+        self.assertTrue(has(cc.check(path), "Una celda que termina en punto."))
+
+    def test_a_period_in_a_chart_is_rejected(self):
+        from pptx import Presentation
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.util import Emu
+        path = self.deck("Una etiqueta")
+        prs = Presentation(str(path))
+        data = CategoryChartData()
+        data.categories = ["Uno", "Dos"]
+        data.add_series("Serie", (1, 2))
+        chart = prs.slides[0].shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Emu(0), Emu(0), Emu(4000000),
+                                               Emu(3000000), data).chart
+        chart.has_title = True
+        chart.chart_title.text_frame.text = "Ventas por mes."
+        prs.save(str(path))
+        self.assertTrue(has(cc.check(path), "Ventas por mes."))
+
+    def test_a_period_in_chart_category_or_series_names_is_rejected(self):
+        from pptx import Presentation
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.util import Emu
+        path = self.deck("Una etiqueta")
+        prs = Presentation(str(path))
+        data = CategoryChartData()
+        data.categories = ["Ventas.", "Compras"]
+        data.add_series("Serie anual.", (1, 2))
+        prs.slides[0].shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Emu(0), Emu(0), Emu(4000000), Emu(3000000), data)
+        prs.save(str(path))
+        found = cc.check(path)
+        self.assertTrue(has(found, "Ventas."), found)
+        self.assertTrue(has(found, "Serie anual."), found)
+
+    def test_every_chart_text_with_a_final_period_is_rejected(self):
+        from pptx import Presentation
+        path = self.deck("Una etiqueta")
+        prs = Presentation(str(path))
+        chart_with_every_text(prs.slides[0].shapes)
+        prs.save(str(path))
+        found = cc.check(path)
+        for text in ("Resultados.", "Norte.", "Enero.", "Ventas anuales.", "Gastos literales.", "Uno.", "Tendencia."):
+            self.assertTrue(has(found, text), (text, found))
+        self.assertFalse(has(found, "EE. UU."), found)
+        self.assertFalse(any("«1.5»" in f or "«0.0»" in f for f in found), found)
+
+    def test_only_the_slides_in_scope_are_checked(self):
+        import ownership
+        from pptx import Presentation
+        path = self.deck("Una idea que termina en punto.")
+        prs = Presentation(str(path))
+        other = prs.slides.add_slide(prs.slide_layouts[6])
+        other.shapes.add_textbox(0, 0, 6000000, 500000).text_frame.text = "Otra diapositiva sin punto"
+        prs.save(str(path))
+        prs = Presentation(str(path))
+        self.assertFalse(has(cc.check(path, {ownership.slide_hash(prs.slides[1])}), "punto final"))
+        self.assertTrue(has(cc.check(path, {ownership.slide_hash(prs.slides[0])}), "punto final"))
+
+    def test_a_word_document_is_not_checked(self):
+        self.assertEqual(cc.final_periods([]), [])
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        doc = Document()
+        doc.add_paragraph("Un párrafo de la Antología que termina en punto.")
+        doc.save(str(tmp / "doc.docx"))
+        self.assertFalse(has(cc.check(tmp / "doc.docx"), "punto final"))
+
+
 if __name__ == "__main__":
     unittest.main()

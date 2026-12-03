@@ -150,6 +150,17 @@ class Pieces(unittest.TestCase):
         order = list(sl.sh._spTree)
         self.assertLess(order.index(arrow._element), order.index(a._element))
 
+    def test_an_arrow_stays_in_front_of_a_panel_drawn_before_what_it_joins(self):
+        """Behind the two shapes it joins, never behind a panel under them (T7, W2)."""
+        import pptx_pieces as p
+        sl = slide()
+        panel, _ = p.cards(sl, ["Un panel de fondo con su texto."], 40, 260, 1200, p.look(fill="E5E7EB"))
+        (a, b), _ = p.cards(sl, ["Causa.", "Efecto."], 72, 300, 1136, p.look(fill="F2F3F5"), gap=200)
+        arrow = p.link(sl, a, b, gap=12)
+        order = list(sl.sh._spTree)
+        self.assertLess(order.index(panel[0]._element), order.index(arrow._element))
+        self.assertLess(order.index(arrow._element), order.index(a._element))
+
     def test_a_text_made_before_the_cards_enters_before_them_though_the_arrow_sits_behind(self):
         # creator, 2026-12-02: «una vez que doy enter, anima primero el texto de la izquierda y luego la caja»
         import pptx_pieces as p
@@ -158,12 +169,30 @@ class Pieces(unittest.TestCase):
         text, _ = p.e.text(sl.sh, 72, 150, 400, [p.e.body("Una explicación")], anchor="t", name="Explicación")
         (a, b), _ = p.cards(sl, ["Uno", "Dos"], 520, 150, 688, p.look(fill="F2F3F5"), gap=160)
         arrow = p.link(sl, a, b)
+        # at the very back, behind the explanation too, as an arrow drawn first or a panel would be: only the
+        # reading-order rule (first_made) keeps the explanation in the opening then
+        sl.sh._spTree.remove(arrow._element)
+        sl.sh._spTree.insert(2, arrow._element)
         sl.click(a)
         sl.click(arrow, b)
         sl.finalize(1)
         steps = [[sh.name for sh in st["shapes"]] for st in sl.final_steps]
         self.assertEqual(steps[0], ["Título", "Explicación"])
         self.assertNotIn("Explicación", sum(steps[1:], []))
+
+    def test_a_shape_made_after_a_listed_one_joins_its_step(self):
+        """The unchanged part of finalize (T7, W1): a shape nobody listed, made after a step's shape, enters with that
+        step; only what was made before the first listed shape goes with the title."""
+        import pptx_engine as e
+        sl = slide(recursos=[], ra=1)
+        sl.title("T")
+        a, _ = e.text(sl.sh, 72, 200, 500, [e.body("Listado A")], name="A")
+        b, _ = e.text(sl.sh, 72, 300, 500, [e.body("Listado B")], name="B")
+        e.text(sl.sh, 72, 400, 500, [e.body("Sin listar")], name="Extra")
+        sl.click(a)
+        sl.click(b)
+        sl.finalize(0)
+        self.assertEqual([[sh.name for sh in st["shapes"]] for st in sl.final_steps], [["Título"], ["A"], ["B", "Extra"]])
 
     def drawn_lines(self, tb):
         import pptx_engine as e

@@ -82,6 +82,36 @@ def pending_rows(deck, pending):
     return rows
 
 
+def _merged_images(merged, built, built_path):
+    """The photos and pending frames of the whole merged deck, as write_credits reads them (`.images`: [(slide, key,
+    kind)]): found by the names the engine gives them («Foto: <key>», PENDING<key>); a photo of the outcome just
+    built that carries a name of its own keeps its place by its slide's title."""
+    import types
+    import pptx_engine as pe
+    from pptx import Presentation
+    found = []
+
+    def walk(shapes, n):
+        for sh in shapes:
+            if sh.name.startswith("Foto: "):
+                found.append((n, sh.name[len("Foto: "):], "foto"))
+            elif sh.name.startswith(pe.PENDING):
+                found.append((n, sh.name[len(pe.PENDING):], "pendiente"))
+            elif sh.shape_type == 6:
+                walk(sh.shapes, n)
+    for n, slide in enumerate(Presentation(str(merged)).slides, 1):
+        walk(slide.shapes, n)
+    keys = {k for _, k, _ in found}
+    titles = _titles(merged)
+    draft_titles = _titles(built_path)
+    for n, key, kind in built.images:
+        if key not in keys:
+            title = draft_titles[n - 1] if n <= len(draft_titles) else None
+            if title in titles:
+                found.append((titles.index(title) + 1, key, kind))
+    return types.SimpleNamespace(images=found)
+
+
 def without_slides(deck, titles, out):
     """A copy of `deck` without the slides whose visible title is in `titles` (the old version of a retitled slide),
     written to `out`: only presentation.xml and its relationships change, every other byte is kept. Returns the
@@ -140,6 +170,10 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
     unknown = sorted(k for k in set(redo) | set(changed) | set(paused) if k not in keys)
     if unknown:
         _refuse(f"Estas claves no están en contenido.py: {', '.join(unknown)}.")
+    both = sorted(set(paused) & (set(redo) | set(changed)))
+    if both:
+        _refuse(f"{', '.join(both)} está en paused y también en redo o changed: una diapositiva en pausa no se arma; "
+                "quitala de una de las dos listas.")
     builders = pp.slide_builders(work / "diapositivas")
     if pending is None:   # what to look for, as the design gave it to use_design (images.md handoff)
         import pptx_engine
@@ -172,11 +206,11 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
             if missing:
                 _refuse(f"La presentación del docente no tiene diapositivas con estos títulos: {'; '.join(missing)}.")
         before = {ownership.slide_hash(s) for s in Presentation(str(base)).slides}
-        report, built = pm.add(str(base), str(draft), sequence, builders,
-                               draft=str(hidden / "drafts" / f"{title}-borrador.pptx"), redo=set(redo))
+        sketch = hidden / "drafts" / f"{title}-borrador.pptx"
+        report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(sketch), redo=set(redo))
         print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
-        if index_path and credits:
-            pp.write_credits(built, index_path, credits, approximate, reasons, pending)
+        if index_path and credits:   # every photo of the merged deck, the earlier outcomes' included (CC BY)
+            pp.write_credits(_merged_images(draft, built, sketch), index_path, credits, approximate, reasons, pending)
     else:
         if destination is not None and destination.is_file():
             _refuse(f"La presentación ya está entregada ({destination.name}): nunca se rehace (nota 107). Agregá o "

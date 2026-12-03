@@ -194,7 +194,7 @@ def fill_xml(spec):
     raise ValueError(spec)
 
 
-# ------------------------------------------------------------------ base background (slide-design.md, «Backgrounds»)
+# --------------------------------------------- backgrounds (slide-design.md, «A family of backgrounds, by design»)
 BG_PX = (1920, 1080)          # rendered backgrounds: 1.5 pixels per design pixel
 BG_IMAGE = ("n", "d", "f", "i")    # noise, soft blurred blobs or stains over a fill, the design's own image
 _bg_cache = {}
@@ -574,7 +574,55 @@ def nudge_px(paras):
     return 0.085 * max(r[1] for p in paras for r in p["runs"]) / 0.75
 
 
+def _all_shapes(shapes):
+    """Every shape, the ones inside groups included."""
+    for sh in shapes:
+        yield sh
+        if sh.shape_type == 6:
+            yield from _all_shapes(sh.shapes)
+
+
+def _clean_workbook(chart):
+    """The final periods of the text cells of a chart's embedded data sheet (text_forms.sheet_texts), so «Editar datos»
+    never brings back a period the slide lost (Sl.finalize). Parts with nothing to change keep their bytes."""
+    import io
+    import zipfile
+    import text_forms
+    book = getattr(chart.part.chart_workbook, "xlsx_part", None)
+    if book is None:
+        return
+    source = zipfile.ZipFile(io.BytesIO(book.blob))
+    out, changed = io.BytesIO(), False
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename.endswith(".xml"):
+                root = etree.fromstring(data)
+                touched = False
+                for group in text_forms.sheet_texts(info.filename, root):
+                    touched |= text_forms.remove_final_period([(t, t.text or "") for t in group])
+                if touched:
+                    data, changed = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True), True
+            target.writestr(info, data)
+    if changed:
+        book._blob = out.getvalue()
+
+
+def drop_final_period(p):
+    """Remove the final period of one <a:p> (text_forms.final_period), from the run that holds it: the engine does it
+    by itself, so a slide never costs a rejection or a rebuild for it (creator, 2026-12-03: «quitar el punto y ya, no
+    quiero gasto de tokens por un puto punto, se quita y YA»). A line break inside the paragraph reads as a space, so
+    «tinta⏎etc.» is still an abbreviation. Returns True when a period was removed."""
+    import text_forms
+    return text_forms.remove_final_period([(el, el.text or "") if el.tag == qn("a:t") else (None, " ")
+                                           for el in p.iter(qn("a:t"), qn("a:br"))])
+
+
 def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
+    """The text of an engine text box. A paragraph marked `joined` is a line of one text split over several paragraphs
+    (a title, a sibling label): its period stays, the text goes on in the next paragraph; it carries the mark
+    text_forms.mark_joined, which the delivery gate reads too, and Sl.finalize removes the final period of every other
+    paragraph (drop_final_period)."""
     tf = shape.text_frame
     tf.word_wrap = True
     tf.auto_size = MSO_AUTO_SIZE.NONE
@@ -611,6 +659,9 @@ def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
             etree.SubElement(rpr, qn("a:cs"), typeface=face)
             t = etree.SubElement(r, qn("a:t"))
             t.text = text
+        if par.get("joined"):
+            import text_forms
+            text_forms.mark_joined(p)
 
 
 def text(shapes, x, y, w, paras, h=None, anchor="m", name="Texto", pad=3):
@@ -711,8 +762,13 @@ def even_texts(texts, w, color=None, align="c"):
 
     words = [str(t).split() for t in texts]
     n = max(fewest(ws) for ws in words)
-    return [[body(line, color=color, align=align) for line in (split(ws, min(n, len(ws))) or [" ".join(ws)])]
-            for ws in words]
+    out = []
+    for ws in words:
+        lines = [body(line, color=color, align=align) for line in (split(ws, min(n, len(ws))) or [" ".join(ws)])]
+        for line in lines[:-1]:
+            line["joined"] = True   # one label over several lines: its final period is only the last line's
+        out.append(lines)
+    return out
 
 
 def group(shapes, name):
@@ -945,13 +1001,10 @@ class Deck:
         return s
 
 
-def balanced_lines(text_, size, face, bold, w, align_color=None, lines=None):
-    """Parte el texto en el mismo número de líneas que el ajuste natural, equilibrando los anchos (sin huérfanas).
-    lines: at least that many lines (as many as its words allow), so sibling texts share one line count."""
+def balanced_lines(text_, size, face, bold, w, align_color=None):
+    """Parte el texto en el mismo número de líneas que el ajuste natural, equilibrando los anchos (sin huérfanas)."""
     words = text_.split(" ")
     n = lines_of([P(R(text_, size, face, bold, align_color), pitch=size * 1.2)], w)
-    if lines:
-        n = min(max(n, lines), len(words))
     if n == 1:
         return [text_]
     best, best_w = None, 1e9
@@ -1060,6 +1113,22 @@ class Sl:
     def finalize(self, auto):
         """Reparte TODAS las formas de nivel superior en pasos y las ordena de una en una (ningún «con anterior»).
         auto: 'todo' o número de pasos listados que entran solos tras el título y el primer bloque."""
+        # every paragraph of the slide loses its final period here, line by line: the engine's text, text a builder
+        # wrote or edited by hand, table cells and the slide's charts; a joined line (text_forms.joined) keeps its period
+        parts = [self.s._element] + [sh.chart._chartSpace for sh in _all_shapes(self.s.shapes)
+                                     if getattr(sh, "has_chart", False) and sh.has_chart]
+        import text_forms
+        for sh in _all_shapes(self.s.shapes):   # the chart's data sheet («Editar datos») keeps the same names
+            if getattr(sh, "has_chart", False) and sh.has_chart:
+                _clean_workbook(sh.chart)
+        for part in parts[1:]:   # a chart's text values: categories, series names, trendline names
+            for v in text_forms.chart_values(part):
+                text_forms.remove_final_period([(v, v.text or "")])
+        for part in parts:
+            for p in part.iter(qn("a:p")):
+                # a joined line goes on in the next paragraph; one left last in its box ends its text after all
+                if not text_forms.joined(p) or p.getnext() is None or p.getnext().tag != qn("a:p"):
+                    drop_final_period(p)
         chk.recenter_slide(self.s)
         top = list(self.s.shapes)
         pos = {sh.shape_id: i for i, sh in enumerate(top)}
@@ -1212,6 +1281,8 @@ class Sl:
         sz = chosen
         lines = balanced_lines(text_, sz, face, False, w, color)
         paras = [P(R(t_, sz, face, False, color), align, pitch=sz * pitch_k) for t_ in lines]
+        for par in paras[:-1]:
+            par["joined"] = True   # one title over several lines
         tb, h = text(self.sh, x, y, w, paras, name="Título")
         self.title_shape = tb
         return tb, h, sz

@@ -86,7 +86,7 @@ The checks in code cover what can be measured. Before returning «## Resultado»
 3. Every relation a slide claims really exists in its content; no label covers a missing one.
 4. Nothing the teacher praised or approved was touched; a question was answered, not turned into a redesign.
 5. Click or chain follows the one criterion: every element with text to explain on its own click.
-6. No sentence ends with a final period; closings appear only where a slide truly needs one, each in another place and style.
+6. No sentence ends with a final period (the engine removes it by itself while building; never a rebuild for it); closings appear only where a slide truly needs one, each in another place and style.
 7. The backgrounds are the design's reasoned family (the proposal says why), placed differently by kind of slide, never one formula.
 
 ## Output

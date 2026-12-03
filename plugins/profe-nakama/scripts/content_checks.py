@@ -134,6 +134,21 @@ def markdown(texts):
     return out
 
 
+def final_periods(paragraphs):
+    """Slide sentences that end with a final period (creator, 2026-12-02: «evitaramos que las oraciones tuviesen el
+    "punto final" … El punto y seguido claramente si funciona, pero el punto final es totalmente innecesario»).
+    paragraphs: [(slide number, text)], each a whole text (text_forms.whole_texts). The rule is text_forms.final_period,
+    the one the engine applies when it removes the period by itself (pptx_engine, Sl.finalize); this check is only the
+    gate's backstop."""
+    out = []
+    for n, t in paragraphs:
+        t = " ".join(t.split())
+        if text_forms.final_period(t) is not None:
+            out.append(f"oración con punto final (diapositiva {n}): «{_short(t, 60)}»: en una diapositiva la "
+                       "última oración va sin punto")
+    return out
+
+
 _FIGURE = re.compile(rf"(?:figura|fig\.?|imagen|ilustracion) ?({text_forms.INTEGER}|[ivxl]+) ?[.:)-]")
 
 
@@ -474,18 +489,29 @@ def check(path, scope=None):
     out = []
     if path.suffix == ".pptx":
         from pptx import Presentation
+        from pptx.oxml.ns import qn
         prs = Presentation(str(path))
-        texts, titles = [], []
-        for sl in prs.slides:
+        texts, titles, paragraphs = [], [], []
+        for n, sl in enumerate(prs.slides, 1):
             if scope is not None and ownership.slide_hash(sl) not in scope:
                 continue
             for sh in _pptx_shapes(sl.shapes):
                 if sh.has_text_frame and sh.text_frame.text.strip():
                     texts.append(sh.text_frame.text)
+                    paragraphs += [(n, t) for t in text_forms.whole_texts(sh.text_frame._txBody) if t.strip()]
                     if sh.name.startswith("Título"):
                         titles.append(sh.text_frame.text.replace("\n", " "))
+                if getattr(sh, "has_chart", False) and sh.has_chart:   # the chart's own part (text_forms.chart_values)
+                    space = sh.chart._chartSpace
+                    paragraphs += [(n, t) for body in space.iter(qn("c:rich"), qn("c:txPr"))
+                                   for t in text_forms.whole_texts(body)]
+                    paragraphs += [(n, v.text or "") for v in text_forms.chart_values(space)]
+                if getattr(sh, "has_table", False) and sh.has_table:
+                    paragraphs += [(n, t) for row in sh.table.rows for cell in row.cells
+                                   for t in text_forms.whole_texts(cell.text_frame._txBody) if t.strip()]
         out += slogan_titles(titles)
         out += case_names([t for t in titles if t.startswith("Ejemplo:")])
+        out += final_periods(paragraphs)
     else:
         from docx import Document
         doc = Document(str(path))

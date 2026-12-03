@@ -14,6 +14,7 @@ FINDINGS = [
     (r"^menciona otro documento del plugin", "otherdoc"),
     (r"^porcentaje con espacio", "pct"),
     (r"^marcas de Markdown visibles", "md"),
+    (r"^oración con punto final", "period"),
     (r"^el número de la Figura .* se repite|^falta la Figura", "fignum"),
     (r"^título con forma de eslogan", "slogan"),
     (r"sección «Glosario»", "glossary"),

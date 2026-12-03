@@ -178,3 +178,141 @@ def ordinal_value(token):
         if rest.startswith(stem):
             return base + v
     return None
+
+
+# ---------------------------------------------------------------- the final period of a slide text
+# Abbreviations whose period belongs to the word, valid at the end of a slide text (creator, 2026-12-03: «las
+# abreviaturas o EE. UU. y eso si es válido»), compared without case; acronyms in capitals with their periods («S.A.»,
+# «EE. UU.») and dotted groups without spaces («M.Sc.», «Ph.D.»). Any other word ending in a period is a final
+# period: «Sí.», «Ya.», «comida.», «1.» (creator: «1. NO es permitido»).
+ABBREVIATIONS = ("etc.", "ej.", "p. ej.", "a. C.", "d. C.", "a. m.", "p. m.", "pág.", "págs.", "pp.", "aprox.",
+                 "núm.", "vs.", "máx.", "mín.", "cap.", "caps.", "vol.", "vols.", "fig.", "figs.", "art.", "arts.",
+                 "ed.", "eds.", "coord.", "dir.", "tel.", "av.", "avda.", "dpto.", "depto.", "ltda.", "cía.",
+                 "sr.", "sra.", "srta.", "sres.", "sras.", "dr.", "dra.", "dres.", "ud.", "uds.", "lic.", "licda.",
+                 "licdo.", "lcda.", "lcdo.", "ing.", "inga.", "arq.", "bach.", "mtro.", "mtra.", "prof.", "profa.",
+                 "msc.", "m.sc.", "mba.", "phd.", "ph.d.", "s. a.")
+_ABBREVIATED = {a.lower() for a in ABBREVIATIONS}
+# acronyms: single capitals only written together («S.A.», «S.R.L.»: «Grupo A. B.» is no acronym), doubled capitals
+# with or without spaces («EE. UU.», «RR. HH.»)
+_ACRONYM = re.compile(r"(?:^|[\s(«\"“])(?:(?:[A-ZÁÉÍÓÚÑ]\.){2,}|(?:([A-ZÁÉÍÓÚÑ])\1\.\s?){2,})$")
+_DOTTED = re.compile(r"(?:[A-Za-zÁÉÍÓÚÑáéíóúñ]{1,3}\.){2,}$")
+CLOSING = set("»\"”’'`)]}›>」』") | _DOUBLE_QUOTES | _SINGLE_QUOTES
+
+
+def _odd(c):
+    """A character that can never be the end of a sentence's words: spaces of any kind, invisible and control
+    characters, symbols such as emoji, closing quotes and brackets. Trimmed before deciding («siempre tratemos de
+    hacer "trim" para eliminar espacios en blanco o caracteres raros», creator, 2026-12-03)."""
+    return (c in CLOSING or c in _INVISIBLE or c.isspace()
+            or unicodedata.category(c) in ("Cf", "Cc", "Co", "Cn", "Zs", "Zl", "Zp", "So", "Sk", "Mn"))
+
+
+def final_period(text):
+    """Where the final period of a slide text is (its index in `text`), or None (creator, 2026-12-02: «el punto y
+    seguido claramente si funciona, pero el punto final es totalmente innecesario»). The end is trimmed first (_odd).
+    A period between sentences, an ellipsis («…», «...»), an abbreviation (ABBREVIATIONS) and an acronym are never final
+    periods; a period before closing quotes or a bracket is."""
+    end = len(text)
+    while end and _odd(text[end - 1]):
+        end -= 1
+    core = text[:end]
+    if not core.endswith(".") or core.endswith(".."):
+        return None
+    word = re.split(r"[\s(«\"“'‘]", core)[-1]
+    two = " ".join(core.split()[-2:])
+    if (word.lower() in _ABBREVIATED or two.lower() in _ABBREVIATED or _ACRONYM.search(core)
+            or _DOTTED.fullmatch(word)):
+        return None
+    return end - 1
+
+
+def remove_final_period(pieces):
+    """Remove the final period from one text kept in several pieces: [(xml element whose .text holds the piece, or
+    None for a piece that only reads, such as a line break read as a space), its text]. Returns True when a period
+    was removed."""
+    at = final_period("".join(text for _, text in pieces))
+    if at is None:
+        return False
+    pos = 0
+    for el, text in pieces:
+        if el is not None and pos <= at < pos + len(text):
+            el.text = text[:at - pos] + text[at - pos + 1:]
+            return True
+        pos += len(text)
+    return False
+
+
+# Where a chart and its data sheet keep text, for the engine (which removes final periods) and the delivery gate
+# (which checks them): every text value of the chart, never its numbers or number formats; every text cell of the
+# data sheet behind «Editar datos», never a number cell or a phonetic hint.
+_CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+_SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+
+def chart_values(root):
+    """The elements of a chart part (c:chartSpace) whose text is a text value: categories of every level, series names
+    (cached or literal), literal categories, trendline names. Paragraphs (a:p: titles, labels) are read apart."""
+    numeric = {_CHART + "numCache", _CHART + "numLit", _CHART + "numRef"}
+    for el in root.iter(_CHART + "v", _CHART + "name"):
+        if el.tag == _CHART + "name" and el.getparent().tag != _CHART + "trendline":
+            continue   # another c:name (a pivot table's source) is no slide text
+        if not any(a.tag in numeric for a in el.iterancestors()):
+            yield el
+
+
+def sheet_texts(name, root):
+    """The texts of one part of a chart's data sheet, each as the list of its text elements: shared strings (their
+    text and rich-text runs, never the phonetic hints), inline strings and formula results of the worksheets."""
+    groups = []
+    if name == "xl/sharedStrings.xml":
+        for si in root.iter(_SHEET + "si"):
+            groups.append(si.findall(_SHEET + "t") + si.findall(_SHEET + "r/" + _SHEET + "t"))
+    elif name.startswith("xl/worksheets/") and name.endswith(".xml"):
+        for c in root.iter(_SHEET + "c"):
+            if c.get("t") == "inlineStr":
+                groups.append(c.findall(_SHEET + "is/" + _SHEET + "t")
+                              + c.findall(_SHEET + "is/" + _SHEET + "r/" + _SHEET + "t"))
+            elif c.get("t") == "str":
+                groups.append(c.findall(_SHEET + "v"))
+    return [g for g in groups if g]
+
+
+# A line of one text split over several paragraphs (a title, a sibling label: pptx_engine.write_text marks it): its
+# period stays, the text goes on in the next paragraph. The mark is an entry of the paragraph's extension list, the
+# place OOXML gives to data of one's own: valid in the file, invisible, never written by PowerPoint itself.
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+JOINED_URI = "{A6E1F7C2-4B3D-4F5A-9C8E-2D7B1E0F3A91}"
+
+
+def joined(p):
+    """Whether an <a:p> is a line that goes on in the next paragraph."""
+    return any(ext.get("uri") == JOINED_URI for ext in p.iterfind(_A + "pPr/" + _A + "extLst/" + _A + "ext"))
+
+
+def mark_joined(p):
+    """Mark an <a:p> as a line that goes on in the next paragraph (its pPr's extension list, its last child)."""
+    from lxml import etree
+    ppr = p.find(_A + "pPr")
+    if ppr is None:
+        ppr = etree.Element(_A + "pPr")
+        p.insert(0, ppr)
+    ext_list = ppr.find(_A + "extLst")
+    if ext_list is None:
+        ext_list = etree.SubElement(ppr, _A + "extLst")
+    if not joined(p):
+        etree.SubElement(ext_list, _A + "ext", uri=JOINED_URI)
+
+
+def whole_texts(body):
+    """The texts of one text body (a shape's or a table cell's), each joined line read together with the lines that
+    follow it up to the end of that text; a line break reads as a space."""
+    texts, current = [], []
+    for p in body.iterfind(_A + "p"):
+        current.append("".join(el.text or "" if el.tag == _A + "t" else " " for el in p.iter(_A + "t", _A + "br")))
+        if not joined(p):
+            texts.append(" ".join(current))
+            current = []
+    if current:
+        texts.append(" ".join(current))
+    return texts
+

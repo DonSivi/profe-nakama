@@ -193,6 +193,35 @@ class DeckJob(unittest.TestCase):
         run = self.armar(f', teacher="{self.teacher}", outcome=1, drop_titles=["No existe"]')
         self.assertIn("no tiene diapositivas con estos títulos: No existe.", run.stderr)
 
+    def test_adding_an_outcome_keeps_the_credits_of_the_earlier_ones(self):
+        """CC BY and CC BY-SA need their attribution: the credits list every photo of the merged deck, not only the
+        outcome just added (T7 recheck, D2)."""
+        from PIL import Image
+        images = self.tmp / "imagenes"
+        images.mkdir()
+        Image.new("RGB", (1600, 1000), (120, 90, 60)).save(images / "volcan.jpg")
+        (images / "index.json").write_text(json.dumps({"volcan": {
+            "archivo": "volcan.jpg", "licencia": "CC BY 4.0", "origen": "commons", "titulo": "File:Volcán.jpg",
+            "pagina": "https://commons.wikimedia.org/wiki/File:Volc%C3%A1n.jpg", "autor": "Autor de prueba"}}),
+            encoding="utf-8")
+        (self.work / "diseno.py").write_text(DESIGN.replace('"E4E7EB"})', f'"E4E7EB"}}, images="{images}")'),
+                                             encoding="utf-8")
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
+            encoding="utf-8")
+        credits = self.hidden / "presentacion" / "image-credits.md"
+        files = f', index_path="{images / "index.json"}", credits="{credits}"'
+        self.armar(files)
+        self.assertIn("| 3 | `imagenes/volcan.jpg`", credits.read_text(encoding="utf-8"))
+        self.deliver_first_outcome()
+        run = self.armar(f', teacher="{self.teacher}", outcome=2' + files)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertIn("| 3 | `imagenes/volcan.jpg`", credits.read_text(encoding="utf-8"))
+
+    def test_a_slide_paused_and_redone_at_once_is_refused_by_name(self):
+        run = self.armar(', paused=["t1_uno"], changed=["t1_uno"]')
+        self.assertIn("t1_uno está en paused y también en redo o changed", run.stderr)
+
     def test_a_paused_slide_is_left_out_of_the_build(self):
         run = self.armar(', paused=["t1_uno"]')
         self.assertIn("Armada: Unidad de prueba.pptx (4 diapositivas", run.stdout, run.stderr)
