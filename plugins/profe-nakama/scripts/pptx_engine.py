@@ -98,8 +98,8 @@ SLIDE_KINDS = ("portada", "seccion", "contenido", "despedida")
 
 def _check_backgrounds(by_kind):
     """The backgrounds by kind of slide (creator, 2026-12-02: «deberia moverse dependiendo del tipo de diapositiva …
-    que sea más dinámico, no todo igual»): each key a kind of slide, each value a background or a non-empty list of
-    them, taken in turns."""
+    que sea más dinámico, no todo igual»): each key a kind of slide, each value a background (cover, section and
+    closing: one each, always the same) or, for content slides only, a non-empty list of them, taken in turns."""
     for kind, value in (by_kind or {}).items():
         if kind not in SLIDE_KINDS:
             # way-out: ebgs
@@ -114,6 +114,14 @@ def _check_backgrounds(by_kind):
             raise ValueError(f"fondos por tipo de diapositiva: «{kind}» es una lista {value!r}: una lista solo va "
                              "cuando los fondos se turnan; un degradado, un ruido o una mancha se escriben entre "
                              "paréntesis (una tupla)")
+        if isinstance(value, list) and kind != "contenido":
+            # cover, section and closing keep one fixed design each (creator, 2026-12-02: «la portada tiene el
+            # diseño A, la despedida el B y las de sección el C … ese diseño C lo llevarán todas las diapositivas
+            # con titulo de sección»)
+            # way-out: ebgs
+            raise ValueError(f"fondos por tipo de diapositiva: «{kind}» es una lista, pero solo las de contenido "
+                             f"turnan fondos: la portada, las secciones y la despedida llevan un solo fondo cada una, "
+                             f"siempre el mismo")
         for one in value if isinstance(value, list) else [value]:
             _check_background(one)
 

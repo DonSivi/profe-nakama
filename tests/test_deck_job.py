@@ -203,6 +203,20 @@ class DeckJob(unittest.TestCase):
         handoff = self.hidden / "presentacion" / "pending-images.json"
         self.assertEqual(json.loads(handoff.read_text(encoding="utf-8")), [])
 
+    def test_the_handoff_says_what_to_look_for_from_the_design(self):
+        """Without pending= the handoff takes the descriptions the design gave use_design (T6 review)."""
+        images = self.tmp / "imagenes"
+        images.mkdir()
+        (self.work / "diseno.py").write_text(
+            DESIGN.replace('"E4E7EB"})', f'"E4E7EB"}}, images="{images}", pending={{"volcan": "Un volcán activo"}})'),
+            encoding="utf-8")
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
+            encoding="utf-8")
+        self.armar()
+        rows = json.loads((self.hidden / "presentacion" / "pending-images.json").read_text(encoding="utf-8"))
+        self.assertEqual([(r["clave"], r["buscar"]) for r in rows], [("volcan", "Un volcán activo")])
+
     def test_a_control_the_teacher_forced_is_left_out_as_the_gate_does(self):
         (self.home / "preferences").mkdir()
         (self.home / "preferences" / "preferences.md").write_text(

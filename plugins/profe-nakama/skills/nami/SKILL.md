@@ -24,7 +24,7 @@ Read each file when its stage starts, not all at once.
 
 | Stage | Read |
 | --- | --- |
-| Always, first | [known failures](../luffy/references/known-failures.md) and «Known failures (deck)» below; [shared documents](../luffy/references/shared-documents.md) «Language» and «Diverse contexts» |
+| Always, first | [known failures](../luffy/references/known-failures.md) and «Known failures (deck)» below; [shared documents](../luffy/references/shared-documents.md) «Language» and «Diverse contexts»; the topic map, `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" topic_map.py "<hidden>"` (`<hidden>`: the topic's hidden folder; add `--engine` when building), instead of listing folders or reading the plugin's code (creator, 2026-12-01) |
 | Setup | [preparación](references/preparation.md): skills, libraries, fonts, images, the Office rule |
 | Design proposal | [propuesta de diseño](references/design-proposal.md) |
 | Content of each learning outcome | [contenido y aprobación](references/content-and-approval.md); plan it in the [storyboard](assets/storyboard-template.md) |
@@ -62,7 +62,7 @@ Read each file when its stage starts, not all at once.
    - No breadcrumb or curriculum location labels on content slides; section title slides carry orientation.
    - **Section title slides are ONE PER THEME (user, 2026-10-12):** never per learning outcome; each shows only the theme number and the literal theme title (plus its short subtitle and photo), never the learning-outcome text or a «Resultado de aprendizaje» label; theme numbers continue the book's numbering across the deck (after theme 5 comes theme 6, never restart at the RA number).
    - Titles are plain and human, never slogan wordplay.
-4. **Before delivering,** every new or edited slide passes the zero-tolerance design checks in [diseño de diapositivas](references/slide-design.md) and the animation analysis and mandatory visual QA in [animación y revisión](references/animation-and-review.md); a defect the user has to point out again is a skill failure.
+4. **Before delivering,** every new or edited slide passes the zero-tolerance design checks in [diseño de diapositivas](references/slide-design.md) and the animation analysis and mandatory visual QA in [animación y revisión](references/animation-and-review.md), built, checked and previewed in one call with `deck_job.run` ([motor](references/engine.md)); a defect the user has to point out again is a skill failure.
 5. Inspect the final bytes slide by slide, reconcile every source point with the deck, and report structural, visual and animation-playback results separately. Record slide numbers, Word headings and companion filenames against each source point in the manifest. `build` stamps the deck; adding slides later with `add` keeps the stamp (luffy workflow «Version stamp»).
 
 ## Changes after delivery
@@ -86,6 +86,8 @@ The checks in code cover what can be measured. Before returning «## Resultado»
 3. Every relation a slide claims really exists in its content; no label covers a missing one.
 4. Nothing the teacher praised or approved was touched; a question was answered, not turned into a redesign.
 5. Click or chain follows the one criterion: every element with text to explain on its own click.
+6. No sentence ends with a final period; closings appear only where a slide truly needs one, each in another place and style.
+7. The backgrounds are the design's reasoned family (the proposal says why), placed differently by kind of slide, never one formula.
 
 ## Output
 

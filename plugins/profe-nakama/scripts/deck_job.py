@@ -141,6 +141,9 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
     if unknown:
         _refuse(f"Estas claves no están en contenido.py: {', '.join(unknown)}.")
     builders = pp.slide_builders(work / "diapositivas")
+    if pending is None:   # what to look for, as the design gave it to use_design (images.md handoff)
+        import pptx_engine
+        pending = dict(pptx_engine.D.pending)
     draft = hidden / "drafts" / f"{title}.pptx"
     fonts = str(fonts_dir) if fonts_dir else None
     record = {}

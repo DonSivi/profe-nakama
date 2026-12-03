@@ -21,7 +21,8 @@ Publish THREE genuinely different design directions as a page the teacher sees (
 3. and 4. **Two double-size sheets** (twice a slide) with the full design system, as a brand book:
    - name and concept (its spirit in two or three lines);
    - palette with roles (background, text, accent, support, data) and HEX values with the approximate Pantone; contrast checked for a projector;
-   - fonts with a sample and the reason for each;
+   - fonts with a sample and the reason for each, and where each comes from (this computer's system fonts or a download), «Fonts by design» below;
+   - backgrounds: the base, the inverted and how they move by kind of slide, with the reason they suit this subject, «Backgrounds by design» below;
    - grid and margins;
    - icon style and photo treatment;
    - chart palette;
@@ -56,7 +57,7 @@ Record each direction in `<hidden>/presentacion/directions.json` (palette with r
 2. Cards and containers stand out from the background; text contrast works on a projector.
 3. People in photos follow [diseño de diapositivas](slide-design.md) (diverse, no visible tattoos, the region rule) and every image shows what the concept means.
 4. No image repeats between directions.
-5. Each direction has its base background and its inverted template idea; one content size; a type scale of few fixed levels.
+5. Each direction has its family of backgrounds (base and inverted, with the cover, section and closing designs) and its inverted template idea; one content size; a type scale of few fixed levels.
 6. The three differ in palette, typography, shapes and composition, and none reuses a rejected direction's colours.
 7. Palettes current and crafted; the design professional for any audience.
 8. Fonts legible («IoT», «0 O o», «I l 1»), one icon set per direction, identical content in the three.
@@ -66,7 +67,7 @@ Record each direction in `<hidden>/presentacion/directions.json` (palette with r
 The user called this "the most generic design in the universe" and "horrible". Never produce any of these:
 
 - A palette made of one arbitrary color per curriculum category (orange/blue/plum/mustard "pillar colors") with no relation to the subject's world.
-- Office default or safe fonts as the main voice (Calibri, Aptos, Arial, Rockwell, Franklin Gothic, Century Gothic…). Use distinctive free fonts (SIL OFL, e.g. Google Fonts), downloaded and embedded in the PPTX.
+- Office default or generic fonts as the main voice (Calibri, Aptos, Arial, Times New Roman, Rockwell, Franklin Gothic, Century Gothic…): never plan A. The main voice is a distinctive face chosen for the design, from the other system fonts of the census or a free download, whichever fits best; a generic one appears only as plan B, when a download fails (below, «Fonts by design»).
 - Plain white slides with small colored dots, thin grey rules and neutral rounded boxes; generic node-and-arrow diagrams with no material character.
 - Curriculum concepts used as decoration out of context (e.g. labelling the cover with a topic's subthemes). Concepts appear where they are taught.
 - A single "safe" option. Creativity at full strength is the brief.
@@ -85,9 +86,9 @@ Only after the user picks a direction, show it in at least these slides, in this
 9. **Flujo:** ordered stages or a process with what travels between steps.
 10. **Despedida:** the closing "Muchas gracias" slide.
 
-**One template inverted (creator, 2026-11-01):** one of the content templates (any but the cover, the section title and the closing slide) is shown inverted; it needs no new template. Inverting turns a dark main tone light, or a light one dark; it is not a literal copy in opposite tones, and its background may use another resource than the base (a solid base with a noisy, gradient or blurred inverted one). The cover, section title and closing slide keep one fixed design, repeated unchanged through the deck; that design may use the inverted colours or a distinct design the system defines.
+**One template inverted (creator, 2026-11-01):** one of the content templates (any but the cover, the section title and the closing slide) is shown inverted; it needs no new template. Inverting turns a dark main tone light, or a light one dark; it is not a literal copy in opposite tones, and its background may use another resource than the base ([diseño de diapositivas](slide-design.md) «A family of backgrounds, by design»). The cover, the section title and the closing slide each keep their own fixed design, repeated unchanged through the deck: the cover design A, the closing design B, every section slide design C (creator, 2026-12-02); each may use the inverted colours or a distinct design the system defines.
 
-**The base background (creator, 2026-11-01):** each direction defines one base background shared by every slide, chosen from the full range in [diseño de diapositivas](slide-design.md) «One base background, creative».
+**Backgrounds by design (creator, 2026-11-01 and 2026-12-02):** each direction defines its family of backgrounds, chosen from the full range in [diseño de diapositivas](slide-design.md) «A family of backgrounds, by design», and writes on the sheet why each one (base and inverted) suits this subject: «eso tuvo que ser una decisión pensada y analizada»; «anota bien eso, porque a Nami hay que dejarle claro que esto no puede pasar». The three directions never meet «variety» with one repeated formula (noise on the base and a gradient on the inverted one in all three is that formula).
 
 **One content size (creator, 2026-11-01):** each direction fixes the size and weight of its content text: [diseño de diapositivas](slide-design.md) «One size for the content».
 
@@ -121,11 +122,19 @@ with the options «Aprobar» / «Pedir cambios», and STOP until the teacher app
 
 ## Deriving the design system
 
-- Per-topic design system: derive each job's palette, type, motifs, layout vocabulary and motion character from the subject, by inspiration, never by disguise; never reuse a previous job's design, a generic default template, category-coded rainbow palettes or Office default fonts. Creativity at full strength.
+- Per-topic design system: derive each job's palette, type, motifs, layout vocabulary and motion character from the subject, by inspiration, never by disguise; never reuse a previous job's design, a generic default template, category-coded rainbow palettes or Office default or generic fonts as plan A. Creativity at full strength.
 
-Derive a design system from this job's subject and audience, never from a previous job or a generic default template: subject-grounded motifs, layout vocabulary and motion character, plus a coherent 4–6-color palette with functional roles, purposeful type pairing/scale, alignment and generous negative space. Borrow subject-grounding and anti-template critique from the bundled `frontend-design` (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/frontend-design/SKILL.md`), but do not require web UI, CSS or frontend tooling. Typography must be distinctive, not the Office defaults: the user authorizes downloading free, embeddable fonts (e.g. SIL OFL from Google Fonts) and embedding them in the PPTX so it renders identically on any classroom computer; check the embedding in the delivery gate's output (its line «Fuentes incrustadas»), never opening PowerPoint (nami SKILL.md; creator, nota 127). Push creativity: bold, subject-grounded concepts over safe templates. Avoid reflexive navy/teal, repetitive microcards and unsupported branding/logos. Test projection legibility, contrast and grayscale meaning. Present three such systems in the phase 1 proposal and obtain the teacher's choice before building (above).
+Derive a design system from this job's subject and audience, never from a previous job or a generic default template: subject-grounded motifs, layout vocabulary and motion character, plus a coherent 4–6-color palette with functional roles, purposeful type pairing/scale, alignment and generous negative space. Borrow subject-grounding and anti-template critique from the bundled `frontend-design` (`${CLAUDE_PLUGIN_ROOT}/third-party-skills/frontend-design/SKILL.md`), but do not require web UI, CSS or frontend tooling. Typography must be distinctive, never an Office default or generic font as plan A: the user authorizes downloading free, embeddable fonts (e.g. SIL OFL from Google Fonts), or using another system font of the census, and embedding them in the PPTX so it renders identically on any classroom computer; check the embedding in the delivery gate's output (its line «Fuentes incrustadas»), never opening PowerPoint (nami SKILL.md; creator, nota 127). Push creativity: bold, subject-grounded concepts over safe templates. Avoid reflexive navy/teal, repetitive microcards and unsupported branding/logos. Test projection legibility, contrast and grayscale meaning. Present three such systems in the phase 1 proposal and obtain the teacher's choice before building (above).
 
 - Fonts must be legible first: test display fonts with "IoT", "IdT", "0 O o", "I l 1"; reject any face where letters can be confused (the user rejected Unbounded because its "o" in "IoT" was unreadable). Creative but legible.
+
+- **Fonts by design, from both sources (creator, 2026-12-02):** «analice cuál es la fuente que mejor califica, indpendientemente de donde la va a tomar e incrustar»; «Lo que importa es que se usen las fuentes más lindas y que respete el system design».
+  - **When:** run `font_census.py` once, before drafting the three directions, so each direction can weigh both sources; `--copy` runs only after the teacher picks a direction, for the chosen system faces.
+  - The candidates are the free downloads (SIL OFL, e.g. Google Fonts) AND the system fonts this computer can embed, listed by `font_census.py` (one line per family: its kind, weights, width, x-height and files). That list is the program's: only the fonts a deck can embed, show on Windows and write Spanish with are on it; never propose a system font that is not on it (creator: «la lista de fuentes de sistema las damos nosotros, no la IA»).
+  - Choose the face that best serves the design (its character, the subject, legibility at a distance, the weights the design needs), wherever it comes from. Neither source comes first: never «download, and the system if it fails» as a recipe.
+  - **Never the generic ones as plan A (creator, 2026-12-02):** «es verdad que quiero evitar a toda costa letras genéricas, esas que mencionas están prohibidas como plan A, tendrá a disposición otras del sistema pero no esas, esas aparecerán como plan B cuando tenga problemas de descarga, pero deberá responder a un análisis, de la letra que habia elegido vs la que más se parece, no por salida fácil». The Office default and generic faces (Calibri, Aptos, Arial, Times New Roman, Rockwell, Franklin Gothic, Century Gothic…) are never chosen for a direction, even when the census lists them; every other face of the census is a candidate.
+  - A system font goes into the topic's fonts folder with `font_census.py --copy "<family>" <topic fonts folder>`, which prints the `families` entries for the build; a download goes there as before, with its licence.
+  - If a chosen download cannot be fetched, the replacement comes from the census by the same criteria: the face that keeps what the original transmitted (its kind, width, x-height, weights, tone), never the first of the list, never by trial and error: «tratando de que el system design construido no pierda su esencia». Only here may a generic face be chosen, and only when the comparison shows it is the closest to the face that was chosen, never because it is the easy way out («no por salida fácil»).
 
 - **Icons, one fixed set (creator, 2026-11-01):** each direction picks ONE of the five sets and one of its styles (`pptx_icons.py sets`: Lucide, Phosphor, Tabler, Material Symbols, Iconoir), the one that best fits its style, and says why; the chosen direction's set and style go in the design system and serve the whole deck. Never another set, never icons fetched by hand.
 

@@ -320,6 +320,16 @@ class MovingBackgrounds(unittest.TestCase):
             m.use_design(backgrounds={"contenido": []})
         m.use_design(backgrounds={"contenido": ["111111"]})
         self.assertEqual(self.colour(self.slides(["contenido"])[0]), "111111")
+        # cover, section and closing keep one fixed design each; only content slides take turns (creator, L75)
+        for kind in ("portada", "seccion", "despedida"):
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(ValueError, "solo las de contenido"):
+                    m.use_design(backgrounds={kind: ["111111", "222222"]})
+                with self.assertRaisesRegex(ValueError, "solo las de contenido"):
+                    m.use_design(inverted=dict(background="101820", backgrounds={kind: ["111111"]}))
+        m.use_design(backgrounds={"portada": "111111", "seccion": "222222", "despedida": "333333"})
+        self.assertEqual([self.colour(s) for s in self.slides(["portada", "seccion", "seccion", "despedida"])],
+                         ["111111", "222222", "222222", "333333"])
 
     def test_ebg_way_out_a_background_is_checked_when_the_design_is_set(self):
         for bad, words in ((("x", 1), "fondo desconocido"), (["l", 90, [(0, "FFFFFF", 1)]], "solo va cuando los fondos se turnan"),

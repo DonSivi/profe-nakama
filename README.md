@@ -243,12 +243,18 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Fotos repartidas entre hombres, mujeres, grupos y escenas sin personas: como máximo **2 seguidas** del mismo tipo.
 - Cada resultado de aprendizaje tiene al menos **una diapositiva con imagen** y **una con el fondo invertido**.
 - Todo entra animado, de a un elemento: cada elemento con texto para explicar va en su propio clic.
+- Ninguna oración termina en punto final; el punto entre dos oraciones sí se usa.
+- Un cierre (una idea que resume) solo va cuando la diapositiva de verdad lo necesita, y cada vez en otro lugar y con otro estilo, nunca siempre un párrafo al pie.
+- Los textos hermanos (las etiquetas de una línea de tiempo, de una fila de pasos) ocupan todos la misma cantidad de líneas.
+- Un texto nunca va del mismo color que la tarjeta que lo lleva.
 
 **Propuesta de diseño**
 - **3 direcciones** de verdad distintas: si dos usan colores casi iguales, no se muestran. Usted elige una o «Ninguna me gusta»; las propuestas nunca se mezclan.
 - Se muestran en la herramienta de diseño de Claude; si no está disponible, en una página que se abre en su navegador. Nunca solo descritas en texto.
 - Si rechaza una ronda, marca qué no le gustó (los colores, las letras, el estilo) y las nuevas direcciones no repiten los colores principales de las rechazadas.
 - Portada solo con la unidad y su nombre.
+- **Letras:** se eligen por diseño, entre las fuentes de su computadora que una presentación puede llevar consigo y las fuentes libres descargadas, sin preferir una fuente de origen sobre la otra. Solo se ofrecen las fuentes de su computadora que se pueden incrustar, se ven en Windows y escriben bien el español. Las letras genéricas de Office (Calibri, Arial, Aptos, Times New Roman y parecidas) nunca son la primera opción. Si una descarga falla, la reemplaza la fuente de su computadora más parecida en estilo, nunca la primera de una lista; una letra de Office solo entra ahí, si es la que más se parece.
+- **Fondos:** cada dirección explica por qué elige sus fondos para ese tema. La portada, los títulos de sección y la despedida tienen cada uno su propio diseño, siempre igual en toda la presentación; solo las diapositivas de contenido van cambiando de fondo, con el mismo recurso en otro lugar y otra forma. Nunca se repite la misma fórmula en todas las propuestas.
 
 **Resumen de la Antología**
 - Exactamente **2 páginas por resultado de aprendizaje**, siempre. Si desea otra cantidad, se guarda como preferencia suya.
