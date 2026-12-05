@@ -113,7 +113,7 @@ Puede cambiar de idea en cualquier momento: si después pide el plan, Luffy le d
 ### Cómo le habla Profe Nakama
 
 - **Siempre con las mismas preguntas.** Todo lo que Profe Nakama le pregunta o le avisa es un texto fijo, revisado de antemano, en español neutro y de usted, casi siempre con opciones para elegir con un clic. Si alguna vez aparece una situación que ningún texto fijo cubre, Luffy le hace su propia pregunta y le avisa al creador del plugin (si usted lo permitió), para que la próxima versión tenga un texto fijo para ese caso.
-- **Cada documento empieza igual:** «Ahora es turno de <documento> del RA <n>.», y después la propuesta.
+- **Cada documento empieza igual:** «Ahora es turno de <documento> del RA <n>.», y después la propuesta. En la presentación, el diseño empieza con «Ahora es turno del diseño de la presentación.» y el contenido de las diapositivas, con «Esta es la propuesta de contenido de las diapositivas del RA <n>.».
 - **Cada documento termina igual:** «<Documento> está listo: <archivo>, en la carpeta «<carpeta>». ¿Lo aprueba?», con **Aprobar** o **Pedir cambios**. Si pide cambios, le pregunta qué desea cambiar, lo corrige en silencio y se lo vuelve a mostrar.
 - **Nunca sigue solo:** después de aprobar, le pregunta «¿Comenzamos con <lo siguiente>?». Si elige **Más tarde**, el material queda guardado: cuando desee seguir, abra Claude Code en esa carpeta y pídale que siga.
 - **Sin mensajes de avance:** no llena el chat con «estoy trabajando en…». Le habla cuando necesita algo de usted o cuando un documento está listo.

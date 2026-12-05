@@ -1251,6 +1251,14 @@ class OnlyWhatTheTeacherSawAndAsked(JobFixture):
         self.assertIsNone(self.approve(2, self.transcript(("typed", "Sí"), ("said", two))))
         slides_elsewhere = self.CONTENT.replace("RA 1", "RA 2") + "\n\n" + no_slides
         self.assertIsNotNone(self.approve(1, self.transcript(("typed", "Sí"), ("said", slides_elsewhere))))
+        # the opener counts only where it starts a line (bold or quoted too), never quoted inside another sentence
+        opener = "Esta es la propuesta de contenido de las diapositivas del RA 1."
+        slide = "\nDiapositiva 1: Qué es. Lleva una imagen de algo."
+        for said in (f"**{opener}**{slide}", f"«{opener}»{slide}", f"> {opener}{slide}"):
+            with self.subTest(said=said[:20]):
+                self.assertIsNone(self.approve(1, self.transcript(("typed", "Sí"), ("said", said))))
+        quoted = f"Voy a escribir «{opener}» y luego se lo muestro.{slide}"
+        self.assertIsNotNone(self.approve(1, self.transcript(("typed", "Sí"), ("said", quoted))))
         # the old per-theme question is never asked any more
         old = self.call("AskUserQuestion", {"questions": [{"question": "¿Aprueba el contenido de «Modelos de negocios»?"}]},
                         shown)
@@ -1274,6 +1282,25 @@ class OnlyWhatTheTeacherSawAndAsked(JobFixture):
                 out = self.change(transcript)
                 self.assertIsNotNone(out)
                 self.assertIn("Pedir cambios", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_the_count_approval_keeps_a_change_open(self):
+        # verifier of d78f1c5 (W1): the count label became «Sí, aprobar <x> diapositivas» (nota 27)
+        asked = ("answer", ("Presentación está lista. ¿Lo aprueba?", "Pedir cambios"))
+        count = ("answer", ("El RA 1 quedó con 19 diapositivas de contenido, más de lo común, porque x. "
+                            "¿Aprueba 19 diapositivas para el RA 1?", "Sí, aprobar 19 diapositivas"))
+        self.assertIsNone(self.change(self.transcript(asked, ("typed", "Agregá una"), count)))
+
+    def test_every_approval_button_of_the_rules_is_known_to_the_change_guard(self):
+        # the whole class: renaming an approval button in a rule must never leave the change guard behind
+        known = (guard_plugin.CHANGE_START + guard_plugin.REVIEW_START + guard_plugin.CHANGE_CLOSE
+                 + guard_plugin.CHANGE_INSIDE)
+        skills = Path(guard_plugin.__file__).resolve().parent.parent / "skills"
+        labels = {m for f in skills.rglob("*.md")
+                  for m in re.findall(r"«((?:Sí, )?[Aa]probar[^»]{0,40})»", f.read_text(encoding="utf-8"))}
+        self.assertIn("Sí, aprobar <x> diapositivas", labels)
+        for label in labels:
+            with self.subTest(label=label):
+                self.assertTrue(any(guard_plugin._norm(label).startswith(x) for x in known))
 
     def test_other_launches_and_questions_are_not_touched(self):
         empty = self.transcript(("typed", "hola"))

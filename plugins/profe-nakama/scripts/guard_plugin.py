@@ -1792,8 +1792,9 @@ SHOWN_REASON = ("Antes de preguntar «¿Aprueba el contenido de las diapositivas
                 "docente, en un mensaje visible, el guion de ese RA: «Esta es la propuesta de contenido de las "
                 "diapositivas del RA <n>.» y sus diapositivas numeradas (nami, content-and-approval.md). La pregunta "
                 "es una sola por RA. Una aprobación vale solo si la persona docente vio lo que aprueba.")
-# The opener as luffy writes it, with any spacing or case, followed by the outcome's number.
-OPENER = re.compile(r"(?i)" + r"\s+".join(map(re.escape, SCRIPT_OPENER.split())) + r"\s+(\d+)\b")
+# The opener as luffy writes it, with any spacing or case, followed by the outcome's number; it starts a line (after
+# Markdown marks or an opening quote), so the opener quoted inside another sentence never counts as shown.
+OPENER = re.compile(r"(?im)^[\s#>*_\-«\"“]*" + r"\s+".join(map(re.escape, SCRIPT_OPENER.split())) + r"\s+(\d+)\b")
 # A numbered slide in the shown content, in any layout luffy writes it: «1.», «**1.**», «### 1.», «- **1.**»,
 # «Diapositiva 1: …», «Diapositiva 1 — …» or a table row «| 1 | … |».
 SLIDE_NUMBER = re.compile(r"(?mi)^\s*(?:#+\s*)?(?:[-*]\s+)?(?:\*\*)?(?:diapositiva\s+)?\d+(?:\*\*)?\s*[.):—–-]|"
@@ -1803,7 +1804,7 @@ CHANGE_START = ("pedir cambios", "pedir más cambios")
 REVIEW_START = ("corregir todo", "sí, hacerlos", "elegir qué corregir", "elegir cuáles")
 CHANGE_CLOSE = ("no hacer nada", "no eliminarlas", "dejarlo para después", "dejarlo como está", "más tarde",
                 "sí, comenzar")
-CHANGE_INSIDE = ("aprobar", "sí, eliminarlas", "solo cambiar", "cambiar también")
+CHANGE_INSIDE = ("aprobar", "sí, aprobar", "sí, eliminarlas", "solo cambiar", "cambiar también")
 CHANGE_REASON = ("Un pedido de cambios se lanza solo después de que la persona docente eligió «Pedir cambios» (o «Pedir "
                  "más cambios») y escribió qué desea cambiar. Si tiene dudas, respondéselas y esperá su decisión: nunca "
                  "lances trabajo que no pidió.")
