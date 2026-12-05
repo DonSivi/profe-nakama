@@ -1787,9 +1787,13 @@ def resumed_crew(data, tool_input):
 
 
 APPROVAL_QUESTION = "¿Aprueba el contenido de"
-SHOWN_REASON = ("Antes de preguntar «¿Aprueba el contenido de «<tema>»?», mostrale a la persona docente, en un mensaje "
-                "visible, el contenido de ese tema: «El hilo» y sus diapositivas numeradas (nami, "
-                "content-and-approval.md). Una aprobación vale solo si la persona docente vio lo que aprueba.")
+SCRIPT_OPENER = "Esta es la propuesta de contenido de las diapositivas del RA"
+SHOWN_REASON = ("Antes de preguntar «¿Aprueba el contenido de las diapositivas del RA <n>?», mostrale a la persona "
+                "docente, en un mensaje visible, el guion de ese RA: «Esta es la propuesta de contenido de las "
+                "diapositivas del RA <n>.» y sus diapositivas numeradas (nami, content-and-approval.md). La pregunta "
+                "es una sola por RA. Una aprobación vale solo si la persona docente vio lo que aprueba.")
+# The opener as luffy writes it, with any spacing or case, followed by the outcome's number.
+OPENER = re.compile(r"(?i)" + r"\s+".join(map(re.escape, SCRIPT_OPENER.split())) + r"\s+(\d+)\b")
 # A numbered slide in the shown content, in any layout luffy writes it: «1.», «**1.**», «### 1.», «- **1.**»,
 # «Diapositiva 1: …», «Diapositiva 1 — …» or a table row «| 1 | … |».
 SLIDE_NUMBER = re.compile(r"(?mi)^\s*(?:#+\s*)?(?:[-*]\s+)?(?:\*\*)?(?:diapositiva\s+)?\d+(?:\*\*)?\s*[.):—–-]|"
@@ -1835,18 +1839,23 @@ def _shown_since_teacher(transcript):
 
 
 def approval_refusal(data, tool_input):
-    """Creator, nota 67: «nunca me mostró las cosas que debía mostrar, solo arrancó». The content approval of a theme
-    is asked only after its content («El hilo» and the numbered slides) was shown in a visible message."""
+    """Creator, nota 67: «nunca me mostró las cosas que debía mostrar, solo arrancó». The content approval of an
+    outcome's slides («¿Aprueba el contenido de las diapositivas del RA <n>?», one per outcome, grupo4 4a) is asked
+    only after that outcome's script was shown in a visible message: its opener with the same RA and numbered slides."""
     questions = [q for q in tool_input.get("questions") or [] if isinstance(q, dict)
                  and str(q.get("question") or "").strip().startswith(APPROVAL_QUESTION)]
     if not questions or data.get("agent_id") or not in_job(data, ""):
         return None
     raw = _shown_since_teacher(_main_transcript(data))
-    shown = _norm(raw)
+    openers = list(OPENER.finditer(raw))
+    # each script runs from its opener to the next one, so every outcome is checked against its own slides
+    scripts = {}
+    for k, m in enumerate(openers):
+        end = openers[k + 1].start() if k + 1 < len(openers) else len(raw)
+        scripts.setdefault(m.group(1), []).append(raw[m.end():end])
     for q in questions:
-        theme = re.search(r"«(.+)»", str(q.get("question")))
-        theme = _norm(theme.group(1).strip("«»")) if theme else ""
-        if _norm("El hilo") not in shown or not SLIDE_NUMBER.search(raw) or (theme and theme not in shown):
+        ra = re.search(r"\bdel RA (\d+)\s*\?", str(q.get("question")))
+        if not ra or not any(SLIDE_NUMBER.search(part) for part in scripts.get(ra.group(1), [])):
             return _deny(SHOWN_REASON)
     return None
 

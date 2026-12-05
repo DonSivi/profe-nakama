@@ -34,7 +34,7 @@ Publish THREE genuinely different design directions as a page the teacher sees (
 
 The AI comes from `${CLAUDE_PLUGIN_ROOT}/platform.txt`.
 
-- **On Claude (`claude`):** always Claude's own design tool first (Artifact tool: `quickstart` with `intent: "design"`, create the canvas, then publish); the teacher gets its link.
+- **On Claude (`claude`):** always Claude's own design tool first (Artifact tool: `quickstart` with `intent: "design"`, create the canvas, then publish); the teacher gets its link. Create the canvas without `auto_open` (it opened a half-made canvas, nota 8). In the same turn the link of N1, of N3 or of a new round is given, open the canvas with that same tool's own open action, so it opens by itself; never a shell command and never a new permission (creator, nota 8: «si es posible que se abra solo creo que vale la pena … no quiero que abrirlos automáticamente sea una necesidad de permisos»). When the tool has no open action, the link alone is given, as before.
 - **If that tool fails, and always on Codex or Gemini (`codex`, `gemini`):** write the same sheets as one HTML file in the topic's hidden folder, `<hidden>/presentacion/propuestas.html`, and open it in the teacher's default browser. The HTML never embeds font files (sin incrustar letras). If the page does not open by itself, the teacher gets exactly: «No se pudo abrir la página con las propuestas. Por favor, abra el archivo «<ruta>» con doble clic.»
 - **Never a text description or a text storyboard** in place of the page, on any AI.
 
@@ -108,11 +108,13 @@ The user found slides where giant titles overflowed their panel or the slide edg
 
 The teacher texts below are fixed (creator, inventory N1, N3): return them to luffy exactly, in «## Necesita al docente», with their options. `<enlace>` is the design tool's link, or the HTML file's path when the proposals are on that page.
 
-**Phase 1 (N1):** the design proposal is for the whole deck, so it opens with «Ahora es turno de la presentación.» (creator, 2026-11-08; the per-RA phrase «Ahora es turno de la presentación del RA <n>.» opens each outcome's count step), then:
+**Phase 1 (N1):** the design proposal is for the whole deck; luffy asked «¿Comenzamos con las propuestas de diseño de la presentación?» before it (creator, nota 5). It opens with «Ahora es turno del diseño de la presentación.» (creator, 2026-11-08 and 2026-12-03: «En el diseño se habla del diseño de la presentación»), then:
 
 > «Le preparé tres propuestas de diseño para la presentación: <enlace>.»
 
 then one line per proposal (its concept and why it took its decisions), then the question «¿Cuál prefiere?» with the options «<Propuesta 1>» / «<Propuesta 2>» / «<Propuesta 3>» / «Ninguna me gusta», where each `<Propuesta n>` is that direction's name. STOP until the teacher answers. Proposals are never combined: the teacher picks one, or «Ninguna me gusta» (see «When the teacher rejects all three»).
+
+**Between N1 and N3:** once the teacher picks a direction, the ten slides follow without another question; while they are made, luffy closes the turn with exactly «Estoy armando diez diapositivas de muestra con el diseño «<diseño>». Le aviso cuando estén listas.» (creator, nota 7).
 
 **Phase 2 (N3):** share the ten template slides of the chosen direction with:
 

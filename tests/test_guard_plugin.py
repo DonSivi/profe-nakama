@@ -441,6 +441,7 @@ class WholeJob(JobFixture):
         (work / "diseno.py").write_text("import pptx_engine\npptx_engine.use_design(fonts_dir='fonts')\n", encoding="utf-8")
         (work / "contenido.py").write_text("SLIDES = [{'key': 'portada', 'tipo': 'portada'}]\n", encoding="utf-8")
         (work / "diapositivas.py").write_text("def portada(sl, c):\n    sl.title(c['titulo'])\n", encoding="utf-8")
+        (work / "armar.py").write_text("import sys\nimport deck_job\nsys.exit(deck_job.run('U'))\n", encoding="utf-8")
         (work / "deck.py").write_text("import presentation_pptx, diseno, contenido, diapositivas\n"
                                       f"presentation_pptx.build('{self.hidden}/drafts/U.pptx', contenido.SLIDES, "
                                       "diapositivas)\n", encoding="utf-8")
@@ -491,6 +492,12 @@ class WholeJob(JobFixture):
                      f"{L} pptx_icons.py find tabler outline auto", f"{L} unsplash_key.py prepare",
                      f"{L} presentation_pptx.py \"{h}/presentacion/spec.json\" {d}/U.pptx\"",
                      f"{L} \"{h}/presentation/deck.py\"", f"{L} pptx_checks.py {d}/U.pptx\" --fonts \"{h}/fonts\"",
+                     # commands nami's rules name for the one-call build (nami/references/engine.md):
+                     f"{L} topic_map.py {h}",                                       # the topic map
+                     f"{L} topic_map.py {h} --engine",
+                     f"{L} font_census.py",                                         # the font census
+                     f"{L} font_census.py --copy \"Bodoni 72\" \"{h}/fonts\"",
+                     f"{L} \"{h}/presentation/armar.py\"",                          # the deck script
                      f"{L} preview.py {d}/U.pptx\" \"{h}/previews\" --fonts \"{h}/fonts\" --slides 12-20",
                      f"{L} preview.py \"{m}/presentaciones/U.pptx\" \"{h}/previews\" --fonts \"{h}/fonts\"",
                      f"{L} language.py {d}/U.pptx\"",
@@ -761,7 +768,8 @@ class Recheck3(JobFixture):
 # programs (Claude Code runs them, never a crew member), and the «<script>.py» placeholder.
 LIBRARIES = {"header.py", "header_logos.py", "word_spacing.py", "word_components.py", "word_figures.py", "word_figures_practice.py", "word_catalog.py",
              "word_blocks.py", "ownership.py", "pptx_engine.py", "pptx_merge.py", "script.py", "diseno.py",
-             "contenido.py", "diapositivas.py", "forced.py", "fonts.py"}
+             "contenido.py", "diapositivas.py", "forced.py", "fonts.py",
+             "deck_job.py", "pptx_pieces.py"}   # imported by the deck script and its slide builders
 
 
 class CrewAlwaysLaunched(JobFixture):
@@ -1190,12 +1198,15 @@ class NoTeacherAppIsOpened(JobFixture):
 
 
 class OnlyWhatTheTeacherSawAndAsked(JobFixture):
-    """Creator, nota 67: «nunca me mostró las cosas que debía mostrar, solo arrancó» (a theme approved without its
-    content); nota 36: «DETENÉ A NAMI NUNCA TE PEDI HACER NADA» (a change launched while the teacher still had
+    """Creator, nota 67: «nunca me mostró las cosas que debía mostrar, solo arrancó» (an outcome's slide content approved
+    without seeing it; grupo4 4a: one script per outcome, opened by «Esta es la propuesta de contenido de las
+    diapositivas del RA <n>.»); nota 36: «DETENÉ A NAMI NUNCA TE PEDI HACER NADA» (a change launched while the teacher still had
     doubts). The transcript lines have the shape Claude Code writes: a message's text block before its tool call."""
 
-    CONTENT = ("**El hilo**\n\nEl tema parte de la pregunta base.\n\n**Diapositiva de sección:** «1» · «Modelos de "
-               "negocios»\n\n**1. ¿Qué es un modelo de negocio?**\n- Texto principal.")
+    CONTENT = ("Esta es la propuesta de contenido de las diapositivas del RA 1.\n\n**RA 1**\n\n"
+               "Portada: tema 1, «Modelos de negocios»\n"
+               "Diapositiva 1: Qué es un modelo de negocios. Explica cómo una empresa crea valor. Lleva una imagen de "
+               "un pequeño negocio.\nDiapositiva 2: Las nueve partes del lienzo. Lleva un esquema del lienzo.")
 
     def transcript(self, *entries):
         path = self.tmp / "sess.jsonl"
@@ -1216,21 +1227,34 @@ class OnlyWhatTheTeacherSawAndAsked(JobFixture):
                                       "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input,
                                       "tool_use_id": "toolu_9"})
 
-    def approve(self, theme, transcript):
-        return self.call("AskUserQuestion", {"questions": [{"question": f"¿Aprueba el contenido de «{theme}»?",
+    def approve(self, ra, transcript):
+        return self.call("AskUserQuestion", {"questions": [{"question": f"¿Aprueba el contenido de las diapositivas del RA {ra}?",
                                                             "options": [{"label": "Aprobar"}, {"label": "Pedir cambios"}]}]},
                          transcript)
 
-    def test_a_theme_is_approved_only_after_its_content_was_shown(self):
+    def test_an_outcome_is_approved_only_after_its_content_was_shown(self):
         shown = self.transcript(("typed", "Sí, comenzar"), ("said", self.CONTENT))
-        self.assertIsNone(self.approve("Modelos de negocios", shown))
-        for transcript in (self.transcript(("typed", "Sí, comenzar"), ("said", "Armé la propuesta del RA 5.")),
+        self.assertIsNone(self.approve(1, shown))
+        no_slides = self.CONTENT.split("\n\n")[0]
+        for transcript in (self.transcript(("typed", "Sí, comenzar"), ("said", "Armé la propuesta del RA 1.")),
                            self.transcript(("said", self.CONTENT), ("typed", "dale")),        # shown before, not now
-                           self.transcript(("typed", "Sí"), ("said", self.CONTENT.replace("Modelos de negocios", "Otro")))):
+                           self.transcript(("typed", "Sí"), ("said", self.CONTENT.replace("RA 1", "RA 2"))),
+                           self.transcript(("typed", "Sí"), ("said", no_slides))):          # the opener, no slides
             with self.subTest(transcript=transcript):
-                out = self.approve("Modelos de negocios", transcript)
+                out = self.approve(1, transcript)
                 self.assertIsNotNone(out)
-                self.assertIn("El hilo", out["hookSpecificOutput"]["permissionDecisionReason"])
+                self.assertIn("Esta es la propuesta de contenido de las diapositivas del RA",
+                              out["hookSpecificOutput"]["permissionDecisionReason"])
+        # each outcome is checked against its own script: a second script in the same message counts for its RA,
+        # and numbered slides outside the asked RA's script do not count (review R3-001, R3-002)
+        two = self.CONTENT + "\n\n" + self.CONTENT.replace("RA 1", "RA 2")
+        self.assertIsNone(self.approve(2, self.transcript(("typed", "Sí"), ("said", two))))
+        slides_elsewhere = self.CONTENT.replace("RA 1", "RA 2") + "\n\n" + no_slides
+        self.assertIsNotNone(self.approve(1, self.transcript(("typed", "Sí"), ("said", slides_elsewhere))))
+        # the old per-theme question is never asked any more
+        old = self.call("AskUserQuestion", {"questions": [{"question": "¿Aprueba el contenido de «Modelos de negocios»?"}]},
+                        shown)
+        self.assertIsNotNone(old)
 
     def change(self, transcript, description="Cambios: presentación del RA 2"):
         return self.call("Agent", {"subagent_type": "profe-nakama:nami", "description": description,
@@ -1298,19 +1322,18 @@ class ChangeFlowsAfterReview(OnlyWhatTheTeacherSawAndAsked):
     def test_every_layout_of_the_shown_content_counts(self):
         for numbered in ("### 1. ¿Qué es?", "Diapositiva 1 — ¿Qué es?", "- **1.** ¿Qué es?", "| 1 | ¿Qué es? |",
                          "Diapositiva 1: ¿Qué es?", "**1. ¿Qué es?**"):
-            content = "**El hilo**\n\nEl tema parte de Modelos de negocios.\n\n" + numbered
+            content = "Esta es la propuesta de contenido de las diapositivas del RA 3.\n\n" + numbered
             with self.subTest(numbered=numbered):
-                self.assertIsNone(self.approve("Modelos de negocios", self.transcript(("typed", "Sí"), ("said", content))))
+                self.assertIsNone(self.approve(3, self.transcript(("typed", "Sí"), ("said", content))))
 
     def test_a_system_notice_is_not_the_teacher(self):
         notice = ("typed", "<task-notification>agent finished</task-notification>")
-        self.assertIsNone(self.approve("Modelos de negocios",
-                                       self.transcript(("typed", "Sí"), ("said", self.CONTENT), notice)))
+        self.assertIsNone(self.approve(1, self.transcript(("typed", "Sí"), ("said", self.CONTENT), notice)))
 
     def test_outside_a_job_the_approval_guard_is_quiet(self):
         out = guard_plugin.decision({"session_id": "s", "transcript_path": self.transcript(("typed", "hola")),
                                      "cwd": str(self.elsewhere), "tool_name": "AskUserQuestion",
-                                     "tool_input": {"questions": [{"question": "¿Aprueba el contenido de «X»?"}]}})
+                                     "tool_input": {"questions": [{"question": "¿Aprueba el contenido de las diapositivas del RA 1?"}]}})
         self.assertIsNone(out)
 
 
