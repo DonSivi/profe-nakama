@@ -3,7 +3,7 @@
 declared space to build, and the last answer line leaves air before the next question. The same drawing check
 refuses projects and exams.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

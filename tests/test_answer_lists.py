@@ -1,7 +1,7 @@
 """Tests for answers in lists (creator, 2026-10-25): a multi-part answer is a numbered list, one part per line, and
 an answer numbered inline inside one paragraph is refused (practices, exams, questionnaires).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import copy
 import sys

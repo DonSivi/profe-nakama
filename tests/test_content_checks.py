@@ -2,7 +2,7 @@
 plus the defects chopper found before the round: Markdown marks, figure gaps, repeated rubric numbers, 4-level rubrics,
 cases worth too many points, «X no es Y» titles, «25 %» with a space and the forbidden glossary).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import shutil
 import sys

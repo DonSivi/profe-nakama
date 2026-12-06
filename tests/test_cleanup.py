@@ -1,6 +1,6 @@
 """Tests for scripts/cleanup.py, kuma's sweep of what profe-nakama leaves on the teacher's computer.
 
-Run: PYTHONPATH=<python-packages> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import os
 import shutil

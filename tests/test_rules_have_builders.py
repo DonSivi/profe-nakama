@@ -17,7 +17,7 @@ How it works:
    proven. A name with a vocabulary term may never be mapped to a generic capability (a crossword is never «lines»).
 5. A test adds sixteen new names to a copy of the rules, in every place a rule can hide one, and requires each to fail.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import contextlib
 import copy

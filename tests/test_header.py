@@ -1,6 +1,6 @@
 """Tests for scripts/header.py: page setup and header built in code, with no Word template (creator, 2026-10-17).
 
-Run: PYTHONPATH=<python-packages> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import sys
 import unittest

@@ -1,7 +1,7 @@
 """Tests for the images stage on scripts/pptx_merge.py and presentation_pptx.write_pending: the deck goes out with
 pending frames, then only the slides still waiting are rebuilt with their photos (plan, stage 4).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import sys

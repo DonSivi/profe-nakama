@@ -4,7 +4,7 @@ puzzle»; 2026-11-20: «el programa debe hacer todo»): scripts/word_puzzles.py 
 
 Each way-out test builds what the control refuses, checks it is refused, applies the way out and checks it passes.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import contextlib
 import copy
@@ -444,9 +444,7 @@ class WayOuts(unittest.TestCase):
             spec = spec_with({"crucigrama": CLUES})
             spec["partes"][0]["consigna"] = asked
             self.assertTrue(any("haga el juego" in why for _, why in p.check_practice(spec)), asked)
-            spec = spec_with({"crucigrama": CLUES})
-            spec["instrucciones"] = [asked]
-            self.assertTrue(any("haga el juego" in why for _, why in p.check_practice(spec)), asked)
+            # a spec's general «instrucciones» are never read: the program writes them (447576f, creator 2026-12-01)
         for solving in ("Lea cada pista y escriba la palabra en las casillas del crucigrama.", "Resuelva el crucigrama."):
             self.assertFalse(p.check_practice(spec_with({"pregunta": solving, "crucigrama": CLUES})), solving)
 
@@ -463,8 +461,8 @@ class WayOuts(unittest.TestCase):
         spec["partes"][0]["consigna"] = "Resuelva el crucigrama de esta parte."
         self.assertTrue(any("que la parte no trae" in why for _, why in p.check_practice(spec)))
         spec = spec_with({"lineas": 2, "respuesta": "x"})
-        spec["instrucciones"] = ["Al final hay una sopa de letras."]
-        self.assertTrue(any("que la práctica no trae" in why for _, why in p.check_practice(spec)))
+        spec["instrucciones"] = ["Al final hay una sopa de letras."]   # never read: the program writes them (447576f)
+        self.assertFalse([why for _, why in p.check_practice(spec) if "no trae" in why])
         bad = spec_with({"pregunta": "Resuelva la sopa de letras.", "lineas": 2, "respuesta": "x"}, [SECOND])
 
         def fix(spec):

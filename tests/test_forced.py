@@ -6,7 +6,7 @@ pero principalmente que no nos pase lo de la vez pasada, que el plugin se rompi�
 nada». «todo lo que pidan o cambios de encabezados o cosas asi fuerzan el plugin!». «debemos pensad tambien como puede
 un usuario quitar alguna preferencia de la que se arrepienta».
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

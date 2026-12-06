@@ -4,7 +4,7 @@ fonts, downloaded fonts) put every piece with its shortest and longest texts and
 as they are; the other cases pin each piece's geometry and each refusal with its way out
 (skills/luffy/references/way-outs.md).
 
-Run: PYTHONPATH=<python components> python3 -m unittest tests.test_pptx_pieces
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest tests.test_pptx_pieces
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

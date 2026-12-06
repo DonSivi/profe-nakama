@@ -1,7 +1,7 @@
 """Tests for the vocabulary part of scripts/language.py (creator, 2026-11-01): «póster» becomes «cartel» when the
 language marks are fixed, and «monos» is only reported (it is also the animal).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import subprocess
 import sys

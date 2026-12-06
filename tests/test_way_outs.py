@@ -6,7 +6,7 @@ ambigua o salida errada que genera otro problema»).
 way-out tests that no other test file already had: each builds what the control refuses, checks it is refused, applies
 the way out and checks the result passes.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import os

@@ -3,7 +3,7 @@ this computer a deck can really use, with the traits a designer chooses by. The 
 exist for nami (creator: «la lista de fuentes de sistema las damos nosotros, no la IA … el programa debería mandar»):
 only fonts PowerPoint can embed and show on any computer (font_files.refusal) and that write Spanish.
 
-Run: PYTHONPATH=<python components> python3 -m unittest tests.test_font_census
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest tests.test_font_census
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

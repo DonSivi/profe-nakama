@@ -9,7 +9,7 @@ caja».
 The decks are synthetic, built here: an ER model, a UML class diagram, a flowchart, a teacher-style figure, one with
 what cannot be redrawn, and one made by the plugin's own deck engine.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import sys
 import tempfile

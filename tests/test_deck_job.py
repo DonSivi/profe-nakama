@@ -3,7 +3,7 @@ task presentacion-consumo, S1). Every case runs nami's short work script, `prese
 launcher's cage (launcher/run.py) in a fake job, as nami runs it. Its findings are compared with what the delivery
 gate (deliver.py) reports on the same draft, in every mode.
 
-Run: PYTHONPATH=<python components> python3 -m unittest tests.test_deck_job
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest tests.test_deck_job
 """
 import hashlib
 import json

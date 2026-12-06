@@ -3,7 +3,7 @@
 finds each face by its English name, measures and previews with it, and embeds it in the deck as a standalone font;
 it never embeds a font whose licence forbids embedding or would open the deck read-only on another computer.
 
-Run: PYTHONPATH=<python components> python3 -m unittest tests.test_font_files
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest tests.test_font_files
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

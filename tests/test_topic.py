@@ -1,6 +1,6 @@
 """Tests for scripts/topic.py: the link between the teacher's material folder and its hidden topic folder.
 
-Run: PYTHONPATH=<python-packages> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import os

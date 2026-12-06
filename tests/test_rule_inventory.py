@@ -1,6 +1,6 @@
 """Tests for tools/rule_inventory.py (creator, 2026-11-02; notes L264): every rule of the plugin with how it is enforced.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import sys
 import unittest

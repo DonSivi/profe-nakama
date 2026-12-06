@@ -2,7 +2,7 @@
 colour, a new round never reuses a rejected direction's dominant colours, and the cover holds only the unit and the
 teacher's name.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import copy
 import sys

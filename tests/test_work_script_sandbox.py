@@ -8,7 +8,7 @@ in a temporary folder: a fake home with the topic's hidden folder, and a fake ma
 prepares; PROFE_NAKAMA_LAUNCHER_PYTHON overrides its path). Without the launcher's Python, the second run is skipped
 with its reason, never passed.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import hashlib
 import importlib.util

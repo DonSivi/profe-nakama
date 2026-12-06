@@ -19,8 +19,20 @@ sys.path.insert(0, str(PLUGIN / "scripts"))
 import setup_environment  # noqa: E402
 
 FAILED = "PROFE_NAKAMA_SETUP_FAILED"
-COMPONENTS_DIR = next((p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
-                       if p and (Path(p) / "docx").is_dir()), None)
+def _components_dir():
+    """The folder that holds the components of the Python running the tests: one on PYTHONPATH, or else the folder
+    its own installed docx lives in (the plugin's Python keeps them in its own site-packages)."""
+    on_path = next((p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p and (Path(p) / "docx").is_dir()), None)
+    if on_path:
+        return on_path
+    try:
+        import docx
+    except ImportError:
+        return None
+    return str(Path(docx.__file__).resolve().parent.parent)
+
+
+COMPONENTS_DIR = _components_dir()
 
 
 def pins():

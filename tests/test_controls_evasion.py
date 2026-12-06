@@ -7,7 +7,7 @@ For each control: a list of evasion attempts that must be caught (digits and num
 singular and plural, extra spaces, punctuation, line breaks, non-breaking and invisible spaces, the finite synonyms of
 the idea), and correct texts that must still pass (no false rejections). The shared reading is text_forms.py.
 
-Run: PROFE_NAKAMA_NO_REPORTS=1 PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

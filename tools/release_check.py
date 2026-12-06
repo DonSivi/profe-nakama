@@ -15,7 +15,7 @@ Without arguments it checks every real job on this computer (the hidden topic fo
 only when there is none, the anonymized copy of a real job in tests/fixtures/release-job/ (creator, 2026-11-08: «prefiero
 que busque algo incluso reciente en la PC para probar, pero si no encuentra nada que use esa copia anonimizada»).
 
-Usage: PYTHONPATH=<python components> python3 tools/release_check.py [<topic's hidden folder> ...]
+Usage: <the plugin's Python> tools/release_check.py [<topic's hidden folder> ...]
 Exit 1 when a program breaks, 0 otherwise.
 """
 import json

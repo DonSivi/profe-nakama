@@ -1,6 +1,6 @@
 """Tests for scripts/exam_docx.py: performance exam («examen de ejecución») and the written default.
 
-Run: PYTHONPATH=<python-docx deps> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import html
 import json

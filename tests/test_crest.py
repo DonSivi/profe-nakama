@@ -1,6 +1,6 @@
 """Tests for the school crest in the institutional header (header.set_crest, spec S8).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import sys
 import tempfile

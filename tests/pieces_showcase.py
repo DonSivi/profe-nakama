@@ -13,7 +13,7 @@ a closing only where the slide needs one, each time in another place and style; 
 (creator: «el punto final es totalmente innecesario»). tests/test_pptx_pieces.py builds both and runs the delivery
 gate's checks on them; run directly, it writes them for the creator to look at:
 
-  PYTHONPATH=<python components> python3 tests/pieces_showcase.py <output folder>
+  <the plugin's Python> tests/pieces_showcase.py <output folder>
 """
 import random
 import sys

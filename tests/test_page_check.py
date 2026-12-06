@@ -4,7 +4,7 @@ Each test pins one rule learned by comparing the estimate with Word PDFs (2026-1
 skills/luffy/references/components.md and known-failures.md), so a later change cannot silently undo it.
 The model measures text with the macOS Arial files; the tests are skipped where they are missing.
 
-Run: PYTHONPATH=<python-packages> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import shutil
 import sys

@@ -1,6 +1,6 @@
 """Tests for tools/third_party.py with a fake GitHub (no network): check and update the bundled third-party skills.
 
-Run: python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import shutil

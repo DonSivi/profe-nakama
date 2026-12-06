@@ -6,7 +6,7 @@ erasing the whole introduction of Part 1, and then read «devolvé ese texto a c
 request too. The rules now state the intent, and `deliver.py --removed` lists, before a fix is delivered, every paragraph
 of the delivered document that the fix removes whole, so what the teacher did not name is put back.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import contextlib
 import io

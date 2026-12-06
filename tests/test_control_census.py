@@ -19,7 +19,7 @@ numbers would break on every edit, and a table of (file, function) cannot tell a
 The functions whose returned problem lists feed scripts/deliver.py's gate are listed in GATE: a new one fails here
 until it is listed, and its findings are rows of way-outs.md.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import ast
 import re

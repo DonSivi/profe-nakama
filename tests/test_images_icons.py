@@ -1,6 +1,6 @@
 """Tests for scripts/free_images.py (free-licence images) and scripts/pptx_icons.py (one icon set per deck).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

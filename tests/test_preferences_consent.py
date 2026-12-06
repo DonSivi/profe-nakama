@@ -5,7 +5,7 @@ le confirma y le dice si es para esta unidad o global la preferencia». In the B
 general preferences file with `cat >>`, without asking, with a mark that does not exist («[todos los materiales]») and
 without a date. `scripts/preferences.py` is now the only way to save one, and the guard refuses every other write.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import datetime
 import json

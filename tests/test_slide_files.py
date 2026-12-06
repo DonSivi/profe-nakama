@@ -2,7 +2,7 @@
 turnos … en algo que no es crear, sino corregir, que no es todo, sino específico?»). The deck is still built whole
 from the one storyboard (contenido.py) and delivered through every deck-wide check; only the code that draws each
 slide lives in its own small file, and a changed slide can be checked, with its neighbours, before delivery.
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"
@@ -80,7 +80,7 @@ class ChangedSlides(unittest.TestCase):
         self.assertEqual(self.fit(pptx_checks.deck_report(self.deck, t.FONTS, scope=scope)), [2])
 
     def test_the_command_takes_the_slide_numbers(self):
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / ".python-packages"), os.environ.get("PYTHONPATH", "")]))
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))   # the same components as this run
         out = subprocess.run([sys.executable, str(SCRIPTS / "pptx_checks.py"), self.deck, "--fonts", str(t.FONTS),
                               "--slides", "4"], capture_output=True, text=True, env=env)
         self.assertIn("diapositiva 5 |", out.stdout)
@@ -147,7 +147,7 @@ class FindingsCarryTheirWayOut(unittest.TestCase):
         self.assertEqual(pptx_checks.way_out("Recursos repetidos")[0], "rotation")
 
     def test_the_check_and_the_gate_print_the_way_out(self):
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / ".python-packages"), os.environ.get("PYTHONPATH", "")]))
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))   # the same components as this run
         out = subprocess.run([sys.executable, str(SCRIPTS / "pptx_checks.py"), self.deck, "--fonts", str(t.FONTS)],
                              capture_output=True, text=True, env=env).stdout
         line = "   salida «fit» (way-outs.md): " + pptx_checks.way_out("Texto que no entra en su caja")[1]

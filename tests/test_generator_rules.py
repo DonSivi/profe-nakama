@@ -1,6 +1,6 @@
 """The generators themselves follow the creator's Alfa review (2026-10-20): what the checks catch is never produced.
 
-Run: PYTHONPATH=<python-docx deps> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import sys
 import unittest

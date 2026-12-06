@@ -1,6 +1,6 @@
 """Tests for scripts/job_context.py: the session-start notice that a folder already holds a profe-nakama job.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import subprocess

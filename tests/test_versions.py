@@ -6,7 +6,7 @@ AI), the third one also with a change of one AI, and each version says whom it i
 rules level (first two numbers) offers chopper's review; a later third number meant for this AI or for all runs the
 automatic checks silently; anything else says nothing.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import shutil
 import sys

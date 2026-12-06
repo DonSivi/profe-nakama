@@ -1,7 +1,7 @@
 """The map of a topic's deck in one call (creator, 2026-12-01; odd task presentacion-consumo, S2): where each thing is
 and in what state, so nami does not walk the hidden folder or read the plugin's code to find its way. It only reads.
 
-Run: PYTHONPATH=<python components> python3 -m unittest tests.test_topic_map
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest tests.test_topic_map
 """
 import hashlib
 import json

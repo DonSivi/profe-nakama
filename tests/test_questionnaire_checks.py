@@ -1,7 +1,7 @@
 """Tests for the questionnaire checks in scripts/questionnaire_docx.py: review questions, never cases, and one
 thing per question (usopp, questions.md).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import sys
 import unittest

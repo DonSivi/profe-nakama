@@ -6,7 +6,7 @@ restringida debe llevar su rubrica en efecto! como dice el MEP!»), and the exam
 Each way-out test builds what the control refuses, checks it is refused, applies the way out to that same spec and
 checks the result passes.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import copy
 import os

@@ -1,6 +1,6 @@
 """Tests for the Antología finishing steps (scripts/finish_anthology.py), run by anthology_docx.py after building.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import subprocess

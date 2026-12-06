@@ -1,6 +1,6 @@
 """Tests for scripts/stamp.py: the plugin version stamped in every generated DOCX/PPTX (spec S6).
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import subprocess

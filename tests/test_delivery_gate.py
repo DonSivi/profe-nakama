@@ -2,7 +2,7 @@
 folder only when every check passes and prints «APROBADO»; otherwise «NO APROBADO» with only the failures, and the
 draft stays where it is. Generators never write into a material folder.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import os
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"   # no test ever reaches the creator's form

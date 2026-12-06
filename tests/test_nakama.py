@@ -1,7 +1,7 @@
 """Tests for scripts/nakama.py: «Nakama.txt», the one visible file that carries a job's progress with its folder.
 
 Creator, nota 92: «me la llevo en un USB, luego llego a la compu de mi casa … profe-nakama debería ser CAPAZ de seguir».
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
 import os

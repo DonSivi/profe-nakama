@@ -8,7 +8,7 @@ contra las reglas del plugin», from chopper's row «whenever the teacher asks f
 rule files: the closing of a material is one fixed text that offers nothing, chopper is offered only by the version
 notice, and every «say exactly» is followed by its fixed text.
 
-Run: PYTHONPATH=<python components> python3 -m unittest discover -s tests
+Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import re
 import unittest
