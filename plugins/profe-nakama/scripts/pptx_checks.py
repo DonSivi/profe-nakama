@@ -954,6 +954,73 @@ def check_unanimated(prs):
     return out
 
 
+# The planned way in of each listed element (pptx_engine.plan_of, grupo4 4b): an extension on its cNvPr, holding one
+# element with the word (an extension is never empty in the file format). The
+# first shape of a step carries the step's word; the other shapes of the same step (a timeline's dot, date and label)
+# carry «parte»: they follow it in its group, and they still count as siblings of their own step.
+PLAN_NS = "urn:profe-nakama:plan"
+STEP_URIS = {"auto": "{5C1D7E2A-3B4F-4A6E-8D9C-1F2E3A4B5C61}", "clic": "{5C1D7E2A-3B4F-4A6E-8D9C-1F2E3A4B5C62}",
+             "tras": "{5C1D7E2A-3B4F-4A6E-8D9C-1F2E3A4B5C63}", "parte": "{5C1D7E2A-3B4F-4A6E-8D9C-1F2E3A4B5C64}"}
+
+
+def _cnvpr(el):
+    return next(iter(el.iterfind("./*/{%s}cNvPr" % NS["p"])), None)
+
+
+def mark_step(el, word):
+    """Mark a top-level shape element with its planned way in («auto», «clic», «tras» or «parte»)."""
+    from lxml import etree
+    c = _cnvpr(el)
+    if c is None:
+        return
+    ext_list = c.find("{%s}extLst" % NS["a"])
+    if ext_list is None:
+        ext_list = etree.SubElement(c, "{%s}extLst" % NS["a"])
+    for ext in list(ext_list):
+        if ext.get("uri") in STEP_URIS.values():
+            ext_list.remove(ext)
+    ext = etree.SubElement(ext_list, "{%s}ext" % NS["a"], uri=STEP_URIS[word])
+    etree.SubElement(ext, "{%s}paso" % PLAN_NS, nsmap={"pn": PLAN_NS}).text = word
+
+
+def step_mark(sh):
+    """The planned way in of a top-level shape, or None for a shape the plan does not list."""
+    c = _cnvpr(sh._element)
+    uris = {v: k for k, v in STEP_URIS.items()}
+    if c is None:
+        return None
+    return next((uris[e.get("uri")] for e in c.iterfind("{%s}extLst/{%s}ext" % (NS["a"], NS["a"])) if e.get("uri") in uris),
+                None)
+
+
+def check_build_plan(prs):
+    """The build follows the slide's plan (creator, 2026-12-05, grupo4 4b point 8; notas 14, 48, 52 and 57: «el plan dice
+    qué entra, en qué orden y con qué disparo, el motor lo arma y un control lo compara»): an «auto» element enters on
+    slide entry, a «clic» one starts its own click, and a «tras» one follows the element before it in the same group.
+    A shape the plan does not list is never judged here: the engine refuses an unlisted text in a click while building
+    (way out eanim), so an unlisted shape on a delivered slide is the teacher's own, and what the teacher adds is
+    approved («Lo que haga el docente se da por aprobado»)."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        marks = {str(sh.shape_id): step_mark(sh) for sh in slide.shapes}
+        if not any(marks.values()):
+            continue   # a slide built without a plan (the teacher's, an earlier version's)
+        by_id = {str(sh.shape_id): sh for sh in slide.shapes}
+        for g, (trig, effects) in enumerate(_groups(slide)):
+            for j, (spid, _, _) in enumerate(effects):
+                word, sh = marks.get(spid), by_id.get(spid)
+                if sh is None:
+                    continue
+                name = sh.name
+                if word == "auto" and trig != "auto":
+                    out.append((idx, name, "el plan la hace entrar sola al empezar y entra con un clic", ""))
+                elif word == "clic" and not (trig == "click" and j == 0):
+                    out.append((idx, name, "el plan le da su propio clic y no lo tiene", ""))
+                elif word in ("tras", "parte") and j == 0:
+                    out.append((idx, name, "el plan la hace entrar sola tras la anterior y pide un clic propio", ""))
+    return out
+
+
 def _step_of(slide):
     """spid → index of its group (0 = the automatic opening when there is one)."""
     return {spid: k for k, (_, effects) in enumerate(_groups(slide)) for spid, _, _ in effects}
@@ -1012,6 +1079,53 @@ def _segment_hits(box, x1, y1, x2, y2, inset=4 * EMU_PX):
     return False
 
 
+def check_hub_first(prs, length_tol=0.15):
+    """A scheme around a centre (creator, 2026-12-05, grupo4 4b point 5; nota 48: «el centro debería ser lo primero que se
+    anima, y de inmediado la primera card» and «lineas de diferentes tamaños … Sacá las lineas»): the centre, a shape
+    three or more lines join to shapes all around it, enters before every shape it joins, and its lines are all of one
+    length. Around it means no half of the slide around the centre is left empty of its shapes (the widest gap between
+    their directions is at most a half turn): a result the inputs converge on from one side, or the root of a tree,
+    is not a centre. Only slides built from a plan are judged: a slide made before plans is kept as it is."""
+    import math
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        when = {spid: (g, start) for g, (_, effects) in enumerate(_groups(slide)) for spid, start, _ in effects}
+        if not when or not any(step_mark(sh) for sh in slide.shapes):
+            continue
+        boxes = [s for s in slide.shapes if not hasattr(s, "begin_x") and s.shape_type != 13 and s.width * s.height > 0]
+        joins = {}
+        for ln in slide.shapes:
+            if not hasattr(ln, "begin_x"):
+                continue
+            a = _nearest_box(boxes, ln.begin_x, ln.begin_y)
+            b = _nearest_box(boxes, ln.end_x, ln.end_y, skip=a)
+            if a is None or b is None:
+                continue
+            length = ((ln.end_x - ln.begin_x) ** 2 + (ln.end_y - ln.begin_y) ** 2) ** 0.5
+            for hub, other in ((a, b), (b, a)):
+                joins.setdefault(hub.shape_id, []).append((other, length))
+        by_id = {s.shape_id: s for s in boxes}
+        for hid, linked in joins.items():
+            if len(linked) < 3:
+                continue
+            hub = by_id[hid]
+            cx, cy = hub.left + hub.width / 2, hub.top + hub.height / 2
+            turns = sorted(math.atan2(o.top + o.height / 2 - cy, o.left + o.width / 2 - cx) for o, _ in linked)
+            gaps = [b - a for a, b in zip(turns, turns[1:])] + [turns[0] + 2 * math.pi - turns[-1]]
+            if max(gaps) > math.pi * 1.06:
+                continue   # not surrounded: a convergence or a tree, not a centre
+            mine = when.get(str(hid))
+            earlier = [o for o, _ in linked if mine is not None and str(o.shape_id) in when and when[str(o.shape_id)] < mine]
+            if earlier:
+                first = min(earlier, key=lambda o: when[str(o.shape_id)])
+                out.append((idx, hub.name, f"el centro entra después de «{first.name}»: entra primero, y enseguida la "
+                                           "primera tarjeta", ""))
+            lengths = [n for _, n in linked]
+            if min(lengths) > 0 and max(lengths) / min(lengths) > 1 + length_tol:
+                out.append((idx, hub.name, "las líneas hacia el centro son de distinto largo: iguales, o ninguna", ""))
+    return out
+
+
 def check_cycle_arrows(prs, length_tol=0.15, gap_tol_px=8):
     """The arrows of a cycle are geometric (creator, 2026-11-02): from edge to edge, all of the same length and the same
     gap to their boxes, and never across another box. A cycle is three or more arrows that link boxes so that each box
@@ -1049,9 +1163,10 @@ def check_cycle_arrows(prs, length_tol=0.15, gap_tol_px=8):
     return out
 
 
-def check_chain_pause(prs, gap_ms=50):
-    """An automatic chain is never «all at once» (creator, 2026-11-02): inside a group, each element starts after the
-    previous one has finished entering, plus a visible pause."""
+def check_chain_pause(prs, gap_ms=0):
+    """An automatic chain is never «all at once» (creator, 2026-11-02; 2026-12-06: «solamente permito las animaciones con
+    ENTER o las animaciones UNA DESPUÉS DE LA OTRA»): inside a group, each element starts once the previous one has
+    finished entering, with no pause added."""
     out = []
     names = {}
     for idx, slide in enumerate(prs.slides, 1):
@@ -1059,8 +1174,8 @@ def check_chain_pause(prs, gap_ms=50):
         for _, effects in _groups(slide):
             for (a, sa, da), (b, sb, _) in zip(effects, effects[1:]):
                 if sb - sa < da + gap_ms:
-                    out.append((idx, names.get(b, b), f"entra {sb - sa} ms después del anterior, sin pausa visible "
-                                                      f"(mínimo {da + gap_ms} ms)", ""))
+                    out.append((idx, names.get(b, b), f"entra {sb - sa} ms después del anterior, antes de que "
+                                                      f"termine de entrar (mínimo {da + gap_ms} ms)", ""))
     return out
 
 
@@ -1088,22 +1203,37 @@ def _top_of(slide):
 
 
 def check_siblings_per_click(prs):
-    """Click or chain, one criterion (animation-and-review.md; creator, 2026-11-02): every element with a text the
-    teacher reads or explains enters on its own click, so two sibling boxes with text never share a click."""
+    """Click or chain, one criterion (animation-and-review.md; creator, 2026-12-05, grupo4 4b, replacing 2026-11-02): each
+    new idea enters on its own, so two sibling boxes with text never share a step: not a click, and not the slide's entry
+    either (nota 57: «entran "preparación" y "escucha activa" de entrada»). A sibling the plan chains («tras»: the
+    practice after its error, the next chip) depends on the one before and may follow it in the same group."""
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         groups = _groups(slide)
         if not groups:
             continue
         top, step = _top_of(slide), _step_of(slide)
+        by_id = {str(x.shape_id): x for x in slide.shapes}
+        # the plan word of each shape's step: a «parte» (a shape after the first of its step, e.g. the card after its
+        # arrow) takes the word of the step it belongs to
+        step_word = {}
+        for _, effects in groups:
+            current = None
+            for spid, _, _ in effects:
+                mark = step_mark(by_id[spid]) if spid in by_id else None
+                current = current if mark == "parte" else mark
+                step_word[spid] = current
         for sibs in _siblings(list(iter_shapes(slide.shapes))):
             seen = {}
             for sh in sibs:
-                k = step.get(top.get(str(sh.shape_id)))
-                if k is None or groups[k][0] == "auto":
+                tid = top.get(str(sh.shape_id))
+                k = step.get(tid)
+                word = step_word.get(tid)
+                if k is None or word == "tras" or (groups[k][0] == "auto" and word is None):
                     continue
-                if k in seen and top[str(sh.shape_id)] != top[str(seen[k].shape_id)]:
-                    out.append((idx, sh.name, f"entra en el mismo clic que «{seen[k].name}»: cada uno con texto va en su clic", ""))
+                if k in seen and tid != top[str(seen[k].shape_id)]:
+                    where = "al entrar a la diapositiva" if groups[k][0] == "auto" else "en el mismo clic"
+                    out.append((idx, sh.name, f"entra {where} que «{seen[k].name}»: cada idea nueva va en su clic", ""))
                 seen.setdefault(k, sh)
     return out
 
@@ -1575,6 +1705,8 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("conector en otro paso que su elemento", check_connector_step(prs)),
               ("cadena automática sin pausa", check_chain_pause(prs)),
               ("hermanos con texto en un mismo clic", check_siblings_per_click(prs)),
+              ("animación distinta del plan", check_build_plan(prs)),
+              ("centro que no entra primero o líneas desparejas", check_hub_first(prs)),
               ("nota en medio de una serie", check_note_in_series(prs)),
               ("flechas del ciclo desparejas o cruzadas", check_cycle_arrows(prs)),
               ("chips desalineados, huérfanos o repetidos", check_chip_rows(prs)),
@@ -1786,7 +1918,8 @@ WAY_OUTS = dict(zip(
      "imagen y tarjeta de alturas distintas", "imagen de baja resolución", "foto borrosa o pixelada",
      "animación fuera del orden del flujo", "elementos animados en bloque", "introducción sola esperando un clic",
      "forma visible sin animación", "conector en otro paso que su elemento", "cadena automática sin pausa",
-     "hermanos con texto en un mismo clic", "nota en medio de una serie", "flechas del ciclo desparejas o cruzadas",
+     "hermanos con texto en un mismo clic", "animación distinta del plan",
+     "centro que no entra primero o líneas desparejas", "nota en medio de una serie", "flechas del ciclo desparejas o cruzadas",
      "chips desalineados, huérfanos o repetidos", "más de tres elementos enumerados en un párrafo",
      "resaltado fuera de la paleta", "recursos repetidos", "ra sin imagen o sin fondo invertido",
      "diapositiva con más de 90 palabras", "tabla junto a media diapositiva de texto",
@@ -1796,7 +1929,7 @@ WAY_OUTS = dict(zip(
      "flecha encima de un texto", "subtítulo sin aire abajo", "párrafo largo en cursiva", "tabla con mucho texto"],
     ["fit", "minsize", "overlap", "centring", "pills", "scope", "photobal", "withprev", "zip", "empty", "cover",
      "thanks", "tablerows", "dots", "imgcard", "resolution", "sharpness", "flow", "block", "intro", "unanim",
-     "connector", "chain", "siblings", "note", "cycle", "chips", "listed", "highlight", "rotation", "variety",
+     "connector", "chain", "siblings", "plan", "hub", "note", "cycle", "chips", "listed", "highlight", "rotation", "variety",
      "words80", "besidetable", "contentsize", "icons", "emphasis", "typescale", "cardnums", "closing", "counts",
      "numcentre", "marker", "arrowtext", "subtitle", "italic", "tabletext"]))
 

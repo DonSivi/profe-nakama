@@ -35,10 +35,10 @@ class ImagesStage(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial", images=self.dir / "imagenes")
-        self.seq = [dict(key="plaza", tipo="contenido", titulo="La plaza", clics=0, auto="todo", ra=1, recursos=["imagen"]),
-                    dict(key="texto", tipo="contenido", titulo="Sin foto", clics=0, auto="todo", ra=1, recursos=[])]
-        ends = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)]
-        closing = [dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
+        self.seq = [dict(key="plaza", tipo="contenido", titulo="La plaza", pasos=[], ra=1, recursos=["imagen"]),
+                    dict(key="texto", tipo="contenido", titulo="Sin foto", pasos=[], ra=1, recursos=[])]
+        ends = [dict(key="portada", tipo="portada", titulo="Portada")]
+        closing = [dict(key="gracias", tipo="despedida", titulo="Muchas gracias")]
         self.builders = {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in ends + self.seq + closing}
         self.builders["plaza"] = lambda sl, c: (sl.title(c["titulo"]), e.photo(sl, sl.sh, "plaza", 600, 150, 500, 400))
         self.teacher = self.dir / "docente.pptx"
@@ -67,11 +67,11 @@ class ImagesStage(unittest.TestCase):
 
     def teacher_deck(self, middle):
         """A delivered deck whose sequence region holds `middle` (keys), as the teacher left it."""
-        extra = {"kahoot": dict(key="kahoot", tipo="contenido", titulo="Kahoot", clics=0, auto="todo", ra=1, recursos=[]),
-                 "copia": dict(key="copia", tipo="contenido", titulo="Sin foto", clics=0, auto="todo", ra=1, recursos=[])}
+        extra = {"kahoot": dict(key="kahoot", tipo="contenido", titulo="Kahoot", pasos=[], ra=1, recursos=[]),
+                 "copia": dict(key="copia", tipo="contenido", titulo="Sin foto", pasos=[], ra=1, recursos=[])}
         specs = {c["key"]: c for c in self.seq} | extra
-        deck = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)] + [specs[k] for k in middle] + \
-            [dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
+        deck = [dict(key="portada", tipo="portada", titulo="Portada")] + [specs[k] for k in middle] + \
+            [dict(key="gracias", tipo="despedida", titulo="Muchas gracias")]
         builders = {**self.builders, **{k: (lambda sl, c: sl.title(c["titulo"])) for k in extra}}
         path = self.dir / f"docente-{'-'.join(middle)}.pptx"
         mg.build_all(deck, builders, 1, path)
@@ -113,13 +113,13 @@ class ImagesStage(unittest.TestCase):
         e.use_design(background=("n", "F4F1EA", 0.06), inverted=dict(background="203040", ink="FFFFFF"))
         try:
             teacher = self.dir / "ruido.pptx"
-            first = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)] + self.seq[1:] + \
-                [dict(key="ra2", tipo="seccion", titulo="Resultado de aprendizaje 2", clics=0),
-                 dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
+            first = [dict(key="portada", tipo="portada", titulo="Portada")] + self.seq[1:] + \
+                [dict(key="ra2", tipo="seccion", titulo="Resultado de aprendizaje 2"),
+                 dict(key="gracias", tipo="despedida", titulo="Muchas gracias")]
             mg.build_all(first, {**self.builders, "ra2": lambda sl, c: sl.title(c["titulo"])}, 1, teacher)
-            later = [dict(key="nueva", tipo="contenido", titulo="Nueva", clics=0, auto="todo", ra=2, recursos=["tabla"],
+            later = [dict(key="nueva", tipo="contenido", titulo="Nueva", pasos=[], ra=2, recursos=["tabla"],
                           fondo="invertido"),
-                     dict(key="otra", tipo="contenido", titulo="Otra", clics=0, auto="todo", ra=2, recursos=["diagrama"])]
+                     dict(key="otra", tipo="contenido", titulo="Otra", pasos=[], ra=2, recursos=["diagrama"])]
             builders = {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in later}
             out = self.dir / "ruido-2.pptx"
             mg.add(teacher, out, later, builders)
@@ -159,17 +159,18 @@ class EarlierStoryboard(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial", images=self.dir / "imagenes")
-        ends = [dict(key="portada", tipo="portada", titulo="Portada", clics=0)]
-        closing = [dict(key="gracias", tipo="despedida", titulo="Muchas gracias", clics=0)]
+        ends = [dict(key="portada", tipo="portada", titulo="Portada")]
+        closing = [dict(key="gracias", tipo="despedida", titulo="Muchas gracias")]
         # The deck as the earlier version delivered it.
-        made = [dict(key=k, tipo="contenido", titulo=t, clics=0, auto="todo", ra=1, recursos=[])
+        made = [dict(key=k, tipo="contenido", titulo=t, pasos=[], ra=1, recursos=[])
                 for k, t in (("uno", "Primera idea"), ("dos", "Segunda idea"), ("tres", "Tercera idea"))]
         title = lambda sl, c: sl.title(c["titulo"])
         self.teacher = self.dir / "docente.pptx"
         mg.build_all(ends + made + closing, {c["key"]: title for c in ends + made + closing}, 1, self.teacher)
         restamp(self.teacher, "Alfa")
-        # Its storyboard, saved by the earlier version: no «recursos» nor «ra» on its content slides.
-        self.old = [dict(key=c["key"], tipo="contenido", titulo=c["titulo"], clics=0, auto="todo") for c in made]
+        # Its storyboard, saved by the earlier version: no «recursos» nor «ra» on its content slides, and no plan
+        # («pasos», grupo4 4b): its kept slides are copied as they are; a slide redone gets its plan first.
+        self.old = [dict(key=c["key"], tipo="contenido", titulo=c["titulo"]) for c in made]
 
         def breaks_a_newer_rule(sl, c):
             raise ValueError("resaltado F00: solo colores de la paleta del diseño")
@@ -178,6 +179,10 @@ class EarlierStoryboard(unittest.TestCase):
 
     def test_redo_rebuilds_only_the_named_slide_and_keeps_the_others_byte_for_byte(self):
         out = self.dir / "ajustada.pptx"
+        with self.assertRaises(SystemExit) as ctx:   # creator, 2026-12-06: the redone slide is built with today's plan
+            mg.add(self.teacher, out, self.old, self.builders, redo={"dos"})
+        self.assertIn("dos: falta «pasos»", str(ctx.exception))
+        self.old[1]["pasos"] = []                    # way out esteps: its plan written, one word per listed step
         mg.add(self.teacher, out, self.old, self.builders, redo={"dos"})
         self.assertEqual([s for s in TITLES(out)], ["Portada", "Primera idea", "Segunda idea", "Tercera idea", "Muchas gracias"])
         self.assertNotEqual(slide_xml(out, "Segunda idea"), slide_xml(self.teacher, "Segunda idea"))
@@ -186,7 +191,7 @@ class EarlierStoryboard(unittest.TestCase):
             self.assertEqual(slide_xml(out, title), slide_xml(self.teacher, title))
 
     def test_adding_the_next_outcome_never_rebuilds_the_old_slides(self):
-        new = dict(key="cuatro", tipo="contenido", titulo="Cuarta idea", clics=0, auto="todo", ra=2, recursos=[])
+        new = dict(key="cuatro", tipo="contenido", titulo="Cuarta idea", pasos=[], ra=2, recursos=[])
         out = self.dir / "siguiente.pptx"
         mg.add(self.teacher, out, self.old + [new], {**self.builders, "cuatro": lambda sl, c: sl.title(c["titulo"])})
         self.assertEqual(TITLES(out), ["Portada", "Primera idea", "Segunda idea", "Tercera idea", "Cuarta idea",
@@ -196,11 +201,16 @@ class EarlierStoryboard(unittest.TestCase):
 
     def test_a_new_slide_still_needs_its_resources(self):
         # Only what the earlier version made is given as good: a slide this version adds keeps today's rules.
-        new = dict(key="cuatro", tipo="contenido", titulo="Cuarta idea", clics=0, auto="todo")
+        new = dict(key="cuatro", tipo="contenido", titulo="Cuarta idea", pasos=[])
         with self.assertRaises(SystemExit) as ctx:
             mg.add(self.teacher, self.dir / "x.pptx", self.old + [new],
                    {**self.builders, "cuatro": lambda sl, c: sl.title(c["titulo"])})
         self.assertIn("cuatro: falta «recursos»", str(ctx.exception))
+        new = dict(key="cuatro", tipo="contenido", titulo="Cuarta idea", ra=2, recursos=[])
+        with self.assertRaises(SystemExit) as ctx:
+            mg.add(self.teacher, self.dir / "x.pptx", self.old + [new],
+                   {**self.builders, "cuatro": lambda sl, c: sl.title(c["titulo"])})
+        self.assertIn("cuatro: falta «pasos»", str(ctx.exception))
 
     def test_a_slide_redone_in_a_deck_of_this_version_still_needs_its_resources(self):
         import stamp
@@ -209,6 +219,10 @@ class EarlierStoryboard(unittest.TestCase):
         restamp(current, stamp.plugin_version())
         with self.assertRaises(SystemExit) as ctx:
             mg.add(current, self.dir / "y.pptx", self.old, self.builders, redo={"dos"})
+        self.assertIn("dos: falta «pasos»", str(ctx.exception))   # today's rules: the plan is asked first
+        old = [dict(c, pasos=[]) for c in self.old]
+        with self.assertRaises(SystemExit) as ctx:
+            mg.add(current, self.dir / "y.pptx", old, self.builders, redo={"dos"})
         self.assertIn("dos: falta «recursos»", str(ctx.exception))
 
 

@@ -101,7 +101,7 @@ class NoOwnChecks(SlideFiles):
         found = presentation_pptx.own_checks(presentation_pptx.slide_builders(self.folder))
         self.assertEqual([(f, w) for f, _, w in found], [("ra1-t1-s2.py", "assert"), ("ra1-t1-s3.py", "raise")])
         with self.assertRaises(SystemExit) as e:
-            presentation_pptx.build([{"key": "ra1-t1-s1", "tipo": "contenido", "titulo": "x", "clics": 0}],
+            presentation_pptx.build([{"key": "ra1-t1-s1", "tipo": "contenido", "titulo": "x"}],
                                     presentation_pptx.slide_builders(self.folder), self.tmp / "d.pptx")
         self.assertIn("ra1-t1-s2.py línea 2 (assert)", str(e.exception))
         # the way out: remove the checks; the build goes on to its usual steps
@@ -166,8 +166,9 @@ class FindingsCarryTheirWayOut(unittest.TestCase):
         engine = (SCRIPTS.parent / "skills" / "nami" / "references" / "engine.md").read_text(encoding="utf-8")
         fix = engine[engine.index("**A fix to some slides"):]
         fix = fix[:fix.index("\n")]
-        self.assertIn("preview.py", fix)
-        self.assertIn("--slides <the same numbers>", fix)
+        # the one-call build (presentacion-consumo): run(…, changed=[<keys>]) previews only those slides
+        self.assertIn("changed=[<their keys>]", fix)
+        self.assertIn("only those slides are previewed", fix)
         self.assertIn("never the plugin's code", engine)
 
     def test_every_text_language_and_page_finding_names_its_way_out(self):

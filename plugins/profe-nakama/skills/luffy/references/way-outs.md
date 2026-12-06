@@ -55,7 +55,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | pills | label outside the screen border | deck | content | Keep the label inside its container's inner border with the same clearance on every side. | `test_pills_way_out` |
 | scope | term outside the unit | deck | content | Remove the term and rebuild the slide around the theme's own essential points. | `test_scope_way_out` |
 | photobal | photos of one category in a row | deck | content | Swap one photo for another category from the index, or move it to another slide. | `test_two_photos_in_a_row_of_the_same_category_pass` |
-| withprev | element entering «with previous» | deck | content | Give the element its own click or its own «after previous» step with the engine (`sl.click`, `sl.then`). | `test_withprev_way_out` |
+| withprev | element entering «with previous» | deck | content | Rebuild the slide with the engine from its «pasos»: the element gets its own step, «clic» or «tras»; the engine never makes «with previous». | `test_withprev_way_out` |
 | zip | package not as Office writes it | deck | generator | Build with the engine, which writes the package as Office does; rebuild. | `test_zip_way_out` |
 | empty | content slide with a large empty area | deck | content | Add more of the theme's content from the Antología, or take a layout with a resource that carries it (an image beside the text, cards, a table). | `test_a_full_slide_and_a_slide_without_content_resources_pass` |
 | cover | cover with extra data | deck | content | Keep only the unit and the teacher's name. | `test_cover_holds_only_unit_and_teacher` |
@@ -70,8 +70,10 @@ A generator that crashes before the gate is not a control and has no row here: i
 | intro | intro without its content | deck | content | Put the intro in the same step as the element it introduces. | `test_an_intro_followed_by_its_content_passes` |
 | unanim | element not animated | deck | generator | `finalize` animates every shape; rebuild with the engine. | `test_every_shape_animated_passes` |
 | connector | connector apart from its element | deck | content | Put each connector in the same step as the element it leads to. | `test_a_connector_with_its_element_passes` |
-| chain | «after previous» chain without a pause | deck | generator | Build the chain with the engine (`sl.then`), which leaves the delay; rebuild. | `test_a_chain_without_a_pause_is_reported_and_the_engine_chain_passes` |
-| siblings | siblings in one step | deck | content | Give each sibling its own step, in reading order. | `test_one_click_per_sibling_passes` |
+| chain | an element of a chain starts before the one before it has finished | deck | generator | Rebuild the slide with the engine from its «pasos»: each element of a chain starts when the one before has finished entering; never edit the animation by hand. | `test_a_chain_without_a_pause_is_reported_and_the_engine_chain_passes` |
+| siblings | siblings in one step | deck | content | Give each new idea its own step («clic»), in reading order; a sibling that depends on the one before (the practice after its error, the next chip) goes «tras» in the plan. | `test_one_click_per_sibling_passes` |
+| plan | build differs from the plan | deck | generator | Rebuild the slide with the engine from its «pasos», listing every text in its step; never edit the animation by hand. | `test_plan_way_out` |
+| hub | centre after its cards or uneven lines | deck | content | List the centre first in the plan and the first card right after it («tras»); draw its lines all of one length, or none. | `test_hub_way_out` |
 | note | note in the wrong step | deck | content | Place the note right after the text it complements, or at the end. | `test_a_note_at_the_end_passes` |
 | cycle | cycle arrows by hand | deck | content | Draw the arrows with the engine's `cycle_arrows`. | `test_engine_cycle_arrows_pass_and_sit_behind_the_boxes` |
 | chips | chips back too soon, misaligned or orphaned | deck | content | Use chips again only after the slides the rule asks; spread the row over the full width; balance two rows (never one orphan chip). | `test_a_chip_row_across_the_full_width_passes` |
@@ -185,8 +187,8 @@ A generator that crashes before the gate is not a control and has no row here: i
 | ehl | highlight outside the palette | deck | content | Use a palette colour. | `test_a_highlight_from_the_palette_passes` |
 | emark | marker without text to align | deck | content | Give `align_marker` the text box the marker belongs to. | `test_a_marker_sits_on_the_first_line_capitals` |
 | einv | inverted slide without «inverted» in the design | deck | content | Declare `inverted` in the design (`use_design(inverted=…)`). | `test_an_inverted_slide_takes_the_inverted_background_and_text_colours` |
-| eanim | shape animated twice or not top-level | deck | content | List each top-level shape once in `sl.click`/`sl.then`; a shape inside a group is animated through its group. | `test_eanim_way_out` |
-| esteps | slide builder and plan disagree | deck | content | Write a builder for every slide of the plan, and list in it as many steps as the slide's `builds` (or `clics`), so its clicks are `clics` minus `auto`. | `test_esteps_way_out` |
+| eanim | shape animated twice, not top-level, or a text no step lists | deck | content | List each top-level shape once in `sl.click`, a shape inside a group through its group; a text the build refuses as «texto sin paso» goes in its own step of the plan, or in the step it belongs to. | `test_eanim_way_out` |
+| esteps | slide builder and plan disagree | deck | content | Write a builder for every slide of the plan, give each content slide its «pasos» (one word per listed step: the first «auto», then «clic» for each new idea and «tras» for what depends on the step before) and list exactly that many steps. | `test_esteps_way_out` |
 | erec | content slide without «recursos», «ra» or card design | deck | content | Declare `"ra"` and `"recursos"`, naming card and chip designs (`tarjetas:<design>`). | `test_declared_resources_are_recorded_for_the_checks` |
 | etitle | title too long | deck | content | Shorten the title to two lines at the title size. | `test_etitle_way_out` |
 | eauto | automatic steps not first | deck | content | List the automatic steps first. | `test_every_element_enters_on_its_own` |

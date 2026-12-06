@@ -19,12 +19,12 @@ sys.path.insert(0, str(SCRIPTS))
 
 STORYBOARD = '''UNIDAD = "Unidad de prueba"
 SLIDES = [
-    {"key": "portada", "tipo": "portada", "titulo": UNIDAD, "clics": 0},
-    {"key": "s1", "tipo": "seccion", "titulo": "Primer tema", "clics": 0},
-    {"key": "t1_uno", "tipo": "contenido", "ra": 1, "titulo": "Una idea clara", "clics": 2, "recursos": ["texto"]},
-    {"key": "s2", "tipo": "seccion", "titulo": "Segundo tema", "clics": 0},
-    dict(key="t2_uno", tipo="contenido", ra=2, titulo="Idea del segundo RA", clics=1, recursos=["texto"]),
-    {"key": "gracias", "tipo": "despedida", "titulo": "Muchas gracias", "clics": 0},
+    {"key": "portada", "tipo": "portada", "titulo": UNIDAD},
+    {"key": "s1", "tipo": "seccion", "titulo": "Primer tema"},
+    {"key": "t1_uno", "tipo": "contenido", "ra": 1, "titulo": "Una idea clara", "pasos": ["auto", "clic"], "recursos": ["texto"]},
+    {"key": "s2", "tipo": "seccion", "titulo": "Segundo tema"},
+    dict(key="t2_uno", tipo="contenido", ra=2, titulo="Idea del segundo RA", pasos=["auto"], recursos=["texto"]),
+    {"key": "gracias", "tipo": "despedida", "titulo": "Muchas gracias"},
 ]
 '''
 
@@ -65,7 +65,7 @@ class TopicMap(unittest.TestCase):
         import pptx_merge as mg
         e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial")
-        slides = [dict(key=f"k{n}", tipo="portada" if n == 0 else "contenido", titulo=t, clics=0, auto="todo",
+        slides = [dict(key=f"k{n}", tipo="portada" if n == 0 else "contenido", titulo=t, pasos=[],
                        ra=1, recursos=[]) for n, t in enumerate(titles)]
         mg.build_all(slides, {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in slides}, 1,
                      self.material / "presentaciones" / "Unidad de prueba.pptx")
@@ -78,9 +78,9 @@ class TopicMap(unittest.TestCase):
         out = self.map()
         self.assertIn("Tema: Unidad de prueba", out)
         self.assertIn("Presentación entregada: presentaciones/Unidad de prueba.pptx (5 diapositivas", out)
-        self.assertIn("   3 | t1_uno | contenido | 2 | Una idea clara | 1 | 3 | sí", out)
-        self.assertIn("   4 | s2 | seccion | 0 | Segundo tema | 2 |  | FALTA", out)
-        self.assertIn("   5 | t2_uno | contenido | 1 | Idea del segundo RA | 2 |  | FALTA", out)
+        self.assertIn("   3 | t1_uno | contenido | auto clic | Una idea clara | 1 | 3 | sí", out)
+        self.assertIn("   4 | s2 | seccion |  | Segundo tema | 2 |  | FALTA", out)
+        self.assertIn("   5 | t2_uno | contenido | auto | Idea del segundo RA | 2 |  | FALTA", out)
         self.assertIn("Guion: presentation/contenido.py, 6 diapositivas (RA 1: 2, RA 2: 2)", out)
 
     def test_it_names_what_is_out_of_place(self):
@@ -143,10 +143,10 @@ class TopicMap(unittest.TestCase):
     def test_rows_that_unpack_a_base_keep_its_fields(self):
         (self.work / "contenido.py").write_text(
             'BASE = {"tipo": "contenido", "ra": 3}\nT = "Título"\n'
-            'SLIDES = [{**BASE, "key": "a", "titulo": T, "clics": 1}, dict(**BASE, key="b", titulo=f"x{T}")]\n',
+            'SLIDES = [{**BASE, "key": "a", "titulo": T, "pasos": ["auto"]}, dict(**BASE, key="b", titulo=f"x{T}")]\n',
             encoding="utf-8")
         out = self.map()
-        self.assertIn("   1 | a | contenido | 1 | Título | 3 |", out)
+        self.assertIn("   1 | a | contenido | auto | Título | 3 |", out)
         self.assertIn("   2 | b | contenido |  | … | 3 |", out)
 
     def test_broken_files_never_stop_the_map(self):

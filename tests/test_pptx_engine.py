@@ -86,6 +86,79 @@ class Motion(unittest.TestCase):
         xml = zipfile.ZipFile(out).read("ppt/slides/slide1.xml").decode()
         self.assertIn(f'spid="{extra.shape_id}"', xml)
 
+class BuildPlan(unittest.TestCase):
+    """Grupo 4 4b (creator, 2026-12-05, approved list points 1, 2, 7 and 8; notas 14, 48, 52 and 57): the storyboard's
+    «pasos» say what enters, in which order and how (auto, clic, tras); the engine builds from them."""
+
+    def setUp(self):
+        Design.setUp(self)
+
+    def slide(self, n=3, unlisted_after=None):
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": []}, 1)
+        sl.title("Título")
+        blocks = []
+        for k in range(n):   # built in reading order; the unlisted text right after its block
+            blocks.append(m.text(sl.sh, 72, 160 + 90 * k, 500, [m.body(f"Bloque {k} con texto")], name=f"Bloque {k}")[0])
+            sl.click(blocks[-1])
+            if unlisted_after == k:
+                m.text(sl.sh, 700, 160 + 90 * k, 400, [m.body("Texto que nadie listó")], name="Suelto")
+        return sl, blocks
+
+    def test_the_plan_sets_each_step_trigger(self):
+        sl, (a, b, c) = self.slide()
+        sl.finalize(m.plan_of({"key": "prueba", "tipo": "contenido", "pasos": ["auto", "clic", "tras"]}, sl.steps))
+        groups = m.chk._groups(sl.s)
+        self.assertEqual([g[0] for g in groups], ["auto", "click"])
+        self.assertEqual([e[0] for e in groups[0][1]][-1], str(a.shape_id))
+        self.assertEqual([e[0] for e in groups[1][1]], [str(b.shape_id), str(c.shape_id)])
+        self.assertEqual(m.chk.step_mark(c), "tras")
+        self.assertEqual(m.chk.check_build_plan(Holder(sl.s)), [])
+
+    def test_a_dependent_step_after_the_first_enters_with_the_opening(self):
+        sl, (a, b, c) = self.slide()
+        sl.finalize(m.plan_of({"key": "prueba", "tipo": "contenido", "pasos": ["auto", "tras", "clic"]}, sl.steps))
+        groups = m.chk._groups(sl.s)
+        self.assertEqual([e[0] for e in groups[0][1]][-2:], [str(a.shape_id), str(b.shape_id)])
+        self.assertEqual([e[0] for e in groups[1][1]], [str(c.shape_id)])
+
+    def test_a_wrong_plan_stops_the_build(self):
+        sl, _ = self.slide()
+        spec = {"key": "prueba", "tipo": "contenido"}
+        for pasos, why in ((None, "falta «pasos»"), (["auto", "clic"], "3 pasos construidos, el plan tiene 2"),
+                           (["clic", "clic", "clic"], "el primer paso entra solo"),
+                           (["auto", "auto", "clic"], "solo el primer paso es «auto»"),
+                           (["auto", "clic", "luego"], "«luego»")):
+            with self.subTest(pasos=pasos):
+                with self.assertRaisesRegex(ValueError, why):
+                    m.plan_of(dict(spec, **({} if pasos is None else {"pasos": pasos})), sl.steps)
+        self.assertEqual(m.plan_of({"key": "p", "tipo": "portada"}, sl.steps), "todo")
+
+    def test_text_nobody_listed_never_rides_in_a_click(self):
+        # nota 14: the paragraph entered with the first click, with an arrow and «Definir»
+        sl, _ = self.slide(unlisted_after=1)
+        with self.assertRaisesRegex(ValueError, "«Suelto»: texto sin paso"):
+            sl.finalize(m.plan_of({"key": "prueba", "tipo": "contenido", "pasos": ["auto", "clic", "clic"]}, sl.steps))
+        sl, _ = self.slide(unlisted_after=0)          # with the opening it enters at once, as before
+        sl.finalize(m.plan_of({"key": "prueba", "tipo": "contenido", "pasos": ["auto", "clic", "clic"]}, sl.steps))
+
+    def test_a_chain_enters_one_after_another_with_the_usual_duration(self):
+        # creator, 2026-12-06: «solamente permito las animaciones con ENTER o las animaciones UNA DESPUÉS DE LA OTRA»;
+        # durations are never changed and no pause is added
+        sl, blocks = self.slide(n=24)
+        sl.finalize(m.plan_of({"key": "prueba", "tipo": "contenido", "pasos": ["auto"] + ["tras"] * 23}, sl.steps))
+        (trig, effects), = m.chk._groups(sl.s)
+        self.assertEqual({dur for _, _, dur in effects}, {m.EFFECT_MS})
+        self.assertEqual([b - a for (_, a, _), (_, b, _) in zip(effects, effects[1:])], [m.EFFECT_MS] * (len(effects) - 1))
+        self.assertEqual(m.chk.check_chain_pause(Holder(sl.s)), [])
+
+
+class Holder:
+    """A presentation-like holder of one slide, for the deck checks."""
+    def __init__(self, slide):
+        self.slides = [slide]
+
+
 class Resources(unittest.TestCase):
     def setUp(self):
         Design.setUp(self)
@@ -279,7 +352,7 @@ class FinalPeriods(unittest.TestCase):
         m.D.__init__()
         m.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial", ink="1F2933", soft_ink="52606D", accent="C2410C", background="FFFFFF")
-        sl = m.Sl(m.Deck(), dict(key="k", tipo="contenido", titulo="T", clics=0, ra=1, recursos=["texto"]), 1)
+        sl = m.Sl(m.Deck(), dict(key="k", tipo="contenido", titulo="T", ra=1, recursos=["texto"]), 1)
         sl.title("Una idea clara.")
         cases = {"Una idea. Otra idea que la explica.": "Una idea. Otra idea que la explica",
                  "Sí.": "Sí", "1.": "1", "Dijo: «basta.»": "Dijo: «basta»", "Espere...": "Espere...",
@@ -299,7 +372,7 @@ class FinalPeriodsAcrossLines(unittest.TestCase):
         m.D.__init__()
         m.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial", ink="1F2933", soft_ink="52606D", accent="C2410C", background="FFFFFF")
-        self.sl = m.Sl(m.Deck(), dict(key="k", tipo="contenido", titulo="T", clics=0, ra=1, recursos=["texto"]), 1)
+        self.sl = m.Sl(m.Deck(), dict(key="k", tipo="contenido", titulo="T", ra=1, recursos=["texto"]), 1)
 
     def test_a_label_split_over_lines_keeps_its_inner_period_and_loses_the_last(self):
         labels = m.even_texts(["Primero. Después viene el segundo paso del proceso.", "Corto."], 160)
@@ -492,7 +565,7 @@ class MovingBackgrounds(unittest.TestCase):
         deck = m.Deck()
         out = []
         for n, kind in enumerate(kinds, 1):
-            spec = dict(key=f"s{n}", tipo=kind, clics=0, **extra)
+            spec = dict(key=f"s{n}", tipo=kind, **extra)
             if kind == "contenido":
                 spec.update(ra=1, recursos=["texto"])
             sl = m.Sl(deck, spec, n)

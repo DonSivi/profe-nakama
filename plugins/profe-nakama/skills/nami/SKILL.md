@@ -73,7 +73,7 @@ Read each file when its stage starts, not all at once.
 ## Known failures (deck)
 
 - Cards or cells with the same fill as the background; text that does not fit (a word broken inside a pill); parallel cards of different sizes or internal layout; badge numbers and icons off-centre; mixed or pixelated icons.
-- Title + intro left alone waiting for a click; several elements with text to explain sharing one click; an explanatory banner behind a click; a statistic without saying «of what».
+- Title + intro left alone waiting for a click; two new ideas sharing one click or entering together on slide entry; an explanatory banner behind a click; a statistic without saying «of what».
 - Unexplained acronyms; photos that do not show the subject of the title; examples that cannot be explained at first sight; invented authorities; every example set in a school.
 - Building the whole deck at once repeats the same design and animation errors across dozens of slides (step 3).
 - **Complete unit review (creator, 2026-10-20; 24 rejections):** each is now a rule in [diseño de diapositivas](references/slide-design.md), [contenido y aprobación](references/content-and-approval.md) or [animación y revisión](references/animation-and-review.md); `scripts/pptx_checks.py` checks the measurable ones.
@@ -85,7 +85,7 @@ The checks in code cover what can be measured. Before returning «## Resultado»
 2. Each image shows what the concept means in the topic, never the literal word.
 3. Every relation a slide claims really exists in its content; no label covers a missing one.
 4. Nothing the teacher praised or approved was touched; a question was answered, not turned into a redesign.
-5. Click or chain follows the one criterion: every element with text to explain on its own click.
+5. Click or chain follows the one criterion: each new idea on its own click («clic»), what depends on it right after it by itself («tras»), as the slide's «pasos» plan says.
 6. No sentence ends with a final period (the engine removes it by itself while building; never a rebuild for it); closings appear only where a slide truly needs one, each in another place and style.
 7. The backgrounds are the design's reasoned family (the proposal says why), placed differently by kind of slide, never one formula.
 

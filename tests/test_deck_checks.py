@@ -420,12 +420,143 @@ class AnimationRules(unittest.TestCase):
         prs, sl, title, cards = self.cards()
         self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1], cards[2]])])
         found = c.check_siblings_per_click(prs)
-        self.assertEqual([f[2] for f in found], ["entra en el mismo clic que «Tarjeta 1»: cada uno con texto va en su clic"])
+        self.assertEqual([f[2] for f in found], ["entra en el mismo clic que «Tarjeta 1»: cada idea nueva va en su clic"])
 
     def test_one_click_per_sibling_passes(self):
+        # way out «siblings»: the slide above, each new idea now on its own click («clic») ...
         prs, sl, title, cards = self.cards()
         self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]]), ("click", [cards[2]])])
         self.assertEqual(c.check_siblings_per_click(prs), [])
+        # ... or, when the third depends on the second (the practice after its error), planned «tras» after it
+        prs, sl, title, cards = self.cards()
+        for card, word in ((cards[0], "auto"), (cards[1], "clic"), (cards[2], "tras")):
+            c.mark_step(card._element, word)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1], cards[2]])])
+        self.assertEqual(c.check_siblings_per_click(prs), [])
+
+    def test_two_new_ideas_entering_with_the_slide_are_reported(self):
+        # nota 57: «entran "preparación" y "escucha activa" de entrada, cuando solo deberia llegar hasta preparación»
+        prs, sl, title, cards = self.cards()
+        for card, word in ((cards[0], "auto"), (cards[1], "auto"), (cards[2], "clic")):
+            c.mark_step(card._element, word)
+        self.builds(sl, [("auto", [title, cards[0], cards[1]]), ("click", [cards[2]])])
+        self.assertEqual([f[2] for f in c.check_siblings_per_click(prs)],
+                         ["entra al entrar a la diapositiva que «Tarjeta 0»: cada idea nueva va en su clic"])
+
+    def test_a_planned_dependent_sibling_may_follow_in_the_same_click(self):
+        # nota 57: «una vez que se muestra un error, se anime automáticamente tras el error la flecha y práctica»
+        prs, sl, title, cards = self.cards()
+        for card, word in ((cards[0], "auto"), (cards[1], "clic"), (cards[2], "tras")):
+            c.mark_step(card._element, word)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1], cards[2]])])
+        self.assertEqual(c.check_siblings_per_click(prs), [])
+        self.assertEqual(c.check_build_plan(prs), [])
+
+    def test_a_dependent_sibling_after_its_arrow_may_follow_in_the_same_click(self):
+        # review R3-001: a «tras» step listed arrow first, then its card (the practice after its error): the card is
+        # marked «parte» and still belongs to the «tras» step
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs, sl, title, cards = self.cards()
+        arrow = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 100 * PX, 100 * PX, 200 * PX, 100 * PX)
+        arrow.name = "~Flecha"
+        for shape, word in ((cards[0], "auto"), (cards[1], "clic"), (arrow, "tras"), (cards[2], "parte")):
+            c.mark_step(shape._element, word)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1], arrow, cards[2]])])
+        self.assertEqual(c.check_siblings_per_click(prs), [])
+        self.assertEqual(c.check_build_plan(prs), [])
+
+    def test_a_clic_step_with_a_parte_sibling_is_still_reported(self):
+        # verifier of R3-001: a «parte» takes its step's word, so two new ideas in one «clic» step stay a finding
+        prs, sl, title, cards = self.cards()
+        for card, word in ((cards[0], "auto"), (cards[1], "clic"), (cards[2], "parte")):
+            c.mark_step(card._element, word)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1], cards[2]])])
+        self.assertEqual([f[2] for f in c.check_siblings_per_click(prs)],
+                         ["entra en el mismo clic que «Tarjeta 1»: cada idea nueva va en su clic"])
+
+    def test_a_build_that_follows_its_plan_passes(self):
+        prs, sl, title, cards = self.cards()
+        for card, word in ((cards[0], "auto"), (cards[1], "clic"), (cards[2], "clic")):
+            c.mark_step(card._element, word)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]]), ("click", [cards[2]])])
+        self.assertEqual(c.check_build_plan(prs), [])
+
+    def test_a_build_that_differs_from_its_plan_is_reported(self):
+        prs, sl, title, cards = self.cards()
+        extra = text(sl, "Suelto", "Un texto que el docente agregó", 72, 500, 600, 50)
+        for card, word in ((cards[0], "clic"), (cards[1], "auto"), (cards[2], "tras")):
+            c.mark_step(card._element, word)
+        self.builds(sl, [("auto", [title, cards[0]]), ("click", [cards[1]]), ("click", [cards[2], extra])])
+        self.assertEqual([(f[1], f[2]) for f in c.check_build_plan(prs)], [
+            ("Tarjeta 0", "el plan le da su propio clic y no lo tiene"),
+            ("Tarjeta 1", "el plan la hace entrar sola al empezar y entra con un clic"),
+            ("Tarjeta 2", "el plan la hace entrar sola tras la anterior y pide un clic propio")])
+        # «Suelto», unlisted, is the teacher's own: what the teacher adds is approved, never reported
+
+    def test_the_plan_mark_holds_its_word(self):
+        # the file format needs one element inside every extension; PowerPoint repairs an empty one
+        prs, sl, title, cards = self.cards()
+        c.mark_step(cards[0]._element, "clic")
+        ext = cards[0]._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}ext")
+        self.assertEqual([(ch.tag, ch.text) for ch in ext], [("{urn:profe-nakama:plan}paso", "clic")])
+        self.assertEqual(c.step_mark(cards[0]), "clic")
+
+    def hub(self, centre_first=True, lengths=(100, 100, 100), marked=True):
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        centre = box(sl, "Centro", 560, 300, 160, 100)
+        cards, lines = [], []
+        for k, (dx, dy) in enumerate(((-1, 0), (1, 0), (0, 1))):
+            gap = lengths[k]
+            x0 = 640 + dx * 80 if dx else 640
+            y0 = 350 + dy * 50 if dy else 350
+            x1, y1 = x0 + dx * gap, y0 + dy * gap
+            ln = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, int(x0 * PX), int(y0 * PX), int(x1 * PX), int(y1 * PX))
+            ln.name = f"~Línea {k}"
+            cx = x1 - 80 if dx < 0 else x1 if dx > 0 else x1 - 80
+            cy = y1 - 30 if dy == 0 else y1
+            cards.append(box(sl, f"Tarjeta {k}", cx, cy, 80 if dx else 160, 60))
+            lines.append(ln)
+        order = [centre, lines[0], cards[0]] if centre_first else [lines[0], cards[0], centre]
+        if marked:
+            c.mark_step(centre._element if centre_first else cards[0]._element, "auto")
+        self.builds(sl, [("auto", order), ("click", [lines[1], cards[1]]), ("click", [lines[2], cards[2]])])
+        return prs
+
+    def test_a_centre_entering_after_its_cards_is_reported(self):
+        # nota 48: «el circulo del centro se anima antes que la ultima card … el centro debería ser lo primero»
+        self.assertEqual([(f[1], f[2]) for f in c.check_hub_first(self.hub(centre_first=False))],
+                         [("Centro", "el centro entra después de «Tarjeta 0»: entra primero, y enseguida la primera tarjeta")])
+
+    def test_lines_of_different_length_to_a_centre_are_reported(self):
+        # nota 48: «lineas de diferentes tamaños, lineas apuntando a un centro ausente»
+        found = c.check_hub_first(self.hub(lengths=(60, 100, 140)))
+        self.assertEqual([f[2] for f in found], ["las líneas hacia el centro son de distinto largo: iguales, o ninguna"])
+
+    def test_a_centre_first_with_even_lines_passes(self):
+        self.assertEqual(c.check_hub_first(self.hub()), [])
+
+    def test_a_slide_made_before_plans_is_never_judged_as_a_centre(self):
+        # creator, 2026-12-06: the teacher's earlier slides are kept as they are and never stop the delivery
+        self.assertEqual(c.check_hub_first(self.hub(centre_first=False, lengths=(60, 100, 140), marked=False)), [])
+
+    def test_a_result_the_inputs_converge_on_is_not_a_centre(self):
+        # verifier 4b: three inputs on the left with arrows into a «Resultado» that enters last
+        from pptx.enum.shapes import MSO_CONNECTOR
+        prs = deck()
+        sl = slide(prs)
+        result = box(sl, "Resultado", 900, 300, 200, 100)
+        steps = []
+        for k in range(3):
+            card = box(sl, f"Entrada {k}", 200, 150 + k * 150, 200, 100)
+            ln = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 400 * PX, (200 + k * 150) * PX, 900 * PX, 350 * PX)
+            ln.name = f"~Flecha {k}"
+            c.mark_step(card._element, "auto" if k == 0 else "clic")
+            steps.append([card, ln])
+        c.mark_step(result._element, "clic")
+        self.builds(sl, [("auto", steps[0]), ("click", steps[1]), ("click", steps[2]), ("click", [result])])
+        self.assertEqual(c.check_hub_first(prs), [])
 
     def test_a_note_in_the_middle_of_a_series_is_reported(self):
         prs, sl, title, cards = self.cards()

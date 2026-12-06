@@ -37,18 +37,18 @@ def build(sl, c):
     tb, _ = e.text(sl.sh, 72, 200, 900, [e.body(c["texto"])])
     sl.click(tb)
 '''
-RA1 = '''    {"key": "portada", "tipo": "portada", "titulo": "Unidad de prueba", "clics": 0},
-    {"key": "s1", "tipo": "seccion", "titulo": "Primer tema", "numero": 1, "fondo": "invertido", "clics": 0},
-    {"key": "t1_uno", "tipo": "contenido", "ra": 1, "titulo": "Una idea clara", "recursos": ["texto"], "clics": 1,
-     "auto": 0, "texto": "Un párrafo corto que explica la idea de la diapositiva."},
+RA1 = '''    {"key": "portada", "tipo": "portada", "titulo": "Unidad de prueba"},
+    {"key": "s1", "tipo": "seccion", "titulo": "Primer tema", "numero": 1, "fondo": "invertido"},
+    {"key": "t1_uno", "tipo": "contenido", "ra": 1, "titulo": "Una idea clara", "recursos": ["texto"], "pasos": ["auto"],
+     "texto": "Un párrafo corto que explica la idea de la diapositiva."},
     {"key": "t1_dos", "tipo": "contenido", "ra": 1, "titulo": "Otra  idea\\nclara", "recursos": ["texto"],
-     "clics": 1, "auto": 0, "fondo": "invertido", "texto": "Otro párrafo corto con la segunda idea."},
+     "pasos": ["auto"], "fondo": "invertido", "texto": "Otro párrafo corto con la segunda idea."},
 '''
-RA2 = '''    {"key": "s2", "tipo": "seccion", "titulo": "Segundo tema", "numero": 2, "clics": 0},
+RA2 = '''    {"key": "s2", "tipo": "seccion", "titulo": "Segundo tema", "numero": 2},
     {"key": "t2_uno", "tipo": "contenido", "ra": 2, "titulo": "Idea del segundo RA", "recursos": ["texto"],
-     "clics": 1, "auto": 0, "texto": "Un párrafo del segundo resultado de aprendizaje."},
+     "pasos": ["auto"], "texto": "Un párrafo del segundo resultado de aprendizaje."},
 '''
-CLOSING = '    {"key": "gracias", "tipo": "despedida", "titulo": "Muchas gracias", "clics": 0},\n'
+CLOSING = '    {"key": "gracias", "tipo": "despedida", "titulo": "Muchas gracias"},\n'
 
 
 def digest(path):
@@ -292,7 +292,7 @@ class WithoutSlides(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial")
-        slides = [dict(key=f"k{n}", tipo="contenido", titulo=t, clics=0, auto="todo", ra=1, recursos=[])
+        slides = [dict(key=f"k{n}", tipo="contenido", titulo=t, pasos=[], ra=1, recursos=[])
                   for n, t in enumerate(["Uno", "Dos", "Tres"])]
         mg.build_all(slides, {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in slides}, 1, tmp / "a.pptx")
         self.assertEqual(deck_job.without_slides(tmp / "a.pptx", ["Dos"], tmp / "b.pptx"), [])

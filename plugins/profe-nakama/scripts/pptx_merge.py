@@ -29,7 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from pptx_engine import PENDING, Deck, Sl  # noqa: E402
+from pptx_engine import PENDING, Deck, Sl, plan_of  # noqa: E402
 
 SLIDE_CT = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
 SLIDE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"
@@ -46,15 +46,8 @@ def build_one(deck, c, n, builders, earlier=False):
     try:
         sl = Sl(deck, c, n)
         builders[c["key"]](sl, c)
-        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
-        want = c.get("builds", c["clics"])
-        if auto != "todo" and len(sl.steps) != want:
-            return f"Diapositiva {n} ({c['key']}): {len(sl.steps)} pasos construidos, se esperaban {want}"
-        sl.finalize(auto)   # the engine's refusals while it finalizes (eanim, erec), never a traceback
-        clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
-        exp = 0 if auto == "todo" else want - auto - c.get("tras", 0)
-        if clicks != exp:
-            return f"Diapositiva {n} ({c['key']}): {clicks} clics, se esperaban {exp}"
+        # the slide's plan («pasos»); refusals as text (esteps)
+        sl.finalize(plan_of(c, sl.steps))   # the engine's refusals while it finalizes (eanim, erec), never a traceback
         return None
     except ValueError as exc:
         return f"Diapositiva {n} ({c['key']}): {exc}"

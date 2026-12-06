@@ -8,9 +8,9 @@ reading order — and calls:
     build(slides, builders, salida, families=[...], fonts_dir=..., title_font=..., body_font=...,
               index_path=<images/index.json>, credits=<credits.md>, approximate=..., reasons=..., pending=...)
 
-slides: [{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "clics", optional "auto",
-"builds", …fields the builder reads}]. Each slide is checked: the builder lists exactly `builds` (or `clics`)
-steps and the slide ends with the expected number of clicks. After saving, every language mark is set to Spanish,
+slides: [{"key", "tipo" ("portada"|"seccion"|"contenido"|"despedida"), "titulo", "pasos" (content slides: «auto»,
+«clic» or «tras» per listed step, pptx_engine.plan_of), …fields the builder reads}]. Each slide is checked: the
+builder lists exactly one step per word of its plan, and the engine builds each step's way in from it. After saving, every language mark is set to Spanish,
 the fonts are embedded, the plugin version is stamped and the image credits are written.
 """
 import json
@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from pptx_engine import Deck, Sl  # noqa: E402
+from pptx_engine import Deck, Sl, plan_of  # noqa: E402
 from language import spanish  # noqa: E402
 from stamp import apply  # noqa: E402
 
@@ -267,22 +267,13 @@ def build(slides, builders, output, families=(), fonts_dir=None, title_font=None
                 raise SystemExit(f"Falta el constructor de {c['key']}")
             sl.title(c["titulo"])
             continue
-        auto = c.get("auto", "todo" if c["tipo"] in ("portada", "seccion", "despedida") else 1)
         try:
             fn(sl, c)
-            n_listed = len(sl.steps)
-            if auto != "todo" and n_listed != c.get("builds", c["clics"]):
-                # way-out: esteps
-                raise SystemExit(f"Diapositiva {i} ({c['key']}): {n_listed} pasos construidos, se esperaban {c.get('builds', c['clics'])}")
-            sl.finalize(auto)   # the engine's refusals while it finalizes (eanim, erec) carry the slide, never a traceback
+            # the slide's plan («pasos»: auto, clic or tras per step) decides how each step enters (esteps)
+            sl.finalize(plan_of(c, sl.steps))   # the engine's refusals (esteps, eanim, erec) carry the slide
         except ValueError as exc:
-            # way-out: efield, einvf, ebg, ecycle, ehl, emark, einv, eanim, erec, etitle, efill
+            # way-out: efield, einvf, ebg, ecycle, ehl, emark, einv, eanim, erec, etitle, efill, esteps
             raise SystemExit(f"Diapositiva {i} ({c['key']}): {exc}")
-        clicks = sum(1 for st in sl.final_steps if st["trig"] == "click")
-        want = 0 if auto == "todo" else c.get("builds", c["clics"]) - auto
-        if clicks != want:
-            # way-out: esteps
-            raise SystemExit(f"Diapositiva {i} ({c['key']}): {clicks} clics, se esperaban {want}")
     import topic
     topic.refuse_material_output(output)   # the delivery gate: deliver.py copies it
     output.parent.mkdir(parents=True, exist_ok=True)

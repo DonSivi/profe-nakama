@@ -88,7 +88,7 @@ class ThumbnailSheets(unittest.TestCase):
         import pptx_merge as mg
         e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
                      body_bold_font="Arial")
-        slides = [dict(key=f"k{n}", tipo="contenido", titulo=f"Diapositiva {n}", clics=0, auto="todo", ra=1,
+        slides = [dict(key=f"k{n}", tipo="contenido", titulo=f"Diapositiva {n}", pasos=[], ra=1,
                        recursos=[]) for n in range(3)]
         deck = self.out / "deck.pptx"
         mg.build_all(slides, {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in slides}, 1, deck)

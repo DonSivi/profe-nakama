@@ -107,7 +107,7 @@ def storyboard(work):
             return UNREADABLE
         row = {}
         for key, value in pairs:
-            if key in ("key", "tipo", "titulo", "clics", "ra"):
+            if key in ("key", "tipo", "titulo", "pasos", "ra"):
                 row[key] = _literal(value, names)
         slides.append(row)
     return slides
@@ -180,13 +180,13 @@ def report(hidden, ra=None, engine=False):
             counts[owner] = counts.get(owner, 0) + 1
         lines.append(f"Guion: {where}, {len(slides)} diapositivas ("
                      + ", ".join(f"RA {k}: {v}" for k, v in counts.items() if k) + ")")
-        lines.append("   n | clave | tipo | clics | título | RA | entregada | constructor")
+        lines.append("   n | clave | tipo | pasos | título | RA | entregada | constructor")
         for n, (c, owner) in enumerate(zip(slides, owners), 1):
             if ra is not None and owner != ra:
                 continue
             title = " ".join(str(c.get("titulo", "")).split())
             builder = "diapositivas.py" if single else ("sí" if c.get("key") in files else "FALTA")
-            lines.append(f"   {n} | {c.get('key')} | {c.get('tipo')} | {c.get('clics', '')} | {title} | "
+            lines.append(f"   {n} | {c.get('key')} | {c.get('tipo')} | {' '.join(c['pasos']) if isinstance(c.get('pasos'), list) else ''} | {title} | "
                          f"{owner or ''} | {by_title.get(title, '')} | {builder}")
         if files:
             keys = {c.get("key") for c in slides}

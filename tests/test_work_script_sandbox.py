@@ -254,9 +254,9 @@ class NamiDeckScript(FakeJob):
             f"title_bold_font='Arial', body_font='Arial', body_bold_font='Arial', images={str(self.hidden / 'images')!r})\n",
             encoding="utf-8")
         (self.work / "contenido.py").write_text(
-            "slides = [dict(key='portada', tipo='portada', titulo='Portada', clics=0),\n"
-            "          dict(key='plaza', tipo='contenido', titulo='La plaza', clics=0, auto='todo', ra=1, "
-            "recursos=['imagen']),\n          dict(key='gracias', tipo='despedida', titulo='Muchas gracias', clics=0)]\n",
+            "slides = [dict(key='portada', tipo='portada', titulo='Portada'),\n"
+            "          dict(key='plaza', tipo='contenido', titulo='La plaza', pasos=[], ra=1, "
+            "recursos=['imagen']),\n          dict(key='gracias', tipo='despedida', titulo='Muchas gracias')]\n",
             encoding="utf-8")
         (self.work / "diapositivas.py").write_text(
             "import pptx_engine as e\n\ndef plain(sl, c):\n    sl.title(c['titulo'])\n\n"

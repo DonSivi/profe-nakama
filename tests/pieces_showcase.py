@@ -222,8 +222,8 @@ def press_builders(p, e, lk):
 def press_storyboard():
     one = dict(tipo="contenido", ra=1)
     return [
-        dict(key="portada", tipo="portada", titulo="La imprenta cambia el mundo", clics=0),
-        dict(one, key="cambios", titulo="Lo que cambió con la imprenta", clics=4, auto=1,
+        dict(key="portada", tipo="portada", titulo="La imprenta cambia el mundo"),
+        dict(one, key="cambios", titulo="Lo que cambió con la imprenta", pasos=["auto", "clic", "clic", "clic"],
              recursos=["tarjetas:papel"],
              items=[{"titulo": "Libros más baratos", "icono": "coins",
                      "texto": "Una copia ya no cuesta meses de trabajo. Más familias pueden tener uno"},
@@ -233,19 +233,18 @@ def press_storyboard():
                      "texto": "Los impresores eligen cómo escribir cada palabra y la ortografía se unifica"},
                     {"titulo": "En resumen", "icono": "book-open",
                      "texto": "Leer deja de ser un privilegio de unos pocos: se vuelve una puerta abierta"}]),
-        dict(one, key="componer", titulo="Cómo se componía una página", clics=4, auto=1, recursos=["pasos"],
+        dict(one, key="componer", titulo="Cómo se componía una página", pasos=["auto", "clic", "clic", "clic"], recursos=["pasos"],
              parrafos=["El cajista tomaba letra por letra de una caja de madera, cada una en su compartimento, y "
                        "las alineaba al revés, como en un espejo, dentro de un componedor",
                        "Una página entera podía llevar horas de trabajo. Después se entintaba y se prensaba sobre el "
                        "papel húmedo, y salían cientos de copias iguales en un solo día"],
              items=["Elegir los tipos", "Armar la línea", "Entintar", "Prensar"]),
-        dict(one, key="prensa", titulo="Una sola prensa", clics=1, auto=1, recursos=["cifra", "imagen"],
+        dict(one, key="prensa", titulo="Una sola prensa", pasos=["auto"], recursos=["cifra", "imagen"],
              value="3.600", label="páginas por día hacia el año 1500",
              parrafos=["Un copista tardaba semanas en terminar un solo libro",
                        "Con la prensa, un taller pequeño imprimía en un día lo que antes llevaba años"]),
-        dict(key="seccion", tipo="seccion", titulo="La letra se vuelve un oficio", numero=2, fondo="invertido",
-             clics=0),
-        dict(one, key="causa", titulo="De un invento a un idioma común", clics=2, auto=1, fondo="invertido",
+        dict(key="seccion", tipo="seccion", titulo="La letra se vuelve un oficio", numero=2, fondo="invertido"),
+        dict(one, key="causa", titulo="De un invento a un idioma común", pasos=["auto", "clic"], fondo="invertido",
              recursos=["tarjetas:filete", "flechas"],
              parrafos=["Antes, cada copia hecha a mano tenía sus propias variaciones: palabras escritas de otra "
                        "manera, abreviaturas, errores del copista",
@@ -255,7 +254,7 @@ def press_storyboard():
              items=[{"titulo": "Causa", "texto": "Tipos móviles de metal que se funden en serie y se usan una y "
                                                   "otra vez"},
                     {"titulo": "Efecto", "texto": "Miles de libros idénticos que fijan una misma manera de escribir"}]),
-        dict(one, key="columnas", titulo="El diseño de la letra", clics=1, auto=1, recursos=["columnas"],
+        dict(one, key="columnas", titulo="El diseño de la letra", pasos=["auto"], recursos=["columnas"],
              columnas=[["Giambattista Bodoni dibujó letras de trazos muy finos junto a trazos gruesos, pensadas "
                         "para el papel liso de su época",
                         "Trabajaba con punzones de acero que tallaba a mano, uno por cada letra y cada tamaño"],
@@ -263,12 +262,12 @@ def press_storyboard():
                         "Hoy las mismas decisiones se toman en la pantalla, pero el objetivo sigue siendo que el "
                         "lector no se canse"]],
              cierre="Cada letra que leemos tiene detrás una decisión de diseño"),
-        dict(one, key="ciudades", titulo="Una expansión veloz", clics=5, auto=1, recursos=["cifra", "linea de tiempo"],
+        dict(one, key="ciudades", titulo="Una expansión veloz", pasos=["auto", "clic", "clic", "clic", "clic"], recursos=["cifra", "linea de tiempo"],
              value="250", label="ciudades europeas tenían imprenta apenas cincuenta años después del invento",
              fechas=[{"fecha": "1450", "etiqueta": "Primer taller"}, {"fecha": "1465", "etiqueta": "Llega a Italia"},
                      {"fecha": "1476", "etiqueta": "Llega a Inglaterra"}, {"fecha": "1500", "etiqueta": "Más de 250 "
                                                                                                   "ciudades"}]),
-        dict(key="despedida", tipo="despedida", titulo="Gracias por leer", clics=0),
+        dict(key="despedida", tipo="despedida", titulo="Gracias por leer"),
     ]
 
 
@@ -372,19 +371,19 @@ def volcano_builders(p, e, lk):
 def volcano_storyboard():
     one = dict(tipo="contenido", ra=1)
     return [
-        dict(key="portada", tipo="portada", titulo="La tierra que respira", clics=0),
-        dict(one, key="donde", titulo="Volcanes en Costa Rica", clics=1, auto=1, recursos=["cifra", "imagen"],
+        dict(key="portada", tipo="portada", titulo="La tierra que respira"),
+        dict(one, key="donde", titulo="Volcanes en Costa Rica", pasos=["auto"], recursos=["cifra", "imagen"],
              parrafos=["La cordillera volcánica nace donde una placa del océano se hunde debajo de otra",
                        "Por eso los volcanes forman una fila que atraviesa el país de noroeste a sureste",
                        "Algunos duermen desde hace siglos. Otros lanzan gases y ceniza casi todas las semanas"],
              value="6", label="volcanes activos"),
-        dict(one, key="erupcion", titulo="Cómo nace una erupción", clics=4, auto=1, recursos=["pasos"],
+        dict(one, key="erupcion", titulo="Cómo nace una erupción", pasos=["auto", "clic", "clic", "clic"], recursos=["pasos"],
              items=["El magma sube desde las profundidades y se acumula bajo el volcán",
                     "Los gases disueltos en el magma empujan con más fuerza cada día",
                     "La roca del cráter cede y el magma sale como lava, ceniza o gas"],
              parrafos=["Cada erupción es distinta: algunas duran horas y otras siguen durante años",
                        "Los científicos miden la temperatura, los gases y los temblores para anticipar lo que viene"]),
-        dict(one, key="cuatro", titulo="Cuatro volcanes para conocer", clics=4, auto=1, recursos=["tarjetas:roca"],
+        dict(one, key="cuatro", titulo="Cuatro volcanes para conocer", pasos=["auto", "clic", "clic", "clic"], recursos=["tarjetas:roca"],
              items=[{"titulo": "Arenal · 1.670 m", "icono": "flame",
                      "texto": "Un cono casi perfecto, activo de 1968 a 2010 con explosiones casi a diario"},
                     {"titulo": "Miravalles · 2.028 m", "icono": "zap",
@@ -393,9 +392,8 @@ def volcano_storyboard():
                      "texto": "Su erupción de 1963 cubrió de ceniza los pueblos vecinos"},
                     {"titulo": "Rincón de la Vieja · 1.916 m", "icono": "thermometer",
                      "texto": "Sigue activo y lo rodean aguas termales y barro hirviente"}]),
-        dict(key="seccion", tipo="seccion", titulo="Fuerza bajo la superficie", numero=2, fondo="invertido",
-             clics=0),
-        dict(one, key="magma", titulo="Presión que se acumula", clics=2, auto=1, fondo="invertido",
+        dict(key="seccion", tipo="seccion", titulo="Fuerza bajo la superficie", numero=2, fondo="invertido"),
+        dict(one, key="magma", titulo="Presión que se acumula", pasos=["auto", "clic"], fondo="invertido",
              recursos=["tarjetas:ceniza",
                                                                                            "flechas"],
              cierre="Un volcán entra en erupción cuando la presión de adentro supera la fuerza de la roca",
@@ -403,17 +401,17 @@ def volcano_storyboard():
                                                   "empujan cada vez con más fuerza"},
                     {"titulo": "Efecto", "texto": "La roca del cráter se rompe y la presión se libera de golpe en "
                                                    "forma de lava, ceniza y gas"}]),
-        dict(one, key="altura", titulo="El más alto del país", clics=1, auto=1, recursos=["cifra"],
+        dict(one, key="altura", titulo="El más alto del país", pasos=["auto"], recursos=["cifra"],
              value="3.432", label="metros de altura tiene el Irazú",
              parrafos=["Es casi diez veces la altura del edificio más alto del país",
                        "En su cima la temperatura puede bajar de cero en las madrugadas"]),
-        dict(one, key="cortas", titulo="Lo que sale de un volcán", clics=3, auto=1, recursos=["tarjetas:lava"],
+        dict(one, key="cortas", titulo="Lo que sale de un volcán", pasos=["auto", "clic", "clic"], recursos=["tarjetas:lava"],
              parrafos=["Tres materiales, tres formas de peligro",
                        "La lava avanza despacio y se puede esquivar. La ceniza viaja con el viento y cae lejos del "
                        "volcán. Los gases no se ven y son los más traicioneros"],
              items=[{"titulo": "Lava", "texto": "Roca líquida"}, {"titulo": "Ceniza", "texto": "Polvo fino"},
                     {"titulo": "Gas", "texto": "Invisible"}]),
-        dict(key="despedida", tipo="despedida", titulo="Gracias por explorar", clics=0),
+        dict(key="despedida", tipo="despedida", titulo="Gracias por explorar"),
     ]
 
 

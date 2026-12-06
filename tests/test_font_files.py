@@ -132,7 +132,7 @@ class CollectionsInADeck(unittest.TestCase):
         def cover(sl, c):
             sl.title(c["titulo"])
         out = self.tmp / "deck.pptx"
-        pp.build([dict(key="portada", tipo="portada", titulo="Baskerville incrustada", clics=0)], {"portada": cover}, out,
+        pp.build([dict(key="portada", tipo="portada", titulo="Baskerville incrustada")], {"portada": cover}, out,
                  families=[("Baskerville", regular, bold)], fonts_dir=self.fonts, title_font="Baskerville", body_font="Baskerville")
         with zipfile.ZipFile(out) as z:
             pres = z.read("ppt/presentation.xml").decode("utf8")

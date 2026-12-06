@@ -468,7 +468,7 @@ class DeckBuild(unittest.TestCase):
         Design.setUp(self)
         self.m = m
         self.out = Path(tempfile.mkdtemp()) / "d.pptx"
-        self.slides = [dict(key="uno", tipo="contenido", titulo="Uno", clics=2, ra=1, recursos=[])]
+        self.slides = [dict(key="uno", tipo="contenido", titulo="Uno", pasos=["auto", "clic"], ra=1, recursos=[])]
 
     def build(self, builder):
         import presentation_pptx
@@ -485,15 +485,86 @@ class DeckBuild(unittest.TestCase):
             sl.click(self.blocks(sl)[0])
         with self.assertRaises(SystemExit) as refused:
             self.build(short)
-        self.assertIn("1 pasos construidos, se esperaban 2", str(refused.exception))
+        self.assertIn("1 pasos construidos, el plan tiene 2", str(refused.exception))
 
-        def full(sl, c):   # one step per «clics», as the plan says
+        def full(sl, c):   # one step per word of «pasos», as the plan says
             sl.title(c["titulo"])
             a, b = self.blocks(sl)
             sl.click(a)
             sl.click(b)
         self.build(full)
         self.assertTrue(self.out.is_file())
+
+    def checks(self):
+        import pptx_checks
+        from pptx import Presentation
+        return pptx_checks, Presentation(str(self.out))
+
+    def test_plan_way_out(self):
+        def two(sl, c):
+            sl.title(c["titulo"])
+            a, b = self.blocks(sl)
+            sl.click(a)
+            sl.click(b)
+        self.build(two)
+        c, prs = self.checks()
+        self.assertEqual(c.check_build_plan(prs), [])
+        # the animation edited by hand: «Bloque B», planned «clic», now enters with the opening
+        import pptx_engine
+        slide = prs.slides[0]
+        shapes = {sh.name: sh for sh in slide.shapes}
+        timing = slide._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}timing")
+        timing.getparent().remove(timing)
+        opening = [sh for sh in slide.shapes if sh.name != "Bloque B"]
+        pptx_engine.add_builds(slide, [dict(trig="auto", kind=None, shapes=opening + [shapes["Bloque B"]])])
+        self.assertEqual([(f[1], f[2]) for f in c.check_build_plan(prs)],
+                         [("Bloque B", "el plan le da su propio clic y no lo tiene")])
+        # the way out: rebuild the slide with the engine from its «pasos», never edit the animation by hand
+        self.out.unlink()
+        self.build(two)
+        c, prs = self.checks()
+        self.assertEqual(c.check_build_plan(prs), [])
+
+    def scheme(self, sl, below):
+        from pptx_pieces import link
+        m = self.m
+        centre, _ = m.text(sl.sh, 560, 300, 160, [m.body("Centro")], h=60, name="Centro")
+        cards = [m.text(sl.sh, x, y, 160, [m.body(t)], h=60, name=t)[0]
+                 for x, y, t in ((200, 300, "Izquierda"), (920, 300, "Derecha"), (560, 360 + below, "Abajo"))]
+        return centre, cards, [link(sl, centre, card) for card in cards]
+
+    def test_hub_way_out(self):
+        self.slides = [dict(key="uno", tipo="contenido", titulo="Uno", pasos=["auto", "clic", "clic", "clic"], ra=1,
+                            recursos=[])]
+
+        def centre_last(sl, c):
+            sl.title(c["titulo"])
+            centre, cards, lines = self.scheme(sl, below=260)
+            sl.click(lines[0], cards[0])
+            sl.click(lines[1], cards[1])
+            sl.click(lines[2], cards[2])
+            sl.click(centre)
+        self.build(centre_last)
+        c, prs = self.checks()
+        self.assertEqual([f[2] for f in c.check_hub_first(prs)], [
+            "el centro entra después de «Izquierda»: entra primero, y enseguida la primera tarjeta",
+            "las líneas hacia el centro son de distinto largo: iguales, o ninguna"])
+
+        # the way out: the centre first in the plan, the first card right after it («tras»), lines of one length
+        self.slides[0]["pasos"] = ["auto", "tras", "clic", "clic"]
+
+        def centre_first(sl, c):
+            sl.title(c["titulo"])
+            centre, cards, lines = self.scheme(sl, below=200)
+            sl.click(centre)
+            sl.click(lines[0], cards[0])
+            sl.click(lines[1], cards[1])
+            sl.click(lines[2], cards[2])
+        self.out.unlink()
+        self.build(centre_first)
+        c, prs = self.checks()
+        self.assertEqual(c.check_hub_first(prs), [])
+        self.assertEqual(c.check_build_plan(prs), [])
 
     def test_eanim_way_out(self):
         def inner(sl, c):
@@ -516,6 +587,26 @@ class DeckBuild(unittest.TestCase):
             sl.click(a)
             sl.click(g)
         self.build(top)
+        self.assertTrue(self.out.is_file())
+
+        def unlisted(sl, c):   # «Nota», a text no step lists, would ride in the click of «Bloque B»
+            sl.title(c["titulo"])
+            a, b = self.blocks(sl)
+            sl.click(a)
+            sl.click(b)
+            self.m.text(sl.sh, 72, 400, 500, [self.m.body("Una nota sin paso")], name="Nota")
+        self.out.unlink()
+        with self.assertRaises(SystemExit) as refused:
+            self.build(unlisted)
+        self.assertIn("«Nota»: texto sin paso", str(refused.exception))
+
+        def listed(sl, c):     # the way out: the text goes in the step it belongs to
+            sl.title(c["titulo"])
+            a, b = self.blocks(sl)
+            note, _ = self.m.text(sl.sh, 72, 400, 500, [self.m.body("Una nota sin paso")], name="Nota")
+            sl.click(a)
+            sl.click(b, note)
+        self.build(listed)
         self.assertTrue(self.out.is_file())
 
 

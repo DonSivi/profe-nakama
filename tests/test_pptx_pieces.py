@@ -31,7 +31,7 @@ def slide(**spec):
     import pptx_engine as e
     e.D.__init__()
     e.use_design(fonts_dir=FONTS, **TOKENS)
-    return e.Sl(e.Deck(), dict(dict(key="k", tipo="contenido", titulo="T", clics=0), **spec), 1)
+    return e.Sl(e.Deck(), dict(dict(key="k", tipo="contenido", titulo="T"), **spec), 1)
 
 
 def first_line(tb):
@@ -182,8 +182,20 @@ class Pieces(unittest.TestCase):
 
     def test_a_shape_made_after_a_listed_one_joins_its_step(self):
         """The unchanged part of finalize (T7, W1): a shape nobody listed, made after a step's shape, enters with that
-        step; only what was made before the first listed shape goes with the title."""
+        step; only what was made before the first listed shape goes with the title. A text nobody listed never rides in
+        a click step (grupo4 4b, nota 14): the build stops and names it."""
         import pptx_engine as e
+        from pptx.enum.shapes import MSO_SHAPE
+        sl = slide(recursos=[], ra=1)
+        sl.title("T")
+        a, _ = e.text(sl.sh, 72, 200, 500, [e.body("Listado A")], name="A")
+        b, _ = e.text(sl.sh, 72, 300, 500, [e.body("Listado B")], name="B")
+        mark = sl.sh.add_shape(MSO_SHAPE.OVAL, 600 * e.PX, 300 * e.PX, 20 * e.PX, 20 * e.PX)
+        mark.name = "Marca"
+        sl.click(a)
+        sl.click(b)
+        sl.finalize(0)
+        self.assertEqual([[sh.name for sh in st["shapes"]] for st in sl.final_steps], [["Título"], ["A"], ["B", "Marca"]])
         sl = slide(recursos=[], ra=1)
         sl.title("T")
         a, _ = e.text(sl.sh, 72, 200, 500, [e.body("Listado A")], name="A")
@@ -191,8 +203,8 @@ class Pieces(unittest.TestCase):
         e.text(sl.sh, 72, 400, 500, [e.body("Sin listar")], name="Extra")
         sl.click(a)
         sl.click(b)
-        sl.finalize(0)
-        self.assertEqual([[sh.name for sh in st["shapes"]] for st in sl.final_steps], [["Título"], ["A"], ["B", "Extra"]])
+        with self.assertRaisesRegex(ValueError, "«Extra»: texto sin paso"):
+            sl.finalize(0)
 
     def drawn_lines(self, tb):
         import pptx_engine as e
@@ -387,7 +399,7 @@ class WayOuts(unittest.TestCase):
         import pptx_pieces as p
         first = slide()
         accent_card = p.look(fill="C2410C", r=8)    # a card type of the design, made on the light background
-        sl = p.e.Sl(first.deck, dict(key="k2", tipo="contenido", titulo="T", clics=0, fondo="invertido"), 2)
+        sl = p.e.Sl(first.deck, dict(key="k2", tipo="contenido", titulo="T", fondo="invertido"), 2)
         self.refused(lambda: p.steps(sl, ["Uno", "Dos"], 72, 200, 1136, color="C2410C"), "es el del fondo")
         self.refused(lambda: p.cards(sl, ["Uno."], 72, 400, 600, accent_card), "no se vería")
         p.steps(sl, ["Uno", "Dos"], 72, 200, 1136, color="FFFFFF")

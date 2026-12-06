@@ -213,6 +213,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 
 **Presentación**
 - El contenido de las diapositivas se le propone una sola vez por resultado de aprendizaje, en un mensaje corto: una línea por diapositiva («Portada: tema 1…», «Diapositiva 1: …»), con lo que va a tener y para qué sirve su imagen, esquema, tabla o gráfico; se aprueba con una sola pregunta.
+- **Animaciones:** al entrar a una diapositiva aparecen solos el título, el párrafo de introducción y el primer elemento, nada más; cada idea nueva entra con su clic, y lo que depende de ella (su flecha, su explicación, la siguiente ficha de una serie) entra solo enseguida. Cada animación dura lo mismo que siempre: nunca se alarga ni se acorta. El plan de cada diapositiva dice cómo entra cada elemento, y un control compara lo armado con ese plan antes de entregar.
 - Solo se cuentan las diapositivas de contenido: no la portada, las de título de tema ni la de agradecimiento.
 - **Por tema:** al menos **2**. Un tema puede llevar muchas más que otro, siempre que la suma de los temas no pase el máximo de su resultado de aprendizaje.
 - **Por resultado de aprendizaje**, según cuántos temas tiene:
@@ -248,7 +249,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Tablas cortas: cada celda ocupa **1 o 2 líneas** y la tabla entera tiene unas **60 palabras** como máximo.
 - Fotos repartidas entre hombres, mujeres, grupos y escenas sin personas: como máximo **2 seguidas** del mismo tipo.
 - Cada resultado de aprendizaje tiene al menos **una diapositiva con imagen** y **una con el fondo invertido**.
-- Todo entra animado, de a un elemento: cada elemento con texto para explicar va en su propio clic.
+- Todo entra animado, de a un elemento: cada idea nueva entra con su clic, y lo que depende de ella entra sola enseguida, una cosa después de la otra, nunca dos a la vez.
 - Ninguna oración termina en punto final; el punto entre dos oraciones sí se usa. El programa lo quita solo mientras arma cada diapositiva, también en las tablas y antes de unas comillas de cierre, sin rehacer nada ni gastar de más; la revisión de entrega lo vuelve a controlar. Se mantienen los puntos suspensivos, las abreviaturas («etc.», «a. C.», «p. ej.») y las siglas («EE. UU.», «S.A.»); «Sí.» o un «1.» suelto pierden el punto.
 - Un cierre (una idea que resume) solo va cuando la diapositiva de verdad lo necesita, y cada vez en otro lugar y con otro estilo, nunca siempre un párrafo al pie.
 - Los textos hermanos (las etiquetas de una línea de tiempo, de una fila de pasos) ocupan todos la misma cantidad de líneas.

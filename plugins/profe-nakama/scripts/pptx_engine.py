@@ -15,6 +15,7 @@ Effects per step: Sl.click(..., kind="fade"|"zoom"|"float-up"|"wipe-left"). With
 inferred from the shape name (effect_kind), kept for older builders.
 """
 import io
+import itertools
 import random
 import re
 import sys
@@ -1029,6 +1030,40 @@ def balanced_lines(text_, size, face, bold, w, align_color=None):
     return best or [text_]
 
 
+STEP_KINDS = ("auto", "clic", "tras")
+
+
+def plan_of(spec, steps):
+    """The build plan of a slide (storyboard «pasos», creator 2026-12-05, grupo4 4b): one word per listed step, in reading
+    order. «auto»: the first element, entering with the title and the intro on slide entry; «clic»: a new idea, on its
+    own click; «tras»: what depends on the step before (its arrow, its explanation, the next chip, the closing message),
+    entering by itself right after it. Cover, section and closing slides enter whole by themselves («todo»). A slide
+    redone from a storyboard written before plans existed gets its plan written first (way out esteps); slides that are
+    only kept are copied as they are and never need one (creator, 2026-12-06, L44-L46)."""
+    key = spec.get("key")
+    if spec.get("tipo") in ("portada", "seccion", "despedida"):
+        return "todo"
+    plan = spec.get("pasos")
+    if plan is None:
+        # way-out: esteps
+        raise ValueError(f"{key}: falta «pasos» (el plan de animación: «auto», «clic» o «tras» por cada paso)")
+    bad = [w for w in plan if w not in STEP_KINDS]
+    if bad:
+        # way-out: esteps
+        raise ValueError(f"{key}: «{bad[0]}» no es un paso: cada paso es «auto», «clic» o «tras»")
+    if len(plan) != len(steps):
+        # way-out: esteps
+        raise ValueError(f"{key}: {len(steps)} pasos construidos, el plan tiene {len(plan)}")
+    if plan and plan[0] != "auto":
+        # way-out: esteps
+        raise ValueError(f"{key}: el primer paso entra solo («auto»), con el título y la introducción")
+    if "auto" in plan[1:]:
+        # way-out: esteps
+        raise ValueError(f"{key}: solo el primer paso es «auto»: al entrar se ven el título, la introducción y el primer "
+                         "elemento; lo que depende de él va «tras» y cada idea nueva, «clic»")
+    return list(plan)
+
+
 RESOURCES = "recursos: "   # prefix of a slide's internal name that lists its resources (pptx_checks reads it)
 
 
@@ -1112,7 +1147,13 @@ class Sl:
 
     def finalize(self, auto):
         """Reparte TODAS las formas de nivel superior en pasos y las ordena de una en una (ningún «con anterior»).
-        auto: 'todo' o número de pasos listados que entran solos tras el título y el primer bloque."""
+        auto: the plan of plan_of (a list of «auto», «clic», «tras», one per listed step), 'todo', or (older builders and
+        tests) the number of listed steps that enter by themselves after the title."""
+        plan = auto if isinstance(auto, list) else None
+        if plan is not None:
+            for st, word in zip(self.steps, plan):
+                st["after"] = word == "tras"
+            auto = len(plan) - len(list(itertools.dropwhile(lambda w: w == "auto", plan)))
         # every paragraph of the slide loses its final period here, line by line: the engine's text, text a builder
         # wrote or edited by hand, table cells and the slide's charts; a joined line (text_forms.joined) keeps its period
         parts = [self.s._element] + [sh.chart._chartSpace for sh in _all_shapes(self.s.shapes)
@@ -1151,6 +1192,7 @@ class Sl:
         if title is not None:
             step_of[title.shape_id] = INTRO
         last_k = INTRO
+        riders = []   # unlisted shapes with text that ride in a listed step
         for sh in top:
             if sh.shape_id in step_of:
                 if step_of[sh.shape_id] >= 0:
@@ -1161,6 +1203,8 @@ class Sl:
                 step_of[sh.shape_id] = INTRO
             else:
                 step_of[sh.shape_id] = last_k
+                if last_k >= 0 and self._has_text(sh._element):
+                    riders.append(sh)
         # los pasos en orden: intro, luego los listados
         order = [INTRO] + list(range(len(self.steps)))
         members = {k: [sh for sh in top if step_of[sh.shape_id] == k] for k in order}
@@ -1219,6 +1263,17 @@ class Sl:
                 seen_listed += 1
             kind = None if k == INTRO else self.steps[k]["kind"]
             out.append(dict(trig=trig, kind=kind, shapes=mem))
+        # nota 14: a text nobody listed never enters with a click (it entered with an arrow and «Definir»)
+        trig_of = {k: o["trig"] for (k, _), o in zip(steps_out, out)}
+        for sh in riders:
+            if trig_of.get(step_of[sh.shape_id]) != "auto":
+                # way-out: eanim
+                raise ValueError(f"«{sh.name}»: texto sin paso que entraría con un clic; listalo en su paso del plan")
+        if plan is not None:   # each listed element keeps its planned way in, for check_build_plan
+            for (k, _), o in zip(steps_out, out):
+                if k >= 0:
+                    for j, sh in enumerate(o["shapes"]):
+                        chk.mark_step(sh._element, plan[k] if j == 0 else "parte")
         covered = {sh.shape_id for st in out for sh in st["shapes"]}
         missing = [sh.name for sh in self.s.shapes if sh.shape_id not in covered]
         # invariant: finalize itself places every top-level shape in one step, listed or not (unanim, eanim)
@@ -1305,8 +1360,10 @@ def add_transition(slide, speed="fast"):
     (clr if clr is not None else sld.find(qn("p:cSld"))).addnext(el)
 
 
+# Every effect lasts the same; nami never sets a duration (creator, 2026-12-06: «la duración es lo de menos, lo que no
+# quiero son animaciones extensas adrede»). In a group each element starts when the one before has finished entering
+# (After Previous), with no added pause: never two at once (creator, 2026-11-02 and 2026-12-06).
 EFFECT_MS = 450
-GAP_MS = 120
 
 
 def effect_kind(sh, section=False):
@@ -1377,15 +1434,14 @@ def add_builds(slide, steps):
         else:
             clicks.append(s_)
     pars = []
-    step = EFFECT_MS + GAP_MS
     if autos:
         seq = [sh for st in autos for sh in st["shapes"]]
         kinds = [st["kind"] or effect_kind(sh) for st in autos for sh in st["shapes"]]
-        inner = "".join(_effect(sh.shape_id, "afterEffect", kd, k * step) for k, (sh, kd) in enumerate(zip(seq, kinds)))
+        inner = "".join(_effect(sh.shape_id, "afterEffect", kd, k * EFFECT_MS) for k, (sh, kd) in enumerate(zip(seq, kinds)))
         pars.append('<p:par><p:cTn id="@" fill="hold"><p:stCondLst><p:cond delay="indefinite"/>'
                     '<p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst>' + inner + '</p:childTnLst></p:cTn></p:par>')
     for st in clicks:
-        inner = "".join(_effect(sh.shape_id, "clickEffect" if j == 0 else "afterEffect", st["kind"] or effect_kind(sh), j * step)
+        inner = "".join(_effect(sh.shape_id, "clickEffect" if j == 0 else "afterEffect", st["kind"] or effect_kind(sh), j * EFFECT_MS)
                         for j, sh in enumerate(st["shapes"]))
         pars.append(f'<p:par><p:cTn id="@" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>{inner}</p:childTnLst></p:cTn></p:par>')
     xml = (f'<p:timing xmlns:p="{P_NS}"><p:tnLst><p:par><p:cTn id="@" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'

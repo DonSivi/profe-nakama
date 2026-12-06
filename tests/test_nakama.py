@@ -56,6 +56,12 @@ class Base(unittest.TestCase):
         touch(hidden / "anthology.json", "{}")
         touch(hidden / "practices" / "practica-ra1.json", "{}")
         touch(hidden / "presentacion" / "guion-RA1.md", "Guion.")
+        # the deck's files as nami writes them (engine.md): storyboard with each slide's plan, slide files, design
+        touch(hidden / "presentation" / "contenido.py",
+              'SLIDES = [{"key": "uno", "tipo": "contenido", "titulo": "Uno", "pasos": ["auto", "clic", "tras"]}]')
+        touch(hidden / "presentation" / "diapositivas" / "uno.py", "def build(sl, c):\n    sl.title(c['titulo'])\n")
+        touch(hidden / "presentation" / "diseno.py", "DESIGN = {}")
+        touch(hidden / "presentation" / "armar.py", "import deck_job")
         touch(hidden / "images" / "index.json", "[]")
         touch(hidden / "diagnoses" / "2026-11-08.md", "Revisión guardada.")
         touch(hidden / "book-images" / "aula.png", "png")
@@ -87,7 +93,9 @@ class SaveAndRestore(Base):
         new = Path(found["hidden"])
         self.assertTrue(str(new).startswith(str(self.tmp / "casa")))
         for name in ("tracker.md", "book.md", "manifest.md", "preferences.md", "anthology.json",
-                     "practices/practica-ra1.json", "presentacion/guion-RA1.md", "images/index.json",
+                     "practices/practica-ra1.json", "presentacion/guion-RA1.md", "presentation/contenido.py",
+                     "presentation/diapositivas/uno.py", "presentation/diseno.py", "presentation/armar.py",
+                     "images/index.json",
                      "diagnoses/2026-11-08.md", "book-images/aula.png"):
             self.assertEqual((new / name).read_bytes(), (hidden / name).read_bytes(), name)
         for name in ("fonts", "images/foto.jpg", "icons", "previews", "candidates", "drafts", "approved",
