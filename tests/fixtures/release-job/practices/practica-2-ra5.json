@@ -15,10 +15,10 @@
   "Base sus respuestas en los datos del caso.",
   "Material de apoyo: la antología de la unidad y los apuntes de clase."
  ],
- "caso": "Un salón de belleza de barrio atiende unas 25 personas al día con tres estilistas. Hace alisados con un producto de olor muy fuerte que irrita los ojos, pero el local tiene una sola ventana y la mantienen cerrada para no perder el frío del aire acondicionado. Las estilistas aplican tintes sin guantes porque dicen que les estorban: dos tienen las manos irritadas y una tose con frecuencia. La semana pasada, una clienta salió con el cuero cabelludo enrojecido después de un tinte; nadie le preguntó antes si tenía alergias. Al cerrar, los restos de tinte se echan al lavatorio y los envases a la basura común. Los vecinos se quejan del olor que sale del local.",
  "partes": [
   {
    "titulo": "Parte 1 – Riesgos para la salud",
+   "caso": "Un salón de belleza de barrio atiende unas 25 personas al día con tres estilistas. Hace alisados con un producto de olor muy fuerte que irrita los ojos, pero el local tiene una sola ventana y la mantienen cerrada para no perder el frío del aire acondicionado. Las estilistas aplican tintes sin guantes porque dicen que les estorban: dos tienen las manos irritadas y una tose con frecuencia. La semana pasada, una clienta salió con el cuero cabelludo enrojecido después de un tinte; nadie le preguntó antes si tenía alergias. Al cerrar, los restos de tinte se echan al lavatorio y los envases a la basura común. Los vecinos se quejan del olor que sale del local.",
    "items": [
     {
      "id": "1.1.",

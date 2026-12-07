@@ -219,6 +219,9 @@ def teacher_deck(folder):
 def engine_deck(folder):
     """A process built by the plugin's own deck engine: boxes, their texts in text boxes on top, straight arrows."""
     import pptx_engine as m
+    # the engine measures every label on the job's fonts, as nami always loads them; the repository's own fonts keep
+    # this helper working when its test module runs alone (KeyError '' in preview.font_file otherwise)
+    m.use_design(fonts_dir=Path(__file__).resolve().parent / "fixtures" / "showcase-fonts")
     prs = new_deck()
     sl = blank(prs)
     steps = ["Idea", "Prototipo", "Validación", "Lanzamiento"]

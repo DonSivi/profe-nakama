@@ -172,6 +172,39 @@ class Groups(unittest.TestCase):
             self.assertEqual(problems(s), [], modality)
 
 
+class CaseOfOnePart(unittest.TestCase):
+    """Creator, 2026-12-07: «primero Parte 1, luego el Caso, y finalmente las preguntas. Ahora bien, creo que el título
+    del caso sobra» and «un caso solo responde una parte de una práctica»."""
+
+    def test_a_practice_wide_case_is_refused_with_its_way_out(self):
+        s = copy.deepcopy(SPEC)
+        s["caso"] = s["partes"][0].pop("caso")
+        self.assertTrue(any("un caso responde una sola parte" in w for w in problems(s)), problems(s))
+
+    def test_a_case_moved_to_its_part_passes(self):
+        self.assertEqual(problems(SPEC), [])
+        s = copy.deepcopy(SPEC)   # a second part that does not use the case
+        s["partes"].append({"titulo": "Parte 2 – Conceptos", "items": [
+            {"id": "2.1.", "pregunta": "Explique qué es una hoja de cálculo.", "lineas": 2, "aspecto": "Concepto",
+             "rubrica": RUBRIC, "respuesta": "Un programa de tablas."}]})
+        self.assertEqual(problems(s), [])
+
+    def test_part_then_case_then_questions_with_no_title_over_the_case(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "spec.json").write_text(json.dumps(SPEC), encoding="utf-8")
+        out = tmp / "out.docx"
+        r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(tmp / "spec.json"), str(out)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = [x.text for x in Document(str(out)).paragraphs if x.text.strip()]
+        part = texts.index(SPEC["partes"][0]["titulo"])
+        self.assertTrue(texts[part + 1].startswith("Caso:"), texts[part:part + 3])
+        self.assertTrue(texts[part + 2].startswith("1.1."), texts[part:part + 3])
+        self.assertEqual(texts.count(SPEC["titulo"]), 1)   # the practice title, once, at the top
+        self.assertLess(texts.index(SPEC["titulo"]), part)
+
+
 class Build(unittest.TestCase):
     def run_build(self, spec):
         tmp = Path(tempfile.mkdtemp())

@@ -920,13 +920,12 @@ def build(spec, out, narrower=0.0):
         # way-out: inline
         sys.exit("Respuesta con numeración seguida en un solo párrafo: escríbala como lista (creator, 2026-10-25).")
     no_case = [p_.get("instrumento", "?") for p_ in spec["partes"]
-               if p_["tipo"] == "caso"   # a blank title or text is no title or text
-               and not (str(p_.get("titulo") or "").strip() and str(p_.get("texto") or "").strip())]
+               if p_["tipo"] == "caso" and not str(p_.get("texto") or "").strip()]   # a blank text is no text
     if no_case:
         # way-out: exnocase
-        sys.exit("Partes de casos sin caso (les falta «titulo» o «texto»): " + ", ".join(f"«{x}»" for x in no_case)
-                 + ". Dé a la parte el título del caso y el texto del caso con todos sus datos; si no hay un caso, las "
-                   "preguntas van en la parte de su propio instrumento (zoro exam.md, Bloque 2), nunca en una de casos.")
+        sys.exit("Partes de casos sin caso (les falta «texto»): " + ", ".join(f"«{x}»" for x in no_case)
+                 + ". Dé a la parte el texto del caso con todos sus datos; si no hay un caso, las preguntas van en la "
+                   "parte de su propio instrumento (zoro exam.md, Bloque 2), nunca en una de casos.")
     doc = start(spec)
     total = sum(part_points(p) for p in spec["partes"])
     if total != spec["total"]:
@@ -1037,7 +1036,8 @@ def build(spec, out, narrower=0.0):
                 keep(para(doc, "**Rúbrica de evaluación**", before=8, after=8))
                 rubric_table(doc, it["criterio"], [tuple(x) for x in it["niveles"]])
         elif t == "caso":
-            keep(para(doc, part["titulo"], bold=True, align=C, before=6, after=4))
+            # No title over the case (creator, 2026-12-07: «creo que el título del caso sobra […] Y esto aplica para
+            # todo, examenes o proyectos que usen casos»); an old spec's «titulo» is not printed.
             # The case text never splits and its rubric follows it (the student sees what is graded before
             # answering); the questions may continue on the next page, each one whole.
             p = keep(para(doc, f"**Caso:** {part['texto']}", after=6))

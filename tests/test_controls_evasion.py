@@ -964,17 +964,24 @@ class ExamCasePart(unittest.TestCase):
         self.assertNotIn("Traceback", refused.stderr)
         self.assertIn("sin caso", refused.stderr)
         self.assertFalse(out.exists())
-        blank, out = build(dict(spec, partes=[SELECCION, dict(part, titulo=" ", texto="\u00a0")]))   # blank is none
+        blank, out = build(dict(spec, partes=[SELECCION, dict(part, texto="\u00a0")]))   # blank is none
         self.assertIn("sin caso", blank.stderr)
         self.assertFalse(out.exists())
-        # the way out: the part gets the case's title and its text with every datum
-        fixed = dict(spec, partes=[SELECCION, dict(part, titulo="La ferretería",
-                                                   texto="Una ferretería anota en una hoja de cálculo los productos, "
-                                                         "los proveedores y las ventas de cada día, pero no guarda los "
-                                                         "datos de los clientes que compran a crédito.")])
-        built, out = build(fixed)
+        # the way out: the part gets the case's text with every datum, and no title (creator, 2026-12-07: «creo que el
+        # título del caso sobra […] Y esto aplica para todo, examenes»)
+        text = ("Una ferretería anota en una hoja de cálculo los productos, los proveedores y las ventas de cada día, "
+                "pero no guarda los datos de los clientes que compran a crédito.")
+        built, out = build(dict(spec, partes=[SELECCION, dict(part, texto=text)]))
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertTrue(out.exists())
+        # an old spec's title is not printed: the case follows its part's instruction
+        built, out = build(dict(spec, partes=[SELECCION, dict(part, titulo="La ferretería", texto=text)]))
+        self.assertEqual(built.returncode, 0, built.stderr)
+        from docx import Document
+        texts = [x.text for x in Document(str(out)).paragraphs if x.text.strip()]
+        self.assertNotIn("La ferretería", texts)
+        case = next(i for i, t in enumerate(texts) if t.startswith("Caso:"))
+        self.assertTrue(texts[case - 1].endswith(part["instruccion"]), texts[case - 1])
 
 if __name__ == "__main__":
     unittest.main()

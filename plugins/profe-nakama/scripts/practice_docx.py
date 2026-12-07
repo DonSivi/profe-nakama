@@ -3,7 +3,7 @@
 Usage: pn practice_docx.py spec.json output.docx
 The spec must include «colegio» and «docente» (asked once when the job starts).
 Layout follows skills/brook/references/practice.md: title «Práctica N – RA<n>», student data block,
-Indicaciones generales, case title and Caso, numbered parts with answer lines,
+Indicaciones generales, numbered parts (a part's case, untitled, right under its heading) with answer lines,
 then «Rúbricas» on its own page and «Respuestas correctas» on another page.
 Arial 12, justified text, no fields that make Word prompt on open.
 The build refuses a practice that breaks the rules `check_practice` checks (creator, 2026-11-01): an instruction or
@@ -346,6 +346,16 @@ def answer_block(doc, answer, indent=0.3):
     p.paragraph_format.left_indent = Inches(indent)
 
 
+def case_problems(spec):
+    """A case answers one part of a practice (creator, 2026-12-07: «salvo en proyectos donde un caso podría ser para
+    responder todas las partes, en ningun otro documento debería salir como en esta práctica. Es decir, un caso solo
+    responde una parte de una práctica»): a practice-wide «caso» is refused; the other parts need not use the case."""
+    if spec.get("caso"):
+        return [("caso", "un caso responde una sola parte de la práctica: páselo a «caso» de la parte que lo usa; las "
+                         "demás partes no necesitan basarse en él, y la práctica puede tener una sola parte")]
+    return []
+
+
 def group_problems(spec):
     """The modality of a practice (creator, nota 84, confirmed 2026-11-23: «Las prácticas prefiero que sean
     individuales o a lo mucho en parejas. Los grupos dejemoslo solo para proyectos»): «modalidad» is individual or
@@ -562,7 +572,7 @@ def check_practice(spec):
             if n < MIN_CASE_LINES:
                 out.append((where, f"el caso ocupa {n} líneas en el documento: necesita al menos {MIN_CASE_LINES}, "
                                    "con todos los datos para responder"))
-    out += group_problems(spec)
+    out += group_problems(spec) + case_problems(spec)
     out += puzzle_problems(spec)
     for part in spec["partes"]:
         heads = [(item.get("tabla") or {}).get("encabezados") for item in part["items"]]
@@ -1017,7 +1027,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
     bad = check_practice(spec)
     if bad and not last_attempt:
-        # way-out: draw, caselines, groups, modalidad, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines, puzzlemake, puzzlemissing, figuremissing
+        # way-out: draw, caselines, pcase, groups, modalidad, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines, puzzlemake, puzzlemissing, figuremissing
         sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
     both = [it["id"] for part in spec["partes"] for it in part["items"] if puzzle_kind(it) and figure_kind(it)]
     if both:
@@ -1055,10 +1065,8 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
     for line in [modality_line(spec)] + GENERAL_DIRECTIONS:   # always the program's, never the spec's
         bullet(doc, line)
     para(doc, after=6)
-    part_case = any(part.get("caso") for part in spec["partes"])
-    if not part_case:
-        para(doc, spec["titulo"], bold=True, size=14, align=C, after=10)
-    if spec.get("caso"):
+    para(doc, spec["titulo"], bold=True, size=14, align=C, after=10)
+    if spec.get("caso"):   # refused by case_problems; only a --last-attempt delivery still prints it
         case_box(para(doc, f"**Caso:** {spec['caso']}", after=8))
 
     lines_before = False   # the previous item ended with answer lines: the next block leaves air after them
@@ -1070,10 +1078,9 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
                   else a(8), after=a(6)))
         lines_before = table_before = False
         if part.get("caso"):
-            # A case placed only before the parts that use it, so unrelated parts are not confused by it;
-            # the practice title is the case's name and goes right above it.
-            keep(para(doc, spec["titulo"], bold=True, size=14, align=C, before=4, after=6))
-            # The case is never split and travels with its part heading and first question block.
+            # The part's heading, then its case, then its questions, with no title over the case (creator,
+            # 2026-12-07: «primero Parte 1, luego el Caso, y finalmente las preguntas … creo que el título del caso
+            # sobra»). The case is never split and travels with its part heading and first question block.
             p = keep(case_box(para(doc, f"**Caso:** {part['caso']}", after=8)))
             p.paragraph_format.keep_together = True
         for c in part.get("casos_grupo", []):
@@ -1147,8 +1154,6 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
     teacher = doc.add_section(WD_SECTION.NEW_PAGE)
     empty_footer(teacher)
     para(doc, "Respuestas correctas", bold=True, size=14, align=C, after=8)
-    if spec.get("caso_titulo"):
-        para(doc, spec["caso_titulo"], bold=True, align=C, after=8)
     for part in spec["partes"]:
         if part.get("casos_grupo"):
             # One block per assigned case, to check group by group (creator, 2026-10-25).

@@ -18,7 +18,7 @@ Block: Known failures — mistakes that already reached the creator. Read before
 - Defaulting to one element everywhere (first tables, then grey cards, then accent-colored cards): choose per content and balance.
 - Applying air before reordering paragraphs (the paragraph next to a block changes); air is checked and re-applied after every move. Moving a caption away from its table.
 - Colors in the book, objects narrower than the text, objects glued to the text, odd-count two-column grids, unreadable pseudocode, small colored figures (2026-10-13).
-- A case placed above a part that does not use it; the practice title away from its case; the case implying the student's own school.
+- A practice-wide case or a case placed above a part that does not use it; a title over a practice or exam case; the case implying the student's own school.
 - No air between a question and its table; a table or a part/case split across pages; gaps over 15% left by a block that jumped pages; practice pages under 20% content.
 - An escape-room code that spells a real word («CLAVE»): the last letters can be guessed without solving the challenges.
 - Forcing an instrument to appear (e.g. drawing an ambiguous identification diagram that is not in the deck) instead of moving its points to an instrument that measures the outcome better.

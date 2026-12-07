@@ -32,10 +32,10 @@
   "Lea el caso y el gráfico antes de responder; responda en las líneas de cada punto.",
   "Material de apoyo: la antología de la unidad y los apuntes de clase."
  ],
- "caso": "Una estudiante de undécimo año piensa ofrecer clases de repaso de Matemáticas por las tardes. Para saber si existe una necesidad real, encuestó a 80 estudiantes de un colegio con la pregunta «¿Con qué frecuencia necesita ayuda en Matemáticas?». El gráfico muestra cuántos estudiantes eligieron cada respuesta. Además, de los estudiantes que respondieron «Cada semana», 22 dijeron que pagarían ₡1 500 por cada sesión de una hora.",
  "partes": [
   {
    "titulo": "Parte 1 – Lectura del gráfico",
+   "caso": "Una estudiante de undécimo año piensa ofrecer clases de repaso de Matemáticas por las tardes. Para saber si existe una necesidad real, encuestó a 80 estudiantes de un colegio con la pregunta «¿Con qué frecuencia necesita ayuda en Matemáticas?». El gráfico muestra cuántos estudiantes eligieron cada respuesta. Además, de los estudiantes que respondieron «Cada semana», 22 dijeron que pagarían ₡1 500 por cada sesión de una hora.",
    "items": [
     {
      "id": "1.1.",

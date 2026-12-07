@@ -297,6 +297,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 
 **Prácticas, proyecto y examen**
 - Hasta **3 partes**, con una sola consigna por parte salvo que haga falta más.
+- Un caso va sin título: primero la parte, después el caso y al final sus preguntas. En las prácticas y el examen un caso responde una sola parte; las demás partes, si las hay, no tienen que basarse en él, y una práctica puede tener una sola parte. Solo el proyecto puede usar un caso para todas sus partes, y cuando cada grupo tiene su propio caso, cada uno lleva un título que lo distingue.
 - El caso ocupa **al menos 4 líneas**. Cada pregunta escrita tiene las líneas que ocupa la respuesta esperada: **una** si se responde en una, **dos** si en dos, de **3 a 5** si es elaborada, **nunca más de 5** (también en el examen).
 - Asocie como máximo **5 pares**.
 - Ninguna pregunta, tabla ni ejercicio queda partido entre dos páginas.
