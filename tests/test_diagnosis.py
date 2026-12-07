@@ -196,6 +196,22 @@ class Diagnosis(unittest.TestCase):
         report, _ = diagnose(self.job)
         self.assertIn("presentacion", findings(report, "presentaciones", f"{UNIT}.pptx"))
 
+    def test_a_content_slide_with_plain_text_is_reviewed_without_the_fonts_folder(self):
+        """Verifier, 2026-12-07: the empty-space and bottom-margin checks measured text without the job's fonts and
+        stopped chopper's review with an error; every check that measures text waits for the fonts."""
+        import pptx_checks
+        from pptx import Presentation
+        prs = Presentation()
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        sl._element.find("p:cSld", pptx_checks.NS).set("name", "recursos: ra:1")
+        sl.shapes.add_textbox(0, 0, 3000000, 500000).text_frame.text = "ESPECIALIDAD"
+        path = self.job / "presentaciones" / f"{UNIT}.pptx"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        prs.save(path)
+        stamp.apply(path, "presentacion")
+        report, _ = diagnose(self.job)   # no Traceback: diagnose() asserts the exit code
+        self.assertIn("presentaciones", json.dumps(report, ensure_ascii=False))
+
     def test_a_slide_the_teacher_added_does_not_count_in_the_deck_wide_rules(self):
         sys.path.insert(0, str(ROOT / "tests"))
         from test_deck_checks import SlideCounts

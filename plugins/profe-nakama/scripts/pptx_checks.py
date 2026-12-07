@@ -1850,10 +1850,7 @@ def check_text_foot(prs):
 
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
-    groups = [("diapositiva de contenido con mucho espacio vacío", check_empty(prs)),
-              ("margen de abajo fuera de medida", check_bottom_margin(prs)),
-              ("cuadro de texto con aire vacío al pie", check_text_foot(prs)),
-              ("portada con datos de más", check_cover(prs)),
+    groups = [("portada con datos de más", check_cover(prs)),
               ("diapositiva final con datos de más", check_thanks(prs, teacher)),
               ("tabla con filas de alturas distintas", check_table_rows(prs)),
               ("punto decorativo suelto", check_stray_dots(prs)),
@@ -1887,7 +1884,10 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("números de tarjetas a distinta altura", check_card_numbers(prs)),
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
-    if fonts:
+    if fonts:   # the checks that measure text need the job's fonts (diagnosis may run without them)
+        groups.append(("diapositiva de contenido con mucho espacio vacío", check_empty(prs)))
+        groups.append(("margen de abajo fuera de medida", check_bottom_margin(prs)))
+        groups.append(("cuadro de texto con aire vacío al pie", check_text_foot(prs)))
         groups.append(("texto no centrado en su forma", check_label_centering(prs)))
         groups.append(("marcador no alineado con su texto", check_marker_alignment(prs)))
         groups.append(("flecha encima de un texto", check_arrows_over_text(prs)))
