@@ -271,6 +271,9 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - **Letras:** se eligen por diseño, entre las fuentes de su computadora que una presentación puede llevar consigo y las fuentes libres descargadas, sin preferir una fuente de origen sobre la otra. Solo se ofrecen las fuentes de su computadora que se pueden incrustar, se ven en Windows y escriben bien el español. Las letras genéricas (Calibri, Aptos, Arial, Times New Roman, Rockwell, Franklin Gothic, Century Gothic, Verdana, Georgia, Cambria, Garamond, Courier New, Palatino) nunca son la primera opción. Comic Sans no se usa nunca. Si una descarga falla, la reemplaza la fuente de su computadora más parecida en estilo, nunca la primera de una lista; una letra de Office solo entra ahí, si es la que más se parece.
 - **Fondos:** cada dirección explica por qué elige sus fondos para ese tema. La portada, los títulos de sección y la despedida tienen cada uno su propio diseño, siempre igual en toda la presentación; solo las diapositivas de contenido van cambiando de fondo, con el mismo recurso en otro lugar y otra forma. Nunca se repite la misma fórmula en todas las propuestas.
 
+**Antología**
+- Lo que cierra un resultado de aprendizaje, un tema o un subtema nunca queda solo arriba de una página antes del título siguiente: si es texto, ocupa al menos el **25 %** de la página; si lleva una tabla o una imagen, al menos el **30 %**. Se cumple en cada resultado de aprendizaje al armarlo. En una Antología ya entregada se arregla solo si usted acepta la revisión de Chopper, leyendo solo el subtema de cada caso, y sus párrafos nunca se tocan.
+
 **Resumen de la Antología**
 - Exactamente **2 páginas por resultado de aprendizaje**, siempre. Si desea otra cantidad, se guarda como preferencia suya.
 

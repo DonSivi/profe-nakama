@@ -133,6 +133,94 @@ class Finishing(unittest.TestCase):
 
 
 
+ROWS = "\n".join(f"| Elemento {i} con un nombre algo largo | Descripción del elemento {i} que ocupa dos líneas en la celda "
+                 f"de la tabla |" for i in range(12))
+MOVING_TABLE = SOURCE.replace(
+    "Los enlaces más comunes se comparan en la siguiente tabla:\n\n| Enlace | Medio |\n| --- | --- |\n| Cable | Cobre |",
+    "\n\n".join([LONG] * 4) + "\n\nLos elementos se comparan en la siguiente tabla:\n\n| Elemento | Descripción |\n"
+    "| --- | --- |\n" + ROWS)
+
+
+def check_pages_of_headings(path):
+    """{heading text: page} where the page check (check_pages, calibrated against Word) puts each paragraph."""
+    import contextlib
+    import io
+    sys.path.insert(0, str(SCRIPTS))
+    import check_pages
+    from docx_pages import blocks
+    with contextlib.redirect_stdout(io.StringIO()):
+        check_pages.check(str(path))
+    flat = [b._p if getattr(b, "_p", None) is not None else b._tbl for b in blocks(check_pages.LAST_DOC)]
+    pos = {el: i for i, el in enumerate(flat)}
+    starts = sorted((pos[el], page) for page, _, el in check_pages.STARTS if el in pos)
+    out = {}
+    for i, el in enumerate(flat):
+        if el.tag == qn("w:p") and el.getparent().tag != qn("w:sdtContent"):
+            text = "".join(t.text or "" for t in el.iter(qn("w:t"))).strip()
+            if text and text not in out:
+                out[text] = ([page for j, page in starts if j <= i] or [1])[-1]
+    return out
+
+
+class TocNumbersFollowThePageCheck(unittest.TestCase):
+    """Nota 2 (Beta 3): the «Contenido» said page 32 for the RA 3 that Word puts on page 33, because the numbers came
+    from a simpler estimate that splits a table row by row. They come from the page check, which matches Word."""
+
+    def test_every_entry_shows_the_page_where_its_heading_lands_after_a_table_moves_whole(self):
+        global SOURCE
+        saved, SOURCE = SOURCE, MOVING_TABLE
+        try:
+            result, out = build()
+        finally:
+            SOURCE = saved
+        self.assertEqual(result.returncode, 0, result.stderr)
+        real = check_pages_of_headings(out)
+        entries = {}
+        for p in Document(str(out)).element.body.iter(qn("w:p")):
+            link = p.find(qn("w:hyperlink"))
+            if p.getparent().tag == qn("w:sdtContent") and link is not None:
+                texts = [t.text or "" for t in p.iter(qn("w:t"))]
+                entries["".join(t.text or "" for t in link.iter(qn("w:t"))).strip()] = texts[-1].strip()
+        self.assertGreaterEqual(len(entries), 4)
+        self.assertEqual(entries, {label: str(real[label]) for label in entries})
+
+
+    def test_a_subtheme_named_like_the_back_matter_does_not_steal_its_page(self):
+        """Verifier 5a: a subtheme titled «Fuentes » (trailing space) came before the back-matter «Fuentes»; the entry
+        matched the first paragraph with that text and showed the subtheme's page. Each entry follows its own link."""
+        global SOURCE
+        saved = SOURCE
+        SOURCE = MOVING_TABLE.replace("# Topologías", "## Fuentes \n\n" + "\n\n".join([LONG] * 6) + "\n\n# Topologías")
+        try:
+            result, out = build()
+        finally:
+            SOURCE = saved
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import contextlib
+        import io
+        sys.path.insert(0, str(SCRIPTS))
+        import check_pages
+        from docx_pages import blocks
+        with contextlib.redirect_stdout(io.StringIO()):
+            check_pages.check(str(out))
+        flat = [b._p if getattr(b, "_p", None) is not None else b._tbl for b in blocks(check_pages.LAST_DOC)]
+        pos = {el: i for i, el in enumerate(flat)}
+        starts = sorted((pos[el], page) for page, _, el in check_pages.STARTS if el in pos)
+        mark = next(b for b in check_pages.LAST_DOC.element.body.iter(qn("w:bookmarkStart"))
+                    if b.get(qn("w:name")) == "seccion_fuentes").getparent()
+        i = next(k for k, el in enumerate(flat) if el is mark or mark in el.iter(qn("w:p")))
+        real = ([page for j, page in starts if j <= i] or [1])[-1]
+        subtheme = next(el for el in flat if el.tag == qn("w:p") and "".join(t.text or "" for t in el.iter(qn("w:t"))) == "Fuentes ")
+        self.assertLess(pos[subtheme], i)
+        for p in Document(str(out)).element.body.iter(qn("w:p")):
+            link = p.find(qn("w:hyperlink"))
+            if p.getparent().tag == qn("w:sdtContent") and link is not None and link.get(qn("w:anchor")) == "seccion_fuentes":
+                self.assertEqual([t.text for t in p.iter(qn("w:t"))][-1].strip(), str(real))
+                break
+        else:
+            self.fail("no «Fuentes» entry in the table of contents")
+
+
 class TeacherParagraphs(unittest.TestCase):
     """Nota 106.3: run on a copy of a delivered Antología, the finishing steps leave the teacher's paragraphs alone."""
 

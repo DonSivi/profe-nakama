@@ -1,10 +1,9 @@
-"""Estimate on which page each heading of a generated DOCX lands, without opening Word.
+"""Measure a generated DOCX without opening Word: line heights, paragraph lines and table row heights.
 
-Used only for the first version of a book, so its table of contents already shows Word's final
-look (dot leaders and page numbers). It replays Word's layout rules that matter at this scale:
-Arial metrics (line height = 1.15 em x line spacing), word wrap at the text width, spacing
-before/after, explicit page breaks, keep-with-next, widow/orphan control and table rows.
-Word recomputes the real numbers when the user presses «Actualizar tabla».
+The page check (check_pages.py, calibrated against Word) lays the pages out with these measures; the table of
+contents numbers come from it too (finish_anthology.heading_pages, nota 2). The measures replay Word's rules that
+matter at this scale: Arial metrics (line height = 1.15 em x line spacing), word wrap at the text width, spacing
+before/after and table rows.
 """
 import re
 from pathlib import Path
@@ -429,52 +428,3 @@ def row_heights(table, width, detail=None):
 
 def table_height(table, width):
     return sum(row_heights(table, width))
-
-
-def estimate(path, wanted, with_y=False):
-    """Return {heading text: page} for paragraphs whose text is in `wanted` (first occurrence);
-    with_y=True returns {text: (page, fraction of the page already used above it)}."""
-    doc = Document(path if hasattr(path, "read") else str(path))
-    sec = doc.sections[0]
-    width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700
-    height = (sec.page_height - sec.top_margin - sec.bottom_margin) / 12700
-    page, y, found = 1, 0.0, {}
-    items = list(blocks(doc))
-
-    def new_page():
-        nonlocal page, y
-        page += 1; y = 0.0
-
-    for idx, item in enumerate(items):
-        if isinstance(item, Table):
-            for h in row_heights(item, width):
-                if y + h > height and y > 0:
-                    new_page()
-                y += h
-            continue
-        p = item
-        if resolve(p, "page_break_before"):
-            if y > 0:
-                new_page()
-        if any(br.get(qn("w:type")) == "page" for br in p._p.iter(qn("w:br"))):
-            new_page()
-            continue
-        before = eff_before(p) if y > 0 else 0.0
-        after = pt(resolve(p, "space_after"))
-        lines = paragraph_lines(p, width)
-        need = before + sum(lines[:2])
-        if resolve(p, "keep_with_next") and idx + 1 < len(items) and isinstance(items[idx + 1], Paragraph):
-            nxt = items[idx + 1]
-            need = before + sum(lines) + after + eff_before(nxt) + sum(paragraph_lines(nxt, width)[:2])
-        if y + need > height and y > 0:
-            new_page(); before = 0.0
-        if p.text in wanted and p.text not in found:
-            found[p.text] = (page, y / height) if with_y else page
-        y += before
-        for i, lh in enumerate(lines):
-            if y + lh > height:
-                # widow/orphan control: never leave a single line behind or carry one alone
-                new_page()
-            y += lh
-        y += after
-    return found

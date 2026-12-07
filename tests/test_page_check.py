@@ -548,3 +548,86 @@ class AnswerPages(unittest.TestCase):
 
     def test_a_rubric_over_several_pages_is_still_reported(self):
         self.assertIn("la sección de rúbrica ocupa", " ".join(self.build("Rúbrica")))
+
+
+@unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class OrphanEnds(unittest.TestCase):
+    """Nota 4 (Beta 3): what closes an RA, a theme or a subtheme never opens a page alone before the next heading.
+    Creator: «si es un componente, la única manera de que valga solo es que ocupe un 30% del espacio […] Con el texto
+    igual, si el texto que pasa a la otra página es menor al 25% de la página, es texto huérfano»."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def doc(self, spill_lines=0, table=False, after_table=0):
+        """A theme that fills page 1 (36 lines of 18 pt) and spills `spill_lines` lines, or a small table followed by
+        `after_table` lines, onto page 2, before the next theme's heading."""
+        doc = Document()
+        exact(doc.add_heading("Tema 1", 2), 18)
+        lines_of(doc, 35, 18)
+        lines_of(doc, spill_lines, 18)
+        if table:
+            t = doc.add_table(rows=2, cols=2)
+            for row in t.rows:
+                trPr = row._tr.get_or_add_trPr()
+                trPr.append(OxmlElement("w:cantSplit"))
+                for c in row.cells:
+                    c.text = "dato"
+            lines_of(doc, after_table, 18)
+        exact(doc.add_heading("Tema 2", 2), 18)
+        lines_of(doc, 3, 18)
+        return doc
+
+    def orphans(self, doc, document="antologia"):
+        path = self.tmp / "doc.docx"
+        doc.save(path)
+        return [p for p in check_pages.check(path, document)[1] if "queda solo arriba de la página" in p]
+
+    def test_a_change_counts_the_orphan_only_when_it_wrote_the_end(self):
+        """Verifier 5a: adding the next heading (a new RA after a delivered one) does not make the old end the change's
+        finding; the end is the content it closes, so only a change that wrote it is refused (nota 106.3)."""
+        import ownership
+        doc = self.doc(spill_lines=6)
+        after = [q for q in doc.paragraphs][-3:]
+        for k, q in enumerate(after):
+            q.runs[0].text = f"nuevo {k}"   # the new RA's own paragraphs, told apart from the old filler
+        path = self.tmp / "doc.docx"
+        doc.save(path)
+        paras = Document(path).paragraphs
+        heading = next(q for q in paras if q.text == "Tema 2")
+        end = paras[paras.index(heading) - 1]
+        def found(units):
+            scope = {ownership.paragraph_hash(q._p) for q in units} - {None}
+            return [m for m in check_pages.check(path, "antologia", scope)[1] if "queda solo arriba de la página" in m]
+        self.assertEqual(found([heading] + paras[paras.index(heading) + 1:]), [])
+        self.assertEqual(len(found([end])), 1)
+
+    def test_text_under_a_quarter_of_the_page_before_the_next_heading_is_an_orphan(self):
+        found = self.orphans(self.doc(spill_lines=6))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("«Tema 2»", found[0])
+        self.assertIn("25 %", found[0])
+
+    def test_a_component_under_30_percent_of_the_page_before_the_next_heading_is_an_orphan(self):
+        found = self.orphans(self.doc(table=True))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("30 %", found[0])
+
+    def test_a_component_with_text_that_reaches_30_percent_is_not_an_orphan(self):
+        self.assertEqual(self.orphans(self.doc(table=True, after_table=12)), [])
+
+    def test_text_over_a_quarter_of_the_page_is_not_an_orphan(self):
+        self.assertEqual(self.orphans(self.doc(spill_lines=12)), [])
+
+    def test_only_the_anthology_is_checked(self):
+        self.assertEqual(self.orphans(self.doc(spill_lines=6), document="práctica"), [])
+
+    def test_orphan_way_out(self):
+        # Refused: six lines of text alone at the top of page 2. Way out (b): reduce the theme by those lines so its
+        # end fits on page 1; way out (a): add text until it fills a quarter of the page. Both pass.
+        self.assertTrue(self.orphans(self.doc(spill_lines=6)))
+        self.assertEqual(self.orphans(self.doc(spill_lines=0)), [])
+        self.assertEqual(self.orphans(self.doc(spill_lines=10)), [])

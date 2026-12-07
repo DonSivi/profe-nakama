@@ -14,7 +14,6 @@ never by rebuilding it; the build refuses to overwrite an existing file without 
 """
 import os
 import re
-from io import BytesIO
 import sys
 from pathlib import Path
 
@@ -29,7 +28,6 @@ from docx.oxml.ns import qn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from header import apply_header
-from docx_pages import estimate
 from language import spanish
 from stamp import apply
 from word_components import Kit
@@ -149,7 +147,7 @@ def add_toc(doc, title, entries):
     """A real Word table of contents (TOC field): outcomes (Heading 1), themes (Heading 2)
     and paragraphs with outline level 1.
 
-    Returns {entry text: page-number run} so the numbers are filled in once the body exists. No
+    Returns {(entry text, anchor): page-number run} so the numbers are filled in once the body exists. No
     updateFields flag, so Word never prompts on open; «Actualizar tabla» recomputes everything.
     """
     number_runs = {}
@@ -165,7 +163,7 @@ def add_toc(doc, title, entries):
             field_char(p.add_run(), "separate")
         add_link(p, text, anchor)
         p.add_run("\t")  # right tab with dot leaders (toc styles)
-        number_runs[text] = p.add_run()
+        number_runs[(text, anchor)] = p.add_run()
         if n == len(entries) - 1:
             field_char(p.add_run(), "end")
     # Wrap title and field in Word's «Table of Contents» content control: that is what makes Word
@@ -472,16 +470,18 @@ def build(source, output):
             p = doc.add_paragraph(style="Normal"); inline(p, line)
         i += 1
     # No w:updateFields: it makes Word ask to update fields every time the file opens.
-    # Version 1 already shows the final table of contents (dot leaders and page numbers), estimated by
-    # replaying Word's layout; checked against Word's own numbers for this book: 7 of 7.
-    draft = BytesIO(); doc.save(draft); draft.seek(0)
-    pages = estimate(draft, set(toc_numbers))
-    for text, run in toc_numbers.items():
-        run.text = str(pages[text])
+    # Version 1 already shows the final table of contents (dot leaders and page numbers), from the page check
+    # (check_pages, calibrated against Word), the same calculation the finishing steps use (nota 2).
     import topic
     topic.refuse_material_output(output)   # the delivery gate: deliver.py copies it
     output.parent.mkdir(parents=True, exist_ok=True)
     center_all(doc)
+    doc.save(output)
+    from finish_anthology import heading_pages
+    pages = heading_pages(str(output), list(toc_numbers))
+    for run, page in zip(toc_numbers.values(), pages):
+        if page is not None:
+            run.text = str(page)
     doc.save(output)
     spanish(output)   # every language mark in Spanish (creator rule, 2026-10-15)
     apply(output, "antologia")   # plugin version and document kind (spec S6)

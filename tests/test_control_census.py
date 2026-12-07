@@ -36,7 +36,7 @@ GATE = {
     "content_checks.check": "text rules of every document (slogan, casename, fignum, glossary, geo, pct, md, rubric…)",
     "language.foreign": "language marks other than Spanish (foreign)",
     "language.to_replace": "words to replace (replace)",
-    "check_pages.check": "page controls of the Word documents (blank, breakgap, emptytop, toobig, risk, jumpgap, lonestart…)",
+    "check_pages.check": "page controls of the Word documents (blank, breakgap, emptytop, toobig, risk, jumpgap, lonestart, orphan…)",
     "pptx_checks.deck_report": "deck controls (fit, minsize, overlap, centring, pills, scope, zip, withprev…)",
 }
 

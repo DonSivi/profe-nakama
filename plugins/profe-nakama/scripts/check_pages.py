@@ -12,6 +12,9 @@ Exit code 1 when a rule fails. Rules (user, 2026-10-12; creator, 2026-10-20):
 - No page starts with an empty line.
 - One or two lines that start a paragraph never stay alone at the foot of a page while the lead-in of a component that
   continues them (same style, alignment and indents) moves to the next page (nota 13: «Las fases» alone at the foot).
+- Antología (nota 4): what closes an RA, a theme or a subtheme never opens a page alone before the next heading (or
+  «Fuentes»): a component (table or picture) with what goes with it under 30% of the page, or text alone under 25%,
+  is an orphan (creator, 2026-11-11).
 - No page of the practice itself may hold less than 20% content. The rubric and answer pages are
   exempt from that minimum; the rubric fits on ONE page, the answers take the pages they need.
 Short-answer questions are independent paragraphs: they may continue on the next page.
@@ -60,6 +63,8 @@ LINE_TOL = 2.4   # calibrated on Word PDFs: the last line may end 2.2 pt past th
 RISK_PT = 8   # safety margin: no block that cannot split ends this close to the page end (creator, 2026-10-20)
 MIN_FILL = 0.20
 BOOKS = {"antologia", "resumen"}   # no minimum fill: see check()
+ORPHAN_COMPONENT = 0.30   # nota 4: a component alone at the top of a page, before the next heading, fills at least this
+ORPHAN_TEXT = 0.25        # nota 4: text alone there fills at least this; never padded with a component
 GAP_DOCS = {"practica", "practicas", "examen"}   # a forced break never leaves a hole (L87); «practicas»: diagnosis
 BLANK_RISK = 0.85   # a page this full cannot take the empty paragraphs before a page break
 
@@ -239,6 +244,57 @@ def _page_units(doc, pages):
         else:
             put(flat[i:], page, pages)
     return out
+
+
+def _is_heading(el):
+    """A heading that opens an RA, a theme or a subtheme, or «Fuentes» (nota 4)."""
+    if el.tag != qn("w:p"):
+        return False
+    style = el.find(qn("w:pPr") + "/" + qn("w:pStyle"))
+    text = "".join(t.text or "" for t in el.iter(qn("w:t"))).strip()
+    return text == "Fuentes" or (style is not None and _re_forms.match(r"Heading\d", style.get(qn("w:val")) or "") is not None)
+
+
+def _orphans(doc, fills, height, flag):
+    """Nota 4: the end of an RA, theme or subtheme that spills onto a new page before the next heading must fill at
+    least ORPHAN_COMPONENT of it when it holds a component (table or picture), ORPHAN_TEXT when it is text alone."""
+    flat = [b._p if getattr(b, "_p", None) is not None else b._tbl for b in blocks(doc)]
+    pos = {el: i for i, el in enumerate(flat)}
+    starts = sorted((pos[el], page, y) for page, y, el in STARTS if el in pos)
+    body = next((i for i, el in enumerate(flat) if _is_heading(el) and el.getparent().tag != qn("w:sdtContent")), None)
+    if body is None:
+        return
+    for k, (i, page, y) in enumerate(starts):
+        # the first thing that starts on a page, after the body's first heading; skip a page that a heading opens
+        if page < 2 or (k and starts[k - 1][1] == page) or i <= body or (_is_heading(flat[i]) and y == 0):
+            continue
+        prev_i = starts[k - 1][0] if k else i
+        continued = y > 0   # the page opens with the rest of a paragraph that started on the page before
+        if not continued and any(el.tag == qn("w:p") and any(br.get(qn("w:type")) == "page" for br in el.iter(qn("w:br")))
+                                 for el in flat[prev_i:i]):
+            continue   # a forced break opens this page: nothing spilled
+        nxt = next(((j, pg, yy) for j, pg, yy in starts[k:] if _is_heading(flat[j])), None)
+        if nxt is None:
+            continue
+        j, h_page, h_y = nxt
+        if h_page == page:
+            used = h_y
+        elif h_page == page + 1 and h_y == 0 and page <= len(fills):
+            used = fills[page - 1]   # the heading opens the next page: the end fills this page alone
+        else:
+            continue   # the end runs over a whole page: not alone
+        first = prev_i if continued else i
+        part = flat[first:j]
+        component = any(el.tag == qn("w:tbl") or el.find(".//" + qn("w:drawing")) is not None for el in part)
+        limit = ORPHAN_COMPONENT if component else ORPHAN_TEXT
+        if used / height < limit:
+            head = "".join(t.text or "" for t in flat[j].iter(qn("w:t"))).strip()
+            what = "un componente" if component else "un texto"
+            # way-out: orphan
+            # scoped to the end itself: a change that only adds what follows (a new RA) is not refused for it
+            flag((), part, f"página {page}: lo último antes de «{head[:40]}» queda solo arriba de la "
+                 f"página ({int(used / height * 100)} % de la página); {what} que cierra un tema, subtema o RA necesita al menos "
+                 f"{round(limit * 100)} % de la página")
 
 
 def check(path, document=None, scope=None):
@@ -518,6 +574,8 @@ def check(path, document=None, scope=None):
             flag((), (tbl._tbl,), f"la tabla «{_first_text(list(tbl.rows)[0])[:40]}» no mantiene sus filas juntas: Word puede cortarla "
                             "entre dos páginas (debe pasar entera a la página siguiente)")
     fills.append(y); sections.append(section)
+    if document == "antologia":
+        _orphans(doc, fills, height, flag)
     for n, (f, sec_name) in enumerate(zip(fills, sections), 1):
         share = f / height
         # A book (Antología, summary) is built one outcome at a time: its contents page is short until the end.

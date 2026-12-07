@@ -9,7 +9,7 @@ skills/luffy/references/components.md). Generic for any unit; nothing here depen
 6. Optional (--move, only for an existing or finished document): float a standalone paragraph into the gap a
    jumping block leaves, never one listed in the deny file; every move is reported for the teacher.
 7. Learning outcomes decided LAST: a new page only when less than 25 % of the page is left.
-8. Table of contents page numbers estimated again, after every move.
+8. Table of contents page numbers from the page check (check_pages, calibrated against Word), after every move.
 9. Page check (check_pages.py): its findings are returned for robin to fix in the writing.
 
 Usage (standalone): pn finish_anthology.py <Antología.docx> [--move <deny.txt>] [--delivered <file>]
@@ -39,7 +39,7 @@ from docx.shared import Pt  # noqa: E402
 from docx.text.paragraph import Paragraph  # noqa: E402
 
 from word_spacing import apply_air  # noqa: E402
-from docx_pages import estimate, paragraph_lines  # noqa: E402
+from docx_pages import blocks, paragraph_lines  # noqa: E402
 import check_pages as rp  # noqa: E402
 import ownership  # noqa: E402
 
@@ -265,8 +265,31 @@ def outcome_breaks(path, protect=frozenset()):
     return decisions
 
 
+def heading_pages(path, targets):
+    """The page of each (label, anchor) of `targets`, in order (None when not found): the page where the page check
+    (check_pages, the one that matches Word) starts the body paragraph holding the bookmark `anchor` (the entry's own
+    link), or, without one, the first body paragraph (outside the table of contents) whose text is the label. A
+    subtheme titled like the back matter («Fuentes ») never takes its page (verifier 5a)."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        rp.check(path)
+    flat = [b._p if getattr(b, "_p", None) is not None else b._tbl for b in blocks(rp.LAST_DOC)]
+    pos = {el: i for i, el in enumerate(flat)}
+    starts = sorted((pos[el], page) for page, _, el in rp.STARTS if el in pos)
+    by_mark, by_text, k, page = {}, {}, 0, 1
+    for i, el in enumerate(flat):
+        while k < len(starts) and starts[k][0] <= i:
+            page = starts[k][1]; k += 1
+        if el.tag != qn("w:p") or el.getparent().tag == qn("w:sdtContent"):
+            continue
+        for mark in el.iter(qn("w:bookmarkStart")):
+            by_mark.setdefault(mark.get(qn("w:name")), page)
+        by_text.setdefault(ptext(el).strip(), page)
+    return [by_mark.get(anchor, by_text.get(label.strip())) for label, anchor in targets]
+
+
 def toc_numbers(path, protect=frozenset()):
-    """Fill each table-of-contents entry with its estimated page (the run right after the tab)."""
+    """Fill each table-of-contents entry with the page where the page check puts its heading (the run right after
+    the tab). Nota 2: a simpler estimate split a table row by row and left the RA 3 one page short."""
     doc = Document(path)
     entries = []
     for p in doc.element.body.iter(qn("w:p")):
@@ -277,16 +300,16 @@ def toc_numbers(path, protect=frozenset()):
         tab = next((k for k, r in enumerate(runs) if ptext(r) == "\t" or r.find(qn("w:tab")) is not None), None)
         if link is None or tab is None or tab + 1 >= len(runs):
             continue
-        entries.append((ptext(link), runs[tab + 1]))
+        entries.append((ptext(link), link.get(qn("w:anchor")), runs[tab + 1]))
     if not entries:
         return
-    pages = estimate(path, {label for label, _ in entries})
-    for label, run in entries:
-        if label in pages:
+    pages = heading_pages(path, [(label, anchor) for label, anchor, _ in entries])
+    for (_, _, run), page in zip(entries, pages):
+        if page is not None:
             t = run.find(qn("w:t"))
             if t is None:
                 t = OxmlElement("w:t"); run.append(t)
-            t.text = str(pages[label])
+            t.text = str(page)
     doc.save(path)
 
 
