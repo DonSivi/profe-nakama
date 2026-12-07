@@ -19,7 +19,6 @@ from pathlib import Path
 
 import json
 from docx import Document
-from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.shared import Inches, Pt, RGBColor
@@ -30,13 +29,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from header import apply_header
 from language import spanish
 from stamp import apply
-from word_components import Kit
+from word_components import ComponentError, Kit
 from table_style import center_all, center_data
 import word_blocks
+from docx.table import Table
 
 SPEC = {}   # the job spec, loaded by main()
 # Formal document: every text in automatic colour (black on paper, white in Word dark mode).
-TABLE_HEADER_FILL = "D9D9D9"
 FONT, BODY_PT = "Arial", 12
 BACK_MATTER = ("Fuentes",)   # no glossary, ever (creator, 2026-10-13)
 ANSWER_PREFIX = "   **Respuesta:** "
@@ -79,13 +78,6 @@ def style_font(style, size=None, name=FONT):
     set_fonts(style.element, name)
     if size is not None:
         style.font.size = Pt(size)
-
-
-def shade(cell, color):
-    tcPr = cell._tc.get_or_add_tcPr()
-    shd = OxmlElement("w:shd")
-    shd.set(qn("w:fill"), color)
-    tcPr.append(shd)
 
 
 def keep_with_next(p):
@@ -293,32 +285,47 @@ def setup(doc):
     doc.core_properties.subject = SPEC["unidad"]
 
 
-def add_table(doc, rows):
-    table = doc.add_table(rows=0, cols=len(rows[0]))
-    table.style = "Table Grid"
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    table.autofit = False
-    usable = (doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin) / 914400
-    for j, row in enumerate(rows):
-        cells = table.add_row().cells
-        for i, (cell, value) in enumerate(zip(cells, row)):
-            cell.width = Inches(usable / len(row))
-            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+INLINE_MARKS = re.compile(r"(\*\*.*?\*\*|\*[^*]+\*|`[^`]+`|\[[^]]+\]\(https?://[^)]+\))")
+
+
+def plain(text):
+    """The cell text as the reader sees it, without the source's inline marks (what `inline` prints)."""
+    def mark(m):
+        t = m.group(0)
+        if t.startswith("["):
+            label, url = t[1:].split("](", 1)
+            return label + " — " + url[:-1]
+        return t.strip("*`")
+    return INLINE_MARKS.sub(mark, text)
+
+
+def add_table(doc, kit, rows, line_number):
+    """A Markdown table with the catalog «tabla» look (nota 3, creator 2026-12-07: «ese diseño de tabla lo quiero solo
+    en la antologia y en el resumen!»): the Kit's table, with its measured widths (nota 66), one cell per column (nota
+    64), never cut across pages; the source's bold, italic and code marks become formatting."""
+    end = doc.add_paragraph()
+    end.paragraph_format.space_after = Pt(0)
+    flat = [[plain(c) for c in r] for r in rows]
+    try:
+        tbl = kit.table(end._p, flat[0], flat[1:])
+    except ComponentError as exc:
+        # way-out: rowcells, acomp
+        sys.exit(f"Tabla en la línea {line_number} del texto fuente: {exc}")
+    table = Table(tbl, doc)
+    for j, (row, source) in enumerate(zip(table.rows, rows)):
+        for cell, value in zip(row.cells, source):
+            if value == plain(value):
+                continue
             p = cell.paragraphs[0]
-            p.alignment = WD_ALIGN_PARAGRAPH.LEFT
-            p.paragraph_format.space_after = Pt(3)
-            p.paragraph_format.space_before = Pt(3)
-            inline(p, value.strip())
-            if j == 0:
-                shade(cell, TABLE_HEADER_FILL)
-                for run in p.runs:
-                    run.bold = True
-        if j == 0:
-            trPr = table.rows[0]._tr.get_or_add_trPr()
-            repeat = OxmlElement("w:tblHeader"); repeat.set(qn("w:val"), "true"); trPr.append(repeat)
-    Kit.unbreakable(table)      # never cut across pages: the whole table moves to the next one (creator, 2026-10-20)
+            size = p.runs[0].font.size if p.runs else None
+            for r in list(p.runs):
+                r._r.getparent().remove(r._r)
+            inline(p, value)
+            for r in p.runs:
+                r.font.size = size
+                if j == 0:
+                    r.bold = True
     center_data(table)
-    doc.add_paragraph().paragraph_format.space_after = Pt(0)
 
 
 def without_questions(lines):
@@ -422,12 +429,12 @@ def build(source, output):
                 question_group += 1
         elif line.lstrip().startswith("|"):
             # One Markdown table -> one Word table: the separator row (|---|, | :--- |, ...) is dropped.
-            rows = []
+            rows, start_line = [], i + 1
             while i < len(lines) and lines[i].lstrip().startswith("|"):
                 parts = [c.strip() for c in lines[i].strip().strip("|").split("|")]
                 if not all(TABLE_SEPARATOR.match(c) for c in parts): rows.append(parts)
                 i += 1
-            add_table(doc, rows); continue
+            add_table(doc, kit, rows, start_line); continue
         elif line.startswith("```componente"):
             # An approved catalog component written as a block (spec S11): built in place, then the anchor goes.
             kind, start, block = line[len("```componente"):].strip(), i + 1, []; i += 1

@@ -19,7 +19,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 from header import base_document, set_crest
-from practice_docx import C, HEADER_FILL, L, add_runs, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, stated_groups, student_block, modality_line, modality_problems
+from practice_docx import C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_table, bullet, check_drawing, keep, new_page, page_break, para, rubric_table, set_font, shade, stated_groups, student_block, modality_line, modality_problems
 from language import spanish
 from table_style import center_all
 from stamp import apply
@@ -38,6 +38,29 @@ PART_ORDER = ["investigacion", "documento", "presentacion", "elaboracion"]
 GENERAL_DIRECTIONS = ["Lean con atención las indicaciones de cada parte antes de empezar.",
                       "Entreguen el trabajo en la fecha y hora establecidas; si lo entregan después, se revisará de "
                       "forma formativa."]
+
+
+def section_table(doc, table, campo):
+    """An optional table in a part's section (S8): Word's default table, like the practices' tables, with the measured
+    column split (nota 66), one cell per column (nota 64; a row given as [] stays blank to fill in), never cut across
+    pages; the page check moves it whole to the next page like any other table."""
+    heads = [h.format(campo=campo) for h in table["encabezados"]]
+    rows = [[c.format(campo=campo) for c in r] for r in table["filas"]]
+    for k, r in enumerate(rows, 1):
+        if r and len(r) != len(heads):
+            # way-out: rowcells
+            sys.exit(f"La tabla de la sección tiene en la fila {k}, sin contar los encabezados, {len(r)} celdas y {len(heads)} columnas "
+                     f"(encabezados: {' | '.join(heads)}): cada fila lleva una celda por columna, en el orden de los "
+                     "encabezados.")
+    from word_components import ComponentError, Kit
+    kit = Kit(doc)
+    try:
+        fracs = kit.auto_fracs([heads] + [r for r in rows if r], size=12)
+    except ComponentError as exc:
+        # way-out: rowcells
+        sys.exit(f"La tabla de la sección no entra en el ancho de la página: {exc}.")
+    answer_table(doc, {"encabezados": heads, "filas": rows, "anchos": [f * kit.text_w for f in fracs]})
+    Kit.unbreakable(doc.tables[-1])   # the heading row too: no row breaks across pages
 
 def slug(text):
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
@@ -80,8 +103,15 @@ def build(spec, group, out):
         for line in part.get("indicaciones", []):
             bullet(doc, line.format(campo=group["campo"]))
         # Requirements as short labelled paragraphs, easier to read than a bare list of bullets.
+        after_table = False
         for sec in part.get("secciones", []):
-            para(doc, f"**{sec['titulo']}.** {sec['texto'].format(campo=group['campo'])}", after=6)
+            lead = para(doc, f"**{sec['titulo']}.** {sec['texto'].format(campo=group['campo'])}", after=6,
+                        before=TABLE_AIR if after_table else 0)
+            after_table = bool(sec.get("tabla"))
+            if after_table:
+                lead.paragraph_format.space_after = Pt(TABLE_AIR)
+                keep(lead)
+                section_table(doc, sec["tabla"], group["campo"])
         for block in part.get("preguntas", []):
             # Theme titles without numbers: only the questions are numbered (creator, 2026-10-14).
             keep(para(doc, re.sub(r"^\d+\.\s*", "", block["titulo"]), bold=True, before=12, after=2))

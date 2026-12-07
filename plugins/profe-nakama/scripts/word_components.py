@@ -39,6 +39,29 @@ def longest_word(s, size=11):
     return max((text_width(w, size, True, True) for w in (s.split() or [""])), default=0)
 
 
+CELL_MARGINS_PT = 11   # left + right cell margins of the Kit's tables (110 twips each): where Word wraps the text
+
+
+def wrapped_lines(text, width, size=11, bold=False):
+    """Lines the text takes in a cell whose text is `width` points wide, measured like the page model (docx_pages)
+    measures it: Word wraps at spaces and never breaks a word; each «\n» starts a paragraph."""
+    from docx_pages import SCALE, font
+    f = font(size, bold)
+    count = 0
+    space = f.getlength(" ") / SCALE
+    for para in str(text).split("\n"):
+        count += 1
+        line = 0.0
+        for word in para.split():
+            w = f.getlength(word) / SCALE
+            if line and line + space + w > width:
+                count += 1
+                line = w
+            else:
+                line = line + space + w if line else w
+    return max(count, 1)
+
+
 ANSWER_WORDS = {"sí", "si", "no", "verdadero", "falso", "v", "f", "x", "✓", "✗", "—", "-"}
 
 
@@ -126,24 +149,62 @@ class Kit:
                 for c, wd in zip(row.cells, widths): c.width = wd
 
     def auto_fracs(self, rows, size=11):
-        """Every column first gets its longest word (never a word cut); short columns get their full one-line
-        width when it fits; the remaining width goes to the wordier columns in proportion to their text."""
+        """The measured split (nota 66, creator: «dejó una columna super comprimida y la otra super ancha, cuando
+        distribuyendo mejor los anchos cabian bien ambas columnas»): every column gets at least its longest word (never
+        a word cut), and the rest goes where the table ends up lowest, counting each row as tall as its fullest cell;
+        among equally low splits, the most even one. Rows[0] is the header, in bold."""
         n = len(rows[0]); total = self.text_w * 72
-        word = [max(longest_word(r[i], size) for r in rows) + CELL_PAD_PT for i in range(n)]
-        line = [max(text_width(r[i], size, bold=(k == 0)) for k, r in enumerate(rows)) + CELL_PAD_PT for i in range(n)]
-        chars = [sum(len(r[i]) for r in rows[1:]) or 1 for i in range(n)]
-        widths = word[:]
-        short = [i for i in range(n) if line[i] <= total * 0.28]
-        for i in short:                       # short columns on one line, if there is room
-            if sum(widths) - widths[i] + line[i] <= total: widths[i] = line[i]
-        flex = [i for i in range(n) if i not in short] or list(range(n))
-        rest = total - sum(widths)
-        if rest > 0:
-            for i in flex: widths[i] += rest * chars[i] / sum(chars[j] for j in flex)
-        if sum(widths) > total + 1:
+        floor = [max(longest_word(r[i], size) for r in rows) + CELL_PAD_PT for i in range(n)]
+        if sum(floor) > total + 1:
             # way-out: acomp, scomp
             raise ComponentError("las palabras más largas de la tabla no entran en el ancho del texto (encabezados: "
                                  + " | ".join(rows[0]) + "): use palabras más cortas o menos columnas")
+        if n == 1:
+            return [1.0]
+        step = 3.0   # points between the widths tried
+        grid = int((total - sum(floor)) // step)   # extra steps to share out
+        # lines[c][r][k]: lines of cell (r, c) with floor[c] + k steps (fewer or equal as k grows)
+        # a [campo, nota] cell is two paragraphs: the point between them (Kit.write) counts as a twelfth of a line
+        lines = [[[wrapped_lines(r[c], floor[c] + k * step - CELL_MARGINS_PT, size, bold=(j == 0)) + r[c].count("\n") / 12
+                   for k in range(grid + 1)]
+                  for j, r in enumerate(rows)] for c in range(n)]
+
+        def height(ks):
+            return sum(max(lines[c][j][ks[c]] for c in range(n)) for j in range(len(rows)))
+
+        def unevenness(ks):
+            ws = [floor[c] + ks[c] * step for c in range(n)]
+            mean = sum(ws) / n
+            return sum((w - mean) ** 2 for w in ws)
+
+        def score(ks):
+            return height(ks), unevenness(ks)
+        if n <= 3:
+            # every split on the grid
+            if n == 2:
+                splits = [(a, grid - a) for a in range(grid + 1)]
+            else:
+                splits = [(a, b, grid - a - b) for a in range(grid + 1) for b in range(grid + 1 - a)]
+            best = min(splits, key=score)
+        else:
+            # from the most even split, move steps between columns while the table gets lower or, as low, more even
+            ks = [0] * n
+            for _ in range(grid):
+                ks[min(range(n), key=lambda c: floor[c] + ks[c] * step)] += 1
+            best, moved = tuple(ks), True
+            while moved:
+                moved = False
+                for size_ in (8, 4, 2, 1):
+                    for a in range(n):
+                        for b in range(n):
+                            if a == b or best[b] < size_:
+                                continue
+                            ks = list(best); ks[a] += size_; ks[b] -= size_
+                            if score(ks) < score(best):
+                                best, moved = tuple(ks), True
+        widths = [floor[c] + best[c] * step for c in range(n)]
+        spare = total - sum(widths)   # less than one step per column: to the widest, harmless
+        widths[widths.index(max(widths))] += spare
         return [w / total for w in widths]
 
     def write(self, target, parts, first=True, align=None, size=11, color=None, after=2, before=0, font=None, noproof=False):
@@ -184,8 +245,14 @@ class Kit:
     def table(self, anchor_el, head, rows, title=None, fractions=None, size=11):
         """Uniform table: optional dark title band, light-grey header row, thin grey lines.
         Cells may be text or (bold field, muted note)."""
+        for k, r in enumerate(rows, 1):
+            if len(r) != len(head):
+                # way-out: rowcells
+                raise ComponentError(f"la fila {k} de la tabla, sin contar los encabezados, tiene {len(r)} celdas y la tabla {len(head)} columnas "
+                                     f"(encabezados: {' | '.join(map(str, head))}): cada fila lleva una celda por columna, "
+                                     "en el orden de los encabezados")
         extra = 1 if title else 0
-        flat = [[c if isinstance(c, str) else c[0] + " " + c[1] for c in r] for r in [head] + rows]
+        flat = [[c if isinstance(c, str) else c[0] + "\n" + c[1] for c in r] for r in [head] + rows]   # field, note
         t = self._table(anchor_el, len(rows) + 1 + extra, len(head))
         self.full_width(t, fractions or self.auto_fracs(flat, size)); self.borders(t, 6, LINE); self.margins(t, 70, 70, 110, 110)
         if title:

@@ -43,7 +43,7 @@ A document written from a Markdown source (the Antología's `book.md`) marks eac
 ````
 
 - The JSON may span several lines. Every block may add `"rotulo"`: a bold caption right above the component.
-- A table that needs no special component stays a plain Markdown table; plain ``` blocks without `componente` stay code lines.
+- A table that needs no special component stays a plain Markdown table (the build gives it the «tabla» look, the measured widths and the one-cell-per-column check); plain ``` blocks without `componente` stay code lines.
 - Errors stop the build and name the source line: invalid JSON, an unknown tipo (the valid ones are listed), a missing field (the tipo's fields are listed), or a catalog rule (odd grid, cards not in multiples of 3).
 
 | tipo | Catalog element | Fields |

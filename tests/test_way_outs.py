@@ -1278,6 +1278,41 @@ class InvariantsAndInputs(unittest.TestCase):
         self.assertIn("no pertenece a ningún resultado", self.anthology(spec).stderr)
         self.assertEqual(self.anthology().returncode, 0)   # the theme given its outcome
 
+    def test_rowcells_way_out(self):
+        import test_anthology_docx as t
+        table = "\n\nLos medios se comparan en la siguiente tabla:\n\n| Medio | Alcance |\n| --- | --- |\n| Cable | {row} |\n\n"
+        shifted = t.SOURCE.replace("Una topología describe", table.format(row="100 m | sin cortes") + "Una topología describe")
+        refused = self.anthology(source=shifted)
+        self.assertIn("3 celdas", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
+        fixed = t.SOURCE.replace("Una topología describe", table.format(row="100 m sin cortes") + "Una topología describe")
+        r = self.anthology(source=fixed)   # one cell per column
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_tablelook_way_out(self):
+        import json
+        import deliver
+        from docx import Document
+        import test_anthology_docx as t
+        folder = Path(tempfile.mkdtemp())
+        doc = Document()
+        doc.add_paragraph("Texto del tema.")
+        hand = doc.add_table(rows=2, cols=2)   # a table added by hand to the document
+        hand.style = "Table Grid"
+        for row, values in zip(hand.rows, (["Red", "Alcance"], ["Local", "Un edificio"])):
+            for c, v in zip(row.cells, values):
+                c.text = v
+        doc.save(folder / "a.docx")
+        self.assertTrue(any("no es el componente" in m for m in dict(deliver.raw_problems(folder / "a.docx", "antologia"))
+                            .get("Tablas", [])))
+        source = t.SOURCE.replace("Una topología describe", "| Red | Alcance |\n| --- | --- |\n| Local | Un edificio |\n\n"
+                                  "Una topología describe")
+        (folder / "book.md").write_text(source, encoding="utf-8")   # the same table written in the source
+        (folder / "a.json").write_text(json.dumps(t.SPEC, ensure_ascii=False), encoding="utf-8")
+        r = run("anthology_docx.py", folder / "book.md", folder / "a.json", folder / "Antología.docx")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Tablas", dict(deliver.raw_problems(folder / "Antología.docx", "antologia")))
+
     def test_acomp_way_out(self):
         import test_anthology_docx as t
         broken = t.SOURCE.replace("Una topología describe", "```componente caso\n{\"titulo\": \n```\n\nUna topología describe")

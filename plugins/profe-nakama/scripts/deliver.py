@@ -72,11 +72,14 @@ def _joined(groups):
             for g, found in groups]
 
 
-def raw_problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None):
+def raw_problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None, delivered=None):
     """problems() with each finding as the check gave it (a tuple keeps its slide or page number apart), for the
     failure report: report_failure keeps only places and figures, never the document's words."""
     import content_checks
     groups = [("Reglas de texto", content_checks.check(draft, scope)), ("Idioma", _language(draft, scope))]
+    if kind in ("antologia", "resumen"):
+        import table_style
+        groups.append(("Tablas", table_style.foreign_tables(draft, scope, delivered)))
     if kind in PAGED:
         import check_pages
         with contextlib.redirect_stdout(io.StringIO()):
@@ -189,7 +192,8 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     readable = ownership.readable(draft)
     record, changed = (ownership.after_fix(destination, draft) if replace and readable else
                        (set(ownership.units(draft)) if readable else set(), None))
-    raw = raw_problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record)
+    raw = raw_problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record,
+                       delivered=destination if replace and destination.is_file() else None)
     if forced_ids:
         try:
             import forced

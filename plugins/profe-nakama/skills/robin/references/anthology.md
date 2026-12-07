@@ -64,7 +64,7 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 
 - Apply a restrained palette, paragraph spacing, repeated table headers and pagination controls to prevent split rows and stranded headings; use semantic diagrams rather than decorative clutter.
 - Diagrams must encode actual relationships, not force independent nodes into a misleading chain.
-- Table format (single header row, grey D9D9D9 header): see [shared-documents](../../luffy/references/shared-documents.md).
+- Table format: every table, a Markdown table included, has the catalog «tabla» look (light-grey header row, thin grey lines) with the measured column split and one cell per column (luffy [components](../../luffy/references/components.md)); creator, 2026-12-07: «ese diseño de tabla lo quiero solo en la antologia y en el resumen!».
 - Approved components, air around objects and page flow: see [components](../../luffy/references/components.md).
 
 ## Scope fidelity of the text

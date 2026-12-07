@@ -283,6 +283,9 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 
 **Todas las tablas**
 - Todas las celdas, títulos incluidos, van con alineación vertical al centro.
+- En la Antología, el resumen y el proyecto, cada fila lleva exactamente una celda por columna; una fila con más o menos celdas se rechaza.
+- En la Antología, el resumen y el proyecto, cada columna recibe al menos su palabra más larga, y el resto del ancho se reparte donde la tabla queda más baja; entre repartos igual de bajos, el más parejo.
+- Solo la Antología y el resumen usan el diseño de tabla del catálogo; los demás documentos usan la tabla normal de Word. Una tabla nueva de la Antología o del resumen que no sea el componente se rechaza; las tablas de lo que ya se hizo con versiones anteriores quedan como están y nunca se marcan.
 
 **Todos los documentos**
 - Ningún documento del estudiante nombra la Antología ni otro documento de Profe Nakama, porque usted decide cuáles entrega. Solo la Antología se nombra a sí misma, y el planeamiento, que es suyo, puede nombrarla.

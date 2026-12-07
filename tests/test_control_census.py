@@ -34,6 +34,7 @@ MARK = re.compile(r"#\s*(way-out|invariant|pending):\s*(\S.*)$")
 # The problem lists deliver.problems joins (the delivery gate); each finding is a row of way-outs.md.
 GATE = {
     "content_checks.check": "text rules of every document (slogan, casename, fignum, glossary, geo, pct, md, rubric…)",
+    "table_style.foreign_tables": "tables of the Antología and the summary that are not the catalog component (tablelook)",
     "language.foreign": "language marks other than Spanish (foreign)",
     "language.to_replace": "words to replace (replace)",
     "check_pages.check": "page controls of the Word documents (blank, breakgap, emptytop, toobig, risk, jumpgap, lonestart, orphan…)",
