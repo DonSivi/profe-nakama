@@ -170,7 +170,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | sshort | summary outcome under its pages | summary | content | Add more of the Antología's content (never filler). | `test_sshort_way_out` |
 | atheme | Antología theme without outcome | Antología | content | Give the theme its learning outcome in the spec. | `test_atheme_way_out` |
 | acomp | Antología component that does not parse | Antología | content | Write the component as the catalogue shows it (luffy components.md). | `test_acomp_way_out` |
-| afig | Antología figure that touches its canvas border | Antología | content | Shorten the figure's labels to a word or two, or give it fewer elements; the longer explanation goes in the text beside it. | `test_afig_way_out` |
+| afig | Antología figure that touches its canvas border, a cycle whose arrows have no room between its cards, or a card text that does not fit its box | Antología | content | Shorten the figure's labels to a word or two, or give it fewer elements; the longer explanation goes in the text beside it. | `test_afig_way_out` |
 | akey | Antología spec without «key» | Antología | input | Give the spec its «key». | `test_akey_way_out` |
 | aexists | Antología already exists | Antología | input | Deliver with `--replace`. | `test_replace_backs_up_the_delivered_document_first` |
 | tcat | plan value outside the catalogue | plan | content | Use a value from `assets/plan-catalogs.json`. | `test_tcat_way_out` |

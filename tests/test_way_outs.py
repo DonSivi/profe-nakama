@@ -1337,6 +1337,19 @@ class InvariantsAndInputs(unittest.TestCase):
         self.assertNotIn("Traceback", refused.stderr)
         r = self.anthology(source=figure("Red local"))   # short labels
         self.assertEqual(r.returncode, 0, r.stderr)
+        # a cycle whose arrows have no room between its cards: fewer stages or shorter texts
+        import word_figures as fw
+        long = "Una explicación de tres líneas que ocupa bastante lugar en la tarjeta del ciclo"
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(fw.FigureError) as caught:
+                fw.cycle(f"{tmp}/a.png", "Centro", [(f"Etapa {k}", long) for k in range(8)])
+            self.assertIn("dele menos etapas o textos más cortos", str(caught.exception))
+            fw.cycle(f"{tmp}/b.png", "Centro", [(f"Etapa {k}", "Texto corto") for k in range(5)])
+            # a card text that does not fit its box: shorter text
+            with self.assertRaises(fw.FigureError) as caught:
+                fw.timeline(f"{tmp}/c.png", [("1990", long * 3), ("2000", "Corto")])
+            self.assertIn("no entra en su caja", str(caught.exception))
+            fw.timeline(f"{tmp}/d.png", [("1990", "Texto corto"), ("2000", "Corto")])
 
     def test_akey_way_out(self):
         import copy
