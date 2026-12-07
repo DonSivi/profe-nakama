@@ -39,7 +39,7 @@ class ReleaseCheckJobsTest(unittest.TestCase):
         checked = []
         out = io.StringIO()
         with mock.patch.object(release_check, "check", side_effect=lambda job: checked.append(job) or 0), \
-                mock.patch.object(sys, "argv", ["release_check.py", *args]), contextlib.redirect_stdout(out):
+                mock.patch.object(release_check, "photos", return_value=0), mock.patch.object(sys, "argv", ["release_check.py", *args]), contextlib.redirect_stdout(out):
             with self.assertRaises(SystemExit) as end:
                 release_check.main()
         return end.exception.code, checked, out.getvalue()
@@ -75,11 +75,57 @@ class ReleaseCheckJobsTest(unittest.TestCase):
     def test_a_failure_blocks_the_release(self):
         out = io.StringIO()
         with mock.patch.object(release_check, "check", return_value=2), \
+                mock.patch.object(release_check, "photos", return_value=0), \
                 mock.patch.object(sys, "argv", ["release_check.py"]), contextlib.redirect_stdout(out):
             with self.assertRaises(SystemExit) as end:
                 release_check.main()
         self.assertEqual(end.exception.code, 1)
         self.assertIn("NO SE PUEDE PUBLICAR: 2 programa(s) que fallan", out.getvalue())
+
+
+class ReleaseCheckPhotosTest(unittest.TestCase):
+    """Two real searches with common words must give candidates before a release (creator, nota 55)."""
+
+    def run_photos(self, counts):
+        sys.path.insert(0, str(ROOT / "plugins" / "profe-nakama" / "scripts"))
+        import free_images
+
+        def fake(bank):
+            def search(key, query, folder, need=None):
+                (Path(folder) / "candidates").mkdir(parents=True, exist_ok=True)
+                n = counts[(bank, query)]
+                if n is None:
+                    raise SystemExit("No se pudo descargar")
+                (Path(folder) / "candidates" / f"{key}.json").write_text(json.dumps([{"id": i} for i in range(n)]))
+            return search
+        out = io.StringIO()
+        with mock.patch.object(free_images, "openverse_search", fake("openverse")), \
+                mock.patch.object(free_images, "commons_search", fake("commons")), contextlib.redirect_stdout(out):
+            return release_check.photos(), out.getvalue()
+
+    def test_a_common_search_without_candidates_in_both_banks_blocks(self):
+        failed, out = self.run_photos({("openverse", "shop owner"): 0, ("commons", "shop owner"): None,
+                                       ("openverse", "classroom"): 3, ("commons", "classroom"): 1})
+        self.assertEqual(failed, 1)
+        self.assertIn("FALLÓ fotos «shop owner»: ningún candidato en Openverse ni en Wikimedia Commons", out)
+        self.assertIn("Fotos «classroom»: 4 candidatos", out)
+
+    def test_candidates_in_one_bank_are_enough(self):
+        failed, out = self.run_photos({("openverse", "shop owner"): None, ("commons", "shop owner"): 2,
+                                       ("openverse", "classroom"): 5, ("commons", "classroom"): 0})
+        self.assertEqual(failed, 0)
+        self.assertNotIn("FALLÓ", out)
+
+    def test_a_failed_search_blocks_the_release(self):
+        out = io.StringIO()
+        with mock.patch.object(release_check, "check", return_value=0), \
+                mock.patch.object(release_check, "photos", return_value=1), \
+                mock.patch.object(release_check, "jobs_to_check", return_value=[release_check.FIXTURE]), \
+                mock.patch.object(sys, "argv", ["release_check.py"]), contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit) as end:
+                release_check.main()
+        self.assertEqual(end.exception.code, 1)
+        self.assertIn("NO SE PUEDE PUBLICAR: 1 programa(s) que fallan", out.getvalue())
 
 
 class ReleaseCheckVerdictTest(unittest.TestCase):

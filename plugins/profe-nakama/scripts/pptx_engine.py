@@ -61,6 +61,7 @@ class Design:
         self.images = Path(".")                                   # folder of <key>.jpg photos
         self.alt = {}                                               # key -> alt text
         self.pending = {}                                        # key -> description of a suggested image
+        self.searches = {}               # key -> its 3 planned photo searches of 1-2 words, most precise first (images.md)
         self.color_fix = None                                  # optional fn(PIL image) -> image (e.g. cool balance)
         self.pending_frame = None                                 # optional fn(sl, parent, key, x, y, w, h, desc)
 
@@ -84,6 +85,13 @@ def use_design(fonts_dir=None, **tokens):
                 _check_background(v["background"])
             if "backgrounds" in v:
                 _check_backgrounds(v["backgrounds"])
+        if k == "searches":
+            import free_images
+            for key, options in (v or {}).items():
+                problem = free_images.words_problem(options)
+                if problem:
+                    # way-out: esearches
+                    raise ValueError(f"búsquedas de la foto «{key}»: {problem}")
         if k == "inverted" and v is not None:
             unknown = [f for f in v if not hasattr(D, f) or f == "inverted"]
             if unknown or "background" not in v:

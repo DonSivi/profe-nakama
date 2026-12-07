@@ -15,6 +15,9 @@ Usage:
   pn topic.py find <folder>                      print the link as JSON; exit 2 when the folder is unlinked
   pn topic.py relink <folder> <topic id>         link an unlinked folder again to a known topic (the id that
                                                       Engram remembers when «Nakama.txt» and the stamps are gone)
+  pn topic.py teacher-photos <folder>            the teacher answered «No, las busco yo» (nota 54): every frame still
+                                                      waiting for its photo is the teacher's, never searched nor counted
+                                                      as pending (images/teacher-photos.json)
 Statuses: linked, restored (rebuilt from «Nakama.txt», the job of another computer or newer work done there; same id),
 relinked (recovered from the stamps or the id), unlinked (with «stamped»: whether any document carries a profe-nakama
 stamp); «other» when the folder holds another topic; «invalid» for the home folder (start, relink); «unknown» for an
@@ -261,7 +264,36 @@ def relink(folder, topic_id):
     return linked("relinked", hidden, folder)
 
 
+def teacher_photos(folder):
+    """Marks every pending frame without a photo as the teacher's (images/teacher-photos.json, which travels in
+    «Nakama.txt»). It runs when the teacher answers «No, las busco yo» for an outcome's photos: the earlier outcomes'
+    photo stages are already closed, so the frames still waiting are this outcome's, plus the ones no bank found,
+    which the teacher fills too."""
+    found = find(folder)
+    if not found.get("hidden"):
+        # invariant: luffy runs it only inside a linked job; an unlinked folder changes nothing and refuses no document
+        raise SystemExit(f"La carpeta no está vinculada a un material: {folder}")
+    hidden = Path(found["hidden"])
+
+    def read(path, default):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return default
+    rows = read(hidden / "presentacion" / "pending-images.json", [])
+    placed = read(hidden / "images" / "index.json", {})
+    marks = hidden / "images" / "teacher-photos.json"
+    keys = set(read(marks, []))
+    keys |= {r.get("clave") for r in rows if isinstance(r, dict) and r.get("clave") and r.get("clave") not in placed}
+    marks.parent.mkdir(parents=True, exist_ok=True)
+    marks.write_text(json.dumps(sorted(keys), ensure_ascii=False, indent=1), encoding="utf-8")
+    return sorted(keys)
+
+
 def main(argv):
+    if len(argv) == 2 and argv[0] == "teacher-photos":
+        print(json.dumps({"teacher_photos": teacher_photos(argv[1])}, ensure_ascii=False))
+        return 0
     if len(argv) == 3 and argv[0] in ("start", "relink"):
         try:
             print(json.dumps((start if argv[0] == "start" else relink)(argv[1], argv[2]), ensure_ascii=False))

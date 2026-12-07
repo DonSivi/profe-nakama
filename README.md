@@ -187,11 +187,13 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 | **Registro del material**: qué está aprobado, qué decidió y qué sigue | `~/.profe-nakama/topics/<tema>/tracker.md` | Lo que dura el material. Luffy lo actualiza después de cada etapa aprobada |
 | **Sus datos** (nombre, colegio, escudo) y **la clave de Unsplash** | `~/.profe-nakama/preferences/` | Siempre, hasta que los cambie |
 | **Sus preferencias de un material** | `~/.profe-nakama/topics/<tema>/preferences.md` | Lo que dura el material |
+| **Marcos de fotos que pone usted** («No, las busco yo») | `~/.profe-nakama/topics/<tema>/images/teacher-photos.json` | Lo que dura el material: esos marcos nunca se buscan ni se cuentan como fotos pendientes |
 | **Aviso de forzado ya enviado** | `forzado-avisado.txt`, junto a cada archivo de preferencias | Mientras exista esa preferencia: así el aviso de que se forzó llega una sola vez |
 | **Nakama.txt**: el avance del material | Un archivo visible, `Nakama.txt`, en la carpeta del material | Siempre: así Profe Nakama reconoce la carpeta aunque la mueva, le cambie el nombre o la lleve a otra computadora. Se actualiza solo y, si se borra, se vuelve a crear. Kuma nunca lo borra |
 
 ### Límites para no gastar de más
 
+- **Fotos:** cada foto trae desde el guion **3 búsquedas** de **1 o 2 palabras**, de la más precisa a la más general. La primera se busca en el primer banco (Unsplash si tiene su clave, después Openverse y Wikimedia Commons); solo si ahí no sale una foto que sirva pasa al banco siguiente, y solo si fracasó en todos se prueba la segunda, y así con la tercera. Apenas sale una foto que sirve, la búsqueda termina: como máximo **6 búsquedas** por foto, o **9** con Unsplash. Cada foto tiene que cubrir su marco con **1,5 píxeles por cada píxel del diseño** (una foto que ocupa toda la diapositiva, 1920 × 1080). Si ningún banco da una foto adecuada, el marco queda con la imagen de muestra.
 - **Una herramienta que falla:** **2 intentos** como máximo. Si es algo complementario (íconos, fotos), se sigue sin eso; si falta una fuente, se usa una parecida. Los componentes se rearman solos; los únicos mensajes sobre la instalación son los de [La primera vez](#la-primera-vez).
 - **Cada documento:** como máximo **3 intentos** para pasar la revisión de entrega; en el tercero se aplica la salida escrita de cada control y le llega la mejor versión. Un tercer intento con el mismo documento del segundo, sin ningún arreglo, se rechaza. Cada falla, en cualquier documento, viene con su salida escrita, así que nunca hace falta leer el código del plugin para entenderla. Al corregir unas diapositivas, las vistas previas son solo de esas diapositivas.
 - **Un documento siempre se entrega.** Ningún control puede dejarlo sin su documento: al tercer intento llega igual. Y si un programa del plugin se cae al armarlo (un error nuestro), el integrante de la tripulación busca qué parte lo hace caer, la escribe de otra forma que el programa acepte (por ejemplo, una tabla como lista) y le entrega el documento.
@@ -236,6 +238,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Una diapositiva se divide en dos solo cuando hace falta de verdad.
 - Primero se aprueba la cantidad, después el contenido, y después se arman las diapositivas.
 - **Dos aprobaciones por resultado de aprendizaje:** primero las diapositivas **sin fotos**; cuando las aprueba, le pregunta si comienza a agregar las fotos. Las fotos nunca empiezan sin su visto bueno.
+- **Si prefiere poner sus fotos**, responda «No, las busco yo»: no se busca nada para ese resultado de aprendizaje y los marcos quedan con la imagen de muestra, que cambia con clic derecho › Cambiar imagen › Desde un archivo, sin perder su lugar, su forma ni su animación.
 - **90 palabras** como máximo por diapositiva, sin contar el título: es un techo, nunca una meta. Si una idea necesita más, se reparte en dos diapositivas antes de quitarle contexto.
 - Una diapositiva de contenido deja como máximo un **30 %** de su espacio vacío (debajo del título): tiene que tener contenido suficiente para explicar el tema.
 - Texto de contenido de **20 a 22 puntos**, siempre del mismo tamaño en toda la presentación.

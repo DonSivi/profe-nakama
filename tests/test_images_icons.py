@@ -184,58 +184,255 @@ class Commons(unittest.TestCase):
         self.assertEqual((entry["autor"], entry["licencia"]), ("Eva Ruiz", "CC BY-SA 4.0"))
 
 
+WORDS = ["shop owner", "small business", "shop"]
+
+
+def job(words=WORDS, frame=(280, 394), key="local"):
+    """A topic's hidden folder whose handoff plans one photo: its frame and its three searches."""
+    hidden = Path(tempfile.mkdtemp()) / "Tema"
+    (hidden / "presentacion").mkdir(parents=True)
+    (hidden / "topic.json").write_text("{}")
+    row = {"diapositiva": 39, "clave": key, "buscar": "una tienda", "ancho": frame[0], "alto": frame[1]}
+    if words is not None:
+        row["palabras"] = words
+    (hidden / "presentacion" / "pending-images.json").write_text(json.dumps([row]))
+    return hidden
+
+
 class Search(unittest.TestCase):
-    """One search per photo through the banks in order, never retried in silence, at most two per photo."""
+    """Each planned search goes through every bank before the next one (creator, 2026-12-06, grupo4 L101)."""
 
     def setUp(self):
-        self.folder, self.calls = Path(tempfile.mkdtemp()), []
+        self.hidden, self.calls = job(), []
+        self.folder = self.hidden / "images"
         self.originals = {n: getattr(il, n) for n in ("unsplash_key", "unsplash_search", "openverse_search", "commons_search")}
         for bank in ("unsplash", "openverse", "commons"):
-            setattr(il, f"{bank}_search", lambda key, q, folder, bank=bank: self.calls.append(bank))
+            setattr(il, f"{bank}_search", lambda key, q, folder, bank=bank, **kw: self.calls.append((q, bank)))
         il.unsplash_key = lambda: None
+        self.out = unittest.mock.patch("sys.stdout", new_callable=io.StringIO)
+        self.stdout = self.out.start()
+        self.addCleanup(self.out.stop)
 
     def tearDown(self):
         for n, f in self.originals.items():
             setattr(il, n, f)
 
     def failing(self, bank):
-        def fail(key, q, folder):
+        def fail(key, q, folder, **kw):
             raise SystemExit("No se pudo descargar: https://api.example")
         setattr(il, f"{bank}_search", fail)
 
-    def test_without_the_key_the_first_bank_is_openverse(self):
-        self.assertEqual(il.search("plaza", "plaza", self.folder), 0)
-        self.assertEqual(self.calls, ["openverse"])
+    def test_each_search_goes_through_every_bank_before_the_next(self):
+        for _ in range(6):
+            self.assertEqual(il.search("local", self.folder), 0)
+        self.assertEqual(self.calls, [("shop owner", "openverse"), ("shop owner", "commons"),
+                                      ("small business", "openverse"), ("small business", "commons"),
+                                      ("shop", "openverse"), ("shop", "commons")])
 
-    def test_with_the_key_the_first_bank_is_unsplash(self):
+    def test_with_the_key_unsplash_comes_first_for_every_search(self):
         il.unsplash_key = lambda: "clave"
-        il.search("plaza", "plaza", self.folder)
-        self.assertEqual(self.calls, ["unsplash"])
+        for _ in range(4):
+            il.search("local", self.folder)
+        self.assertEqual(self.calls, [("shop owner", "unsplash"), ("shop owner", "openverse"),
+                                      ("shop owner", "commons"), ("small business", "unsplash")])
 
-    def test_unsplash_without_the_key_is_refused(self):
-        with self.assertRaisesRegex(SystemExit, "Unsplash solo con la clave"):
-            il.search("plaza", "plaza", self.folder, "unsplash")
+    def test_after_every_search_in_every_bank_the_image_stays_empty(self):
+        for _ in range(6):
+            il.search("local", self.folder)
+        with self.assertRaisesRegex(SystemExit, "Se probaron las 3 búsquedas de «local» en todos los bancos: la imagen "
+                                                "queda vacía"):
+            il.search("local", self.folder)
+        self.assertEqual(len(self.calls), 6)
 
-    def test_a_failing_bank_stops_and_names_the_next_one_without_trying_it(self):
+    def test_a_failing_bank_is_not_counted_and_is_skipped_for_the_rest_of_the_photo(self):
         self.failing("openverse")
-        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-            self.assertEqual(il.search("plaza", "plaza", self.folder), 3)
-        self.assertIn("Openverse no respondió", out.getvalue())
-        self.assertIn("buscá en Wikimedia Commons (--bank commons)", out.getvalue())   # the next bank, never the teacher
+        self.assertEqual(il.search("local", self.folder), 3)
+        self.assertIn("Openverse no respondió", self.stdout.getvalue())
+        self.assertIn("la próxima búsqueda sigue con «shop owner» en Wikimedia Commons", self.stdout.getvalue())
+        il.search("local", self.folder)
+        il.search("local", self.folder)
+        self.assertEqual(self.calls, [("shop owner", "commons"), ("small business", "commons")])
+
+    def test_when_every_bank_fails_the_image_stays_empty(self):
+        self.failing("openverse")
+        self.failing("commons")
+        il.search("local", self.folder)
+        self.assertEqual(il.search("local", self.folder), 3)
+        self.assertIn("fallaron todos los bancos: la imagen queda vacía", self.stdout.getvalue())
+
+    def test_a_photo_that_serves_ends_its_search(self):
+        il.search("local", self.folder)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "index.json").write_text(json.dumps({"local": {"archivo": "local.jpg"}}))
+        with self.assertRaisesRegex(SystemExit, "«local» ya tiene su foto: la búsqueda terminó"):
+            il.search("local", self.folder)
+        self.assertEqual(self.calls, [("shop owner", "openverse")])
+
+    def test_a_frame_the_teacher_fills_is_never_searched(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "teacher-photos.json").write_text(json.dumps(["local"]))
+        with self.assertRaisesRegex(SystemExit, "«local» la pone el docente"):
+            il.search("local", self.folder)
         self.assertEqual(self.calls, [])
 
-    def test_when_the_last_bank_fails_the_image_stays_empty(self):
-        self.failing("commons")
-        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-            self.assertEqual(il.search("plaza", "plaza", self.folder, "commons"), 3)
-        self.assertIn("fallaron todos los bancos: la imagen queda vacía", out.getvalue())
+    def test_a_corrupt_image_index_does_not_stop_the_search(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "index.json").write_text("{roto")
+        self.assertEqual(il.search("local", self.folder), 0)
 
-    def test_a_third_search_of_the_same_photo_is_refused(self):
-        il.search("plaza", "plaza", self.folder)
-        il.search("plaza", "plaza de pueblo", self.folder, "commons")
-        with self.assertRaisesRegex(SystemExit, "Tope de 2 búsquedas para «plaza»"):
-            il.search("plaza", "plaza central", self.folder)
-        self.assertEqual(self.calls, ["openverse", "commons"])
+    def test_planned_words_given_as_one_string_are_refused(self):
+        hidden = job(words="abc")
+        with self.assertRaisesRegex(SystemExit, "3 búsquedas planeadas"):
+            il.search("local", hidden / "images")
+        self.assertEqual(self.calls, [])
+
+    def test_searches_of_an_earlier_version_still_count_toward_the_cap(self):
+        hidden = job(words=None)
+        (hidden / "images" / "candidates").mkdir(parents=True)
+        (hidden / "images" / "candidates" / "searches.json").write_text(json.dumps(
+            {"local": [{"bank": "openverse", "query": f"vieja {i}"} for i in range(5)]}))
+        il.plan("local", WORDS, hidden / "images")
+        log = json.loads((hidden / "images" / "candidates" / "searches.json").read_text())["local"]
+        self.assertEqual(len(log["hechas"]), 5)
+        self.assertEqual(il.search("local", hidden / "images"), 0)
+        with self.assertRaisesRegex(SystemExit, "Se probaron las 3 búsquedas"):
+            il.search("local", hidden / "images")
+        self.assertEqual(self.calls, [("shop owner", "openverse")])
+
+    def test_unsplash_is_searched_in_the_frames_orientation(self):
+        il.unsplash_key = lambda: "clave"
+        seen = []
+        il.unsplash_search = lambda key, q, folder, orient="landscape", **kw: seen.append(orient)
+        il.search("local", self.folder)            # frame 280 × 394: portrait
+        wide = job(frame=(900, 400))
+        il.search("local", wide / "images")
+        self.assertEqual(seen, ["portrait", "landscape"])
+
+    def test_a_photo_without_planned_searches_is_refused(self):
+        hidden = job(words=None)
+        with self.assertRaisesRegex(SystemExit, "no trae sus 3 búsquedas planeadas"):
+            il.search("local", hidden / "images")
+        self.assertEqual(self.calls, [])
+
+    def test_planned_searches_with_more_than_two_words_are_refused(self):
+        hidden = job(words=["woman opening store", "small business", "shop"])
+        with self.assertRaisesRegex(SystemExit, "1 o 2 palabras"):
+            il.search("local", hidden / "images")
+        self.assertEqual(self.calls, [])
+
+    def test_plan_records_the_searches_once_for_a_deck_without_them(self):
+        hidden = job(words=None)
+        self.assertEqual(il.plan("local", ["family cleaning", "cleaning home", "family"], hidden / "images"), 0)
+        il.search("local", hidden / "images")
+        self.assertEqual(self.calls, [("family cleaning", "openverse")])
+        with self.assertRaisesRegex(SystemExit, "ya tiene sus 3 búsquedas planeadas"):
+            il.plan("local", ["a", "b", "c"], hidden / "images")
+
+    def test_plan_never_changes_the_storyboards_searches(self):
+        with self.assertRaisesRegex(SystemExit, "ya tiene sus 3 búsquedas planeadas"):
+            il.plan("local", ["family cleaning", "cleaning home", "family"], self.folder)
+
+    def test_plan_refuses_a_wrong_number_of_searches_or_long_ones(self):
+        hidden = job(words=None)
+        with self.assertRaisesRegex(SystemExit, "3 búsquedas planeadas"):
+            il.plan("local", ["shop owner", "shop"], hidden / "images")
+        with self.assertRaisesRegex(SystemExit, "1 o 2 palabras"):
+            il.plan("local", ["hardware store employee", "shop", "store"], hidden / "images")
+        self.assertFalse((hidden / "images" / "candidates" / "searches.json").exists())
+
+
+class FrameSize(unittest.TestCase):
+    """The minimum size comes from the photo's frame: 1.5 photo pixels per design pixel (creator, nota 55)."""
+
+    def setUp(self):
+        self.sizes, jpg, self.original, self.key = [], local_jpg(), il.get, il.unsplash_key
+        il.unsplash_key = lambda: None
+
+        def fake(url, binary=False, headers=None):
+            if url.startswith(il.OPENVERSE):
+                return {"results": [{"id": f"f{w}x{h}", "title": "x", "license": "cc0", "url": "https://img.example/a.jpg",
+                                     "width": w, "height": h} for w, h in self.sizes]}
+            return jpg.read_bytes() if binary else {}
+        il.get = fake
+
+    def tearDown(self):
+        il.get, il.unsplash_key = self.original, self.key
+
+    def found(self, hidden, key):
+        return [c["id"] for c in json.loads((hidden / "images" / "candidates" / f"{key}.json").read_text())]
+
+    def test_a_photo_that_covers_its_frame_is_kept_and_a_smaller_one_is_not(self):
+        hidden, self.sizes = job(), [(420, 591), (419, 900), (2000, 590)]
+        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(il.search("local", hidden / "images"), 0)
+        self.assertEqual(self.found(hidden, "local"), ["f420x591"])
+
+    def test_a_photo_without_a_known_frame_must_cover_the_whole_slide(self):
+        hidden, self.sizes = job(frame=(0, 0), key="portada"), [(1920, 1080), (1900, 1300), (4000, 1000)]
+        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO):
+            il.search("portada", hidden / "images")
+        self.assertEqual(self.found(hidden, "portada"), ["f1920x1080"])
+
+    def test_the_image_folder_is_the_jobs_own_whatever_the_name_given(self):
+        hidden = job()
+        r = subprocess.run([sys.executable, "-c", "import sys, free_images; free_images.get = lambda *a, **k: "
+                            "{'results': []}; free_images.unsplash_key = lambda: None; "
+                            "sys.exit(free_images.main(sys.argv[1:]))", "search", "local", str(hidden / "imagenes")],
+                           capture_output=True, text=True, cwd=SCRIPTS)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((hidden / "images" / "candidates" / "searches.json").is_file())
+        self.assertFalse((hidden / "imagenes").exists())
+
+    def test_the_density_is_the_one_the_deck_check_uses(self):
+        import pptx_checks
+        self.assertEqual(il.PX_PER_DESIGN_PX, pptx_checks.MIN_PX_PER_DESIGN_PX)
+
+
+class PlannedInTheDesign(unittest.TestCase):
+    """The storyboard plans each photo's three searches in the design; the handoff carries them (L101)."""
+
+    def setUp(self):
+        import pptx_engine
+        self.pe, self.saved = pptx_engine, dict(pptx_engine.D.searches)
+        self.addCleanup(setattr, pptx_engine.D, "searches", self.saved)
+
+    def test_the_handoff_carries_each_photos_planned_searches(self):
+        import types
+        import presentation_pptx
+        self.pe.use_design(searches={"local": WORDS})
+        deck = types.SimpleNamespace(images=[(39, "local", "pendiente")], frames={"local": (280, 394)})
+        path = Path(tempfile.mkdtemp()) / "pending-images.json"
+        rows = presentation_pptx.write_pending(deck, path, {"local": "una tienda"})
+        self.assertEqual(rows[0]["palabras"], WORDS)
+        self.assertEqual(json.loads(path.read_text())[0]["palabras"], WORDS)
+
+    def test_esearches_way_out(self):
+        with self.assertRaisesRegex(ValueError, "búsquedas de la foto «local».*1 o 2 palabras"):
+            self.pe.use_design(searches={"local": ["woman opening store", "shop", "store"]})
+        self.pe.use_design(searches={"local": WORDS})   # the way out: three searches of 1 or 2 words
+        self.assertEqual(self.pe.D.searches["local"], WORDS)
+
+
+class Retry(unittest.TestCase):
+    """A bank that times out or answers broken JSON gets one short retry before it counts as failed (nota 55)."""
+
+    def answer(self, body):
+        r = unittest.mock.MagicMock()
+        r.__enter__.return_value.read.return_value = body
+        return r
+
+    def test_a_504_then_an_answer_returns_the_answer(self):
+        import urllib.error
+        busy = urllib.error.HTTPError("https://api.example", 504, "Gateway Timeout", {}, None)
+        with unittest.mock.patch("urllib.request.urlopen", side_effect=[busy, self.answer(b'{"results": []}')]), \
+                unittest.mock.patch("time.sleep"):
+            self.assertEqual(il.get("https://api.example/x"), {"results": []})
+
+    def test_broken_json_then_an_answer_returns_the_answer(self):
+        with unittest.mock.patch("urllib.request.urlopen",
+                                 side_effect=[self.answer(b'{"a": "\\q"}'), self.answer(b'{"ok": 1}')]), \
+                unittest.mock.patch("time.sleep"):
+            self.assertEqual(il.get("https://api.example/x"), {"ok": 1})
 
 
 class UnsplashKey(unittest.TestCase):

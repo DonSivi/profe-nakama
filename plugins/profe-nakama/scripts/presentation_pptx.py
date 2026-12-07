@@ -179,7 +179,9 @@ def write_pending(deck, path, pending=None):
     """The images stage handoff: one entry per pending frame (slide, key, what to look for, frame size), the only
     thing the images subagent needs besides the deck's path. pending: key -> the suggested image."""
     pending = pending or {}
-    rows = [dict(diapositiva=n, clave=k, buscar=pending.get(k, k), ancho=deck.frames.get(k, (0, 0))[0],
+    import pptx_engine
+    rows = [dict(diapositiva=n, clave=k, buscar=pending.get(k, k), palabras=list(pptx_engine.D.searches.get(k, [])),
+                 ancho=deck.frames.get(k, (0, 0))[0],
                  alto=deck.frames.get(k, (0, 0))[1]) for n, k, kind in sorted(deck.images) if kind == "pendiente"]
     Path(path).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf8")
     return rows

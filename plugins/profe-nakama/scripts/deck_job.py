@@ -78,6 +78,7 @@ def pending_rows(deck, pending):
             if sh.name.startswith(pe.PENDING):
                 key = sh.name[len(pe.PENDING):]
                 rows.append(dict(diapositiva=n, clave=key, buscar=(pending or {}).get(key, key),
+                                 palabras=list(pe.D.searches.get(key, [])),
                                  ancho=round(sh.width / 9525), alto=round(sh.height / 9525)))
     return rows
 

@@ -40,6 +40,23 @@ class TopicLink(unittest.TestCase):
         stamp.apply(path, kind)
         return path
 
+    def test_teacher_photos_marks_every_frame_still_waiting_and_keeps_earlier_marks(self):
+        info = topic.start(self.folder, TITLE)
+        hidden = Path(info["hidden"])
+        (hidden / "presentacion").mkdir()
+        (hidden / "images").mkdir()
+        (hidden / "presentacion" / "pending-images.json").write_text(json.dumps(
+            [{"clave": "local"}, {"clave": "plaza"}, {"clave": "feria"}]), encoding="utf-8")
+        (hidden / "images" / "index.json").write_text(json.dumps({"feria": {"archivo": "feria.jpg"}}), encoding="utf-8")
+        (hidden / "images" / "teacher-photos.json").write_text(json.dumps(["vieja"]), encoding="utf-8")
+        self.assertEqual(topic.teacher_photos(self.folder), ["local", "plaza", "vieja"])
+        self.assertEqual(json.loads((hidden / "images" / "teacher-photos.json").read_text()), ["local", "plaza", "vieja"])
+
+    def test_teacher_photos_outside_a_job_changes_nothing(self):
+        with self.assertRaisesRegex(SystemExit, "no está vinculada a un material"):
+            topic.teacher_photos(self.folder)
+        self.assertFalse(self.home.exists() and any(self.home.rglob("teacher-photos.json")))
+
     def test_start_creates_the_hidden_folder_with_the_exact_title_and_nakama(self):
         info = topic.start(self.folder, TITLE)
         hidden = self.home / "topics" / TITLE

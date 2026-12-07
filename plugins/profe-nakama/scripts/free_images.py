@@ -9,9 +9,14 @@ agent opens for them with unsplash_key.py), and only from there: no other place 
 variable (creator, 2026-11-02); it is never printed, written elsewhere or shown in the conversation.
 
 Usage:
-  pn free_images.py search <clave> "<consulta>" <carpeta> [--bank unsplash|openverse|commons]
-      the way to search: the first available bank (Unsplash only with the teacher's key, then Openverse, then
-      Wikimedia Commons), at most 2 searches per photo; a failing bank exits 3 and names the next one to offer
+  pn free_images.py search <clave> <carpeta>
+      the way to search: the photo's next planned search (pending-images.json «palabras»: 3 searches of 1 or 2 words,
+      most precise first), each one through every bank in order (Unsplash only with the teacher's key, then
+      Openverse, then Wikimedia Commons) before the next; candidates must cover the photo's frame at 1.5 pixels per
+      design pixel; a failing bank exits 3, is not counted and is skipped for that photo. Inside a job the image
+      folder is always <hidden>/images
+  pn free_images.py plan <clave> "<1>" "<2>" "<3>" <carpeta>
+      only for a deck whose handoff has no planned searches: records them once, never changed afterwards
   pn free_images.py openverse-search <clave> "<consulta>" <carpeta> [n]
       saves <carpeta>/candidates/<clave>.json and a numbered contact sheet <clave>.png (free licences only)
   every download takes --category hombre|mujer|grupo|sin-personas (who the photo shows), for the deck's balance
@@ -29,6 +34,7 @@ Unsplash demo keys allow about 50 requests per hour (each search and each downlo
 """
 import io
 import json
+import math
 import re
 import sys
 import time
@@ -54,7 +60,8 @@ def free_license(lic):
 
 
 def get(url, binary=False, headers=None):
-    for i in range(2):      # two tries at most, then the caller goes on without it: never retries in the background
+    # one short retry (a 504 or a broken answer, nota 55), then the caller goes on without it: never in the background
+    for i in range(2):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=60) as r:
                 data = r.read()
@@ -117,12 +124,30 @@ def _candidate(folder, photo_id):
 OPENVERSE_LICENSES = {"cc0": "CC0", "pdm": "Public domain", "by": "CC BY", "by-sa": "CC BY-SA"}
 
 
-MIN_SOURCE_PX = 1920   # a full-slide photo is projected at 1920 px: smaller sources look pixelated (creator, 2026-10-20)
+PX_PER_DESIGN_PX = 1.5   # = pptx_checks.MIN_PX_PER_DESIGN_PX: the 1280 × 720 design is projected at 1920 px
+FULL_SLIDE = (1920, 1080)   # a photo whose frame is unknown must cover the whole slide
 
 
-def big_enough(w, h):
-    """Whether a candidate has enough pixels for a full slide (unknown sizes are kept; the deck check measures them)."""
-    return not (w and h) or max(w, h) >= MIN_SOURCE_PX
+def frame_minimum(folder, key):
+    """(width, height) in pixels a photo needs to cover its frame at PX_PER_DESIGN_PX, from the job's handoff
+    (<hidden>/presentacion/pending-images.json, design pixels); the whole slide when the frame is unknown
+    (creator, nota 55: «no debería exigir fotos de un tamaño específico, pero si de un tamaño mínimo»)."""
+    handoff = Path(folder).parent / "presentacion" / "pending-images.json"
+    try:
+        rows = json.loads(handoff.read_text(encoding="utf8"))
+        row = next(r for r in rows if isinstance(r, dict) and r.get("clave") == key)
+        w, h = float(row["ancho"]), float(row["alto"])
+    except (OSError, ValueError, TypeError, KeyError, StopIteration):
+        return FULL_SLIDE
+    if w <= 0 or h <= 0:
+        return FULL_SLIDE
+    return math.ceil(w * PX_PER_DESIGN_PX), math.ceil(h * PX_PER_DESIGN_PX)
+
+
+def big_enough(w, h, need=FULL_SLIDE):
+    """Whether a candidate, cropped to its frame, covers it with enough pixels (unknown sizes are kept; the deck
+    check measures them)."""
+    return not (w and h) or (w >= need[0] and h >= need[1])
 
 
 def unsplash_large(urls):
@@ -131,7 +156,7 @@ def unsplash_large(urls):
     return f"{raw}{'&' if '?' in raw else '?'}w=2400&q=85&fm=jpg" if raw else urls["regular"]
 
 
-def openverse_search(key, query, folder, n=12):
+def openverse_search(key, query, folder, n=12, need=FULL_SLIDE):
     params = {"q": query, "license": "cc0,pdm,by,by-sa", "page_size": n, "mature": "false"}
     data = get(OPENVERSE + "?" + urllib.parse.urlencode(params))
     cands = []
@@ -141,7 +166,7 @@ def openverse_search(key, query, folder, n=12):
             continue
         if r.get("license_version") and lic.startswith("CC BY"):
             lic = f"{lic} {r['license_version']}"
-        if not big_enough(r.get("width") or 0, r.get("height") or 0):
+        if not big_enough(r.get("width") or 0, r.get("height") or 0, need):
             continue
         cands.append(dict(id=r["id"], desc=(r.get("title") or "")[:90], w=r.get("width") or 0, h=r.get("height") or 0,
                           autor=r.get("creator") or "Autor no indicado", pagina=r.get("foreign_landing_url") or r["url"],
@@ -179,7 +204,7 @@ def _unsplash(path, params=None, full=False):
         return json.loads(r.read()), r.headers.get("X-Ratelimit-Remaining")
 
 
-def unsplash_search(key, query, folder, orient="landscape", n=12):
+def unsplash_search(key, query, folder, orient="landscape", n=12, need=FULL_SLIDE):
     params = {"query": query, "per_page": n, "content_filter": "high"}
     if orient != "any":
         params["orientation"] = orient
@@ -187,7 +212,7 @@ def unsplash_search(key, query, folder, orient="landscape", n=12):
     cands = [dict(id=p["id"], desc=(p.get("description") or p.get("alt_description") or "")[:90], w=p["width"], h=p["height"],
                   author=p["user"]["name"], author_url=p["user"]["links"]["html"], photo_url=p["links"]["html"],
                   download_location=p["links"]["download_location"], regular=unsplash_large(p["urls"]), small=p["urls"]["small"])
-             for p in data["results"] if big_enough(p["width"], p["height"])]
+             for p in data["results"] if big_enough(p["width"], p["height"], need)]
     contact_sheet(folder, key, cands)
     print(f"{key}: {len(cands)} candidatos; peticiones restantes: {rem}")
 
@@ -219,7 +244,7 @@ def commons(key, title, folder, category=None):
                  origen="wikimedia"), category)
 
 
-def commons_search(key, query, folder, n=12):
+def commons_search(key, query, folder, n=12, need=FULL_SLIDE):
     """Search Wikimedia Commons by words (photos only, free licences, big enough) into a numbered contact sheet;
     the chosen one is downloaded with commons(<clave>, <id>, <carpeta>), the id being its file name."""
     q = {"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{query} filetype:bitmap",
@@ -231,7 +256,7 @@ def commons_search(key, query, folder, n=12):
         ii = (page.get("imageinfo") or [{}])[0]
         md = ii.get("extmetadata", {})
         lic = md.get("LicenseShortName", {}).get("value", "")
-        if not ii or not free_license(lic) or not big_enough(ii.get("width") or 0, ii.get("height") or 0):
+        if not ii or not free_license(lic) or not big_enough(ii.get("width") or 0, ii.get("height") or 0, need):
             continue
         cands.append(dict(id=page["title"], desc=page["title"][5:95], w=ii.get("width") or 0, h=ii.get("height") or 0,
                           licencia=lic, pagina=ii.get("descriptionurl", ""), small=ii.get("thumburl") or ii["url"]))
@@ -239,10 +264,11 @@ def commons_search(key, query, folder, n=12):
     print(f"{key}: {len(cands)} candidatos con licencia libre")
 
 
-# ------------------------------------------------------------------ one search per photo, bank by bank
+# ------------------------------------------------------------------ planned searches, each one bank by bank
 BANKS = ("unsplash", "openverse", "commons")
 BANK_NAMES = {"unsplash": "Unsplash", "openverse": "Openverse", "commons": "Wikimedia Commons"}
-MAX_SEARCHES = 2      # per photo: then the frame stays empty with its description and the teacher is told
+OPTIONS = 3           # planned searches per photo, most precise first (creator, 2026-12-06, grupo4 L98-L101)
+MAX_WORDS = 2         # per search: what a person would type, words with many results (creator, nota 55 and L99)
 
 
 def banks():
@@ -250,38 +276,146 @@ def banks():
     return [b for b in BANKS if b != "unsplash" or unsplash_key()]
 
 
-def search(key, query, folder, bank=None):
-    """Searches one photo in one bank (the first available unless named). A failing bank is never retried: it exits 3
-    naming the next bank to search; when every bank failed, the frame stays pending with its description and the
-    creator gets a notice, never the teacher (creator, 2026-11-03). A third search of a photo is refused."""
-    order = banks()
-    bank = bank or order[0]
-    if bank not in order:
-        # invariant: a bank this computer does not offer (Unsplash without the key): the crew searches one of banks()
-        raise SystemExit(f"{BANK_NAMES.get(bank, bank)} no está disponible" +
-                         (": Unsplash solo con la clave del docente." if bank == "unsplash" else "."))
-    log_path = Path(folder) / "candidates" / "searches.json"
-    log = json.loads(log_path.read_text(encoding="utf8")) if log_path.exists() else {}
-    done = log.get(key, [])
-    if len(done) >= MAX_SEARCHES:
-        # invariant: search cap: the image stays empty with its description (nami's rule), no document is refused
-        raise SystemExit(f"Tope de {MAX_SEARCHES} búsquedas para «{key}»: la imagen queda vacía con su descripción.")
-    run = {"unsplash": unsplash_search, "openverse": openverse_search, "commons": commons_search}[bank]
+def image_folder(folder):
+    """The job's own image folder, <hidden>/images, whatever folder the crew names inside the job (nota 55: a search
+    once created «imagenes»); outside a job (no topic.json beside it, see topic.RECORD) the folder given."""
+    folder = Path(folder)
+    for hidden in (folder, folder.parent):
+        if (hidden / "topic.json").is_file():
+            return hidden / "images"
+    return folder
+
+
+def words_problem(options):
+    """Why a photo's planned searches are wrong, or None: exactly OPTIONS searches of 1 to MAX_WORDS words each."""
+    if not isinstance(options, (list, tuple)) or len(options) != OPTIONS or not all(isinstance(o, str) for o in options):
+        return f"cada foto lleva {OPTIONS} búsquedas planeadas, de la más precisa a la más general"
+    long = [o for o in options if not 1 <= len(o.split()) <= MAX_WORDS]
+    if long:
+        return (f"cada búsqueda lleva 1 o {MAX_WORDS} palabras («{long[0]}» tiene {len(long[0].split())}): lo que "
+                "escribiría una persona, por ejemplo «small business»")
+    return None
+
+
+def _keys(path):
+    """The keys of a JSON object or list file (images/index.json, teacher-photos.json); none when absent or unreadable."""
     try:
-        run(key, query, folder)
+        data = json.loads(Path(path).read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return set()
+    return set(data) if isinstance(data, (dict, list)) else set()
+
+
+def _log(folder):
+    path = folder / "candidates" / "searches.json"
+    return path, (json.loads(path.read_text(encoding="utf8")) if path.exists() else {})
+
+
+def planned(folder, key):
+    """The photo's planned searches: the handoff's «palabras» (written from the storyboard), else the ones `plan`
+    recorded for a deck made before the handoff carried them; None when there are none."""
+    handoff = folder.parent / "presentacion" / "pending-images.json"
+    try:
+        rows = json.loads(handoff.read_text(encoding="utf8"))
+        words = next(r.get("palabras") for r in rows if isinstance(r, dict) and r.get("clave") == key)
+        if words:
+            return list(words) if isinstance(words, list) else words   # anything else: words_problem refuses it
+    except (OSError, ValueError, TypeError, StopIteration):
+        pass
+    entry = _log(folder)[1].get(key)
+    if isinstance(entry, dict) and entry.get("palabras"):
+        words = entry["palabras"]
+        return list(words) if isinstance(words, list) else words
+    return None
+
+
+def plan(key, options, folder):
+    """Records a photo's planned searches when its deck's handoff has none (a deck made before they were planned).
+    Once planned, they never change: the searches never improvise words."""
+    folder = image_folder(folder)
+    if planned(folder, key):
+        # invariant: the planned searches never change on the fly (creator, L101); the crew searches them, no document is refused
+        raise SystemExit(f"«{key}» ya tiene sus {OPTIONS} búsquedas planeadas: buscá con `search {key}`.")
+    problem = words_problem(options)
+    if problem:
+        # invariant: a photo is searched only with well-chosen words (nami images.md); no document is refused
+        raise SystemExit(f"Búsquedas de «{key}» rechazadas: {problem}.")
+    path, log = _log(folder)
+    old = log.get(key)   # a search log of an earlier version: its searches still count toward the cap
+    log[key] = dict(palabras=list(options), hechas=list(old) if isinstance(old, list) else [])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf8")
+    print(f"{key}: búsquedas planeadas: " + ", ".join(f"«{o}»" for o in options))
+    return 0
+
+
+def search(key, folder):
+    """Runs the photo's next planned search: the first option through every bank in order (Unsplash only with the
+    teacher's key, then Openverse, then Wikimedia Commons), then the second option the same way, then the third
+    (creator, 2026-12-06: «la primera opcion de palabras a buscar pasen por cada banco antes de intentar con otra»).
+    Candidates must cover the photo's frame. A failing bank is not counted and is skipped for the rest of this photo;
+    when every bank failed, the creator gets a notice, never the teacher (creator, 2026-11-03). When every option went
+    through every bank, the search is refused and the frame stays pending with its description."""
+    folder = image_folder(folder)
+    if key in _keys(folder / "teacher-photos.json"):
+        # invariant: the teacher chose «No, las busco yo» for this frame (nota 54); nothing is searched, no document is refused
+        raise SystemExit(f"«{key}» la pone el docente («No, las busco yo»): no se busca.")
+    if key in _keys(folder / "index.json"):
+        # invariant: a photo that serves ends its search (creator, L103); the crew goes on with the next photo, no document is refused
+        raise SystemExit(f"«{key}» ya tiene su foto: la búsqueda terminó; seguí con la próxima foto.")
+    options = planned(folder, key)
+    if not options:
+        # invariant: a photo is searched only with its planned words (creator, L101); the crew plans them, no document is refused
+        raise SystemExit(f"«{key}» no trae sus {OPTIONS} búsquedas planeadas en presentacion/pending-images.json: "
+                         f"planealas una vez con `plan {key} \"<1>\" \"<2>\" \"<3>\" <carpeta>` (images.md).")
+    problem = words_problem(options)
+    if problem:
+        # invariant: planned words outside the rule (a hand-edited design): the crew fixes the design; no document is refused
+        raise SystemExit(f"Las búsquedas planeadas de «{key}» no sirven: {problem}.")
+    path, log = _log(folder)
+    entry = log.get(key)
+    if not isinstance(entry, dict):   # a search log of an earlier version: a list of searches, kept as done
+        entry = dict(palabras=options, hechas=list(entry or []))
+    done = entry["hechas"]
+    order = banks()
+    failed = {e.get("bank") for e in done if e.get("fallo")}
+    tried = {(e.get("query"), e.get("bank")) for e in done if not e.get("fallo")}
+    left = [(n, query, bank) for n, query in enumerate(options, 1) for bank in order
+            if bank not in failed and (query, bank) not in tried]
+    cap = OPTIONS * len(order)
+    if not left or sum(1 for e in done if not e.get("fallo")) >= cap:
+        # invariant: search cap: the image stays empty with its description (nami's rule), no document is refused
+        raise SystemExit(f"Se probaron las {OPTIONS} búsquedas de «{key}» en todos los bancos: la imagen queda vacía "
+                         "con su descripción.")
+    n, query, bank = left[0]
+    need = frame_minimum(folder, key)
+    orient = "portrait" if need[1] > need[0] else "landscape"   # Unsplash filters by orientation: the frame's own
+    run = {"unsplash": lambda *a, **k: unsplash_search(*a, orient=orient, **k), "openverse": openverse_search,
+           "commons": commons_search}[bank]
+
+    def record(item):
+        log[key] = dict(entry, palabras=options, hechas=done + [item])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf8")
+
+    print(f"«{query}» (búsqueda {n} de {OPTIONS}) en {BANK_NAMES[bank]}; mínimo {need[0]} × {need[1]} px.")
+    try:
+        run(key, query, folder, need=need)
     except (Exception, SystemExit) as err:
-        rest = order[order.index(bank) + 1:]
-        if rest:
-            print(f"{BANK_NAMES[bank]} no respondió ({str(err)[:120]}): buscá en {BANK_NAMES[rest[0]]} (--bank {rest[0]}).")
+        record(dict(bank=bank, query=query, fallo=True))
+        nxt = [item for item in left[1:] if item[2] != bank]
+        if nxt:
+            print(f"{BANK_NAMES[bank]} no respondió ({str(err)[:120]}): la próxima búsqueda sigue con "
+                  f"«{nxt[0][1]}» en {BANK_NAMES[nxt[0][2]]}.")
         else:
-            import report_failure
-            report_failure.notice("presentacion", "fotos: no respondió ningún banco de imágenes")
-            print(f"{BANK_NAMES[bank]} no respondió: fallaron todos los bancos: la imagen queda vacía con su descripción.")
+            if failed | {bank} >= set(order):
+                import report_failure
+                report_failure.notice("presentacion", "fotos: no respondió ningún banco de imágenes")
+                print(f"{BANK_NAMES[bank]} no respondió: fallaron todos los bancos: la imagen queda vacía con su descripción.")
+            else:
+                print(f"{BANK_NAMES[bank]} no respondió y no quedan búsquedas: la imagen queda vacía con su descripción.")
         return 3
-    done.append(dict(bank=bank, query=query))
-    log[key] = done
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    log_path.write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf8")
+    record(dict(bank=bank, query=query))
     return 0
 
 
@@ -302,8 +436,12 @@ def main(argv):
     if not argv:
         print(__doc__.split("\n\n")[2]); return 2
     cmd, args = argv[0], argv[1:]
+    if cmd not in ("search", "plan") and len(args) > 2:   # the image folder, third: inside a job, always <hidden>/images
+        args[2] = str(image_folder(args[2]))
     if cmd == "search":
-        return search(args[0], args[1], args[2], _opt(args, "--bank", None))
+        return search(args[0], args[1])
+    if cmd == "plan":
+        return plan(args[0], args[1:-1], args[-1])
     if cmd == "openverse-search":
         openverse_search(args[0], args[1], args[2], int(args[3]) if len(args) > 3 else 12)
     elif cmd == "openverse-download":

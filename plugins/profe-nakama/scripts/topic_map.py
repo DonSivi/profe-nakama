@@ -231,6 +231,16 @@ def report(hidden, ra=None, engine=False):
             rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else None
         except (OSError, ValueError):
             rows = None
+        try:
+            teacher = set(json.loads((hidden / "images" / "teacher-photos.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            teacher = set()
+        if rows is not None and teacher:
+            own = [r for r in rows if r.get("clave") in teacher]
+            rows = [r for r in rows if r.get("clave") not in teacher]
+            if own:
+                lines.append(f"Marcos que pone el docente («No, las busco yo»): {len(own)}: "
+                             + ", ".join(f"{r.get('clave')} (diap. {r.get('diapositiva')})" for r in own))
         if rows is not None:
             lines.append(f"Imágenes pendientes: presentacion/pending-images.json, {len(rows)}"
                          + (": " + ", ".join(f"{r.get('clave')} (diap. {r.get('diapositiva')})" for r in rows)

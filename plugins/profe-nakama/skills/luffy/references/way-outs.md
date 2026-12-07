@@ -63,8 +63,8 @@ A generator that crashes before the gate is not a control and has no row here: i
 | tablerows | table rows of different height | deck | content | Shorten the text that wraps to two lines, or give all rows the height of the tallest. | `test_body_rows_have_equal_height` |
 | dots | lone decorative dot | deck | content | Put the dot on every sibling or on none. | `test_a_lone_decorative_dot_in_a_table_is_reported` |
 | imgcard | image and card of different heights | deck | content | Give the image and the card the same height and top. | `test_an_image_and_a_single_card_side_by_side_share_height` |
-| resolution | low-resolution image | deck | content | Take a photo of 1920 px or more from the bank. | `test_low_resolution_images_are_reported` |
-| sharpness | blurry or enlarged photo | deck | content | Take another, sharp photo of 1920 px or more. | `test_a_sharp_photo_passes` |
+| resolution | low-resolution image | deck | content | Take a photo that covers its frame from the bank (`free_images.py search` offers only those). | `test_low_resolution_images_are_reported` |
+| sharpness | blurry or enlarged photo | deck | content | Take another, sharp photo that covers its frame (`free_images.py search` offers only those). | `test_a_sharp_photo_passes` |
 | flow | animation out of reading order | deck | content | List the steps in reading order: title, then text, then the rest. | `test_animation_in_flow_order_passes` |
 | block | several elements entering at once | deck | content | Give each element its own step. | `test_a_card_animated_as_one_passes` |
 | intro | intro without its content | deck | content | Put the intro in the same step as the element it introduces. | `test_an_intro_followed_by_its_content_passes` |
@@ -191,6 +191,7 @@ A generator that crashes before the gate is not a control and has no row here: i
 | ehl | highlight outside the palette | deck | content | Use a palette colour. | `test_a_highlight_from_the_palette_passes` |
 | emark | marker without text to align | deck | content | Give `align_marker` (or `align_badge`) the text box the marker belongs to. | `test_a_marker_sits_on_the_first_line_capitals` |
 | espread | rows that cannot spread | deck | content | Give `spread` two rows or more that fit above the bottom margin; a single row takes the height instead (the pieces take `h`). | `test_spread_way_out` |
+| esearches | a photo's planned searches are not three of 1 or 2 words | deck | content | Give the photo in `searches` three searches of 1 or 2 words, most precise first ([imágenes](../../nami/references/images.md) «Choosing the words»). | `test_esearches_way_out` |
 | echip | chip without text or too narrow | deck | content | Give `pptx_pieces.chip` its label and a width that holds it on one line (or no width: the chip fits its label). | `test_chip_way_out` |
 | einv | inverted slide without «inverted» in the design | deck | content | Declare `inverted` in the design (`use_design(inverted=…)`). | `test_an_inverted_slide_takes_the_inverted_background_and_text_colours` |
 | eanim | shape animated twice, not top-level, or a text no step lists | deck | content | List each top-level shape once in `sl.click`, a shape inside a group through its group; a text the build refuses as «texto sin paso» goes in its own step of the plan, or in the step it belongs to. | `test_eanim_way_out` |

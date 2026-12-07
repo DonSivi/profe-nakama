@@ -15,9 +15,15 @@ Without arguments it checks every real job on this computer (the hidden topic fo
 only when there is none, the anonymized copy of a real job in tests/fixtures/release-job/ (creator, 2026-11-08: «prefiero
 que busque algo incluso reciente en la PC para probar, pero si no encuentra nada que use esa copia anonimizada»).
 
+It also runs two real photo searches with common words («shop owner», «classroom») in Openverse and Wikimedia Commons
+and blocks («FALLÓ») when one of them gives no candidate in either bank (creator, nota 55: find out before a teacher
+does); it needs internet.
+
 Usage: <the plugin's Python> tools/release_check.py [<topic's hidden folder> ...]
 Exit 1 when a program breaks, 0 otherwise.
 """
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -150,6 +156,33 @@ def jobs_to_check(args):
     return [FIXTURE]
 
 
+PHOTO_QUERIES = ("shop owner", "classroom")   # common 2-word searches a teacher's deck asks for (nota 55)
+PHOTO_NEED = (960, 1080)   # a half-slide frame (640 × 720 design px) at 1.5 photo pixels per design pixel
+
+
+def photos():
+    """Programs that fail: each common search that gives no candidate in Openverse nor in Wikimedia Commons."""
+    import free_images as fi
+    failed = 0
+    with tempfile.TemporaryDirectory(prefix="release-photos-") as tmp:
+        for query in PHOTO_QUERIES:
+            key, found = query.replace(" ", "-"), 0
+            for bank, run in (("openverse", fi.openverse_search), ("commons", fi.commons_search)):
+                folder = Path(tmp) / bank
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        run(key, query, folder, need=PHOTO_NEED)
+                    found += len(json.loads((folder / "candidates" / f"{key}.json").read_text(encoding="utf-8")))
+                except (Exception, SystemExit):
+                    pass
+            if found:
+                print(f"Fotos «{query}»: {found} candidatos")
+            else:
+                failed += 1
+                print(f"FALLÓ fotos «{query}»: ningún candidato en Openverse ni en Wikimedia Commons")
+    return failed
+
+
 def main():
     missing = [job for job in sys.argv[1:] if not Path(job).is_dir()]
     if missing:
@@ -158,6 +191,7 @@ def main():
     for job in jobs_to_check(sys.argv[1:]):
         print(f"== {job.name}")
         failed += check(job)
+    failed += photos()
     print("LISTO PARA PUBLICAR" if not failed else f"NO SE PUEDE PUBLICAR: {failed} programa(s) que fallan")
     sys.exit(1 if failed else 0)
 

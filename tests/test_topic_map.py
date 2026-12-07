@@ -96,6 +96,15 @@ class TopicMap(unittest.TestCase):
         self.assertIn("Imágenes pendientes: presentacion/pending-images.json, 1: plaza (diap. 3)", out)
         self.assertIn("Fuentes: fonts/ Arial.ttf", out)
 
+    def test_frames_the_teacher_fills_are_never_listed_as_pending(self):
+        (self.hidden / "presentacion" / "pending-images.json").write_text(json.dumps(
+            [{"diapositiva": 3, "clave": "plaza"}, {"diapositiva": 5, "clave": "local"}]), encoding="utf-8")
+        (self.hidden / "images").mkdir()
+        (self.hidden / "images" / "teacher-photos.json").write_text(json.dumps(["local"]), encoding="utf-8")
+        out = self.map()
+        self.assertIn("Marcos que pone el docente («No, las busco yo»): 1: local (diap. 5)", out)
+        self.assertIn("Imágenes pendientes: presentacion/pending-images.json, 1: plaza (diap. 3)", out)
+
     def test_one_outcome_only(self):
         out = self.map(2)
         self.assertIn("t2_uno", out)
