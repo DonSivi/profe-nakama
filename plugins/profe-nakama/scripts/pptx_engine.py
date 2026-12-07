@@ -17,6 +17,7 @@ inferred from the shape name (effect_kind), kept for older builders.
 import io
 import itertools
 import random
+import math
 import re
 import sys
 from pathlib import Path
@@ -396,10 +397,52 @@ def arrow(shapes, x1, y1, x2, y2, color=None, w=4, head=True, dash=None, name="~
     return c
 
 
+MIN_ARROW = 28       # the shortest arrow of a cycle that still reads as one (px)
+
+
+def edge_gap(b1, b2):
+    """The space (px) between two boxes (x, y, w, h) along the line between their centres: where a cycle's arrow goes."""
+    (x1, y1, w1, h1), (x2, y2, w2, h2) = b1, b2
+    dx, dy = (x2 + w2 / 2) - (x1 + w1 / 2), (y2 + h2 / 2) - (y1 + h1 / 2)
+    exit_ = lambda hw, hh: min(hw / abs(dx) if dx else 1e9, hh / abs(dy) if dy else 1e9)
+    return math.hypot(dx, dy) * (1 - exit_(w1 / 2, h1 / 2) - exit_(w2 / 2, h2 / 2))
+
+
+def cycle_boxes(n, x, y, w, h, box_w, box_h, start=-90):
+    """Where the n boxes of a cycle go inside the area (x, y, w, h): round an ellipse as wide and tall as the boxes
+    are, the first at the top, clockwise, each moved along it until the spaces between neighbours are the same, so the
+    arrows come out alike (note 20 of the beta test). Returns the top-left corner of each box, in cycle order."""
+    k = min((w - box_w) / 2 / box_w, (h - box_h) / 2 / box_h)
+    if n < 3 or k <= 0:
+        # way-out: ecycle
+        raise ValueError("ciclo: hacen falta al menos 3 recuadros y un área mayor que ellos para repartirlos")
+    cx, cy, rx, ry = x + w / 2, y + h / 2, k * box_w, k * box_h
+    angles = [math.radians(start + 360 * i / n) for i in range(n)]
+    place = lambda t: (cx + rx * math.cos(t) - box_w / 2, cy + ry * math.sin(t) - box_h / 2, box_w, box_h)
+    step = 2 * math.pi / n
+    for _ in range(400):    # the first box stays at the top; each other one slides towards the larger space
+        boxes = [place(t) for t in angles]
+        gaps = [edge_gap(boxes[i], boxes[(i + 1) % n]) for i in range(n)]
+        top = max(max(gaps), 1.0)
+        for i in range(1, n):     # a small move, never past half the way to a neighbour: the order stays clockwise
+            lo, hi = angles[i - 1], (angles[i + 1] if i + 1 < n else angles[0] + 2 * math.pi)
+            moved = angles[i] + 0.02 * step * (gaps[i] - gaps[i - 1]) / top
+            angles[i] = min(max(moved, (angles[i] + lo) / 2), (angles[i] + hi) / 2)
+    boxes = [place(t) for t in angles]
+    apart = lambda a, b: a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+    if not all(apart(boxes[i], boxes[j]) for i in range(n) for j in range(i + 1, n)):
+        # way-out: ecycle
+        raise ValueError(f"ciclo: {n} recuadros de {box_w:.0f}×{box_h:.0f} px no caben alrededor del área de "
+                         f"{w:.0f}×{h:.0f} px sin encimarse: use un área mayor, recuadros más chicos o menos recuadros")
+    return [b[:2] for b in boxes]
+
+
 def cycle_arrows(shapes, boxes, gap=10, color=None, w=4, name="~Flecha del ciclo"):
-    """The arrows of a cycle, drawn geometrically (creator, 2026-11-02): each one goes from the edge of a box towards
-    the edge of the next along the line between their centres, all with the same length and the same gap to the
-    boxes, and behind them. boxes: the shapes in cycle order (the last one points back to the first)."""
+    """The arrows of a cycle, drawn geometrically: each one goes from the edge of a box towards the edge of the next
+    along the line between their centres, filling its own space with the same gap to both boxes, behind them (note 20
+    of the beta test, replacing the rule of 2026-11-02 that gave every arrow the length of the shortest: «la de abajo,
+    tiene un espacio enorme, pudo ser más grande»). Never shorter than MIN_ARROW. boxes: the shapes in cycle order
+    (the last one points back to the first); place them with cycle_boxes so the spaces come out alike."""
     px = [(b.left / PX, b.top / PX, b.width / PX, b.height / PX) for b in boxes]
     segs = []
     for (x1, y1, w1, h1), (x2, y2, w2, h2) in zip(px, px[1:] + px[:1]):
@@ -410,13 +453,13 @@ def cycle_arrows(shapes, boxes, gap=10, color=None, w=4, name="~Flecha del ciclo
         p1 = (c1[0] + dx * t1, c1[1] + dy * t1)
         p2 = (c2[0] - dx * t2, c2[1] - dy * t2)
         segs.append((p1, p2, (dx * dx + dy * dy) ** 0.5 * (1 - t1 - t2)))
-    length = min(L for _, _, L in segs) - 2 * gap
-    if length <= 0:
+    if min(L for _, _, L in segs) - 2 * gap < MIN_ARROW:
         # way-out: ecycle
         raise ValueError("los recuadros del ciclo están demasiado juntos para dibujar sus flechas")
     out = []
     tree = shapes._spTree
     for k, (p1, p2, L) in enumerate(segs, 1):
+        length = L - 2 * gap
         mx, my = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
         ux, uy = (p2[0] - p1[0]) / L, (p2[1] - p1[1]) / L
         a = arrow(shapes, mx - ux * length / 2, my - uy * length / 2, mx + ux * length / 2, my + uy * length / 2,
@@ -428,6 +471,39 @@ def cycle_arrows(shapes, boxes, gap=10, color=None, w=4, name="~Flecha del ciclo
 
 
 SLIDE_PX = (1280, 720)
+FOOT_MARGIN = 24     # where a content slide's last element ends above the bottom edge: within the check's 16 to 32 px
+
+
+def spread(rows, bottom=None):
+    """Spreads a content slide's rows over its height (note 71 of the beta test: «no quiero que quede pegado al borde,
+    pero que el margen sea chico … que todos los elementos puedan respirar mejor»): the first row keeps its top, the
+    last ends at `bottom` (the slide's height minus FOOT_MARGIN), and the space between rows is the same. rows: one
+    list of shapes (or groups) per row, top to bottom. A single row cannot spread: give it the height instead (the
+    pieces take `h`). Returns the gap between rows (px)."""
+    bottom = SLIDE_PX[1] - FOOT_MARGIN if bottom is None else bottom
+    spans = [(min(s.top for s in r) / PX, max(s.top + s.height for s in r) / PX) for r in rows if r]
+    rows = [r for r in rows if r]
+    if len(rows) < 2:
+        # way-out: espread
+        raise ValueError("repartir: hacen falta al menos dos filas; a una sola dele el alto que ocupa")
+    gap = (bottom - spans[0][0] - sum(b - t for t, b in spans)) / (len(rows) - 1)
+    if gap < 0:
+        # way-out: espread
+        raise ValueError(f"repartir: las filas miden más que el espacio hasta {bottom:.0f} px: achique alguna o use menos")
+    def move(sh, dy):     # a group moves its shapes, so every check reads them where they are drawn
+        if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
+            for child in sh.shapes:
+                move(child, dy)
+            sh._element.recalculate_extents()
+        else:
+            sh.top = E(sh.top / PX + dy)
+
+    y = spans[0][0]
+    for r, (t, b) in zip(rows, spans):
+        for sh in r:
+            move(sh, y - t)
+        y += (b - t) + gap
+    return gap
 TIMELINE_LABEL_LINES = 3   # an event's label: a short caption under its dot, never a paragraph
 
 
@@ -563,16 +639,11 @@ def t_w(run):
     return chk.line_width_pt([_rr(run)]) / 0.75
 
 
-NUDGE_EM = 0.06
-
-
-def nudge_px(paras):
-    """Desplazamiento hacia arriba (px) del texto centrado verticalmente, proporcional al cuerpo mayor."""
-    txt = "".join(r[0] for p in paras for r in p["runs"])
-    if not any(ch.islower() for ch in txt):   # cifras y mayúsculas: sin astas ni cola, el centro óptico coincide con el de la línea
-        return 0.0
-    desc = any(ch in 'gjpqyQ,;()' for ch in txt)
-    return 0.085 * max(r[1] for p in paras for r in p["runs"]) / 0.75
+# A label inside a shape (a chip, a badge, a card's heading band, a number in its circle) is set at this line pitch:
+# there the preview's model puts the baseline where PowerPoint does, within 0.7 px, for every font measured
+# (calibration deck in PowerPoint, 2026-12-06: Archivo Condensed, Source Sans 3, Lexend, Manrope, Fraunces, Jost; at
+# 1.0 and 1.5 times the size some fonts sit up to 4 px higher than the model). center_ink then centres it exactly.
+LABEL_PITCH = 1.2
 
 
 def _all_shapes(shapes):
@@ -619,11 +690,38 @@ def drop_final_period(p):
                                            for el in p.iter(qn("a:t"), qn("a:br"))])
 
 
+def whole_words(paras, width_px, name=""):
+    """The paragraphs with every word whole in `width_px` (measured as the fit check measures it): a short paragraph
+    (a label, a heading, fewer than 15 words) whose longest word is wider steps down 1 pt at a time, never under the
+    minimum size of its role (MIN_TITLE_PT for a title, MIN_BODY_PT otherwise); a word is never broken (notes 48 and
+    52 of the beta test: «Estrategia / s», the «r» cut). What still does not fit is refused, with its way out."""
+    floor = chk.MIN_TITLE_PT if name.startswith("Título") else chk.MIN_BODY_PT
+    out = []
+    for par in paras:
+        words = [w for r in par["runs"] for w in r[0].split()]
+        widest = lambda pr: max((chk.text_width_pt(w, r[1], r[2], r[3]) / 0.75 for r in pr["runs"]
+                                 for w in r[0].split()), default=0.0)
+        size = max((r[1] for r in par["runs"]), default=0)
+        while widest(par) > width_px + 0.01 and len(words) < 15 and size - 1 >= floor:
+            k = (size - 1) / size
+            par = dict(par, runs=[(r[0], r[1] * k) + tuple(r[2:]) for r in par["runs"]],
+                       pitch=par["pitch"] * k if par["pitch"] else None)
+            size -= 1
+        if widest(par) > width_px + 0.01:
+            word = max(words, key=lambda w: max(chk.text_width_pt(w, r[1], r[2], r[3]) for r in par["runs"]))
+            # way-out: eword
+            raise ValueError(f"{name or 'texto'}: «{word}» no entra entera en {width_px:.0f} px: ensanche la forma, "
+                             "acorte la palabra o póngala en otra línea; una palabra nunca se corta")
+        out.append(par)
+    return out
+
+
 def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
     """The text of an engine text box. A paragraph marked `joined` is a line of one text split over several paragraphs
     (a title, a sibling label): its period stays, the text goes on in the next paragraph; it carries the mark
     text_forms.mark_joined, which the delivery gate reads too, and Sl.finalize removes the final period of every other
-    paragraph (drop_final_period)."""
+    paragraph (drop_final_period). A word too wide for the box steps its paragraph down first (whole_words)."""
+    paras = whole_words(paras, shape.width / PX - insets[0] - insets[2], shape.name or "")
     tf = shape.text_frame
     tf.word_wrap = True
     tf.auto_size = MSO_AUTO_SIZE.NONE
@@ -633,8 +731,6 @@ def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
         bp.set(name, str(int(v * PX)))
     bp.set("anchor", {"t": "t", "m": "ctr", "b": "b"}[anchor])
     bp.set("wrap", "square")
-    if anchor == "m":   # PowerPoint asienta el texto más abajo que el modelo de líneas: compensación medida en la exportación real
-        bp.set("bIns", str(int((insets[3] + 2 * nudge_px(paras)) * PX)))
     for p in txb.findall(qn("a:p")):
         txb.remove(p)
     for par in paras:
@@ -667,8 +763,9 @@ def write_text(shape, paras, anchor="t", insets=(0, 0, 0, 0)):
 
 def text(shapes, x, y, w, paras, h=None, anchor="m", name="Texto", pad=3):
     """Cuadro de texto editable; alto = texto medido + holgura. Devuelve (forma, alto)."""
+    paras = whole_words(paras, w, name)
     if h is None:
-        h = measure(paras, w) + pad + (2 * nudge_px(paras) if anchor == "m" else 0)
+        h = measure(paras, w) + pad
     tb = shapes.add_textbox(E(x), E(y), E(w), E(h))
     tb.name = name
     write_text(tb, paras, anchor)
@@ -679,11 +776,12 @@ def text(shapes, x, y, w, paras, h=None, anchor="m", name="Texto", pad=3):
 def center_ink(tb, rounds=2):
     """Moves the visible letters of a text box onto the centre of the box, horizontally and vertically, through its
     insets: for a number in its circle or a label in its chip, give the text box the container's own position and
-    size. Measured on the real glyphs (use_design(fonts_dir=…) first), as check_number_centering measures them."""
+    size, and set the label at LABEL_PITCH. Measured on the real glyphs (use_design(fonts_dir=…) first), by the box
+    check_label_centering measures (preview.label_bbox: the letters without their accents, down to the baseline)."""
     tf = tb.text_frame
     w, h = tb.width / PX, tb.height / PX
     for _ in range(rounds):
-        ink = chk.preview.visible_text_bbox(chk.preview.layout(tb._element.find(qn("p:txBody")), w, h))
+        ink = chk.preview.label_bbox(chk.preview.layout(tb._element.find(qn("p:txBody")), w, h))
         if ink is None:
             return tb
         dx, dy = w / 2 - (ink[0] + ink[2]) / 2, h / 2 - (ink[1] + ink[3]) / 2
@@ -699,7 +797,7 @@ def numbered_disc(shapes, cx, cy, n, d, size, fill, color, face=None, line=None,
     Returns (circle, number)."""
     name = name or f"Marcador {n}"
     disc = box(shapes, cx - d / 2, cy - d / 2, d, d, "ellipse", fill=fill, line=line, name=name)
-    nb, _ = text(shapes, cx - d / 2, cy - d / 2, d, [P(R(str(n), size, face, False, color), "c", pitch=size * 1.2)],
+    nb, _ = text(shapes, cx - d / 2, cy - d / 2, d, [P(R(str(n), size, face, False, color), "c", pitch=size * LABEL_PITCH)],
                  h=d, anchor="m", name=f"Número {n}")
     return disc, center_ink(nb)
 
@@ -721,6 +819,19 @@ def align_marker(marker, tb):
     """Moves a marker shape (or group) so its centre sits on the middle of the first line's capitals of tb."""
     marker.top = E(first_line_middle(tb) - marker.height / PX / 2)
     return marker
+
+
+def align_badge(badge, tb):
+    """Moves a badge with words (a label for the whole row, such as «Soda» beside its text) so its centre sits on the
+    middle of the text beside it, from the top of its first line's capitals to its last baseline (note 19 of the beta
+    test, creator: «Si lo apruebo como decis»). A bullet, number or icon goes with align_marker instead."""
+    lay = chk.preview.layout(tb._element.find(qn("p:txBody")), tb.width / PX, tb.height / PX)
+    band = chk.preview.label_bbox(lay)
+    if band is None:
+        # way-out: emark
+        raise ValueError(f"{tb.name}: sin texto para alinear la insignia")
+    badge.top = E(tb.top / PX + (band[1] + band[3]) / 2 - badge.height / PX / 2)
+    return badge
 
 
 def body(text_, size=None, color=None, bold=False, align="l", pitch=None, after=0):

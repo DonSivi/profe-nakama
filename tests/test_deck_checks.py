@@ -671,7 +671,7 @@ class TypeAndGeometry(unittest.TestCase):
         else:
             pptx_engine.arrow(sl.shapes, 745, 175, 900, 330)
             pptx_engine.arrow(sl.shapes, 1000, 415, 745, 520)
-            pptx_engine.arrow(sl.shapes, 540, 560, 385, 400)
+            pptx_engine.arrow(sl.shapes, 540, 560, 420, 420)       # stops 40 px short of its box
             pptx_engine.arrow(sl.shapes, 300, 305, 535, 170)
         return prs, sl
 
@@ -685,7 +685,50 @@ class TypeAndGeometry(unittest.TestCase):
 
     def test_hand_drawn_uneven_cycle_arrows_are_reported(self):
         prs, _ = self.cycle(engine=False)
-        self.assertTrue(any("distinto largo" in f[2] or "separación" in f[2] for f in c.check_cycle_arrows(prs)))
+        self.assertTrue(any("separación" in f[2] for f in c.check_cycle_arrows(prs)))
+
+    def five(self, places):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        prs = deck()
+        sl = slide(prs)
+        boxes = [box(sl, f"Etapa {k + 1}", x, y, 220, 90) for k, (x, y) in enumerate(places)]
+        for b in boxes:
+            b.text_frame.text = b.name
+        arrows = pptx_engine.cycle_arrows(sl.shapes, boxes)
+        return prs, [((a.end_x - a.begin_x) ** 2 + (a.end_y - a.begin_y) ** 2) ** 0.5 / PX for a in arrows]
+
+    def test_each_cycle_arrow_fills_its_own_space(self):
+        # note 20: the bottom arrow had a large space and the length of the shortest diagonal
+        prs, lengths = self.five([(530, 130), (950, 300), (800, 560), (260, 560), (110, 300)])
+        self.assertGreater(max(lengths) - min(lengths), 50)
+        self.assertTrue(any("repartidos parejo" in f[2] for f in c.check_cycle_arrows(prs)))
+
+    def test_cycle_boxes_keep_their_order_and_never_overlap(self):
+        # verifier of 4c: compact areas or tall boxes used to settle in a star order with boxes on top of each other
+        import itertools
+        import math
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        for n, (w, h, bw, bh) in [(5, (600, 560, 220, 90)), (6, (1136, 400, 240, 160)), (7, (1136, 400, 180, 140)),
+                                  (8, (1136, 400, 180, 140)), (5, (1136, 560, 200, 200)), (7, (1136, 560, 200, 200))]:
+            try:
+                pos = pptx_engine.cycle_boxes(n, 72, 130, w, h, bw, bh)
+            except ValueError as refused:
+                self.assertIn("sin encimarse", str(refused))
+                continue
+            for (x1, y1), (x2, y2) in itertools.combinations(pos, 2):
+                self.assertTrue(abs(x1 - x2) >= bw or abs(y1 - y2) >= bh, (n, w, h, bw, bh))
+            ang = [math.atan2(y + bh / 2 - (130 + h / 2), x + bw / 2 - (72 + w / 2)) for x, y in pos]
+            turn = sum((ang[(i + 1) % n] - ang[i]) % (2 * math.pi) for i in range(n))
+            self.assertAlmostEqual(turn, 2 * math.pi, places=6)
+
+    def test_boxes_placed_by_cycle_boxes_give_alike_arrows(self):
+        sys.path.insert(0, str(Path(c.__file__).parent))
+        import pptx_engine
+        prs, lengths = self.five(pptx_engine.cycle_boxes(5, 72, 130, 1136, 560, 220, 90))
+        self.assertLessEqual(max(lengths) - min(lengths), 2)
+        self.assertEqual(c.check_cycle_arrows(prs), [])
 
 
 class EmptySlides(unittest.TestCase):
@@ -699,6 +742,19 @@ class EmptySlides(unittest.TestCase):
         sl._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}cSld").set("name", "recursos: " + resources)
         text(sl, "Título", "Pasos para atender una queja", 72, 44, 1136, 50, 34)
         return sl
+
+    def test_a_photo_panel_at_one_side_leaves_the_rest_judged_to_the_edge(self):
+        # verifier of 4c: a half-width photo from top to bottom hid the margin of everything beside it
+        prs = deck()
+        sl = self.content(prs)
+        picture(sl, 640, 0, 640, 720)
+        box(sl, "Tarjeta", 72, 150, 520, 400)            # ends at 550: a wide empty foot beside the photo
+        self.assertTrue(c.check_bottom_margin(prs))
+        prs = deck()
+        sl = self.content(prs)
+        picture(sl, 640, 0, 640, 720)
+        box(sl, "Tarjeta", 72, 150, 520, 546)            # ends 24 px above the edge
+        self.assertEqual(c.check_bottom_margin(prs), [])
 
     def test_a_content_slide_with_half_of_it_empty_is_reported(self):
         prs = deck()
@@ -751,14 +807,14 @@ class SectionNumber(unittest.TestCase):
         return prs
 
     def test_a_small_badge_number_off_centre_is_reported(self):
-        found = c.check_number_centering(self.small_badge(6))
+        found = c.check_label_centering(self.small_badge(6))
         self.assertEqual(len(found), 1)
         self.assertIn("«3» no centrado", found[0][2])
 
     def test_a_small_number_with_no_frame_is_not_checked(self):
         prs = deck()
         text(slide(prs), "Dato", "7", 72, 51, 60, 40, 16)
-        self.assertEqual(c.check_number_centering(prs), [])
+        self.assertEqual(c.check_label_centering(prs), [])
 
     def bullet_and_text(self, marker_top):
         prs = deck()
@@ -1101,16 +1157,16 @@ class SectionNumber(unittest.TestCase):
         self.assertEqual(c.check_chip_rows(prs), [])
 
     def test_a_number_not_centred_in_its_frame_is_reported(self):
-        self.assertTrue(c.check_number_centering(self.number(MSO_ANCHOR.TOP)))
+        self.assertTrue(c.check_label_centering(self.number(MSO_ANCHOR.TOP)))
 
     def test_a_centred_number_passes(self):
         prs = self.number(MSO_ANCHOR.MIDDLE)
-        found = c.check_number_centering(prs)
+        found = c.check_label_centering(prs)
         if found:   # the ink of «1» is not where the line box is: move the box by the reported offsets
             down, right = found[0][3]
             tb = [s for s in prs.slides[0].shapes if s.name == "Número"][0]
             tb.top, tb.left = int(tb.top + down * PX), int(tb.left + right * PX)
-        self.assertEqual(c.check_number_centering(prs), [])
+        self.assertEqual(c.check_label_centering(prs), [])
 
 
 if __name__ == "__main__":

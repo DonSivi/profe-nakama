@@ -242,6 +242,11 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Tarjetas hermanas: hasta **4** en una fila; si son más, van en dos filas.
 - Pasos en fila: cada texto de un paso ocupa como máximo **3 líneas**.
 - Las piezas de una diapositiva quedan al menos a **24 píxeles** del borde.
+- Lo último de una diapositiva de contenido termina **entre 16 y 32 píxeles** del borde de abajo (de 720 de alto); el espacio que sobra se reparte entre los elementos.
+- Un cuadro de texto no deja más de **media línea** vacía al pie.
+- Los textos se miden con un **2 %** de margen sobre el ancho, lo que PowerPoint puede correr al partir las líneas; una palabra nunca se corta.
+- Una etiqueta queda centrada en su forma con una tolerancia de **2 píxeles** (formas de menos de 80 de alto) o **4** (las más grandes).
+- En un ciclo, la flecha más corta mide al menos el **60 %** de la más larga y nunca menos de **28 píxeles**.
 - Una flecha entre dos elementos necesita al menos **16 píxeles** de largo entre ellos, además del aire a cada lado.
 - Revisión visual: **4 diapositivas** por hoja de miniaturas; la diapositiva grande se abre solo si algo se ve mal.
 - Como máximo **4 estilos de letra** por diapositiva. La negrita dentro de un texto no cuenta como estilo aparte.

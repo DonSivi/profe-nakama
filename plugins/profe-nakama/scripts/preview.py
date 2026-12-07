@@ -355,6 +355,28 @@ def visible_text_bbox(lay):
     return min(xs0), min(ys0), max(xs1), max(ys1)
 
 
+def label_bbox(lay):
+    """The box a label is centred by (design px, relative to the box): its visible letters from side to side, and from
+    the top of its letters without accents (a capital, an ascender, or the x-height of a lowercase word) down to the
+    baseline of its last line, so a descender (g, p) or an accent (Ó) never moves the label off centre (notes 12 and
+    19 of the beta test). A number's digits stand between the same lines."""
+    import unicodedata
+    xs0, xs1, tops = [], [], []
+    for ln in lay["lines"]:
+        for (t, size, face, bold, color, x, w) in ln["runs"]:
+            if not t.strip():
+                continue
+            bb = ink_bbox(t, face, bold, size / 0.75)
+            xs0.append(x + bb[0])
+            xs1.append(x + bb[2])
+            bare = "".join(ch for ch in unicodedata.normalize("NFD", t) if not unicodedata.combining(ch))
+            tops.append(ln["baseline"] + ink_bbox(bare, face, bold, size / 0.75)[1])
+    if not xs0:
+        return None
+    last = max(ln["baseline"] for ln in lay["lines"] if any(r[0].strip() for r in ln["runs"]))
+    return min(xs0), min(tops), max(xs1), last
+
+
 # ------------------------------------------------------------------ geometry tree
 def _xfrm(el):
     x = el.find(A + "xfrm")

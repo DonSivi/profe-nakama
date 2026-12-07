@@ -26,7 +26,7 @@ if str(SCRIPTS) not in sys.path:
 
 DOWNLOADED = ROOT / "tests" / "fixtures" / "showcase-fonts"
 ICONS = ROOT / "tests" / "fixtures" / "showcase-icons" / "lucide"     # a few Lucide icons (ISC licence)
-FOOT = 660          # where the content ends, as a slide fills its space
+FOOT = 720 - 24     # where the content ends, as a slide fills its space (pptx_engine.FOOT_MARGIN)
 X, W = 72, 1136     # the content's left edge and width
 SYSTEM_FAMILIES = ("Bodoni 72", "Galvji")
 
@@ -161,9 +161,10 @@ def press_builders(p, e, lk):
     def composing(sl, c):
         # two paragraphs explain, the steps finish the idea: no closing
         sl.title(c["titulo"])
-        _, h1 = e.text(sl.sh, X, 132, 540, [e.body(c["parrafos"][0])], anchor="t", name="Explicación 1")
-        e.text(sl.sh, X + 596, 132, 540, [e.body(c["parrafos"][1])], anchor="t", name="Explicación 2")
-        made, _ = p.steps(sl, c["items"], X, 420, W, disc=80)
+        t1, h1 = e.text(sl.sh, X, 132, 540, [e.body(c["parrafos"][0])], anchor="t", name="Explicación 1")
+        t2, _ = e.text(sl.sh, X + 596, 132, 540, [e.body(c["parrafos"][1])], anchor="t", name="Explicación 2")
+        made, _ = p.steps(sl, c["items"], X, 420, W, disc=128)
+        e.spread([[t1, t2], [s for stage in made for s in stage if s is not None]])
         for stage in made:
             sl.click(*stage)
 
@@ -173,8 +174,9 @@ def press_builders(p, e, lk):
         e.photo(sl, sl.sh, "imprenta", 0, 0, 576, 720, r=0, pad=0, bezel=False, shadow=None,
                 alt="Imagen inventada para la muestra: tipos de metal entintados")
         fig, h = p.figure(sl, c["value"], c["label"], 640, 200, 568, size=96)
-        e.text(sl.sh, 640, 200 + h + 36, 568, [e.body(t, after=12) for t in c["parrafos"]], anchor="t",
-               name="Explicación")
+        tb, _ = e.text(sl.sh, 640, 200 + h + 36, 568, [e.body(t, after=12) for t in c["parrafos"]], anchor="t",
+                       name="Explicación")
+        e.spread([[fig], [tb]])
         sl.click(fig)
 
     def section(sl, c):
@@ -185,7 +187,7 @@ def press_builders(p, e, lk):
         sl.title(c["titulo"])
         e.text(sl.sh, X, 150, 500, [e.body(t, after=14) for t in c["parrafos"]], anchor="t", name="Explicación")
         a = p.cards(sl, [c["items"][0]], 620, 150, 588, lk["filete"], h=200)[0][0]
-        b = p.cards(sl, [c["items"][1]], 620, 460, 588, lk["filete"], h=200)[0][0]
+        b = p.cards(sl, [c["items"][1]], 620, FOOT - 200, 588, lk["filete"], h=200)[0][0]
         arrow = p.link(sl, a, b)
         sl.click(a)
         sl.click(arrow, b)
@@ -209,7 +211,9 @@ def press_builders(p, e, lk):
         sl.title(c["titulo"])
         fig, h = p.figure(sl, c["value"], c["label"], 140, 130, 1000, size=96)
         sl.click(fig)
-        for stage in e.timeline(sl.sh, c["fechas"], x=X, y=130 + h + 60, w=W):
+        stages = e.timeline(sl.sh, c["fechas"], x=X, y=130 + h + 60, w=W)
+        e.spread([[fig], [s for stage in stages for s in stage if s is not None]])
+        for stage in stages:
             sl.click(*stage)
 
     def closing(sl, c):
@@ -323,6 +327,8 @@ def volcano_builders(p, e, lk):
         for k, t in enumerate(c["parrafos"]):
             e.text(g.shapes, X + k * 588, top, 548, [e.body(t)], anchor="t", name=f"Explicación {k + 1}")
         e.box(g.shapes, X, top - 28, W, 3, "rect", fill=e.D.accent, name="Explicación: filete")
+        g._element.recalculate_extents()
+        e.spread([[s for stage in made for s in stage if s is not None], [g]])
         sl.click(g)
 
     def four(sl, c):
@@ -339,7 +345,7 @@ def volcano_builders(p, e, lk):
         # cause and effect across the slide, the closing as a lead line over them, in the accent
         sl.title(c["titulo"])
         e.text(sl.sh, X, 140, W, [e.body(c["cierre"], bold=True)], anchor="t", name="Idea clave")
-        made, _ = p.cards(sl, c["items"], X, 300, W, lk["ceniza"], gap=200, h=260)
+        made, _ = p.cards(sl, c["items"], X, 300, W, lk["ceniza"], gap=200, h=FOOT - 300)
         arrow = p.link(sl, made[0], made[1], color=e.D.ink)     # the ink: the accent would vanish in the lava
         sl.click(made[0])
         sl.click(arrow, made[1])
@@ -357,7 +363,7 @@ def volcano_builders(p, e, lk):
         sl.title(c["titulo"])
         _, h = e.text(sl.sh, X, 140, 760, [e.body(t, after=14) for t in c["parrafos"]], anchor="t",
                       name="Introducción")
-        made, _ = p.cards(sl, c["items"], X, 140 + h + 48, W, lk["lava"], h=200)
+        made, _ = p.cards(sl, c["items"], X, 140 + h + 48, W, lk["lava"], h=FOOT - (140 + h + 48))
         for g in made:
             sl.click(g)
 

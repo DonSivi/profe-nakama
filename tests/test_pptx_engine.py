@@ -326,7 +326,7 @@ class Centring(unittest.TestCase):
             x, y = self.ink_centre(nb)
             self.assertLess(abs(x - 300), 1, (n, d))
             self.assertLess(abs(y - 300), 1, (n, d))
-        self.assertEqual(m.chk.check_number_centering(self.deck.prs), [])
+        self.assertEqual(m.chk.check_label_centering(self.deck.prs), [])
 
     def test_a_label_is_centred_in_its_chip(self):
         m.box(self.s.shapes, 100, 500, 180, 40, "round", fill="0A84FF", name="Chip")
@@ -335,6 +335,51 @@ class Centring(unittest.TestCase):
         self.assertLess(abs(x - 190), 1)
         self.assertLess(abs(y - 520), 1)
 
+    def label_centre(self, tb):
+        band = m.chk.preview.label_bbox(m.chk.preview.layout(tb._element.find(m.qn("p:txBody")), tb.width / m.PX,
+                                                             tb.height / m.PX))
+        return tb.left / m.PX + (band[0] + band[2]) / 2, tb.top / m.PX + (band[1] + band[3]) / 2
+
+    def test_a_label_with_descenders_and_accents_is_centred_between_its_letters_and_baseline(self):
+        # notes 12 and 19: a «p» or an accent never moves the label off the middle of its chip
+        import pptx_pieces as pieces
+        sl = type("S", (), {"sh": self.s.shapes})()
+        g, w, h = pieces.chip(sl, "Plataforma o pagos", 100, 400, pieces.look(fill="0A84FF", ink="FFFFFF"))
+        tb = [s for s in g.shapes if s.name.endswith(": texto")][0]
+        x, y = self.label_centre(tb)
+        self.assertLess(abs(x - (100 + w / 2)), 1)
+        self.assertLess(abs(y - (400 + h / 2)), 1)
+        self.assertEqual(round(m.chk.paragraph_pitch(tb.text_frame.paragraphs[0], m.chk.paragraph_runs(
+            tb.text_frame.paragraphs[0])) / tb.text_frame.paragraphs[0].runs[0].font.size.pt, 2), m.LABEL_PITCH)
+        self.assertEqual(m.chk.check_label_centering(self.deck.prs), [])
+
+    def test_a_short_card_text_among_taller_siblings_keeps_its_place_at_the_top(self):
+        import pptx_pieces as pieces
+        sl = type("S", (), {"sh": self.s.shapes})()
+        pieces.cards(sl, ["Breve", "Una idea bastante más larga que ocupa varias líneas en su tarjeta hermana"], 72, 150,
+                     700, pieces.look(fill="E8EEF7"))
+        self.assertEqual(m.chk.check_label_centering(self.deck.prs), [])
+
+    def test_a_card_heading_is_not_judged_against_its_whole_card(self):
+        # verifier of 4c: a one-line heading at the top of a card with its own body text is not a label in a chip
+        m.box(self.s.shapes, 100, 200, 360, 180, "rect", fill="E8EEF7", name="Tarjeta 1")
+        m.text(self.s.shapes, 120, 216, 320, [m.body("Preparación", 22)], anchor="t", name="Título de la tarjeta")
+        m.text(self.s.shapes, 120, 270, 320, [m.body("Un texto de dos líneas que explica la tarjeta con detalle suficiente "
+                                                     "para cubrir", 20)], anchor="t", name="Cuerpo")
+        self.assertEqual(m.chk.check_label_centering(self.deck.prs), [])
+
+    def test_a_word_badge_sits_on_the_middle_of_its_text(self):
+        # note 19, creator: «Si lo apruebo como decis»: a badge with words is centred with its whole paragraph
+        tb, _ = m.text(self.s.shapes, 300, 200, 420, [m.body("Vende empanadas y café a quienes pasan por la parada del "
+                                                             "bus cada mañana", 20)], anchor="t", name="Texto")
+        badge = m.box(self.s.shapes, 120, 200, 150, 44, "round", fill="0A84FF", name="Insignia")
+        label, _ = m.text(self.s.shapes, 120, 200, 150, [m.body("Soda", 20, align="c")], h=44, name="Insignia: texto")
+        self.assertTrue(m.chk.check_marker_alignment(self.deck.prs))     # on the first line: off the paragraph's middle
+        m.align_badge(badge, tb)
+        label.top = badge.top
+        m.center_ink(label)
+        self.assertEqual(m.chk.check_marker_alignment(self.deck.prs), [])
+
     def test_a_marker_sits_on_the_first_line_capitals(self):
         tb, _ = m.text(self.s.shapes, 160, 200, 400, [m.body("Ahorrar energía en el local y en la producción", 20)],
                        anchor="t", name="Texto")
@@ -342,6 +387,37 @@ class Centring(unittest.TestCase):
         self.assertTrue(m.chk.check_marker_alignment(self.deck.prs))   # placed by eye: off its line
         m.align_marker(dot, tb)
         self.assertEqual(m.chk.check_marker_alignment(self.deck.prs), [])
+
+
+class WholeWords(unittest.TestCase):
+    """Notes 13, 30, 48 and 52 of the beta test: one wrap model with PowerPoint's 2 % margin, and a word never broken."""
+
+    def setUp(self):
+        Design.setUp(self)
+
+    def test_a_line_within_two_percent_of_its_box_counts_one_more_line(self):
+        par = m.body("una palabra final", 20)
+        raw = m.chk.preview.text_w("una palabra final", "Arial", False, 20 / 0.75)
+        self.assertEqual(m.lines_of([par], raw * 1.03), 1)      # PowerPoint wraps at most 2 % wider than the model
+        self.assertEqual(m.lines_of([par], raw * 1.01), 2)      # it may wrap there: the box is measured for two
+
+    def test_a_heading_with_a_long_word_steps_down_instead_of_breaking_it(self):
+        deck = m.Deck()
+        s = deck.new_slide()
+        width = m.t_w(m.R("Estrategias", 24)) - 6
+        tb, _ = m.text(s.shapes, 100, 100, width, [m.body("Estrategias", 24)], name="Encabezado")
+        size = tb.text_frame.paragraphs[0].runs[0].font.size.pt
+        self.assertLess(size, 24)
+        self.assertGreaterEqual(size, m.chk.MIN_BODY_PT)
+        self.assertFalse(m.chk.preview.layout(tb._element.find(m.qn("p:txBody")), tb.width / m.PX,
+                                              tb.height / m.PX)["broken"])
+
+    def test_a_word_that_cannot_fit_is_refused(self):
+        deck = m.Deck()
+        s = deck.new_slide()
+        with self.assertRaises(ValueError) as refused:
+            m.text(s.shapes, 100, 100, 60, [m.body("Responsabilidades", 24)], name="Encabezado")
+        self.assertIn("nunca se corta", str(refused.exception))
 
 
 class FinalPeriods(unittest.TestCase):

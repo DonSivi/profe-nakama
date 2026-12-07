@@ -38,33 +38,27 @@ EMU_PX = 9525            # 1 px del lienzo de diseño 1280x720
 MIN_BODY_PT = 18
 MIN_TITLE_PT = 30
 D_CONTENT_MAX = 22       # content text is 20 to 22 pt (slide-design.md); anything larger is a highlight
-SAFETY = 1.04
+# Every width the engine and the checks measure is this much wider than the preview's model draws it: PowerPoint wraps
+# a line at most 2 % wider than the model (calibration deck in PowerPoint, 2026-12-06: six fonts, a line at 100 % of
+# its box wrapped in two of them, at 102 % in all of them, at 98 % in none). So a text the checks pass always fits in
+# PowerPoint, a word never breaks, and a box is never a whole line taller than its text (note 13 of the beta test).
+SAFETY = 1.02
 
 
 NS = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main",
       "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
       "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
 
-_CACHE = {}
-
 
 def use_fonts(fonts_dir):
     """Index the job's fonts (same resolver as the preview renderer)."""
     preview.use_fonts(fonts_dir)
-    _CACHE.clear()
-
-
-def _font(face, bold):
-    from PIL import ImageFont
-    key = (face, bool(bold))
-    if key not in _CACHE:
-        import font_files
-        _CACHE[key] = font_files.open_font(preview.font_file(face, bold), 200)   # a face of a collection included
-    return _CACHE[key]
 
 
 def text_width_pt(text, size, face, bold):
-    return _font(face, bold).getlength(text) / 200.0 * size * SAFETY
+    """The width (pt) the engine and the checks give a text: the preview's model at its real size (the reference of the
+    PowerPoint calibration) plus SAFETY."""
+    return preview.text_w(text, face, bold, size / 0.75) * 0.75 * SAFETY
 
 
 def wrap_count(runs, width_pt):
@@ -158,20 +152,12 @@ def _insets(tf):
     return g("lIns"), g("tIns"), g("rIns"), g("bIns")
 
 
-NUDGE_EM = 0.06   # igual que gadget_lib.NUDGE_EM: compensación visual del texto centrado (no consume espacio)
-
-
 def check_fit(prs):
     problems = []
     for idx, slide in enumerate(prs.slides, 1):
         for sh in iter_shapes(slide.shapes):
             if sh.has_text_frame and sh.text_frame.text.strip():
                 l, t, r, b = _insets(sh.text_frame)
-                bpr = sh.text_frame._txBody.find("a:bodyPr", NS)
-                if bpr is not None and bpr.get("anchor") == "ctr":
-                    big = max((run[1] for p in sh.text_frame.paragraphs for run in paragraph_runs(p)), default=18.0)
-                    if any(ch.islower() for ch in sh.text_frame.text):
-                        b = max(0, b - 2 * 0.085 * big / 0.75 * EMU_PX)
                 width = _emu_pt(sh.width - l - r)
                 height = _emu_pt(sh.height - t - b)
                 need = frame_need_pt(sh.text_frame, width)
@@ -695,51 +681,102 @@ def check_slide_counts(prs, outcomes=None, only=None):
     return out
 
 
-def check_number_centering(prs, tol_px=4):
-    """Q6: a number (section number, step badge, of any size) is centred by its visible glyph in its frame, vertically and
-    horizontally. Needs use_fonts(). Returns (slide, name, message, (px to move down, px to move right))."""
+def _filled(sh):
+    """True when an autoshape is drawn: a fill or an outline of its own."""
+    sp = sh._element.find(".//p:spPr", NS)
+    if sp is None:
+        return False
+    if sp.find("a:noFill", NS) is not None and (sp.find("a:ln", NS) is None or sp.find("a:ln/a:noFill", NS) is not None):
+        return False
+    return sp.find("a:solidFill", NS) is not None or sp.find("a:gradFill", NS) is not None \
+        or (sp.find("a:ln", NS) is not None and sp.find("a:ln/a:noFill", NS) is None) or sh._element.find(".//p:style", NS) is not None
+
+
+def _lines(sh, lay=None):
+    """The lines with text a text shape shows, as the preview's model lays it out."""
+    lay = lay or preview.layout(sh._element.find(".//p:txBody", NS), sh.width / EMU_PX, sh.height / EMU_PX)
+    return sum(1 for ln in lay["lines"] if any(r[0].strip() for r in ln["runs"]))
+
+
+def check_label_centering(prs, tol_px=4):
+    """A label inside its shape (a number in its circle, a word in its chip or badge, a card's heading band: one line
+    of text) is centred by its visible letters (preview.label_bbox: without accents, down to the baseline), vertically
+    and horizontally when its paragraph is centred (notes 12 and 19 of the beta test). A large number with no frame is
+    centred in its own box. A one-line text among sibling frames of the same size where another holds more lines keeps
+    its place at the top (slide-design.md, «Equalizing siblings»). Needs use_fonts(). Returns (slide, name, message,
+    (px to move down, px to move right))."""
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         leaves = list(iter_shapes(slide.shapes))
+        drawn = [s for s in leaves if s.shape_type == 1 and not _has_text(s) and _filled(s)]
         for sh in leaves:
-            if not (_has_text(sh) and re.fullmatch(r"\d{1,3}", sh.text_frame.text.strip())):
+            if not _has_text(sh) or sh.name.startswith("~"):
                 continue
-            big = _max_size(sh) >= 40      # small numbers (badges, step circles) are checked inside their frame only
+            lay = preview.layout(sh._element.find(".//p:txBody", NS), sh.width / EMU_PX, sh.height / EMU_PX)
+            if _lines(sh, lay) != 1:
+                continue
+            number = re.fullmatch(r"\d{1,3}", sh.text_frame.text.strip()) is not None
             cx, cy = sh.left + sh.width / 2, sh.top + sh.height / 2
-            frames = [s for s in leaves if s is not sh and s.shape_type == 1 and s.left <= cx <= s.left + s.width
-                      and s.top <= cy <= s.top + s.height and s.width < 4 * sh.width and s.height < 4 * sh.height]
-            if not frames and not big:
+            frames = [s for s in drawn if s.left <= cx <= s.left + s.width and s.top <= cy <= s.top + s.height
+                      and s.width < 4 * sh.width and s.height < 4 * sh.height
+                      and not any(t is not sh and _has_text(t) and s.left <= t.left + t.width / 2 <= s.left + s.width
+                                  and s.top <= t.top + t.height / 2 <= s.top + s.height for t in leaves)]
+            # a card that also holds its own body text is not the heading's frame (verifier of 4c)
+            if sh.shape_type == 1 and _filled(sh):
+                frames.append(sh)
+            if not frames and not (number and _max_size(sh) >= 40):
                 continue
             fr = min(frames, key=lambda s: s.width * s.height) if frames else sh
-            lay = preview.layout(sh._element.find(".//p:txBody", NS), sh.width / EMU_PX, sh.height / EMU_PX)
-            ink = preview.visible_text_bbox(lay)
+            twins = [s for s in drawn if s is not fr and abs(s.width - fr.width) <= 2 * EMU_PX
+                     and abs(s.height - fr.height) <= 2 * EMU_PX]
+            if any(_lines(t) > 1 for tw in twins for t in leaves if t is not sh and _has_text(t)
+                   and tw.left <= t.left + t.width / 2 <= tw.left + tw.width
+                   and tw.top <= t.top + t.height / 2 <= tw.top + tw.height):
+                continue
+            ink = preview.label_bbox(lay)
             if ink is None:
                 continue
             top = (sh.top - fr.top) / EMU_PX + ink[1]
             bottom = fr.height / EMU_PX - ((sh.top - fr.top) / EMU_PX + ink[3])
             left = (sh.left - fr.left) / EMU_PX + ink[0]
             right = fr.width / EMU_PX - ((sh.left - fr.left) / EMU_PX + ink[2])
-            tol = tol_px if big else min(tol_px, 2)     # a small circle shows even 3 px (creator, 2026-10-27)
-            if abs(top - bottom) > tol or abs(left - right) > tol:
-                out.append((idx, sh.name, f"número «{sh.text_frame.text.strip()}» no centrado en su recuadro: arriba {top:.0f} px, "
-                            f"abajo {bottom:.0f} px, izquierda {left:.0f} px, derecha {right:.0f} px", ((bottom - top) / 2, (right - left) / 2)))
+            centred = number or all((p._p.find("a:pPr", NS) is not None and p._p.find("a:pPr", NS).get("algn") == "ctr")
+                                    for p in sh.text_frame.paragraphs if p.text.strip())
+            tol = tol_px if fr.height / EMU_PX >= 80 else min(tol_px, 2)   # a small frame shows even 3 px (creator, 2026-10-27)
+            if abs(top - bottom) > tol or (centred and abs(left - right) > tol):
+                what = "número" if number else "texto"
+                out.append((idx, sh.name, f"{what} «{sh.text_frame.text.strip()[:30]}» no centrado en su forma: arriba {top:.0f} px, "
+                            f"abajo {bottom:.0f} px, izquierda {left:.0f} px, derecha {right:.0f} px",
+                            ((bottom - top) / 2, (right - left) / 2 if centred else 0.0)))
     return out
 
 
-def check_marker_alignment(prs, tol_px=2, gap_px=60, max_px=56):
+def check_marker_alignment(prs, tol_px=2, gap_px=60, max_px=56, badge_px=90):
     """A list marker (bullet, step circle, icon) sits level with the FIRST line of its text: its centre on the centre
     of that line's capitals, from the baseline to the capital height, measured on the real glyphs (creator,
-    2026-10-28). Needs use_fonts(). Returns (slide, name, message, px to move the marker down)."""
+    2026-10-28). A badge with words (a label for the whole row, «Soda» beside its text) sits instead on the middle of
+    the whole text, from its first capitals to its last baseline (note 19 of the beta test). Needs use_fonts().
+    Returns (slide, name, message, px to move the marker down)."""
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         leaves = list(iter_shapes(slide.shapes))
         texts = [s for s in leaves if _has_text(s) and len(s.text_frame.text.strip()) > 3]
         for mk in leaves:
-            if mk.name.startswith("~") or mk.shape_type not in (1, 13) or mk.width > max_px * EMU_PX \
-                    or mk.height > max_px * EMU_PX or (_has_text(mk) and len(mk.text_frame.text.strip()) > 3):
+            if mk.name.startswith("~") or mk.shape_type not in (1, 13):
                 continue
-            right, cy = mk.left + mk.width, mk.top + mk.height / 2
-            near = [t for t in texts if 0 <= t.left - right <= gap_px * EMU_PX and t.top <= cy <= t.top + t.height]
+            mcx, mcy = mk.left + mk.width / 2, mk.top + mk.height / 2
+            words = mk.text_frame.text.strip() if _has_text(mk) else next(
+                (t.text_frame.text.strip() for t in texts if t is not mk and mk.left <= t.left + t.width / 2 <= mk.left + mk.width
+                 and mk.top <= t.top + t.height / 2 <= mk.top + mk.height and _lines(t) == 1), "")
+            badge = len(words) > 3
+            if badge and (mk.height > badge_px * EMU_PX or mk.shape_type != 1):
+                continue
+            if not badge and (mk.width > max_px * EMU_PX or mk.height > max_px * EMU_PX
+                              or (_has_text(mk) and len(mk.text_frame.text.strip()) > 3)):
+                continue
+            right, cy = mk.left + mk.width, mcy
+            near = [t for t in texts if 0 <= t.left - right <= gap_px * EMU_PX and t.top <= cy <= t.top + t.height
+                    and t.text_frame.text.strip() != words]
             if not near:
                 continue
             t = min(near, key=lambda x: x.left - right)
@@ -747,14 +784,18 @@ def check_marker_alignment(prs, tol_px=2, gap_px=60, max_px=56):
             runs = [r for r in (lay["lines"][0]["runs"] if lay["lines"] else []) if r[0].strip()]
             if not runs:
                 continue
-            _, size, face, bold = runs[0][:4]
-            cap = preview.ink_bbox("H", face, bold, size / 0.75)[1]          # negative: above the baseline
-            base = t.top / EMU_PX + lay["lines"][0]["baseline"]
-            want = base + cap / 2
+            if badge:
+                band = preview.label_bbox(lay)
+                want = t.top / EMU_PX + (band[1] + band[3]) / 2
+                what = f"insignia «{words[:20]}» no centrada con el texto de «{t.text_frame.text.strip()[:30]}»"
+            else:
+                _, size, face, bold = runs[0][:4]
+                cap = preview.ink_bbox("H", face, bold, size / 0.75)[1]          # negative: above the baseline
+                want = t.top / EMU_PX + lay["lines"][0]["baseline"] + cap / 2
+                what = f"marcador no alineado con la primera línea de «{t.text_frame.text.strip()[:30]}»"
             got = cy / EMU_PX
             if abs(got - want) > tol_px:
-                out.append((idx, mk.name, f"marcador no alineado con la primera línea de «{t.text_frame.text.strip()[:30]}»: "
-                            f"{got - want:+.0f} px", want - got))
+                out.append((idx, mk.name, f"{what}: {got - want:+.0f} px", want - got))
     return out
 
 
@@ -1126,10 +1167,12 @@ def check_hub_first(prs, length_tol=0.15):
     return out
 
 
-def check_cycle_arrows(prs, length_tol=0.15, gap_tol_px=8):
-    """The arrows of a cycle are geometric (creator, 2026-11-02): from edge to edge, all of the same length and the same
-    gap to their boxes, and never across another box. A cycle is three or more arrows that link boxes so that each box
-    is left by one arrow and reached by another."""
+def check_cycle_arrows(prs, spread_tol=0.6, gap_tol_px=8, min_px=28):
+    """The arrows of a cycle are geometric: from edge to edge with the same gap to their boxes, never across another box,
+    and the boxes are spread evenly round the cycle, so no arrow is much shorter than another (note 20 of the beta
+    test; small differences from the direction are fine: the shortest is at least `spread_tol` of the longest), and
+    none shorter than `min_px`. A cycle is three or more arrows that link boxes so that each box is left by one arrow
+    and reached by another."""
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         boxes = [s for s in slide.shapes if not hasattr(s, "begin_x") and s.shape_type != 13 and s.width * s.height > 0]
@@ -1146,8 +1189,11 @@ def check_cycle_arrows(prs, length_tol=0.15, gap_tol_px=8):
         if len(cyc) < 3:
             continue
         lengths = [((l[0].end_x - l[0].begin_x) ** 2 + (l[0].end_y - l[0].begin_y) ** 2) ** 0.5 for l in cyc]
-        if max(lengths) and (max(lengths) - min(lengths)) / max(lengths) > length_tol:
-            out.append((idx, cyc[lengths.index(min(lengths))][0].name, "las flechas del ciclo tienen distinto largo", ""))
+        if max(lengths) and min(lengths) / max(lengths) < spread_tol:
+            out.append((idx, cyc[lengths.index(min(lengths))][0].name, "los recuadros del ciclo no están repartidos parejo: "
+                        "una flecha es mucho más corta que otra", ""))
+        if min(lengths) / EMU_PX < min_px - 1:
+            out.append((idx, cyc[lengths.index(min(lengths))][0].name, f"flecha del ciclo de menos de {min_px} px", ""))
 
         def gap(box, x, y):
             dx = max(box.left - x, 0, x - (box.left + box.width))
@@ -1160,6 +1206,60 @@ def check_cycle_arrows(prs, length_tol=0.15, gap_tol_px=8):
             for other in boxes:
                 if other not in (s_, d_) and _has_text(other) and _segment_hits(other, ln.begin_x, ln.begin_y, ln.end_x, ln.end_y):
                     out.append((idx, ln.name, f"la flecha del ciclo cruza «{other.name}»", ""))
+    return out
+
+
+# PowerPoint's own clip-art shapes, never a card, chip or figure of an approved design (note 18 of the beta test: two
+# «Se indica» boxes drawn as speech bubbles, «figuras mal hechas, mejor usa cards normales»).
+FOREIGN_SHAPES = re.compile(r"Callout|^wedge|Seal|[rR]ibbon|[sS]croll|smileyFace|heart|lightningBolt|[wW]ave$")
+
+
+def check_foreign_shapes(prs):
+    """The slides use only the shapes of the approved design (its cards, chips, figures, the engine's arrows): never a
+    speech bubble, an explosion, a ribbon or another of PowerPoint's clip-art shapes."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in iter_shapes(slide.shapes):
+            geom = sh._element.find(".//a:prstGeom", NS)
+            if geom is not None and FOREIGN_SHAPES.search(geom.get("prst", "")):
+                out.append((idx, sh.name, f"forma «{geom.get('prst')}» de PowerPoint, que no es del diseño: use una "
+                                          "tarjeta del diseño", ""))
+    return out
+
+
+def check_arrow_pairs(prs, tol_px=2):
+    """An arrow between sibling cards means that one comes after the other: in a row (or a column) of three or more
+    sibling cards, either every neighbour is joined to the next or none is (note 48 of the beta test: «por qué unas
+    cards tienen flecha y las otras no? quiere decir que para abrir un local es secuencial y lo otro no?»)."""
+    out = []
+    tol = tol_px * EMU_PX
+    for idx, slide in enumerate(prs.slides, 1):
+        leaves = list(iter_shapes(slide.shapes))
+        cards = [s for s in leaves if s.shape_type == 1 and not s.name.startswith("~") and _filled(s)
+                 and s.width > 60 * EMU_PX and s.height > 40 * EMU_PX]
+        links = set()
+        for ln in leaves:
+            if not hasattr(ln, "begin_x"):
+                continue
+            a = _nearest_box(cards, ln.begin_x, ln.begin_y)
+            b = _nearest_box(cards, ln.end_x, ln.end_y, skip=a, towards=(ln.end_x - ln.begin_x, ln.end_y - ln.begin_y))
+            if a is not None and b is not None:
+                links.add(frozenset((id(a), id(b))))
+        seen = set()
+        for c0 in cards:
+            for axis in ("row", "column"):
+                same = [s for s in cards if abs(s.width - c0.width) <= tol and abs(s.height - c0.height) <= tol
+                        and (abs(s.top - c0.top) <= tol if axis == "row" else abs(s.left - c0.left) <= tol)]
+                key = (axis, frozenset(id(s) for s in same))
+                if len(same) < 3 or key in seen:
+                    continue
+                seen.add(key)
+                same.sort(key=lambda s: s.left if axis == "row" else s.top)
+                joined = [frozenset((id(x), id(y))) in links for x, y in zip(same, same[1:])]
+                if any(joined) and not all(joined):
+                    loose = same[joined.index(False)]
+                    out.append((idx, loose.name, "flechas entre unas tarjetas hermanas y entre otras no: una flecha dice que "
+                                                 "una va después de la otra; únalas todas o ninguna", ""))
     return out
 
 
@@ -1688,9 +1788,71 @@ def check_empty(prs):
     return out
 
 
+FOOT_PX = (16, 32)   # the bottom margin of a content slide (creator, plan L98: «debe ser muy pequeño ese margen inferior»)
+
+
+def check_bottom_margin(prs, low=FOOT_PX[0], high=FOOT_PX[1]):
+    """A content slide uses its height: what it shows ends between `low` and `high` px from the bottom edge (of 720),
+    so the elements breathe instead of bunching up over an empty foot, and nothing touches the edge (note 71 of the
+    beta test: «que el margen sea chico, para aprovechar bien la diapositiva y que todos los elementos puedan respirar
+    mejor»). A photo or band that runs off the bottom edge is part of the design: what stands above it is measured to
+    its top, and what stands beside it (a photo panel at one side) to the bottom edge. Cover, section and closing
+    slides, and the teacher's own, are not judged."""
+    W, H = prs.slide_width, prs.slide_height
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        res = slide_resources(slide)
+        if not res or not any(r.startswith("ra:") for r in res):
+            continue
+        boxes = _ink_boxes(slide, W, H)
+        bleed = [b for b in boxes if b[3] >= H - 2 * EMU_PX]
+        inside = [b for b in boxes if b[3] < H - 2 * EMU_PX]
+
+        def floor(b):    # the top of what runs off the edge under this box, or the edge itself
+            under = [f[1] for f in bleed if f[0] < b[2] and b[0] < f[2] and f[1] >= b[3] - 2 * EMU_PX]
+            return min(under + [H])
+        inside = [b for b in inside if not any(f[0] < b[2] and b[0] < f[2] and f[1] < b[3] - 2 * EMU_PX
+                                               and b[1] >= f[1] for f in bleed)]    # drawn over a photo: part of it
+        if not inside:
+            continue
+        margin = min((floor(b) - b[3]) for b in inside) / EMU_PX
+        if margin > high:
+            out.append((idx, "", f"lo último termina a {margin:.0f} px del borde de abajo: el margen inferior va de {low} "
+                                 f"a {high} px; reparta el espacio que sobra entre los elementos", ""))
+        elif margin < low:
+            out.append((idx, "", f"lo último termina a {margin:.0f} px del borde de abajo, casi pegado: el margen inferior "
+                                 f"va de {low} a {high} px", ""))
+    return out
+
+
+def check_text_foot(prs):
+    """A text box is as tall as its text: no more than half a line left empty at its foot (note 13 of the beta test:
+    a paragraph box a whole line taller than its two lines pushed everything under it to the bottom edge). Measured
+    with the fit check's own model; titles and boxes anchored in the middle (a label in its shape) are not judged."""
+    out = []
+    for idx, slide in enumerate(prs.slides, 1):
+        for sh in iter_shapes(slide.shapes):
+            if sh.shape_type != 17 or not _has_text(sh) or sh.name.startswith(("Título", "~")):
+                continue
+            bpr = sh.text_frame._txBody.find("a:bodyPr", NS)
+            if bpr is not None and bpr.get("anchor", "t") != "t":
+                continue
+            l, t, r, b = _insets(sh.text_frame)
+            need = frame_need_pt(sh.text_frame, _emu_pt(sh.width - l - r))
+            paras = [p for p in sh.text_frame.paragraphs if p.text.strip()]
+            last = paragraph_pitch(paras[-1], paragraph_runs(paras[-1])) if paras else 0
+            spare = _emu_pt(sh.height - t - b) - need
+            if last and spare > last / 2:
+                out.append((idx, sh.name, f"el cuadro deja {spare:.0f} pt vacíos al pie (más de media línea): dele el alto "
+                                          "de su texto", sh.text_frame.text[:40]))
+    return out
+
+
 def quality_round(prs, outcomes=None, teacher=None, fonts=False):
     """Every quality-round deck check, as (title, problems) groups."""
     groups = [("diapositiva de contenido con mucho espacio vacío", check_empty(prs)),
+              ("margen de abajo fuera de medida", check_bottom_margin(prs)),
+              ("cuadro de texto con aire vacío al pie", check_text_foot(prs)),
               ("portada con datos de más", check_cover(prs)),
               ("diapositiva final con datos de más", check_thanks(prs, teacher)),
               ("tabla con filas de alturas distintas", check_table_rows(prs)),
@@ -1709,6 +1871,8 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("centro que no entra primero o líneas desparejas", check_hub_first(prs)),
               ("nota en medio de una serie", check_note_in_series(prs)),
               ("flechas del ciclo desparejas o cruzadas", check_cycle_arrows(prs)),
+              ("forma de powerpoint que no es del diseño", check_foreign_shapes(prs)),
+              ("flechas entre unas tarjetas hermanas y entre otras no", check_arrow_pairs(prs)),
               ("chips desalineados, huérfanos o repetidos", check_chip_rows(prs)),
               ("más de tres elementos enumerados en un párrafo", check_listed_items(prs)),
               ("resaltado fuera de la paleta", check_highlight(prs)),
@@ -1724,7 +1888,7 @@ def quality_round(prs, outcomes=None, teacher=None, fonts=False):
               ("elemento de cierre repetido", check_repeated_closing(prs)),
               ("cantidad de diapositivas", check_slide_counts(prs, outcomes))]
     if fonts:
-        groups.append(("número no centrado", check_number_centering(prs)))
+        groups.append(("texto no centrado en su forma", check_label_centering(prs)))
         groups.append(("marcador no alineado con su texto", check_marker_alignment(prs)))
         groups.append(("flecha encima de un texto", check_arrows_over_text(prs)))
         groups.append(("subtítulo sin aire abajo", check_subtitle_air(prs)))
@@ -1913,25 +2077,27 @@ WAY_OUTS = dict(zip(
      "contenido no centrado en su contenedor", "etiquetas fuera del borde de la pantalla",
      "términos fuera del alcance de la unidad", "fotos de la misma categoría seguidas",
      "elementos que entran «con anterior»", "paquete que no está como lo escribe office",
-     "diapositiva de contenido con mucho espacio vacío", "portada con datos de más",
+     "diapositiva de contenido con mucho espacio vacío", "margen de abajo fuera de medida",
+     "cuadro de texto con aire vacío al pie", "portada con datos de más",
      "diapositiva final con datos de más", "tabla con filas de alturas distintas", "punto decorativo suelto",
      "imagen y tarjeta de alturas distintas", "imagen de baja resolución", "foto borrosa o pixelada",
      "animación fuera del orden del flujo", "elementos animados en bloque", "introducción sola esperando un clic",
      "forma visible sin animación", "conector en otro paso que su elemento", "cadena automática sin pausa",
      "hermanos con texto en un mismo clic", "animación distinta del plan",
      "centro que no entra primero o líneas desparejas", "nota en medio de una serie", "flechas del ciclo desparejas o cruzadas",
+     "forma de powerpoint que no es del diseño", "flechas entre unas tarjetas hermanas y entre otras no",
      "chips desalineados, huérfanos o repetidos", "más de tres elementos enumerados en un párrafo",
      "resaltado fuera de la paleta", "recursos repetidos", "ra sin imagen o sin fondo invertido",
      "diapositiva con más de 90 palabras", "tabla junto a media diapositiva de texto",
      "texto de contenido de otro tamaño o menor a 20 pt", "íconos de más de un juego", "texto mayor que el título",
      "escala tipográfica", "números de tarjetas a distinta altura", "elemento de cierre repetido",
-     "cantidad de diapositivas", "número no centrado", "marcador no alineado con su texto",
+     "cantidad de diapositivas", "texto no centrado en su forma", "marcador no alineado con su texto",
      "flecha encima de un texto", "subtítulo sin aire abajo", "párrafo largo en cursiva", "tabla con mucho texto"],
-    ["fit", "minsize", "overlap", "centring", "pills", "scope", "photobal", "withprev", "zip", "empty", "cover",
+    ["fit", "minsize", "overlap", "centring", "pills", "scope", "photobal", "withprev", "zip", "empty", "footmargin", "foot", "cover",
      "thanks", "tablerows", "dots", "imgcard", "resolution", "sharpness", "flow", "block", "intro", "unanim",
-     "connector", "chain", "siblings", "plan", "hub", "note", "cycle", "chips", "listed", "highlight", "rotation", "variety",
+     "connector", "chain", "siblings", "plan", "hub", "note", "cycle", "foreign", "arrowpairs", "chips", "listed", "highlight", "rotation", "variety",
      "words80", "besidetable", "contentsize", "icons", "emphasis", "typescale", "cardnums", "closing", "counts",
-     "numcentre", "marker", "arrowtext", "subtitle", "italic", "tabletext"]))
+     "labelcentre", "marker", "arrowtext", "subtitle", "italic", "tabletext"]))
 
 
 def way_out(title):

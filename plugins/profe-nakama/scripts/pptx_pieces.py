@@ -1,5 +1,5 @@
 """Small ready-made pieces for slide builders (creator, 2026-12-01; odd task presentacion-consumo, S4): sibling cards, a
-highlighted figure, a row of steps and an arrow between two elements. Photos keep pptx_engine.photo.
+highlighted figure, a chip, a row of steps and an arrow between two elements. Photos keep pptx_engine.photo.
 
 They are bricks, never whole-slide templates (creator: «me preocupa que las presentaciones se vuelvan una receta, una
 maqueta que se repite en todas las presentaciones, yo no quiero eso, quiero creatividad»). A piece does only the
@@ -202,11 +202,11 @@ def cards(sl, items, x, y, w, lk, cols=None, gap=24, pad=24, h=None, last=None, 
     paras = [_card_paras(it, k) for it, k in zip(items, kinds)]
     for p in paras:
         _longest_word_fits("tarjetas", p, iw)
-    # room: what measure() gives each text (its safety margin included, as the fit check measures it) plus the nudge
-    # write_text adds to a middle-anchored box; drawn: the height of its lines as the preview's model of PowerPoint
-    # draws them. Siblings line up by the drawn lines, never by measure(), which can count one line more for one card.
+    # room: what measure() gives each text (its safety margin included, as the fit check measures it); drawn: the
+    # height of its lines as the preview's model of PowerPoint draws them. Siblings line up by the drawn lines, never
+    # by measure(), which can count one line more for one card.
     area = [e.measure(p, iw) + 3 for p in paras]
-    heights = [a + 2 * e.nudge_px(p) for a, p in zip(area, paras)]
+    heights = list(area)
     drawn = [_drawn(sl, p, iw) for p in paras]
     offset = max((a - d) / 2 for a, d in zip(area, drawn))
     need = max(heights) if n == 1 else max(offset - (a - d) / 2 + hk for a, d, hk in zip(area, drawn, heights))
@@ -276,6 +276,37 @@ def figure(sl, value, label, x, y, w, lk=None, size=60, color=None, pad=24, h=No
     tb.name = f"{name}: texto"
     e.write_text(tb, [big, small], "m")
     return g, h
+
+
+def chip(sl, label, x, y, lk, size=None, bold=False, pad_x=16, pad_y=8, w=None, h=None, name="Etiqueta"):
+    """A short label in its own shape, a chip, badge or heading band of the design (`lk`, a card type): the label on
+    one line, set at pptx_engine.LABEL_PITCH and centred by its visible letters (center_ink), never by eye (notes 12
+    and 19 of the beta test). Its width and height fit the label plus `pad_x`/`pad_y` unless `w`/`h` give more; the
+    content size unless `size`. To sit beside a text of several lines, place it with pptx_engine.align_badge. Returns
+    (element, width, height)."""
+    if not str(label or "").strip():
+        # way-out: echip
+        raise ValueError("etiqueta: necesita su texto")
+    _shows(lk, "etiqueta")
+    size = size or e.D.content_size
+    ink = _readable(lk.get("ink") or e.D.ink, lk, "etiqueta")
+    par = e.P(e.R(str(label).strip(), size, e.D.body_font, bold, ink), "c", pitch=size * e.LABEL_PITCH)
+    need_w = e.t_w(par["runs"][0]) + 2 * pad_x
+    need_h = size * e.LABEL_PITCH / 0.75 + 2 * pad_y
+    if w is not None and w < need_w:
+        # way-out: echip
+        raise ValueError(f"etiqueta: «{label}» necesita {need_w:.0f} px de ancho y tiene {w:.0f}: dele más ancho o "
+                         "acorte el texto; una etiqueta va en una línea")
+    w, h = max(w or 0, need_w), max(h or 0, need_h)
+    _inside_slide("etiqueta", x, y, w, h)
+    g = e.group(sl.sh, name)
+    e.box(g.shapes, x, y, w, h, lk["kind"], r=lk["r"], fill=lk["fill"], line=lk["line"], shadow=lk["shadow"],
+          name=f"{name}: fondo")
+    tb = g.shapes.add_textbox(e.E(x), e.E(y), e.E(w), e.E(h))
+    tb.name = f"{name}: texto"
+    e.write_text(tb, [par], "m")
+    e.center_ink(tb)
+    return g, w, h
 
 
 def steps(sl, items, x, y, w, disc=56, gap=24, color=None, number_color=None, name="Paso"):

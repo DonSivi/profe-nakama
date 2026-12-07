@@ -611,6 +611,96 @@ class DeckBuild(unittest.TestCase):
 
 
 @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class DeckFormat(unittest.TestCase):
+    """The format controls of group 4c (notes 12, 13, 19, 20, 30, 48, 52 and 71 of the beta test): each refused case,
+    then its way out applied, and the result passes."""
+
+    def setUp(self):
+        import pptx_checks
+        import pptx_engine as m
+        import pptx_pieces
+        from test_pptx_engine import Design
+        Design.setUp(self)
+        self.m, self.p, self.c = m, pptx_pieces, pptx_checks
+
+    def slide(self, resources="ra:1; tarjetas:banda"):
+        from test_deck_checks import deck, slide
+        prs = deck()
+        sl = slide(prs)
+        sl._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}cSld").set("name", "recursos: " + resources)
+        return prs, type("S", (), {"sh": sl.shapes})()
+
+    def test_label_centring_way_out(self):
+        lk = self.p.look(fill="FFE0B2")
+        prs, sl = self.slide()
+        g = self.m.group(sl.sh, "Etiqueta")      # by hand: the label at the top of its chip
+        self.m.box(g.shapes, 100, 100, 220, 60, "round", fill="FFE0B2", name="Etiqueta: fondo")
+        self.m.text(g.shapes, 100, 100, 220, [self.m.body("Producción", align="c")], h=60, anchor="t", name="Etiqueta: texto")
+        self.assertTrue([f for f in self.c.check_label_centering(prs) if "Producción" in f[2]])
+        prs, sl = self.slide()
+        self.p.chip(sl, "Producción", 100, 100, lk)
+        self.assertEqual(self.c.check_label_centering(prs), [])
+
+    def test_chip_way_out(self):
+        lk = self.p.look(fill="FFE0B2")
+        prs, sl = self.slide()
+        for label, w in (("", None), ("Resolución de problemas", 60)):
+            with self.assertRaises(ValueError):
+                self.p.chip(sl, label, 100, 100, lk, w=w)
+        _, w, h = self.p.chip(sl, "Resolución de problemas", 100, 100, lk)
+        self.assertGreater(w, 60)
+
+    def test_bottom_margin_way_out(self):
+        def card(height):
+            prs, sl = self.slide()
+            self.m.box(sl.sh, 72, 150, 1136, height, "round", fill="FFE0B2", name="Tarjeta")
+            return prs
+        self.assertIn("reparta", self.c.check_bottom_margin(card(450))[0][2])      # ends at 600: a wide empty foot
+        self.assertIn("pegado", self.c.check_bottom_margin(card(560))[0][2])       # ends at 710: on the edge
+        self.assertEqual(self.c.check_bottom_margin(card(546)), [])                 # ends 24 px above the edge
+
+    def test_text_foot_way_out(self):
+        prs, sl = self.slide()
+        self.m.text(sl.sh, 72, 150, 600, [self.m.body("Dos ideas cortas para empezar")], h=200, anchor="t", name="Texto")
+        self.assertTrue(self.c.check_text_foot(prs))
+        prs, sl = self.slide()
+        self.m.text(sl.sh, 72, 150, 600, [self.m.body("Dos ideas cortas para empezar")], anchor="t", name="Texto")
+        self.assertEqual(self.c.check_text_foot(prs), [])
+
+    def test_foreign_shape_way_out(self):
+        lk = self.p.look(fill="FFE0B2")
+        prs, sl = self.slide()
+        from pptx.enum.shapes import MSO_SHAPE
+        sl.sh.add_shape(MSO_SHAPE.ROUNDED_RECTANGULAR_CALLOUT, *(v * self.m.PX for v in (100, 100, 400, 120))).name = "Se indica"
+        self.assertTrue(self.c.check_foreign_shapes(prs))
+        prs, sl = self.slide()
+        self.p.cards(sl, ["Se indica: el nombre del curso"], 100, 100, 400, lk)
+        self.assertEqual(self.c.check_foreign_shapes(prs), [])
+
+    def test_arrow_pairs_way_out(self):
+        lk = self.p.look(fill="FFE0B2")
+        def row(joined):
+            prs, sl = self.slide()
+            made, _ = self.p.cards(sl, ["Abrir el local", "Facturar", "Contratar personal"], 72, 200, 1136, lk, gap=80)
+            shapes = [list(g.shapes)[0] for g in made]
+            for a, b in list(zip(shapes, shapes[1:]))[:joined]:
+                self.p.link(sl, a, b)
+            return prs
+        self.assertTrue(self.c.check_arrow_pairs(row(1)))
+        self.assertEqual(self.c.check_arrow_pairs(row(2)), [])
+        self.assertEqual(self.c.check_arrow_pairs(row(0)), [])
+
+    def test_spread_way_out(self):
+        prs, sl = self.slide()
+        a, _ = self.m.text(sl.sh, 72, 150, 600, [self.m.body("Primera fila")], anchor="t", name="Fila 1")
+        b = self.m.box(sl.sh, 72, 260, 1136, 200, "round", fill="FFE0B2", name="Fila 2")
+        with self.assertRaises(ValueError):
+            self.m.spread([[a]])
+        self.m.spread([[a], [b]])
+        self.assertEqual(round((b.top + b.height) / self.m.PX), 720 - self.m.FOOT_MARGIN)
+        self.assertEqual(self.c.check_bottom_margin(prs), [])
+
+
 class PracticeBuild(unittest.TestCase):
     """The practice generator's refusals that had no way-out test (practice_docx.py)."""
 
