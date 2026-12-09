@@ -30,6 +30,31 @@ class TextRules(unittest.TestCase):
                      "Piense en un hostal en Puerto Viejo", "La oficina queda en Madrid"):
             self.assertTrue(has(cc.geography([text]), "zona geográfica"), text)
 
+    def test_subject_places_pass_and_every_other_place_is_still_found(self):
+        """Creator, 2026-12-07: a topic that is the outcome's own subject (the regions of Costa Rica in tourism) is the
+        exception to «no geographic names»; any other place is still refused."""
+        subject = ["Región Chorotega", "Región Brunca"]
+        self.assertEqual(cc.geography(["2. Región Brunca: atractivos naturales", "REGION CHOROTEGA"], subject), [])
+        self.assertTrue(has(cc.geography(["Un hotel en Cartago, Región Chorotega"], subject), "«Cartago»"))
+        self.assertTrue(has(cc.geography(["1. Región Chorotega"]), "zona geográfica"))   # without it, as before
+        # Any form of a subject place: the short name inside the long one, and the long one around the short one.
+        self.assertEqual(cc.geography(["Pacífico Central", "Huetar Norte"],
+                                      ["Región Pacífico Central", "Región Huetar Norte"]), [])
+        self.assertEqual(cc.geography(["1. Región Chorotega"], ["Chorotega"]), [])
+        self.assertTrue(has(cc.geography(["Pacífico Sur"], ["Región Pacífico Central"]), "«Pacífico Sur»"))
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        d = Document()
+        d.add_paragraph("1. Región Chorotega")
+        d.add_paragraph("2. Región Brunca")
+        d.save(str(tmp / "Práctica RA3.docx"))
+        import deliver
+        geo = lambda places: [f for g, found in deliver.problems(str(tmp / "Práctica RA3.docx"), "cuestionario",
+                                                                 places=places)
+                              for f in found if "zona geográfica" in f]
+        self.assertEqual(len(geo(())), 2)
+        self.assertEqual(geo(subject), [])
+
     def test_ordinary_words_and_school_names_are_not_places(self):
         self.assertEqual(cc.geography(["Una floristería vende flores y plantas", "Colegio Técnico Profesional de Pavas",
                                        "La familia Rodríguez Mora", "Jugo de limón"]), [])
@@ -111,6 +136,22 @@ class Tables(unittest.TestCase):
         doc = Document()
         self.rubric(doc, ["Criterio", "Logrado (3 pts)", "En proceso (2 pts)", "Inicial (1 pt)", "No logrado (0 pts)"],
                     [["Medidas", "Escribe las 3 medidas correctas", "Escribe 2", "Escribe 1", "No escribe ninguna medida o todas son erróneas"]])
+        self.assertTrue(has(cc.table_rules(self.save(doc)), "niveles"))
+
+    def test_a_crossword_rubric_has_one_row_per_word_and_two_levels(self):
+        # creator, 2026-12-07: «cada acierto debe valer 1pto, y solo habrá logrado y no logrado»
+        doc = Document()
+        self.rubric(doc, ["Aspectos para evaluar", "Logrado\n(1 pt)", "No logrado\n(0 pts)", "Puntos"],
+                    [[f"{n} horizontal", "Escribe correctamente la palabra.",
+                      "No escribe la palabra o la escribe de forma errónea.", ""] for n in (1, 2, 3)])
+        self.assertFalse(has(cc.table_rules(self.save(doc)), "niveles"))
+        doc = Document()   # two levels only for the words of a crossword
+        self.rubric(doc, ["Aspectos para evaluar", "Logrado\n(1 pt)", "No logrado\n(0 pts)", "Puntos"],
+                    [["1.1. Anotaciones", "Escribe las 6 anotaciones.", "No escribe ninguna anotación.", ""]])
+        self.assertTrue(has(cc.table_rules(self.save(doc)), "niveles"))
+        doc = Document()
+        self.rubric(doc, ["Aspectos para evaluar", "Logrado\n(1 pt)", "En proceso\n(2 pts)", "Puntos"],
+                    [["1 horizontal", "Escribe correctamente la palabra.", "No aplica.", ""]])
         self.assertTrue(has(cc.table_rules(self.save(doc)), "niveles"))
 
     def test_logrado_says_correct_and_no_logrado_means_none(self):

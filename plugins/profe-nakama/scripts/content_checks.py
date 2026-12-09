@@ -79,7 +79,10 @@ _PLACE_RX = re.compile(r"(?<!\w)(" + "|".join(sorted((re.escape(p) for p in _PLA
 _PLACE_CASE = {low: cased for cased, low in _PLACE_FORMS.items()}
 
 
-def geography(texts):
+def geography(texts, subject=()):
+    """subject: the places the outcome itself teaches (creator, 2026-12-07: a topic that is the outcome's own subject,
+    such as the regions of Costa Rica in tourism, is the exception to «no geographic names»)."""
+    allowed = {fold(p) for p in subject}
     out = []
     for t in texts:
         r = Reading(t, keep_case=True)
@@ -90,6 +93,11 @@ def geography(texts):
             if any(a <= m.start() < b for a, b in schools):
                 continue
             low = m.group(1).lower()
+            # A subject place in any of its forms: «Pacífico Central» inside «Región Pacífico Central», and «Región
+            # Chorotega» when the list says «Chorotega» (whole words only).
+            if any(re.search(rf"(?<!\w){re.escape(a)}(?!\w)", fold(low)) or
+                   re.search(rf"(?<!\w){re.escape(fold(low))}(?!\w)", a) for a in allowed):
+                continue
             if low in AMBIGUOUS_PLACES and m.group(1) != _PLACE_CASE[low] and not m.group(1).isupper():
                 continue
             if low == "limon" and re.match(r" (?:mandarina|dulce|criollo|persa|agrio|real)(?!\w)", r.text[m.end():], re.I):
@@ -264,6 +272,7 @@ def exam_cases(texts):
 
 # ---------------------------------------------------------------- tables (Q4, Q21)
 LEVELS = ["Logrado (3 pts)", "En proceso (2 pts)", "No logrado (0 pts)"]
+WORD_LEVELS = ["Logrado (1 pt)", "No logrado (0 pts)"]   # a crossword's rubric: one row per word (practice_docx.LEVELS)
 # On the folded text (text_forms): «correctamente» but never «incorrectamente» nor «no correctamente».
 _CORRECT = re.compile(r"(?<!no )(?<!\w)correct|sin errores?")
 _NONE = re.compile(r"\bningun[oa]?\b|\bnada\b|errone|incorrect|\bno (\w+)\b")
@@ -299,6 +308,13 @@ def _rubric(table, out):
     rows = list(table.rows)
     head = [c.text.strip() for c in _cell_texts(rows[0])]
     levels = [h for h in head if _LEVEL_WORDS.search(fold(h)) or _POINTS.search(fold(h))]
+    aspects = [_cell_texts(r)[0].text.strip() for r in rows[1:]]
+    aspects = [a for a in aspects if a and not fold(a).startswith("total")]
+    if ([_norm_level(h) for h in levels] == WORD_LEVELS and aspects
+            and all(re.search(r"\d+ (horizontal|vertical)$", a) for a in aspects)):
+        # A crossword's rubric: one row per word of the crossword, right or wrong (creator, 2026-12-07: «cada acierto
+        # debe valer 1pto, y solo habrá logrado y no logrado»). Any other rubric keeps the three levels.
+        return
     if [_norm_level(h) for h in levels] != LEVELS:
         out.append("la rúbrica tiene los niveles «" + " | ".join(levels) + "»; los únicos niveles son «Logrado (3 pts)», "
                    "«En proceso (2 pts)» y «No logrado (0 pts)»")
@@ -388,7 +404,8 @@ def table_rules(doc, scope=None):
     # creator, 2026-11-02: «en todos los documentos te pido alineacion vertical al centro»
     cells = (doc.element.body.iter(qn("w:tc")) if scope is None else
              (tc for t in tables for tc in t._tbl.iter(qn("w:tc"))))
-    loose = [tc for tc in cells
+    from table_style import top_aligned
+    loose = [tc for tc in cells if not top_aligned(tc)
              if (tc.find(qn("w:tcPr") + "/" + qn("w:vAlign")) is None
                  or tc.find(qn("w:tcPr") + "/" + qn("w:vAlign")).get(qn("w:val")) != "center")]
     if loose:
@@ -482,8 +499,9 @@ CASE_TITLE_SKIP = re.compile(r"^(Práctica|Proyecto|Examen|Rúbrica|Respuestas|H
                              r"Fuentes|Resultado de aprendizaje|Parte|Colegio|Liceo|Grupo \d+$|[IVXL]+ Parte|\d+\.)")
 
 
-def check(path, scope=None):
-    """Every text rule that fails; with `scope` (unit hashes), only in those units."""
+def check(path, scope=None, subject_places=()):
+    """Every text rule that fails; with `scope` (unit hashes), only in those units; `subject_places`: the places the
+    outcome itself teaches, which the geography rule lets through."""
     import ownership
     path = Path(path)
     out = []
@@ -535,7 +553,7 @@ def check(path, scope=None):
         out += exam_cases(texts)
         out += table_rules(doc, scope)
         name and texts.append(name)
-    out += geography(texts)
+    out += geography(texts, subject_places)
     stem = fold(path.stem)
     # the Antología names itself; the plan is the teacher's document, never a student's (nota 73)
     if "antologia" not in stem and "plan de practica pedagogica" not in stem:

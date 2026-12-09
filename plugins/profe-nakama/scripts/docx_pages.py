@@ -388,6 +388,7 @@ def row_heights(table, width, detail=None):
                   or fixed[k_]) - cl - cr
             ch = ct + cb + sum(eff_before(cp) + sum(paragraph_lines(cp, cw)) +
                                pt(resolve(cp, "space_after")) for cp in cell.paragraphs)
+            ch += sum(table_height(t, cw) for t in cell.tables)   # a table inside the cell (the word search beside its words)
             h = max(h, ch)
             if detail is not None and id(cell._tc) not in seen:
                 seen.add(id(cell._tc))

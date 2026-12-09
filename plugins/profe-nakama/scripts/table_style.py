@@ -33,6 +33,19 @@ def center_data(table):
                     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
 
+# The crossword's clue columns: a borderless layout table whose two headings must sit at the same height, so its cells
+# go to the top (creator, 2026-12-08: «Lo de los titulos si deben quedar a la misma altura»). Marked by its caption.
+TOP_CAPTION = "Pistas del crucigrama"
+
+
+def top_aligned(tc):
+    """True for a cell of a table marked with TOP_CAPTION (the crossword's clue columns)."""
+    from docx.oxml.ns import qn
+    tbl = next((a for a in tc.iterancestors(qn("w:tbl"))), None)
+    cap = None if tbl is None else tbl.find(f"{qn('w:tblPr')}/{qn('w:tblCaption')}")
+    return cap is not None and cap.get(qn("w:val")) == TOP_CAPTION
+
+
 def center_all(doc):
     """Short-data columns centred, and every cell of every table vertically centred (creator, 2026-11-02: «en todos
     los documentos te pido alineacion vertical al centro»)."""
@@ -42,7 +55,8 @@ def center_all(doc):
     for table in doc.tables:
         center_data(table)
     for tc in doc.element.body.iter(qn("w:tc")):
-        _Cell(tc, None).vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        _Cell(tc, None).vertical_alignment = (WD_CELL_VERTICAL_ALIGNMENT.TOP if top_aligned(tc)
+                                              else WD_CELL_VERTICAL_ALIGNMENT.CENTER)
 
 
 def _is_foreign(t):

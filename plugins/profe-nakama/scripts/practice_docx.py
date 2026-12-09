@@ -211,6 +211,44 @@ def case_lines(text):
     return len(paragraph_lines(p, width))
 
 
+TOPIC_INDENT_PT = 0.3 * 72   # the left indent of a numbered list entry (Inches(0.3) in build)
+
+
+def topic_lines(text, n):
+    """Lines an assigned topic takes as entry `n` of the numbered list, measured with the real Arial 12 metrics."""
+    from docx_pages import paragraph_lines
+    doc = base_document()
+    set_font(doc.styles["Normal"])
+    p = para(doc, f"{n}. {text}", align=L)
+    sec = doc.sections[0]
+    width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700 - TOPIC_INDENT_PT
+    return len(paragraph_lines(p, width))
+
+
+def topic_problems(item):
+    """One document or one per student or pair (creator, nota 72: «Si cada tema del grupo hubiese entrado en una linea
+    y las preguntas a responder son todas iguales, se podría haber manejadon en un mismo archivo. Pero en esta ocasión,
+    el caso es ENORME, cuando no es un tema de una línea sino un caso de más de una línea, ya amerita que vaya en
+    archivos separados»): the topics handed out in one practice («temas_asignados») each fit on one line."""
+    topics = item.get("temas_asignados") or []
+    out = []
+    if topics and item.get("lista"):
+        out.append((item["id"], "el ítem trae «lista» y «temas_asignados»: los temas que se reparten van solo en "
+                                "«temas_asignados»"))
+    for n, text in enumerate(topics, 1):
+        lines = topic_lines(text, n)
+        if lines > 1:
+            out.append((item["id"], f"el tema asignado {n} ocupa {lines} líneas: un tema que no cabe en una línea es un "
+                                    "caso, y cada estudiante o pareja lleva su propio documento: haga una "
+                                    "especificación por estudiante o pareja, con su caso en «caso» de la parte"))
+    answers = item.get("respuesta")
+    if topics and (not isinstance(answers, list) or len(answers) != len(topics)):
+        out.append((item["id"], f"el ítem reparte {len(topics)} temas y su «respuesta» no trae una respuesta por "
+                                "tema: escriba «respuesta» como lista, con la respuesta de cada tema en el orden de "
+                                "«temas_asignados»"))
+    return out
+
+
 def written(item):
     """A question answered on lines (no table, no options, not an activity done in class such as a presentation:
     «sin_escritura», Beta 2026-11-02: «acá no deben escribir nada, que hacen esas líneas ahi?»)."""
@@ -327,6 +365,8 @@ def answer_list(doc, parts, indent=0.3):
     last = None
     for k, part in enumerate(parts, 1):
         text, subs = (part[0], part[1:]) if isinstance(part, list) else (part, [])
+        # The program numbers the list: a number written by hand in front would print «1. 1.».
+        text = re.sub(rf"^\s*{k}\s*[.)]\s+", "", text)
         for level, line in [(0, f"{k}. {text}")] + [(1, f"– {s}") for s in subs]:
             last = para(doc, line, align=L, after=2)
             last.paragraph_format.left_indent = Inches(indent) + hang * (level + 1)
@@ -344,6 +384,29 @@ def answer_block(doc, answer, indent=0.3):
         return
     p = para(doc, f"**Respuesta:** {answer}", after=4)
     p.paragraph_format.left_indent = Inches(indent)
+
+
+MAX_PARTS = 2
+
+# A label over the lines that asks only for the assigned topic: the student writes «Región Central» and not the answer
+# (creator, 2026-12-07: «yo escribiría "región central" o la que me haya correspondido y no la respuesta a lo que decía
+# la instrucción superior … eso es ambiguo y puede confundir»).
+ASSIGNED_ONLY = re.compile(r"^\s*(?:escrib|anot|indiqu|pong)\w*\s+(?:aqu[ií]\s+)?"
+                           r"(?:el\s+nombre\s+(?:de\s+(?:el|la|los|las|su|sus)|del)|el|la|los|las|su|sus)\s+(?:(?!para\b|sobre\b|acerca\b|de\b|del\b|con\b)\w+\s+){0,2}?"
+                           r"(?!para\b|sobre\b|acerca\b|de\b|del\b|con\b)\w+\s+"
+                           r"(?:que\s+(?:se\s+)?(?:les?\s+)?(?:asign\w*|correspond\w*|toc[oó]\w*)|asignad\w*)"
+                           r"\s*[:.]?\s*$", re.IGNORECASE)
+
+
+def parts_problems(spec):
+    """A practice is short (creator, 2026-12-07): «practicas de 1 parte o maximo 2 justificado! 3 nunca! si ya necesita
+    3 es porque eso es otra practica!»."""
+    n = len(spec.get("partes") or [])
+    if n > MAX_PARTS:
+        return [("partes", f"la práctica tiene {n} partes: una práctica lleva una parte, o dos como máximo; lo que "
+                           "necesitaría otra parte es otra práctica: deje las partes de lo más importante que el "
+                           "estudiante debe aprender y ofrezca otra práctica para lo demás")]
+    return []
 
 
 def case_problems(spec):
@@ -572,7 +635,7 @@ def check_practice(spec):
             if n < MIN_CASE_LINES:
                 out.append((where, f"el caso ocupa {n} líneas en el documento: necesita al menos {MIN_CASE_LINES}, "
                                    "con todos los datos para responder"))
-    out += group_problems(spec) + case_problems(spec)
+    out += parts_problems(spec) + group_problems(spec) + case_problems(spec)
     out += puzzle_problems(spec)
     for part in spec["partes"]:
         heads = [(item.get("tabla") or {}).get("encabezados") for item in part["items"]]
@@ -596,7 +659,7 @@ def check_practice(spec):
             if pairs > len(SYMBOLS):
                 out.append((item["id"], f"«Asocie» de {pairs} pares: como máximo {len(SYMBOLS)}"))
             table = item.get("tabla") or {}
-            entries = item.get("lista", [])
+            entries = item.get("lista") or item.get("temas_asignados") or []
             if entries and table and not item.get("correspondencia") and not item.get("opciones") \
                     and all(not r for r in table.get("filas", [])):
                 # Sorting table: every listed item must have a cell (none is left out).
@@ -610,11 +673,21 @@ def check_practice(spec):
                 out.append((item["id"], f"la tabla tiene {rows} filas: como máximo {MAX_TABLE_ROWS}"))
             if inline_numbering(item.get("respuesta")):
                 out.append((item["id"], "respuesta con numeración seguida en un solo párrafo: escríbala como lista"))
-            if written(item) and item.get("lista") and not item.get("construir") and not item.get("rotulo_lineas"):
+            out += topic_problems(item)
+            if written(item) and (item.get("lista") or item.get("temas_asignados")) and not item.get("construir") \
+                    and not item.get("rotulo_lineas"):
                 # Beta 2026-11-02: «los estudiantes no tienen por qué saber a que responden esas 2 lineas debajo de
                 # la lista de temas»
                 out.append((item["id"], "líneas de respuesta debajo de una lista sin rótulo: agregue «rotulo_lineas» "
                                         "con lo que se escribe en ellas"))
+            if ASSIGNED_ONLY.match(item.get("rotulo_lineas") or ""):
+                # way-out: topiclabel
+                out.append((item["id"], f"el rótulo «{item['rotulo_lineas']}» pide solo escribir lo asignado, y "
+                                        "entonces se responde con el nombre del tema y no con lo que pide el punto: "
+                                        "deje en «pregunta» solo cómo se reparte la lista («De la siguiente lista, a "
+                                        "cada pareja le corresponde una región.») y escriba en «rotulo_lineas» la "
+                                        "consigna completa, terminada en dos puntos («Anoten el nombre de la región "
+                                        "que se les asignó y escriban …:»)"))
             if written(item) and item.get("lineas", 3) < MIN_LINES and not item.get("construir"):
                 out.append((item["id"], "pregunta escrita sin líneas de respuesta: ponga las líneas que ocupa la "
                                         "respuesta esperada (de 1 a 5), o declare un espacio para construir («construir»)"))
@@ -668,11 +741,23 @@ def rubric_table(doc, rows, total):
     sec = doc.sections[0]
     width = (sec.page_width - sec.left_margin - sec.right_margin) / 12700
     room = (sec.page_height - sec.top_margin - sec.bottom_margin) / 12700 - 40   # the «Rúbrica» title above it
+    groups = [[r for r in rows if len(r[1]) == 3], [r for r in rows if len(r[1]) == 2]]
+    groups = [g for g in groups if g]
     for size in (12, 11):
-        table = _rubric(doc, rows, total, size)
-        if table_height(table, width) <= room:
-            return table
-        table._tbl.getparent().remove(table._tbl)
+        tables, gaps = [], []
+        for k, g in enumerate(groups):
+            if k:
+                # Air between the two rubric tables of a practice with a crossword (two tables never touch).
+                gap = para(doc, after=0)
+                gap.paragraph_format.line_spacing = Pt(TABLE_AIR)
+                gap.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+                gap.paragraph_format.keep_with_next = True
+                gaps.append(gap)
+            tables.append(_rubric(doc, g, total if k == len(groups) - 1 else None, size))
+        if sum(table_height(t, width) for t in tables) + TABLE_AIR * len(gaps) <= room:
+            return tables[-1]
+        for el in [t._tbl for t in tables] + [g._p for g in gaps]:
+            el.getparent().remove(el)
     # way-out: rubricfit, onepage
     sys.exit("La rúbrica no entra en una página ni a 11 pt: acorte o replantee las descripciones.")
 
@@ -692,9 +777,10 @@ def _rubric(doc, rows, total, size):
     longest = max(font(size or 12, True).getlength(w.strip("*")) / SCALE
                   for a, _ in rows for w in a.split()) + 2 * 5.4 + 3
     aspect_w = max(rest * 0.22, longest)
-    widths = [aspect_w, *[(rest - aspect_w) / 3] * 3, points_w]
-    heads = ["Aspectos para evaluar", "Logrado\n(3 pts)", "En proceso\n(2 pts)", "No logrado\n(0 pts)", "Puntos"]
-    table = doc.add_table(rows=1, cols=5)
+    levels = LEVELS[len(rows[0][1])]
+    widths = [aspect_w, *[(rest - aspect_w) / len(levels)] * len(levels), points_w]
+    heads = ["Aspectos para evaluar", *levels, "Puntos"]
+    table = doc.add_table(rows=1, cols=len(heads))
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     tblPr = table._tbl.tblPr
@@ -717,10 +803,11 @@ def _rubric(doc, rows, total, size):
             p = cell.paragraphs[0]; p.alignment = L
             add_runs(p, v, size=size)
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-    row = table.add_row()
-    merged = row.cells[0].merge(row.cells[3])
-    p = merged.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    add_runs(p, f"**Total: {total} puntos**")
+    if total is not None:
+        row = table.add_row()
+        merged = row.cells[0].merge(row.cells[len(levels)])
+        p = merged.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        add_runs(p, f"**Total: {total} puntos**")
     # Every row keeps with the next one: the rubric moves as one block and can never be split across pages.
     for row in list(table.rows)[:-1]:
         for c in row.cells:
@@ -901,6 +988,9 @@ def options_row(doc, options):
     keep_table(table)
 
 
+BOX_FILL = 0.88   # the share of the box's width a line of words may take (Word measures a little wider)
+
+
 def word_box(doc, words):
     """Words to choose from, in a bordered box, centered and well spaced (never inline in the question).
     The dot is glued to the word before it so a line never starts with «·»."""
@@ -912,7 +1002,23 @@ def word_box(doc, words):
     p = cell.paragraphs[0]; p.alignment = C
     p.paragraph_format.space_before = Pt(6); p.paragraph_format.space_after = Pt(6)
     p.paragraph_format.line_spacing = 1.2
-    add_runs(p, "\u00a0\u00a0\u00a0·    ".join(words))
+    # The box breaks its own lines with room to spare: a line measured at 475 of 486 pt went to two lines in Word and
+    # pushed the box to the next page (creator, 2026-12-07: «las palabras quedaron en otra página»).
+    import docx_pages
+    f = docx_pages.font(12, False)
+    room = BOX_FILL * (6.9 * 72 - 10.8)
+    lines, line = [], []
+    for w in words:
+        trial = "\u00a0\u00a0\u00a0·    ".join(line + [w])
+        if line and f.getlength(trial) / docx_pages.SCALE > room:
+            lines.append(line); line = [w]
+        else:
+            line.append(w)
+    lines.append(line)
+    for k, line in enumerate(lines):
+        if k:
+            p.runs[-1].add_break()
+        add_runs(p, "\u00a0\u00a0\u00a0·    ".join(line) + ("\u00a0\u00a0\u00a0·" if k < len(lines) - 1 else ""))
     keep_table(table)
     for par in cell.paragraphs:
         par.paragraph_format.keep_with_next = True
@@ -970,15 +1076,45 @@ def item_label(part, item):
     return "" if alone else f"**{item['id']}** "
 
 
-def rubric_rows(spec):
+def rubric_rows(spec, puzzles=None):
     """One rubric row per item; an item with `rubrica_grupos` (e.g. a 12-row table graded in
     groups of 4) gets one row per group instead of a single all-or-nothing row."""
     for part in spec["partes"]:
         for item in part["items"]:
             # An empty list means the item is graded together with another item's rubric row.
             groups = item.get("rubrica_grupos")
+            if puzzle_kind(item) == "crucigrama":
+                # One row per word, 1 point each, only right or wrong: no «En proceso» (creator, 2026-12-07: «debe
+                # ser una línea por cada paalabra … esa columna de en proceso la suprimes del todo»).
+                import word_puzzles
+                cw = (puzzles or {}).get(item["id"]) or word_puzzles.crossword(item["crucigrama"])
+                for title, clues in word_puzzles._clue_lines(cw):
+                    for n, _, _ in clues:
+                        yield (f"{item_label(part, item)}{n} {title[:-2].lower()}",
+                               [WORD_RIGHT, WORD_WRONG])
+                continue
             for group in [item] if groups is None else groups:
                 yield f"{item_label(part, item)}{group['aspecto']}", group["rubrica"]
+
+
+WORD_RIGHT = "Escribe correctamente la palabra."
+WORD_WRONG = "No escribe la palabra o la escribe de forma errónea."
+LEVELS = {3: ["Logrado\n(3 pts)", "En proceso\n(2 pts)", "No logrado\n(0 pts)"],
+          2: ["Logrado\n(1 pt)", "No logrado\n(0 pts)"]}   # a crossword's words: right or wrong
+
+
+def rubric_points(spec):
+    """The most points of the practice: 3 per rubric row, and 1 per word for a crossword."""
+    total = 0
+    for part in spec["partes"]:
+        for item in part["items"]:
+            if puzzle_kind(item) == "crucigrama":
+                total += len(item["crucigrama"])
+            elif item.get("rubrica_grupos") is not None:
+                total += 3 * len(item["rubrica_grupos"])
+            else:
+                total += 3
+    return total
 
 
 def student_block(doc, unit, total):
@@ -1014,9 +1150,40 @@ CROSSWORD_AIRS = 5      # the first airs tried with each of them
 SEARCH_AIRS = (1.0, 0.85, 0.7)   # the airs tried with fewer words of a puzzle that does not fit (they shrink its cells)
 
 
-def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
+BESIDE = 1   # the word search's other layout: the grid on the left and its words listed on its right
+
+
+def widest_first(item, variants):
+    """A crossword's layouts with the widest board first: with smaller cells the board still spans the page (creator,
+    2026-12-07: «no me gusta que no tenga el ancho total de la página»). A word search keeps its order."""
+    if puzzle_kind(item) != "crucigrama":
+        return variants
+    import word_puzzles
+    return sorted(variants, key=lambda v: -word_puzzles.crossword(item["crucigrama"], v).cols)
+
+
+def crossword_layouts(item):
+    """The first CROSSWORD_LAYOUTS board shapes, the most compact first."""
+    import word_puzzles
+    return list(range(min(word_puzzles.layouts(item["crucigrama"]), CROSSWORD_LAYOUTS)))
+
+
+def word_search_layouts(item):
+    """[0] or [0, BESIDE]: the layouts a word search item can take, the usual one first."""
+    import word_puzzles
+    words = [s.strip().upper() for s in item["sopa_letras"]]
+    try:
+        ws = word_puzzles.word_search(item["sopa_letras"])
+    except word_puzzles.PuzzleError:
+        return [0]
+    return [0, BESIDE] if word_puzzles.beside_cell(ws, words) else [0]
+
+
+def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None, search_scale=1.0):
     """`puzzle_layout`: {item id: crossword layout} for a crossword that does not fit where it starts with its first
-    layout. A puzzle is never moved to the next page: that leaves a hole (creator, 2026-11-26, L87)."""
+    layout, or {item id: BESIDE} for a word search whose grid and words go side by side. `search_scale` shrinks a word
+    search's cells, only when build_fitted tries it with fewer words: the air never does (creator, 2026-12-07: «que cada
+    celda crezca un poco más»). A puzzle is never moved to the next page: that leaves a hole (creator, 2026-11-26, L87)."""
     puzzle_layout = puzzle_layout or {}
 
     def a(points, floor=0):
@@ -1027,7 +1194,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
     bad = check_practice(spec)
     if bad and not last_attempt:
-        # way-out: draw, caselines, pcase, groups, modalidad, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines, puzzlemake, puzzlemissing, figuremissing
+        # way-out: draw, caselines, maxparts, topiclabel, pcase, pairfile, topicanswers, groups, modalidad, stated, sametable, escribe, asocie, cells, rows15, inline, label, minlines, puzzlemake, puzzlemissing, figuremissing
         sys.exit("La práctica no cumple las reglas:\n" + "\n".join(f"- {w}: {why}" for w, why in bad))
     both = [it["id"] for part in spec["partes"] for it in part["items"] if puzzle_kind(it) and figure_kind(it)]
     if both:
@@ -1054,18 +1221,26 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
     set_font(doc.styles["Normal"])
     doc.styles["Normal"].paragraph_format.space_after = Pt(0)
 
-    rows = list(rubric_rows(spec))
-    total = 3 * len(rows)
+    total = rubric_points(spec)
     ra = f" – RA{spec['ra']}" if spec.get("ra") else ""
     para(doc, f"Práctica {spec['numero']}{ra}", bold=True, size=16, align=C, after=10)
     student_block(doc, spec["unidad"], total)
 
     # General indications, adapted to the practice: delivery, modality and what each practice needs.
     para(doc, "Indicaciones generales", align=L, after=4)
-    for line in [modality_line(spec)] + GENERAL_DIRECTIONS:   # always the program's, never the spec's
+    lines = [modality_line(spec)] + GENERAL_DIRECTIONS          # always the program's, never the spec's
+    if any(puzzle_kind(it) == "crucigrama" for part in spec["partes"] for it in part["items"]):
+        # A crossword practice gets one bullet, so its board and clues have room on the first page (creator,
+        # 2026-12-07: «Únicamente para la práctica de crucigrama, deja las indicaciones generales así»).
+        lines = [f"{lines[0]} {lines[1]}"]
+    for line in lines:
         bullet(doc, line)
-    para(doc, after=6)
-    para(doc, spec["titulo"], bold=True, size=14, align=C, after=10)
+    blank = para(doc, after=6)
+    if len(lines) == 1:
+        blank.paragraph_format.line_spacing = Pt(6)   # a crossword's board needs the room
+        blank.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    # The practice's «titulo» names the file only: printed over «Parte 1» it says nothing the part's own title does not
+    # (creator, 2026-12-07: «no sé que valor tiene ese titulo "atractivos de una región"»).
     if spec.get("caso"):   # refused by case_problems; only a --last-attempt delivery still prints it
         case_box(para(doc, f"**Caso:** {spec['caso']}", after=8))
 
@@ -1084,7 +1259,8 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
             p = keep(case_box(para(doc, f"**Caso:** {part['caso']}", after=8)))
             p.paragraph_format.keep_together = True
         for c in part.get("casos_grupo", []):
-            # One case per group (creator, 2026-11-01): each group answers the items with its own case.
+            # Cases per group are refused (group_problems: practices are individual or in pairs); only a --last-attempt
+            # delivery still prints them, so nothing the spec carried is lost.
             keep(para(doc, f"Caso del grupo {c['grupo']}: {c['titulo']}", bold=True, before=6, after=4))
             p = case_box(para(doc, c["caso"], after=8))
             p.paragraph_format.keep_together = True
@@ -1093,7 +1269,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
             # 2026-11-02: «Si hay instrucciones generales, no deberían ir como parte de un ítem en particular»).
             keep(para(doc, part["consigna"], before=a(2), after=0))
         for item in part["items"]:
-            entries = item.get("lista", [])
+            entries = item.get("lista") or item.get("temas_asignados") or []
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
             words = item.get("palabras", [])
             keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=a(LINES_AIR, 12) if lines_before else a(8),
@@ -1123,13 +1299,21 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
                 answer_table(doc, table)
             elif puzzle_kind(item) == "crucigrama":
                 # Handed already made: the grid with its clue numbers, then the clues (word_puzzles.py).
-                word_puzzles.crossword_grid(doc, puzzles[item["id"]], scale=min(1.0, air))
-                word_puzzles.crossword_clues(doc, puzzles[item["id"]], para, keep)
+                # The clues in two columns, then the whole board centred under them, kept together on one page
+                # (creator, 2026-12-07).
+                word_puzzles.crossword_clues(doc, puzzles[item["id"]])
+                word_puzzles.crossword_grid(doc, puzzles[item["id"]], scale=search_scale)
             elif puzzle_kind(item) == "sopa_letras":
                 # The grid, then the words to find in the bordered word box.
-                word_puzzles.word_search_grid(doc, puzzles[item["id"]], scale=min(1.0, air))
-                keep(para(doc, "**Palabras para buscar:**", align=L, before=TABLE_AIR, after=TABLE_AIR))
-                word_box(doc, [s.strip().upper() for s in item["sopa_letras"]])
+                words = [s.strip().upper() for s in item["sopa_letras"]]
+                if puzzle_layout.get(item["id"]) == BESIDE \
+                        and word_puzzles.beside_cell(puzzles[item["id"]], words, search_scale):
+                    # Only when the grid centred with its words below does not fit (build_fitted).
+                    word_puzzles.word_search_beside(doc, puzzles[item["id"]], words, search_scale)
+                else:
+                    word_puzzles.word_search_grid(doc, puzzles[item["id"]], scale=search_scale)
+                    keep(para(doc, "**Palabras para buscar:**", align=L, before=TABLE_AIR, after=TABLE_AIR))
+                    word_box(doc, words)
             elif figure_kind(item):
                 # Printed already made; the student completes the numbered blanks (word_figures_practice.py).
                 word_figures_practice.draw(doc, figures[item["id"]], False, para, answer_table, air)
@@ -1146,7 +1330,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
             table_before = not written(item) and not item.get("sin_escritura")
 
     new_page(doc, "Rúbricas", bold=True, size=14, align=C, after=8)
-    rubric_table(doc, rows, total)
+    rubric_table(doc, list(rubric_rows(spec, puzzles)), total)
 
     # «Página X | Y» like the exams: it counts the practice and the rubric; the answers are the teacher's,
     # in their own section without numbering (creator, 2026-10-13).
@@ -1156,7 +1340,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
     para(doc, "Respuestas correctas", bold=True, size=14, align=C, after=8)
     for part in spec["partes"]:
         if part.get("casos_grupo"):
-            # One block per assigned case, to check group by group (creator, 2026-10-25).
+            # Refused by group_problems; only a --last-attempt delivery prints these blocks.
             for c in part["casos_grupo"]:
                 para(doc, f"Grupo {c['grupo']}: {c['titulo']}", bold=True, before=10, after=2)
                 for item in part["items"]:
@@ -1182,7 +1366,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
                 # The solved grid, then where each word goes (word_puzzles.py).
                 puzzle = puzzles[item["id"]]
                 if puzzle_kind(item) == "crucigrama":
-                    word_puzzles.crossword_grid(doc, puzzle, solved=True)
+                    word_puzzles.crossword_grid(doc, puzzle, solved=True, size=word_puzzles.ANSWER_CELL)
                     lines = word_puzzles.crossword_answer_lines(puzzle)
                 else:
                     word_puzzles.word_search_grid(doc, puzzle, solved=True)
@@ -1191,6 +1375,11 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None):
                 gap.paragraph_format.line_spacing = Pt(TABLE_AIR)
                 gap.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
                 answer_block(doc, lines)
+                continue
+            if item.get("temas_asignados"):
+                # One answer per topic handed out, named by its topic (creator, 2026-12-07: the answers page never says
+                # only «depende del tema»).
+                answer_block(doc, [f"{t}: {a}" for t, a in zip(item["temas_asignados"], item["respuesta"])])
                 continue
             answer_block(doc, item["respuesta"])
     doc.core_properties.title = f"Práctica {spec['numero']} - {spec['titulo']}"
@@ -1298,16 +1487,17 @@ def build_fitted(spec, out, last_attempt=False):
     # dejar un hueco en una página»). First a crossword tries its other grid layouts where it is; then a later part
     # that fits goes before the puzzle's part to fill the space, the parts renumbered in their new order; only as a last
     # resort brook is told the exact number of words that fit, never under word_puzzles.MIN_WORDS (creator, 2026-11-24:
-    # «entre 5 y 10 todo es aceptable, pero ni menos ni más»).
+    # «entre 5 y 10 todo es aceptable, pero ni menos ni más»; a crossword, 6 to 10 since 2026-12-07).
     import word_puzzles
 
-    def fits(trial, item, airs, variants=(0,)):
-        """The air at which `trial` builds with no page problem (the crossword in one of `variants`), else None."""
+    def fits(trial, item, airs, variants=(0,), shrink=False):
+        """The air at which `trial` builds with no page problem (the puzzle in one of `variants`), else None. With
+        `shrink`, the air also shrinks a word search's cells, never under word_puzzles.SEARCH_MIN_CELL."""
         for v in variants:
             for air in airs:
                 random.setstate(shuffle)
-                build(json.loads(json.dumps(trial)), out, air,
-                      puzzle_layout={item["id"]: v} if puzzle_kind(item) == "crucigrama" else None)
+                build(json.loads(json.dumps(trial)), out, air, puzzle_layout={item["id"]: v},
+                      search_scale=air if shrink else 1.0)
                 with contextlib.redirect_stdout(io.StringIO()):
                     fills, problems = check(out, "practica")
                 if not problems and not lone_exercise(fills, check_pages.POS):
@@ -1315,11 +1505,21 @@ def build_fitted(spec, out, last_attempt=False):
         return None
 
     puzzles = [item for part in spec["partes"] for item in part["items"] if puzzle_kind(item)]
-    variants = {item["id"]: list(range(min(word_puzzles.layouts(item["crucigrama"]), CROSSWORD_LAYOUTS)))
-                if puzzle_kind(item) == "crucigrama" else [0] for item in puzzles}
+    variants = {item["id"]: crossword_layouts(item) if puzzle_kind(item) == "crucigrama" else word_search_layouts(item)
+                for item in puzzles}
     for item in puzzles:
-        if puzzle_kind(item) == "crucigrama" and len(variants[item["id"]]) > 1:
-            air = fits(spec, item, AIRS[:CROSSWORD_AIRS], variants[item["id"]][1:])
+        # A crossword tries its other grid layouts; a word search, its grid with the words beside it (creator,
+        # 2026-12-07: «la opción vertical te la doy como alternativa cuando no entra en la hoja y si cambia a vertical
+        # si entra»).
+        if len(variants[item["id"]]) > 1:
+            airs = AIRS[:CROSSWORD_AIRS] if puzzle_kind(item) == "crucigrama" else AIRS
+            air = fits(spec, item, airs, variants[item["id"]][1:])
+            if air is not None:
+                return air
+        if puzzle_kind(item):
+            # Only then smaller cells, in any layout, never under the word search's cell before 2026-12-07 (creator,
+            # 2026-12-07: «Podrías hacer que cada celda crezca un poco más»; a crossword's cell is the word search's).
+            air = fits(spec, item, SEARCH_AIRS[1:], widest_first(item, variants[item["id"]]), True)
             if air is not None:
                 return air
     for item in puzzles:
@@ -1340,7 +1540,7 @@ def build_fitted(spec, out, last_attempt=False):
     for item in puzzles:
         kind = puzzle_kind(item)
         n = len(item[kind])
-        for k in range(n - 1, word_puzzles.MIN_WORDS - 1, -1):
+        for k in range(n - 1, word_puzzles.min_words(kind) - 1, -1):
             trial = json.loads(json.dumps(spec))
             cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
             cut[kind] = cut[kind][:k]
@@ -1350,7 +1550,8 @@ def build_fitted(spec, out, last_attempt=False):
             except word_puzzles.PuzzleError:
                 continue   # those k words cannot be laid out: fewer words may
             # Tries build_fitted also makes with the k words, so the number told always builds.
-            if fits(trial, cut, SEARCH_AIRS) is None:
+            if fits(trial, cut, SEARCH_AIRS, widest_first(cut, crossword_layouts(cut)) if kind == "crucigrama" else word_search_layouts(cut),
+                    True) is None:
                 continue
             Path(out).unlink()
             if kind == "crucigrama":
@@ -1359,7 +1560,9 @@ def build_fitted(spec, out, last_attempt=False):
                          "su cuadrícula ni con otra parte delante que llene el espacio: entran sus primeras "
                          f"{k} de sus {n} palabras (una cuadrícula de {grid.rows} × {grid.cols} casillas con sus "
                          f"pistas). Sin avisar al docente: déjelo con esas {k} palabras, en ese orden, y ajuste su "
-                         f"respuesta y su rúbrica (nunca menos de {word_puzzles.MIN_WORDS}); si sus palabras son un "
+                         f"respuesta y su rúbrica (nunca menos de {word_puzzles.MIN_CROSS_WORDS}, con al menos "
+                         f"{word_puzzles.MIN_PER_AXIS} horizontales y {word_puzzles.MIN_PER_AXIS} verticales); si sus "
+                         "palabras son un "
                          "conjunto que solo funciona completo, pregunte de otra forma que entre con todo su contenido.")
             # way-out: wordsearchfit
             sys.exit(f"La sopa de letras del punto {item['id'].rstrip('.')} no entra donde empieza ni con otra parte "
@@ -1378,6 +1581,8 @@ def build_fitted(spec, out, last_attempt=False):
                 trial = json.loads(json.dumps(spec))
                 cut = next(t for p_ in trial["partes"] for t in p_["items"] if t["id"] == item["id"])
                 cut["tabla"]["filas"] = cut["tabla"]["filas"][:k]
+                if check_practice(trial):
+                    continue   # those rows break a rule (an ordering table with fewer cells than its list): no fit
                 random.setstate(shuffle)
                 build(trial, out, 1.0)
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -1397,10 +1602,14 @@ def build_fitted(spec, out, last_attempt=False):
         names = ", ".join(f"{PUZZLE_OF[puzzle_kind(t)]} del punto {t['id'].rstrip('.')}" for t in puzzles)
         # way-out: puzzlegap
         sys.exit(f"La práctica no entra sin huecos: ni otro orden de las partes ni menos palabras (nunca menos de "
-                 f"{word_puzzles.MIN_WORDS}) dejan sin hueco la página antes {names}. Nunca se pasa el juego a la "
-                 "página siguiente dejando un hueco. Sin avisar al docente: agregue antes del juego un punto del tema "
-                 "que llene el espacio que queda (preguntas con sus líneas, una tabla); si no, pregunte de otra forma "
-                 "que entre con todo su contenido. Lo que falla:\n" + "\n".join(f"- {q}" for q in best[1]))
+                 f"{min(word_puzzles.min_words(puzzle_kind(t)) for t in puzzles)}) dejan sin hueco la página antes {names}. Nunca se pasa el juego a la "
+                 "página siguiente dejando un hueco. Sin avisar al docente: use palabras más cortas (y, en un crucigrama, "
+                 "pistas más cortas), que achican el juego; si no alcanza, agrande lo que la práctica "
+                 "ya tiene con más de lo mismo (una fila más de su tabla, un enunciado más del mismo tipo en la misma "
+                 "tarea), solo si vale la pena aprenderlo y la práctica sigue en unos 30 minutos; si tampoco, pregunte de "
+                 "otra forma que entre con todo su contenido. Nunca agregue una parte nueva ni una tarea distinta para "
+                 "llenar el espacio (creator, 2026-12-07). "
+                 "Lo que falla:\n" + "\n".join(f"- {q}" for q in best[1]))
     # Nothing fits: nothing is saved, so a practice with gaps never looks built.
     Path(out).unlink(missing_ok=True)
     # way-out: nofit

@@ -928,6 +928,15 @@ class EveryDocumentStillDelivers(unittest.TestCase):
         local.mkdir()
         self.assertEqual(self.run_all("carpeta"), baseline)
 
+    def test_every_page_finding_can_be_forced(self):
+        # The orphan check (group 5) had no forceable id, so a teacher could never force it (2026-12-08).
+        import re
+        import way_outs
+        source = (Path(deliver.__file__).parent / "check_pages.py").read_text(encoding="utf-8")
+        markers = {m.strip() for line in re.findall(r"# way-out: (.+)", source) for m in line.split(",")} - {"gate"}
+        self.assertEqual(markers - {rid for _, rid in way_outs.FINDINGS}, set())
+        self.assertIn("orphan", forced.gate_controls())
+
     def test_with_every_gate_control_forced_every_document_is_delivered(self):
         general = self.home / "preferences" / "preferences.md"
         general.parent.mkdir(parents=True, exist_ok=True)

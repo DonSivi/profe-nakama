@@ -32,6 +32,7 @@ FINDINGS = [
     (r"de una página; no cabe entero", "toobig"),
     (r"termina a menos de .* del final de la página", "risk"),
     (r"queda solo al pie de la página", "lonestart"),
+    (r"queda solo arriba de la página", "orphan"),
     (r"pasa entero a la página siguiente", "jumpgap"),
     (r"^objeto pegado al texto", "glued"),
     (r"^dos componentes pegados", "glued2"),

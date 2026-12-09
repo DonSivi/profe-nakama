@@ -1,6 +1,7 @@
 """Automatic part of chopper's diagnosis: runs every validator over a material folder and reports per document category.
 
-Usage: pn diagnosis.py <material folder> [--fonts <deck fonts>] [--out-of-scope "DNS,IP"] [--json]
+Usage: pn diagnosis.py <material folder> [--fonts <deck fonts>] [--out-of-scope "DNS,IP"]
+                        [--subject-places "Región Chorotega,Región Brunca"] [--json]
 
 Checks, per document:
 - paquete: the file has two parts with the same name (a broken package Word may repair or misread);
@@ -115,7 +116,7 @@ def document_findings(path, category, unit, opts):
             out.append({"tipo": "paginas", "detalle": f"no se pudo revisar la paginación: {exc}"})
     try:
         import content_checks
-        for p in content_checks.check(path, scope):
+        for p in content_checks.check(path, scope, opts.get("subject_places", ())):
             out.append({"tipo": "contenido", "detalle": p})
     except Exception as exc:
         out.append({"tipo": "contenido", "detalle": f"no se pudo revisar el texto: {exc}"})
@@ -262,6 +263,9 @@ def main(argv):
     if "--out-of-scope" in argv:
         raw = argv[argv.index("--out-of-scope") + 1]; args.remove(raw)
         opts["out_of_scope"] = [t.strip() for t in raw.split(",") if t.strip()]
+    if "--subject-places" in argv:   # the places the outcome itself teaches (content_checks.geography)
+        raw = argv[argv.index("--subject-places") + 1]; args.remove(raw)
+        opts["subject_places"] = [t.strip() for t in raw.split(",") if t.strip()]
     if len(args) != 1 or not Path(args[0]).is_dir():
         print(__doc__.split("\n\n")[1]); return 2
     report = diagnose(args[0], opts)

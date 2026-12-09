@@ -271,6 +271,9 @@ class WordContent(unittest.TestCase):
     def test_geo_way_out(self):
         self.assertTrue(cc.geography(["Una soda en Cartago vende almuerzos."]))
         self.assertEqual(cc.geography(["Una soda de un barrio vende almuerzos."]), [])
+        # The outcome's own subject (creator, 2026-12-07): the regions of a tourism outcome pass with --subject-places.
+        self.assertEqual(cc.geography(["1. Región Chorotega", "2. Region Brunca"],
+                                      ["Región Chorotega", "Región Brunca"]), [])
 
     def test_the_unit_book_is_another_document(self):
         """Creator, nota 73: the Antología under another name («el libro de la unidad») is refused too."""

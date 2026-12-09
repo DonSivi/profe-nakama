@@ -21,7 +21,10 @@ Usage:
   pn deliver.py <draft> <destination> --kind antologia|resumen|cuestionario|practica|proyecto|examen|planeamiento|presentacion
                      [--fonts <fonts folder>] [--out-of-scope "term1,term2"] [--images <index.json>] [--replace]
                      [--last-attempt] [--change-on-top <the draft with the forced change on top>]
+                     [--subject-places "Región Chorotega,Región Brunca"]
   pn deliver.py --removed <draft of a fix> <delivered document>   lists the paragraphs the fix removes whole (no change)
+--subject-places: the places the outcome itself teaches (the regions of Costa Rica in a tourism outcome), which the
+rule of no geographic names lets through (creator, 2026-12-07); never the setting of an example or a case.
 --replace: the destination already exists (an in-place change of a delivered document): it is backed up first
 (backup.py, one copy) and replaced. Without it, an existing destination is never overwritten.
 
@@ -59,11 +62,11 @@ def _language(path, scope=None):
     return out
 
 
-def problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None):
+def problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None, places=()):
     """Every failing check as (group, [findings]); an empty list means the document may be delivered.
     scope: the unit hashes whose findings count (None: the whole document); own: the slides the deck-wide checks
     count (None: every slide)."""
-    return _joined(raw_problems(draft, kind, fonts, terms, images, scope, own))
+    return _joined(raw_problems(draft, kind, fonts, terms, images, scope, own, places=places))
 
 
 def _joined(groups):
@@ -72,11 +75,11 @@ def _joined(groups):
             for g, found in groups]
 
 
-def raw_problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None, delivered=None):
+def raw_problems(draft, kind, fonts=None, terms=(), images=None, scope=None, own=None, delivered=None, places=()):
     """problems() with each finding as the check gave it (a tuple keeps its slide or page number apart), for the
     failure report: report_failure keeps only places and figures, never the document's words."""
     import content_checks
-    groups = [("Reglas de texto", content_checks.check(draft, scope)), ("Idioma", _language(draft, scope))]
+    groups = [("Reglas de texto", content_checks.check(draft, scope, places)), ("Idioma", _language(draft, scope))]
     if kind in ("antologia", "resumen"):
         import table_style
         groups.append(("Tablas", table_style.foreign_tables(draft, scope, delivered)))
@@ -164,7 +167,7 @@ def _mark_forced(destination, kind, on_top_applied=False):
 
 
 def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace=False, last_attempt=False,
-            attempts=3, forced_change=None):
+            attempts=3, forced_change=None, places=()):
     """Copy the draft to the destination only when every check passes, or on the last attempt whatever they find (the
     failures then go to the creator). Returns (delivered, failures)."""
     draft, destination = Path(draft), Path(destination)
@@ -193,7 +196,7 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     record, changed = (ownership.after_fix(destination, draft) if replace and readable else
                        (set(ownership.units(draft)) if readable else set(), None))
     raw = raw_problems(str(draft), kind, fonts, terms, images, scope=changed, own=None if changed is None else record,
-                       delivered=destination if replace and destination.is_file() else None)
+                       delivered=destination if replace and destination.is_file() else None, places=places)
     if forced_ids:
         try:
             import forced
@@ -304,7 +307,8 @@ def main(argv):
     opt = lambda name: argv[argv.index(name) + 1] if name in argv else None
     terms = [t.strip() for t in (opt("--out-of-scope") or "").split(",") if t.strip()]
     ok, found = deliver(argv[0], argv[1], opt("--kind"), opt("--fonts"), terms, opt("--images"), "--replace" in argv,
-                        "--last-attempt" in argv, forced_change=opt("--change-on-top"))
+                        "--last-attempt" in argv, forced_change=opt("--change-on-top"),
+                        places=[t.strip() for t in (opt("--subject-places") or "").split(",") if t.strip()])
     if ok:
         # On the last attempt the document arrives; what still failed already went to the creator.
         print(f"{'ENTREGADO' if found else 'APROBADO'}: {argv[1]}")

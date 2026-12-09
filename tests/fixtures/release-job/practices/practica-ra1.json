@@ -107,67 +107,6 @@
      ]
     }
    ]
-  },
-  {
-   "titulo": "Parte 3 – Análisis integral",
-   "items": [
-    {
-     "id": "3.1.",
-     "pregunta": "Daniel estima que en un mes atenderá 20 mantenimientos a ₡15 000 cada uno. Complete en la tabla el cálculo y el monto de los ingresos, del total de costos y de la diferencia.",
-     "tabla": {
-      "encabezados": [
-       "Concepto",
-       "Cálculo",
-       "Monto"
-      ],
-      "filas": [
-       [
-        "Ingresos por mantenimientos"
-       ],
-       [
-        "Transporte",
-        "Dato de Daniel",
-        "₡50 000"
-       ],
-       [
-        "Repuestos y materiales",
-        "Dato de Daniel",
-        "₡40 000"
-       ],
-       [
-        "Teléfono e internet",
-        "Dato de Daniel",
-        "₡10 000"
-       ],
-       [
-        "Cuota del préstamo",
-        "Dato de Daniel",
-        "₡30 000"
-       ],
-       [
-        "Total de costos"
-       ],
-       [
-        "Diferencia"
-       ]
-      ],
-      "anchos": [
-       2.4,
-       3.0,
-       1.5
-      ],
-      "alto_fila": 0.38,
-      "escribe": {}
-     },
-     "rubrica": [
-      "Calcula correctamente los 3 montos: ingresos, total de costos y diferencia.",
-      "Calcula correctamente 1 o 2 de los 3 montos.",
-      "No calcula ningún monto o todos son erróneos."
-     ],
-     "aspecto": "Cálculo de ingresos, costos y diferencia",
-     "respuesta": "Ingresos: 20 × ₡15 000 = ₡300 000. Total de costos: 50 000 + 40 000 + 10 000 + 30 000 = ₡130 000. Diferencia: 300 000 − 130 000 = ₡170 000."
-    }
-   ]
   }
  ],
  "modalidad": "individual"

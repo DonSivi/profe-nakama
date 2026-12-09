@@ -1,8 +1,8 @@
 # Short, varied activities for novice secondary learners
 
-Owned by brook. Used by: Practice ([practice blueprint](practice.md)). Not used for the Project, which has its own [block](../../sanji/references/project.md).
+Owned by brook. Used by: Practice ([practice blueprint](practice.md)). Practices are individual or in pairs, never in groups: where a technique below speaks of a group, a team or its members, it is done in pairs in a practice, or it stays for the project (creator, nota 84: «Los grupos dejemoslo solo para proyectos»). Not used for the Project, which has its own [block](../../sanji/references/project.md).
 
-Choose by learning outcome and concept, not by repeating a fashionable layout. A practice lasts **about 30 minutes in total** (one practice per learning outcome, usually two parts and up to three; see the [practice blueprint](practice.md)). The formats below are building blocks: one part usually takes 10 to 15 minutes including instructions, work and checking, and a practice combines two or three of them. Materials: zero materials by default (printed sheet, notebook, pencil and board); simple, cheap, common classroom materials (cartulina, marcadores, sticky notes, paper cards) are allowed when the practice needs them, and they are always listed in plain words when proposing it (creator, 2026-10-12). Every item is scope-checked against the theme's manifest rows ([checks](../../luffy/references/quality-checks.md) gate 2). Give a short worked model, a bounded number of items and the entire source/case. Recognition and association are legitimate starting points; scaffold one short justification or application when fitting. **Proven practice patterns (user-approved, prefer them):**
+Choose by learning outcome and concept, not by repeating a fashionable layout. A practice is short: **at most about 30 minutes**, one part by default, two at most when the content needs them, three never (one practice per learning outcome; see the [practice blueprint](practice.md)). The formats below are building blocks, and one of them alone is often the whole practice. Materials: zero materials by default (printed sheet, notebook, pencil and board); simple, cheap, common classroom materials (cartulina, marcadores, sticky notes, paper cards) are allowed when the practice needs them, and they are always listed in plain words when proposing it (creator, 2026-10-12). Every item is scope-checked against the theme's manifest rows ([checks](../../luffy/references/quality-checks.md) gate 2). Give a short worked model, a bounded number of items and the entire source/case. Recognition and association are legitimate practices on their own; add a justification or an application only when the outcome needs it, never to make a practice look fuller. **Proven practice patterns (user-approved, prefer them):**
 1. **New parallel case (one option among others, never the preferred one; creator, 2026-11-01):** a short NEW everyday case that works like an example the theme's slides used (e.g. the slides used a water tank with a level sensor; the practice uses a pet's water bowl with a sensor, a phone notice and a local alarm). Students answer a few simple questions applying the same ideas to the new case. Never ask them to repeat what the slides already said about the original example.
 2. **Concept, terminology or association review:** short everyday situations or statements that students classify or match to the theme's concepts (e.g. «¿Wi-Fi, internet o la Web?»), with a one-line reason.
 
@@ -62,7 +62,7 @@ Individual or written
 - Problem tree / cause and effect: causes and consequences of an incident.
 - PNI (positive, negative, interesting): evaluate a technology proposal.
 
-Pairs or groups
+Pairs (a technique written for teams is done in pairs in a practice)
 - Case study with a short presentation of how they approached it.
 - Cartel (cartulina y marcadores), presented by each group.
 - Gallery with presentation: each group presents its cartel or design briefly in front of it; classmates then leave a strength and a question on sticky notes.
@@ -101,7 +101,7 @@ Individual
 - Fichas de trabajo, completamiento de frases, del minuto en la cuartilla (one-minute written recap).
 - Scamper: improve a supplied product or process with its seven questions.
 
-Pairs or groups
+Pairs (a technique written for teams is done in pairs in a practice)
 - Estudio de casos and método del caso.
 - PNI (positivo, negativo, interesante).
 - La plantilla rota: each member holds a piece of the answer; the group joins them.

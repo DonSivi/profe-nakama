@@ -136,35 +136,6 @@
      ]
     }
    ]
-  },
-  {
-   "titulo": "Parte 3 – Cierre individual",
-   "items": [
-    {
-     "id": "3.1.",
-     "pregunta": "Escriba una innovación que haya visto en un negocio, de qué tipo es según lo que cambió y por qué.",
-     "lineas": 4,
-     "aspecto": "Innovación y su tipo",
-     "rubrica": [
-      "Escribe correctamente los 3 elementos: una innovación de un negocio, su tipo y una razón que explique qué cambió.",
-      "Escribe correctamente 1 o 2 de los 3 elementos.",
-      "No escribe ninguno de los 3 elementos o todos son erróneos."
-     ],
-     "respuesta": "Modelo: una pizzería empezó a ofrecer pizzas con masa de coliflor. Es de producto o servicio, porque cambió lo que recibe el cliente: una pizza nueva. Criterios: la innovación debe ser un cambio real en un negocio; el tipo es correcto si responde a qué cambió (lo que recibe el cliente: producto o servicio; la forma de hacer o entregar: proceso; la forma de presentar, promocionar, distribuir o cobrar: comercialización; la forma de organizar el trabajo o las relaciones con otras organizaciones: organizacional), y la razón debe nombrar ese cambio."
-    },
-    {
-     "id": "3.2.",
-     "pregunta": "¿La innovación que escribió en 3.1 es incremental o radical? Explique por qué.",
-     "lineas": 3,
-     "aspecto": "Incremental o radical",
-     "rubrica": [
-      "Escribe correctamente los 2 elementos: si es incremental o radical y una razón que lo explique.",
-      "Escribe correctamente 1 de los 2 elementos.",
-      "No escribe ninguno de los 2 elementos o ambos son erróneos."
-     ],
-     "respuesta": "Modelo: es incremental, porque es una mejora pequeña de algo que ya existía, la pizza. Criterios: es incremental si mejora de forma pequeña y gradual algo que ya existía; es radical si cambia de forma profunda lo que existía o transforma un mercado. La razón debe explicar cuánto cambió."
-    }
-   ]
   }
  ],
  "modalidad": "individual"

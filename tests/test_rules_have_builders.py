@@ -479,7 +479,7 @@ LONG_CASE = ("Una soda vende almuerzos a trabajadores de oficinas cercanas. La d
 H = lambda text: {"texto": text, "hueco": True}  # noqa: E731
 CW = [{"palabra": "Mercado", "pista": "Donde se compra y se vende."}, {"palabra": "Oferta", "pista": "Lo que se pone a la venta."},
       {"palabra": "Precio", "pista": "Lo que se paga."}, {"palabra": "Cliente", "pista": "Quien compra."},
-      {"palabra": "Demanda", "pista": "Lo que se quiere comprar."}]
+      {"palabra": "Demanda", "pista": "Lo que se quiere comprar."}, {"palabra": "Producto", "pista": "Lo que se vende."}]
 SEARCH = ["Núcleo", "Célula", "Tejido", "Órgano", "Sistema"]
 FIGURES = {
     "mapa_conceptual": ({"centro": "Red", "ramas": ["Equipos", H("Enlaces"), {"texto": "Reglas", "enlace": H("ordenan")}]},
@@ -554,7 +554,10 @@ def probe_practice():
             "unidad": "Prueba", "titulo": "La soda", "modalidad": "individual",
             "instrucciones": ["Lea con atención cada parte."], "partes": parts}
     out = Path(tmp) / "practica.docx"
-    practice_docx.build(copy.deepcopy(spec), str(out))
+    # One part per key in one document: only this probe may go past two parts; every other rule still applies.
+    from unittest import mock
+    with mock.patch.object(practice_docx, "MAX_PARTS", len(parts)):
+        practice_docx.build(copy.deepcopy(spec), str(out))
     doc = Document(str(out))
     body = [el for el in doc.element.body if el.tag in (qn("w:p"), qn("w:tbl"))]
     text = lambda el: "".join(t.text or "" for t in el.iter(qn("w:t")))  # noqa: E731
@@ -592,7 +595,8 @@ def probe_practice():
                            for el in body if el.tag == qn("w:tbl")),
         }
         if key == "crucigrama":
-            grid, solved = cells(tables[0]), [r for t in answer if t.tag == qn("w:tbl") for r in [cells(t)]][0]
+            # The clues come first, in a two-column table; then the board (2026-12-07).
+            grid, solved = cells(tables[1]), [r for t in answer if t.tag == qn("w:tbl") for r in [cells(t)]][0]
             numbers = [c for row in grid for c in row if c]
             runs = []
             for lines_ in (solved, [list(col) for col in zip(*solved)]):
@@ -600,7 +604,7 @@ def probe_practice():
                     runs += [w for w in "".join(c or " " for c in row).split() if len(w) > 1]
             ok[key] = (all(c.isdigit() for c in numbers) and len(numbers) >= 2
                        and sorted(runs) == sorted(word_puzzles.letters(e["palabra"]) for e in CW)
-                       and any(text(el) == "Horizontales" for el in after))
+                       and "Horizontales" in text(tables[0]) and "Verticales" in text(tables[0]))
         if key == "sopa_letras":
             grid = cells(tables[0])
             square = len(grid) == len(grid[0]) >= 8 and all(len(c) == 1 for row in grid for c in row)

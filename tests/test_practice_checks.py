@@ -172,6 +172,109 @@ class Groups(unittest.TestCase):
             self.assertEqual(problems(s), [], modality)
 
 
+PAIR_TOPICS = ["Una panadería que vende por encargo", "Un taller de bicicletas del barrio",
+               "Una floristería con entregas a domicilio", "Una pulpería que fía a sus clientes"]
+
+
+def topics_spec(topics, **extra):
+    s = copy.deepcopy(SPEC)
+    s["modalidad"] = "parejas"
+    s["partes"][0]["items"][0].update({"temas_asignados": topics,
+                                        "rotulo_lineas": "Escriban los tres datos para el negocio que se les asignó:",
+                                        "respuesta": [f"Tres datos propios de {t.lower()}." for t in topics]},
+                                       **extra)
+    return s
+
+
+class OneDocumentOrOnePerPair(unittest.TestCase):
+    """Creator, nota 72: «Si cada tema del grupo hubiese entrado en una linea y las preguntas a responder son todas
+    iguales, se podría haber manejadon en un mismo archivo. Pero en esta ocasión, el caso es ENORME, cuando no es un
+    tema de una línea sino un caso de más de una línea, ya amerita que vaya en archivos separados»."""
+
+    def test_a_topic_longer_than_one_line_is_refused_with_its_way_out(self):
+        long_topic = ("Una ferretería de barrio que anota en un cuaderno los productos, los proveedores, los precios de "
+                      "compra y de venta y las ventas a crédito de cada cliente")
+        found = " ".join(problems(topics_spec(PAIR_TOPICS[:2] + [long_topic])))
+        self.assertIn("el tema asignado 3 ocupa 2 líneas", found)
+        self.assertIn("su propio documento", found)
+
+    def test_topics_of_one_line_in_one_document_pass(self):
+        self.assertEqual(problems(topics_spec(PAIR_TOPICS)), [])
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "spec.json").write_text(json.dumps(topics_spec(PAIR_TOPICS)), encoding="utf-8")
+        out = tmp / "out.docx"
+        r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(tmp / "spec.json"), str(out)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = [x.text for x in Document(str(out)).paragraphs]
+        for n, topic in enumerate(PAIR_TOPICS, 1):
+            self.assertIn(f"{n}. {topic}", texts)
+
+    def test_topics_and_a_list_together_are_refused(self):
+        found = " ".join(problems(topics_spec(PAIR_TOPICS, lista=["Plato", "Precio"])))
+        self.assertIn("«lista» y «temas_asignados»", found)
+
+    def test_topics_without_one_answer_each_are_refused_with_its_way_out(self):
+        found = " ".join(problems(topics_spec(PAIR_TOPICS, respuesta="Depende del negocio asignado.")))
+        self.assertIn("una respuesta por tema", found)
+        found = " ".join(problems(topics_spec(PAIR_TOPICS, respuesta=["Solo una."])))
+        self.assertIn("una respuesta por tema", found)
+
+    def test_the_answers_page_names_each_topic_with_its_answer(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "spec.json").write_text(json.dumps(topics_spec(PAIR_TOPICS)), encoding="utf-8")
+        out = tmp / "out.docx"
+        r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(tmp / "spec.json"), str(out)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = [x.text for x in Document(str(out)).paragraphs]
+        key = texts[texts.index("Respuestas correctas"):]
+        for n, topic in enumerate(PAIR_TOPICS, 1):
+            self.assertIn(f"{n}. {topic}: Tres datos propios de {topic.lower()}.", key)
+
+    def test_lines_under_the_topics_need_their_label(self):
+        s = topics_spec(PAIR_TOPICS)
+        s["partes"][0]["items"][0].pop("rotulo_lineas")
+        self.assertIn("lista sin rótulo", " ".join(problems(s)))
+
+    def test_a_label_with_the_whole_task_passes_and_one_asking_only_the_topic_is_refused(self):
+        # Creator, 2026-12-07: «yo escribiría "región central" o la que me haya correspondido y no la respuesta a lo
+        # que decía la instrucción superior … eso es ambiguo y puede confundir»
+        for label in ("Escriban el negocio que se les asignó:", "Escriban la región asignada:",
+                      "Anoten el nombre del tema que les tocó:"):
+            found = " ".join(problems(topics_spec(PAIR_TOPICS, rotulo_lineas=label)))
+            self.assertIn("pide solo escribir lo asignado", found, label)
+            self.assertIn("la consigna completa", found)
+        # The way out: the statement says how the list is handed out; the label carries the whole task.
+        fixed = topics_spec(PAIR_TOPICS, pregunta="De la siguiente lista, a cada pareja le corresponde un negocio.",
+                            rotulo_lineas="Anoten el nombre del negocio que se les asignó y escriban tres datos "
+                                          "que debería anotar:")
+        self.assertEqual(problems(fixed), [])
+        self.assertEqual(problems(topics_spec(PAIR_TOPICS)), [])   # «los tres datos para el negocio …» still passes
+
+
+class OnePartOrTwoNeverThree(unittest.TestCase):
+    """Creator, 2026-12-07: «practicas de 1 parte o maximo 2 justificado! 3 nunca! si ya necesita 3 es porque eso es
+    otra practica!»."""
+
+    def part(self, n):
+        return {"titulo": f"Parte {n} – Conceptos", "items": [
+            {"id": f"{n}.1.", "pregunta": "Explique qué es una hoja de cálculo.", "lineas": 2, "aspecto": "Concepto",
+             "rubrica": RUBRIC, "respuesta": "Un programa de tablas."}]}
+
+    def test_a_third_part_is_refused_and_two_parts_pass(self):
+        s = copy.deepcopy(SPEC)
+        s["partes"] += [self.part(2), self.part(3)]
+        found = " ".join(problems(s))
+        self.assertIn("la práctica tiene 3 partes", found)
+        self.assertIn("es otra práctica", found)
+        s["partes"].pop()   # the way out: what would need a third part is another practice
+        self.assertEqual(problems(s), [])
+        self.assertEqual(problems(SPEC), [])   # one part, as before
+
+
 class CaseOfOnePart(unittest.TestCase):
     """Creator, 2026-12-07: «primero Parte 1, luego el Caso, y finalmente las preguntas. Ahora bien, creo que el título
     del caso sobra» and «un caso solo responde una parte de una práctica»."""
@@ -201,8 +304,7 @@ class CaseOfOnePart(unittest.TestCase):
         part = texts.index(SPEC["partes"][0]["titulo"])
         self.assertTrue(texts[part + 1].startswith("Caso:"), texts[part:part + 3])
         self.assertTrue(texts[part + 2].startswith("1.1."), texts[part:part + 3])
-        self.assertEqual(texts.count(SPEC["titulo"]), 1)   # the practice title, once, at the top
-        self.assertLess(texts.index(SPEC["titulo"]), part)
+        self.assertEqual(texts.count(SPEC["titulo"]), 0)   # no practice title over the part (creator, 2026-12-07)
 
 
 class Build(unittest.TestCase):
@@ -220,6 +322,25 @@ class Build(unittest.TestCase):
         self.assertIn("pide dibujar", r.stderr)
         self.assertIn("como máximo 5", r.stderr)
         self.assertFalse(out.exists())
+
+    def test_no_practice_title_over_the_first_part(self):
+        # Creator, 2026-12-07: «no sé que valor tiene ese titulo "atractivos de una región"»
+        r, out = self.run_build(SPEC)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = Document(str(out))
+        texts = [x.text for x in doc.paragraphs]
+        self.assertNotIn("La soda", texts)
+        self.assertIn("Parte 1 – Los datos de la soda", texts)
+        self.assertEqual(doc.core_properties.title, "Práctica 1 - La soda")   # it still names the file
+
+    def test_a_number_written_before_an_answer_is_not_printed_twice(self):
+        r, out = self.run_build(spec_with(respuesta=["1. Plato.", "2) Cantidad.", "Precio."]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = [x.text for x in Document(str(out)).paragraphs]
+        key = texts[texts.index("Respuestas correctas"):]
+        for line in ("1. Plato.", "2. Cantidad.", "3. Precio."):
+            self.assertIn(line, key)
+        self.assertFalse(any(t.startswith(("1. 1.", "2. 2)")) for t in key))
 
     def test_air_after_the_last_answer_line_and_the_case_in_a_box(self):
         r, out = self.run_build(SPEC)
@@ -254,10 +375,10 @@ class Build(unittest.TestCase):
         self.assertEqual(lines(spec_with(lineas=2)) - lines(spec_with(lineas=0, sin_escritura=True)), 2)
 
     def test_the_label_goes_right_above_the_answer_lines(self):
-        r, out = self.run_build(spec_with(lista=["Tema uno", "Tema dos"], rotulo_lineas="Escriba el tema que se les asignó:"))
+        r, out = self.run_build(spec_with(lista=["Tema uno", "Tema dos"], rotulo_lineas="Escriba el tema elegido y una razón:"))
         self.assertEqual(r.returncode, 0, r.stderr)
         paragraphs = Document(str(out)).paragraphs
-        i = next(i for i, x in enumerate(paragraphs) if x.text == "Escriba el tema que se les asignó:")
+        i = next(i for i, x in enumerate(paragraphs) if x.text == "Escriba el tema elegido y una razón:")
         self.assertIsNotNone(paragraphs[i + 1]._p.find(".//" + qn("w:pBdr")))
         self.assertTrue(paragraphs[i].paragraph_format.keep_with_next)
 
@@ -429,6 +550,18 @@ class Fitting(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertRegex(r.stderr, r"La tabla del punto 1\.1 no entra entera donde empieza: entran (\d+) de sus 15 filas\. Sin avisar al docente: "
                                    r"recórtela a \1 filas o menos.*solo funciona completo")
+        self.assertFalse(out.exists())
+
+    def test_a_sorting_table_is_never_cut_below_its_list(self):
+        # G7, 2026-12-07: cutting the rows of a sorting table left fewer cells than its list and the build answered
+        # «la tabla para ordenar tiene 4 casillas para 6 elementos», which was not the problem.
+        out = Path(tempfile.mkdtemp()) / "out.docx"
+        (out.parent / "spec.json").write_text(json.dumps(long_spec(entries=45)), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(SCRIPTS / "practice_docx.py"), str(out.parent / "spec.json"), str(out)],
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("casillas para", r.stderr)
+        self.assertNotIn("La tabla del punto", r.stderr)
         self.assertFalse(out.exists())
 
     def test_text_columns_take_the_width_their_text_needs(self):
