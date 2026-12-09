@@ -479,6 +479,20 @@ class PicturesFromTheSource(unittest.TestCase):
         blob = doc.inline_shapes[0]._inline.graphic.graphicData.pic.blipFill.blip.embed
         return Image.open(io.BytesIO(doc.part.related_parts[blob].blob)).convert("L")
 
+    def test_identification_never_prints_a_list_of_names_to_choose_from(self):
+        """Note 81 (creator, 2026-11-19): «Mejor saquemos la dificultad como parámetro, y que todos los examenes sean de
+        nivel intermedio»: the list of names, given only at easy difficulty, is never printed, even if a spec has one."""
+        from docx import Document
+        part = dict(self.part(archivo=self.deck, diapositiva=1, imagen=2),
+                    pregunta_lista="Elija los nombres de esta lista:", lista=["Monitor", "Teclado", "Ratón"])
+        r, out = build(self.exam_with(part))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = Document(str(out))
+        text = " ".join(p.text for p in doc.paragraphs)
+        cells = " ".join(c.text for t in doc.tables for row in t.rows for c in row.cells)
+        self.assertNotIn("Elija los nombres de esta lista", text)
+        self.assertNotIn("Ratón", text + cells)
+
     def test_a_content_picture_of_the_deck_is_taken_from_the_slide_with_the_programs_markers(self):
         spec = self.exam_with(self.part(archivo=self.deck, diapositiva=1, imagen=2))
         self.assertEqual(ids(spec), set())

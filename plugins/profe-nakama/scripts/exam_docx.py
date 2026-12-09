@@ -30,7 +30,7 @@ from header import base_document, set_crest
 from docx.enum.section import WD_SECTION
 import datetime
 from practice_docx import (C, HEADER_FILL, L, TABLE_AIR, add_runs, answer_lines, answer_table, answer_list, check_drawing, correspondence_table, inline_numbering, keep,
-                           keep_table, new_page, page_break, para, set_font, shade, word_box)
+                           keep_table, new_page, page_break, para, set_font, shade)
 from practice_docx import rubric_table as shared_rubric
 from language import spanish
 from table_style import center_all
@@ -1011,11 +1011,9 @@ def build(spec, out, narrower=0.0):
             picture = keep(para(doc, align=C, after=0))
             width = part["_width"] if "_width" in part else max(part.get("ancho", 0), figure_width(doc, part) - narrower)
             picture.add_run().add_picture(str(marked_picture(part)), width=Inches(width))
-            if part.get("lista"):   # only at easy difficulty (exam.md)
-                keep(para(doc, part["pregunta_lista"], before=6, after=6))
-                word_box(doc, part["lista"])
-            else:
-                keep(para(doc, after=TABLE_AIR))
+            # Never a list of names to choose from: every exam is of medium complexity, with no difficulty to pick
+            # (creator, note 81); a spec's «lista» is ignored.
+            keep(para(doc, after=TABLE_AIR))
             if "_letters" in part:
                 # One line per letter, below the figure: the student writes there, never on the figure (creator,
                 # 2026-11-24: «no en la figura, sino en lineas abajo»).

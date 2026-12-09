@@ -280,7 +280,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Exactamente **2 páginas por resultado de aprendizaje**, siempre. Si desea otra cantidad, se guarda como preferencia suya.
 
 **Examen**
-- Usted elige qué porcentaje de la nota vale (**30 %**, **25 %**, **20 %** u otro) y una sola dificultad para todo el examen.
+- Usted elige qué porcentaje de la nota vale (**30 %**, **25 %**, **20 %** u otro). No se elige la dificultad: todo examen es de complejidad media, ni demasiado fácil ni demasiado difícil, y la identificación nunca trae una lista de nombres para elegir.
 - Los puntos se calculan solos: como mínimo, tantos puntos como el porcentaje, y como máximo **35**. Si el porcentaje pasa de 35, el examen vale al menos ese porcentaje en puntos.
 
 **Todas las tablas**

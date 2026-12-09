@@ -26,7 +26,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 ## Hard rules
 
 - **Written exam by default.** Raise a performance exam («examen de ejecución») only when it is extremely clear that the content is mastered by doing it in specific software, or when the teacher asks for it (exam rules «Written or performance exam»).
-- **Ask before building, one question at a time, with the fixed texts of the exam rules:** exam type (only when a performance exam is a real candidate; it opens «Ahora es turno del examen.»), programs (performance exam only), then coverage, one difficulty for the whole exam, and the percentage of the grade (exam rules «Written or performance exam» and «Before building»). Total points, distribution and instruments are never asked.
+- **Ask before building, one question at a time, with the fixed texts of the exam rules:** exam type (only when a performance exam is a real candidate; it opens «Ahora es turno del examen.»), programs (performance exam only), then coverage and the percentage of the grade (never a difficulty: every exam is of medium complexity) (exam rules «Written or performance exam» and «Before building»). Total points, distribution and instruments are never asked.
 - **Points from the percentage:** at least the percentage and at most 35; when the percentage is above 35, at least the percentage. Spread as evenly as possible among the learning outcomes; leftover points go where the content most deserves them.
 - **Two blocks:** block 1 (quick to grade) holds most of the points, and multiple choice carries 10 to 15; block 2 (reading and analysis) always exists but stays smaller.
 - **Instruments by content analysis,** never by taste, never just to fill; no written production.
@@ -48,7 +48,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 Follow the «Written or performance exam» block of [exam](references/exam.md):
 
 1. Ask «¿Ya sabe qué programas usar?» and, after «No», propose free programs, saying what each needs (installation, account, files to hand out), with the fixed texts of the exam rules «Written or performance exam».
-2. Then the questions of «Before building»: coverage (only the learning outcomes that are clear performance candidates may be in the exam; the others may be covered by the project, practices or class work), difficulty and percentage.
+2. Then the questions of «Before building»: coverage (only the learning outcomes that are clear performance candidates may be in the exam; the others may be covered by the project, practices or class work) and percentage.
 3. Write the spec with `"modalidad": "ejecucion"`; the full exam header, opening texts and parts stay. The general instructions switch to a performance list, which is provisional until the creator's real examples arrive. The general instructions are always the program's: the AI never writes them (creator, 2026-12-01).
 4. Each performance part has `"tipo": "ejecucion"` with:
    - `instrumento` (e.g. «Ejecución en Cisco Packet Tracer»), `ra` and `instruccion`;
