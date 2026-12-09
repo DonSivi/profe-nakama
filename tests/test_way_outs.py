@@ -284,6 +284,74 @@ class WordContent(unittest.TestCase):
         self.assertEqual(cc.other_documents(["Material de apoyo: los apuntes de clase."]), [])
         self.assertEqual(cc.other_documents(["Busque el libro de cocina de la biblioteca."]), [])
 
+    def test_presenttime_way_out(self):
+        """Nota 75 and creator, 2026-12-08: a practice's presentation always lasts 5 minutes («en prácticas siempre serán
+        exposiciones de 5 minutos, hardcodeado»), a project's 5 or 10, and one document gives one time: another time,
+        or two different times, is refused; removing the AI's time passes."""
+        import way_outs
+        tmp = Path(tempfile.mkdtemp())
+        cases = {"Práctica 1 RA1 - Mercado.docx": (["Presenten el cartel al grupo en 10 minutos.",
+                                                    "Cada estudiante expone durante quince minutos."],
+                                                   "siempre 5 minutos",
+                                                   ["Presenten el cartel al grupo. Tiempo de exposición: 5 minutos.",
+                                                    "Lean el caso durante 15 minutos y respondan."]),
+                 "Proyecto Grupo 1 - Mercado.docx": (["Presenten el cartel al grupo en 2 minutos.",
+                                                      "Cada grupo expone durante quince minutos."],
+                                                     "lleva 5 o 10 minutos",
+                                                     ["Cada grupo tiene 10 minutos para exponer.",
+                                                      "Cada grupo expone durante cinco minutos."])}
+        for name, (bads, why, goods) in cases.items():
+            for text in bads:
+                with self.subTest(document=name, text=text):
+                    d = Document()
+                    d.add_paragraph(text)
+                    d.save(str(tmp / name))
+                    found = [f for f in cc.check(tmp / name) if way_outs.of_finding(f) == "presenttime"]
+                    self.assertEqual(len(found), 1, cc.check(tmp / name))
+                    self.assertIn(why, found[0])
+            for text in goods:
+                d = Document()
+                d.add_paragraph(text)
+                d.save(str(tmp / name))
+                self.assertFalse([f for f in cc.check(tmp / name) if way_outs.of_finding(f) == "presenttime"], text)
+        # The program's time and a different one in the AI's text contradict each other.
+        d = Document()
+        d.add_paragraph("Tiempo de exposición. Cada grupo tiene 5 minutos para exponer.")
+        d.add_paragraph("Expongan su campaña en 10 minutos.")
+        d.save(str(tmp / "Proyecto Grupo 1 - Mercado.docx"))
+        found = [f for f in cc.check(tmp / "Proyecto Grupo 1 - Mercado.docx") if way_outs.of_finding(f) == "presenttime"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("un solo tiempo", found[0])
+        self.assertIn("quite el otro", found[0])
+
+    def test_the_program_writes_a_practice_presentation_time(self):
+        """Creator, 2026-12-08: a practice item that asks for a presentation («exposicion»: true) gets the program's
+        «Tiempo de exposición: 5 minutos.» after its statement; an item without it is printed as written."""
+        import practice_docx
+        item = {"pregunta": "Presenten su cartel al grupo.", "exposicion": True}
+        self.assertEqual(practice_docx.statement(item), "Presenten su cartel al grupo. Tiempo de exposición: 5 minutos.")
+        self.assertEqual(practice_docx.statement({"pregunta": "Escriba tres datos."}), "Escriba tres datos.")
+
+    def test_only_a_time_attached_to_presenting_counts(self):
+        """Recheck of nota 75's control: the minutes must belong to the act of presenting; a case's data, reading,
+        preparing or a written answer pass, and a range, «min», a decimal or «y medio» are refused."""
+        bad = ["Cada grupo presenta de 3 a 5 minutos.", "Presenten entre 5 y 10 minutos.", "Expongan su trabajo en 7 min.",
+               "Presenten en 2,5 minutos.", "Presenten en cinco minutos y medio.", "Expongan durante veinticinco minutos.",
+               "Presentación: tiempo de 3 minutos por grupo.", "Las dos presentaciones de 3 minutos cada una.",
+               "Tienen 3 minutos para exponer.", "Tiempo de exposición: 15 minutos.", "Presenten en 1 hora."]
+        good = ["Presenten sus respuestas por escrito en 30 minutos.",
+                "Lean el caso durante 15 minutos y presenten sus respuestas.",
+                "Prepare su exposición en 15 minutos y expóngala en 5 minutos.",
+                "Tiempo: 30 minutos (presentación del producto incluida).",
+                "El caso presenta una cafetería donde cada pedido tarda 15 minutos en llegar.",
+                "El negocio presenta pérdidas durante 3 minutos al día.",
+                "La presentación del producto dura en la tienda 20 minutos.",
+                "Cada estudiante presenta en 5 minutos, y 3 minutos más para preguntas."]
+        for text in bad:
+            self.assertTrue(cc.presentation_time([text]), text)
+        for text in good:
+            self.assertEqual(cc.presentation_time([text]), [], text)
+
     def test_no_document_names_another(self):
         """Creator, nota 73: «nunca debe mencionar la antología ni el resumen ni NADA!»: «Antología» is refused in
         every document but the Antología itself; the way out (remove the mention) passes."""
@@ -828,6 +896,29 @@ PROJECT = {
 
 
 @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
+class PracticePresentationTime(unittest.TestCase):
+    def test_a_built_practice_carries_the_programs_time_and_refuses_another(self):
+        """Creator, 2026-12-08: a real practice with «exposicion»: true prints «Tiempo de exposición: 5 minutos.», and
+        the control lets the program's line pass; a different time the AI wrote in the statement is refused."""
+        import copy
+        import practice_docx
+        import way_outs
+        from test_practice_checks import SPEC
+        tmp = Path(tempfile.mkdtemp())
+        for statement, findings in (("Presenten su respuesta al grupo.", 0),
+                                    ("Presenten su respuesta al grupo en 10 minutos.", 1)):
+            with self.subTest(statement=statement):
+                s = copy.deepcopy(SPEC)
+                s["partes"][0]["items"][0].update({"pregunta": statement, "exposicion": True})
+                out = tmp / "Práctica 1 RA1 - La soda.docx"
+                practice_docx.build(s, str(out))
+                text = " ".join(p.text for p in Document(str(out)).paragraphs)
+                self.assertIn("Tiempo de exposición: 5 minutos.", text)
+                found = [f for f in cc.check(out) if way_outs.of_finding(f) == "presenttime"]
+                self.assertEqual(len(found), findings, found)
+
+
+@unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
 class ProjectBuild(unittest.TestCase):
     def build(self, spec):
         import json
@@ -852,6 +943,30 @@ class ProjectBuild(unittest.TestCase):
         self.assertNotIn("antología", " ".join(lines))
         s.pop("indicaciones")
         self.assertEqual(self.build(s)[0].returncode, 0)
+
+    def test_the_program_writes_the_project_presentation_time(self):
+        """Nota 75: the teacher's 5 or 10 minutes («minutos_exposicion») are written by the program in the presentation
+        part; another value is refused, and a spec without it builds as before."""
+        import copy
+        from docx import Document
+        s = copy.deepcopy(PROJECT)
+        s["partes"].append({"tipo": "presentacion", "titulo": "Presentación",
+                            "intro": "En esta parte el grupo presenta lo que investigó sobre {campo}."})
+        s["rubrica"].append({"aspecto": "Exposición oral", "rubrica": ["Expone con claridad.", "Expone con dudas.",
+                                                                       "No expone."]})
+        s["minutos_exposicion"] = 10
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        text = " ".join(p.text for p in Document(str(next(out.glob("*.docx")))).paragraphs)
+        self.assertIn("Tiempo de exposición. Cada grupo tiene 10 minutos para exponer.", text)
+        s["minutos_exposicion"] = 12
+        r, _ = self.build(s)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Tiempo de exposición de «12» minutos", r.stderr)
+        s.pop("minutos_exposicion")
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Tiempo de exposición", " ".join(p.text for p in Document(str(next(out.glob("*.docx")))).paragraphs))
 
     def test_pintro_way_out(self):
         import copy

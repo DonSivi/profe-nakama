@@ -26,7 +26,8 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
    - [practice blueprint](references/practice.md);
    - [activity repertoire](references/activity-repertoire.md).
 3. The approved Antología text of the learning outcome (robin) and its manifest rows.
-4. The approved presentation's script of the learning outcome (`<topic's hidden folder>/presentacion/guion-RA<n>.md`), when the job has a presentation: only what it covers may go in the practice ([quality checks](../luffy/references/quality-checks.md) gate 2).
+4. The specs of the practices already approved in the unit (`~/.profe-nakama/topics/<Tema>/practices/`): each new proposal differs from them in what the student does and in its parts (creator, nota 85: «que sea distinto»).
+5. The approved presentation's script of the learning outcome (`<topic's hidden folder>/presentacion/guion-RA<n>.md`), when the job has a presentation: only what it covers may go in the practice ([quality checks](../luffy/references/quality-checks.md) gate 2).
 
 ## Hard rules
 
@@ -35,6 +36,7 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 - **Never ask where or in what format:** brook decides by the rules: settings that every school has (blueprint, the case's setting) and the answer format that fits the content (blueprint «Varying the answer format»).
 - **Short, with few parts:** one part by default, two at most when the content needs them, three never (what would need a third part is another practice); a word search or an «Asocie» alone is a whole practice, never padded with a second task; at most about 30 minutes. The three proposals varied in what they ask the student to do, never in modality for its own sake (blueprint «Variety»).
 - **Zero materials by default;** simple, cheap, common classroom materials only when the practice needs them, always listed in plain words.
+- **Presentation time:** always 5 minutes, written by the program: an item that asks the students to present carries `"exposicion": true`, and its statement never gives a time (creator, 2026-12-08; `content_checks.py` refuses another time).
 - **Crossword and word search:** at the proposal, count the letters of every word: 10 at most in both games, 6 to 10 words in a crossword (3 across and 3 down at least), 5 to 10 in a word search; a long word not essential is dropped or changed, an essential one means another activity, never a game built to check. In a crossword add up the letters of all the words too (6 or 7 words: 48 at most; 8: 56; 9: 54; 10: 70): over it the crossword is not for that topic, so propose another practice. Each clue has 90 characters at most (40 with 10 words), a cap and never a target (references/practice.md).
 - **Rubric:** adapted to the practice, always with the levels (a crossword's rubric, one row per word worth 1 point, is written by the build) Logrado 3 / En proceso 2 / No logrado 0 (in whole-class games the criterion may be participation alone, without having to guess right; creator, nota 127), never ambiguous, on its own final page, never more than one page. The answers go after it, strictly valid and complete, on the pages they need (luffy [shared documents](../luffy/references/shared-documents.md) «Correct answers»).
 - **Never drawing** to show knowledge (luffy [shared documents](../luffy/references/shared-documents.md) «No drawing»); a cartel is «cartel (cartulina y marcadores)», never «póster».

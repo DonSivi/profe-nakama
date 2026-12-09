@@ -220,6 +220,80 @@ def other_documents(texts):
             if _OTHER_DOC.search(fold(t))]
 
 
+# ---------------------------------------------------------------- presentation time (nota 75)
+# Creator, 2026-11-19: «el tiempo de exposición debe ser 5 o 10 minutos segun lo que se pida, no más, no menos. para
+# prácticas usualmente 5 minutos debería bastar, para proyectos 10 minutos es suficiente». Only a time attached to the
+# act of presenting counts: «presenten en 2 minutos», «una exposición de 15 minutos», «tiempo de exposición: 3
+# minutos», «3 minutos para exponer». Other times pass: reading, preparing, the whole practice, a case's own data
+# («el caso presenta una cafetería donde cada pedido tarda 15 minutos»: «presenta» there means «shows»).
+_NUM_WORDS = {"un": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
+              "nueve": 9, "diez": 10, "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15,
+              "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veinticinco": 25,
+              "treinta": 30, "cuarenta": 40, "sesenta": 60, "media": 0.5}
+_N = r"(?:\d+(?:[.,]\d+)?|" + "|".join(sorted(_NUM_WORDS, key=len, reverse=True)) + r")"
+_SPAN = (rf"(?P<span>(?:(?:de|entre)\s+)?{_N}(?:\s*(?:a|y|o|-)\s*{_N})?\s*"
+         r"(?:minutos?|min\b\.?|horas?|segundos?)(?:\s+y\s+medio)?)")
+_LINK = (r"(?:(?:en|durante|de|por|con|hasta|un maximo de|como maximo|maximo)\s+(?:un\s+maximo\s+de\s+|unos\s+|"
+         r"apenas\s+)?|(?=entre\s))")
+# a verb or noun of presenting to others, then its time within a short reach (never across a full stop)
+_ACT = (r"\b(?:presenten|presente|presentar|presentaran|presentara|presentarlo|presentarla|presentenlo|presentenla|"
+        r"expongan|exponga|exponer|expondran|expondra|exponerlo|exponerla|expongalo|expongala|expongamos|"
+        r"exposicion(?:es)?|presentacion(?:es)?(?: oral(?:es)?)?)\b")
+_AFTER_ACT = re.compile(_ACT + r"[^.;!?]{0,45}?\b" + _LINK + _SPAN)
+# «presenta» and «presentan» also mean «shows»: only right before the time («cada grupo presenta en 5 minutos»)
+_AFTER_SHOWS = re.compile(r"\b(?:presenta|presentan|expone|exponen)\s+" + _LINK + _SPAN)
+_BEFORE_ACT = re.compile(_SPAN + r"\s+(?:mas\s+)?(?:para|de)\s+(?:la\s+|su\s+|cada\s+)?"
+                         r"(?:presentar|exponer|exposicion|presentacion)\b")
+_TIME_OF = re.compile(r"\btiempo\s+(?:de|para)\s+(?:la\s+)?(?:exposicion|presentacion|exponer|presentar)\b"
+                      r"[^.;!?]{0,20}?" + _SPAN)
+_NOT_ORAL = re.compile(r"\b(?:prepar|elabor|redact|escrib|disen)\w*\s+(?:\w+\s+){0,2}$")
+PRESENT_MINUTES = (5, 10)   # a project: the teacher's 5 or 10; a practice: always 5 (creator, 2026-12-08)
+
+
+def _minutes(span):
+    """Every time the span gives, in minutes ([3, 5] for «de 3 a 5 minutos»)."""
+    unit = 60 if re.search(r"\bhoras?\b", span) else 1 / 60 if re.search(r"\bsegundos?\b", span) else 1
+    half = 0.5 if re.search(r"\by\s+medio\b", span) else 0
+    out = []
+    for n in re.findall(_N, span):
+        v = float(n.replace(",", ".")) if n[0].isdigit() else _NUM_WORDS[n]
+        out.append(v * unit)
+    if out:
+        out[-1] += half
+    return out
+
+
+def presentation_time(texts, allowed=PRESENT_MINUTES):
+    """Every time attached to presenting is one of «allowed» and the same all through the document: the program writes
+    the time (practice_docx.PRESENTATION_TIME, project_docx «minutos_exposicion»), so a different one in the AI's text
+    contradicts it."""
+    out, seen = [], None
+    for t in texts:
+        text = fold(t)
+        spans = []
+        for rx in (_AFTER_ACT, _AFTER_SHOWS, _BEFORE_ACT, _TIME_OF):
+            for m in rx.finditer(text):
+                if rx is _AFTER_ACT and _NOT_ORAL.search(text[:m.start()]):
+                    continue   # «prepare su exposición en 15 minutos»: preparing, not presenting
+                if rx is _AFTER_ACT and re.search(r"\bpor escrito\b", m.group(0)):
+                    continue   # «presenten sus respuestas por escrito en 30 minutos»: written, not presented
+                spans.append((m.start("span"), m.group("span")))
+        for _, span in sorted(dict(spans).items()):
+            values = _minutes(span)
+            if len(values) > 1 or values[0] not in allowed:   # a range is not one time: «de 5 a 10» holds 7
+                rule = ("en una práctica la exposición lleva siempre 5 minutos" if allowed == (5,) else
+                        "una exposición lleva 5 o 10 minutos, según lo que se pida")
+                out.append(f"tiempo de exposición de «{span.strip()}»: {rule}, nunca otro tiempo ni un rango "
+                           f"(«{_short(t)}»)")
+                return out
+            if seen is not None and values[0] != seen[0]:
+                out.append(f"tiempo de exposición de «{seen[1]}» y de «{span.strip()}» en el mismo documento: una "
+                           f"exposición tiene un solo tiempo, el que escribe el programa; quite el otro («{_short(t)}»)")
+                return out
+            seen = seen or (values[0], span.strip())
+    return out
+
+
 # ---------------------------------------------------------------- case names (Q3, Q19, Q20)
 # On the name folded with its capitals kept (text_forms: no accents, single spaces).
 _ART = r"(?:El|La|Los|Las|Un|Una)"
@@ -558,6 +632,10 @@ def check(path, scope=None, subject_places=()):
     # the Antología names itself; the plan is the teacher's document, never a student's (nota 73)
     if "antologia" not in stem and "plan de practica pedagogica" not in stem:
         out += other_documents(texts)
+    if stem.startswith("practica"):
+        out += presentation_time(texts, (5,))
+    elif stem.startswith("proyecto"):
+        out += presentation_time(texts)
     out += percent_space(texts)
     out += markdown(texts)
     return list(dict.fromkeys(out))

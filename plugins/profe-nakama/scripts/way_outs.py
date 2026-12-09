@@ -12,6 +12,7 @@ TABLE = Path(__file__).resolve().parent.parent / "skills" / "luffy" / "reference
 FINDINGS = [
     (r"^zona geográfica", "geo"),
     (r"^menciona otro documento del plugin", "otherdoc"),
+    (r"^tiempo de exposición de", "presenttime"),
     (r"^porcentaje con espacio", "pct"),
     (r"^marcas de Markdown visibles", "md"),
     (r"^oración con punto final", "period"),

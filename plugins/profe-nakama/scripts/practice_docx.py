@@ -123,6 +123,16 @@ SPREADSHEET = re.compile(r"(?<!\w)(?:celdas?|hoja de calculo|relleno|filas?|colu
 GENERAL_DIRECTIONS = ["Entregue el trabajo en la fecha y hora establecidas; si lo entrega después, se revisará de forma "
                       "formativa.",
                       "Lea con atención las indicaciones de cada parte antes de responder."]
+# A practice's oral presentation always lasts 5 minutes, written by the program, never by the AI (creator, 2026-12-08:
+# «en prácticas siempre serán exposiciones de 5 minutos, hardcodeado […] las prácticas son cortas en general, incluida
+# la exposición»): an item with «exposicion»: true gets this line after its statement.
+PRESENTATION_TIME = "Tiempo de exposición: 5 minutos."
+
+
+def statement(item):
+    """The item's statement as printed: the AI's question, plus the program's presentation time when it has one."""
+    text = item["pregunta"]
+    return f"{text.rstrip()} {PRESENTATION_TIME}" if item.get("exposicion") else text
 NOT_INSTRUCTIONS = ("respuesta", "caso", "solucion", "clave", "correcta")
 # A diagram or a map «de» something that is not a technical subject is a free drawing even in a space to build
 # («Construya un diagrama de un perro»), and so is one «con dibujos».
@@ -1272,7 +1282,7 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None, search_sca
             entries = item.get("lista") or item.get("temas_asignados") or []
             # Real air (12 pt) between the text and the table under it (user, 2026-10-12).
             words = item.get("palabras", [])
-            keep(para(doc, f"{item_label(part, item)}{item['pregunta']}", before=a(LINES_AIR, 12) if lines_before else a(8),
+            keep(para(doc, f"{item_label(part, item)}{statement(item)}", before=a(LINES_AIR, 12) if lines_before else a(8),
                       after=a(6) if entries else a(TABLE_AIR, 8)))
             if words:
                 word_box(doc, words)

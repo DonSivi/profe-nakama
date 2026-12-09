@@ -100,6 +100,10 @@ def build(spec, group, out):
             # way-out: pintro
             sys.exit(f"La parte «{part['titulo']}» no tiene texto introductorio: en un proyecto es obligatorio.")
         para(doc, part["intro"].format(campo=group["campo"]), after=4)
+        if part["tipo"] == "presentacion" and spec.get("minutos_exposicion"):
+            # The teacher's answer (sanji project.md step 8), written by the program, never by the AI (nota 75).
+            para(doc, f"**Tiempo de exposición.** Cada grupo tiene {spec['minutos_exposicion']} minutos para exponer.",
+                 after=6)
         for line in part.get("indicaciones", []):
             bullet(doc, line.format(campo=group["campo"]))
         # Requirements as short labelled paragraphs, easier to read than a bare list of bullets.
@@ -179,6 +183,10 @@ if __name__ == "__main__":
         if not spec.get(key):
             # way-out: key
             sys.exit(f"Falta «{key}» en la especificación: se pregunta al iniciar el trabajo.")
+    if spec.get("minutos_exposicion", 10) not in (5, 10):
+        # way-out: presenttime
+        sys.exit(f"Tiempo de exposición de «{spec['minutos_exposicion']}» minutos: en un proyecto es 5 o 10, el que "
+                 "eligió el docente («minutos_exposicion»).")
     bad = group_problems(spec)
     if bad:
         # way-out: pgroups, narrow, stated
