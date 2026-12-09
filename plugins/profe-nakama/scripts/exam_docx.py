@@ -91,8 +91,9 @@ WORD_COUNTS = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete":
 # nada, no corresponde en esa sección»): anything else, a case or a rubric by whatever name, is refused.
 PART_FIELDS = {"tipo", "instrumento", "ra", "instruccion", "items"}
 MAX_LINES = 5   # answer lines never pass 5 (creator, nota 73)
-ITEM_FIELDS = {"respuesta_corta": {"pregunta", "respuesta", "ra", "lineas", "completar"},
-               "respuesta_restringida": {"pregunta", "respuesta", "ra", "lineas", "puntos", "criterios"}}
+ITEM_FIELDS = {"respuesta_corta": {"pregunta", "respuesta", "ra", "lineas", "completar", "mide", "diapositivas", "temas"},
+               "respuesta_restringida": {"pregunta", "respuesta", "ra", "lineas", "puntos", "criterios", "mide",
+                                         "diapositivas", "temas"}}
 # One direct sentence, short enough to read at once: a longer statement is a situation or a case in disguise.
 MAX_WORDS = {"respuesta_corta": 30, "respuesta_restringida": 45}
 MARK_LOW, MARK_HIGH = 0.03, 0.97   # a marker this far from the edge stays inside the picture
@@ -656,6 +657,297 @@ def antologia_sections(spec):
     return None
 
 
+# The parts whose questions carry «mide»: what each one checks, the task its answer proves (never the theme nor the
+# tools it uses; creator, note 78: the exam is planned as a table of specifications, one line per question, all
+# different).
+PLANNED = ("seleccion", "respuesta_corta", "respuesta_restringida", "caso", "ejercicios")
+MIN_NEEDLE = 5   # a one-word answer shorter than this is common vocabulary, never a leak by itself
+MAX_SOURCES = 3   # a question rests on one to three slides; more is several questions in one
+
+
+def same_root(a, b):
+    """Two folded words of one family («interesen» and «interes», «socias» and «sociedad»): a common start of at least 4
+    letters that is at least two thirds of the shorter word."""
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    return n >= 4 and n * 3 >= 2 * min(len(a), len(b))
+
+
+def roots(text):
+    """The content words of a text of at least 4 letters, folded, numbers left out."""
+    return [w for w in content_words(text) if len(w) >= 4 and not w.isdigit()]
+
+
+def main_answers(item, kind):
+    """The answers of a question that another question must never show: the correct option of a selección, the answers
+    of a short or restricted question (never their alternative wordings). Long answers (caso, ejercicios) are left out."""
+    if kind == "seleccion":
+        try:
+            return [item["opciones"][item["correcta"]]]
+        except (KeyError, IndexError, TypeError):
+            return []
+    if kind in WRITTEN_ANSWER:
+        answer = item.get("respuesta")
+        entries = answer if isinstance(answer, list) else [answer]
+        return [e[0] if isinstance(e, list) and e else e for e in entries if isinstance(e, (str, list)) and e]
+    return []
+
+
+def shows(text, answer):
+    """Whether a text writes an answer: its words in order, whole, each also in its plural."""
+    words = re.findall(r"[a-z0-9ñ]+", plain(answer))
+    if not words or (len(words) == 1 and len(words[0]) < MIN_NEEDLE):
+        return False
+    pattern = r"\b" + r"\W+".join(re.escape(w) + r"(?:e?s)?" for w in words) + r"\b"
+    return re.search(pattern, plain(text)) is not None
+
+
+def slide_title(slide):
+    """A slide's visible title, spaces tidied: nami's «Título» box, else the layout's title; empty when it has none (its
+    body text is never taken for a title: the answer sheet then shows the number alone)."""
+    import pptx_checks
+    shape = pptx_checks._title(slide) or slide.shapes.title
+    text = shape.text_frame.text if shape is not None and shape.has_text_frame else ""
+    return " ".join(text.split())
+
+
+def theme_key(title):
+    """A theme title without its number, folded: «2. Formas jurídicas» and «Formas juridicas» are the same theme."""
+    return plain(re.sub(r"^\s*\d+\.\s*", "", str(title))).strip()
+
+
+def taught(spec):
+    """What the students saw, as the questions name it (creator, 2026-12-09: «el único recurso valido es la
+    presentación»; 2026-11-03: without one, «Vale la Antología»): {"kind": "deck", "decks": [(path, [(title, hidden,
+    closing) per slide])]}, {"kind": "antologia", "themes": {theme key: title}}, or {"kind": None, "problem": why}."""
+    from pptx import Presentation
+    decks = [p for p in material_files(spec) if p.suffix.lower() == ".pptx"]
+    if decks:
+        out = []
+        for path in decks:
+            if not path.is_file():
+                return {"kind": None, "problem": f"no se encuentra la presentación «{path}»: dé la ruta de la "
+                                                 "presentación aprobada en «material_aprobado»"}
+            try:
+                import pptx_checks
+                slides = [(slide_title(sl), sl._element.get("show") in ("0", "false"), pptx_checks._is_thanks(sl))
+                          for sl in Presentation(str(path)).slides]
+            except Exception:   # a damaged or foreign file: refused with its way out, never a crash
+                return {"kind": None, "problem": f"no se puede abrir la presentación «{path.name}»: guárdela de "
+                                                 "nuevo desde PowerPoint, o ponga en «material_aprobado» la "
+                                                 "presentación aprobada del trabajo"}
+            out.append((path, slides))
+        return {"kind": "deck", "decks": out}
+    titles = {}
+    for path in material_files(spec):
+        if path.suffix.lower() == ".docx" and path.is_file() and _docx_kind(path) == "antologia":
+            for p in Document(str(path)).paragraphs:
+                if p.style is not None and p.style.name.lower().startswith("heading") and re.match(r"\s*\d+\.\s", p.text):
+                    titles.setdefault(theme_key(p.text), re.sub(r"^\s*\d+\.\s*", "", p.text).strip())
+            break
+    if titles:
+        return {"kind": "antologia", "themes": titles}
+    return {"kind": None, "problem": "«material_aprobado» no lista la presentación aprobada del trabajo (ni la "
+                                     "Antología, si el trabajo no tiene presentación): cada pregunta dice de dónde "
+                                     "sale lo que pregunta; agréguela"}
+
+
+def sources(unit, source, count=None, rows=False):
+    """([(deck index, slide number) or theme key], [labels for the answer sheet], [problems]) of what one question
+    (or one correspondence, `rows`) names as the place it was taught: «diapositivas» with a presentation, «temas»
+    without one. `count`: how many it must name (one per option or per row); else one to three."""
+    if source["kind"] is None:
+        return [], [], []   # said once for the whole exam
+    deck = source["kind"] == "deck"
+    field, other = ("diapositivas", "temas") if deck else ("temas", "diapositivas")
+    each = "una por fila, en el orden de las filas" if rows else (
+        "una por opción, en el orden de las opciones: la de la respuesta correcta y la de cada opción incorrecta, "
+        "porque las incorrectas también salen de lo que enseña la unidad" if count else
+        f"de 1 a {MAX_SOURCES}")
+    refs = unit.get(field)
+    if not isinstance(refs, list) or not refs:
+        if deck:
+            why = ("no dice de qué diapositiva sale: «diapositivas» lista las diapositivas de la presentación aprobada "
+                   f"donde se enseñó lo que pregunta ({each}), con el número que muestra PowerPoint")
+        else:
+            why = ("no dice de qué tema de la Antología sale: el trabajo no tiene presentación, así que «temas» lista "
+                   f"los títulos de los temas de la Antología donde se enseña lo que pregunta ({each})")
+        if unit.get(other) is not None:
+            why += f"; «{other}» es para un trabajo " + ("sin presentación" if deck else "con presentación")
+        return [], [], [why]
+    if (count and len(refs) != count) or (not count and len(refs) > MAX_SOURCES):
+        return [], [], [f"«{field}» trae {len(refs)}: van {each}"]
+    found, labels, problems = [], [], []
+    if not deck:
+        for ref in refs:
+            key = theme_key(ref) if isinstance(ref, str) else None
+            if key not in source["themes"]:
+                problems.append(f"«{ref}» no es un tema de la Antología: escriba el título tal como está ("
+                                + ", ".join(source["themes"].values()) + ")")
+            else:
+                found.append(key)
+                labels.append(f"tema «{source['themes'][key]}» de la Antología")
+        return found, labels, problems
+    decks = source["decks"]
+    for ref in refs:
+        if isinstance(ref, dict):
+            path = Path(str(ref.get("archivo") or ""))
+            index = next((k for k, (p, _) in enumerate(decks) if p.resolve() == path.resolve()), None)
+            n = ref.get("diapositiva")
+            if index is None:
+                problems.append(f"«{path.name}» no es una presentación de «material_aprobado»: use "
+                                + ", ".join(f"«{p}»" for p, _ in decks))
+                continue
+        elif len(decks) > 1:
+            problems.append(f"«material_aprobado» trae {len(decks)} presentaciones: cada diapositiva dice de cuál es, "
+                            "{\"archivo\": la presentación, \"diapositiva\": N}")
+            continue
+        else:
+            index, n = 0, ref
+        path, slides = decks[index]
+        if not isinstance(n, int) or isinstance(n, bool):
+            problems.append(f"«{n}» no es un número de diapositiva: escriba el número que muestra PowerPoint")
+        elif not slides:
+            problems.append(f"la presentación «{path.name}» no tiene diapositivas: ponga en «material_aprobado» la "
+                            "presentación aprobada del trabajo")
+        elif not 1 <= n <= len(slides):
+            problems.append(f"la diapositiva {n} no existe: la presentación «{path.name}» tiene {len(slides)} "
+                            "diapositivas")
+        elif slides[n - 1][1]:
+            problems.append(f"la diapositiva {n} está oculta: no se mostró en clase; nombre una que se vea")
+        else:
+            found.append((index, n))
+            title = slides[n - 1][0]
+            labels.append(f"diapositiva {n}" + (f" de «{path.name}»" if len(decks) > 1 else "")
+                          + (f", «{title}»" if title else ""))
+    return found, labels, list(dict.fromkeys(problems))   # one refusal per question, never one per option
+
+
+def picture_source(part, source):
+    """«Sale de: …» of an identification: the slide its picture or figure was taken from, or the practice's point."""
+    src = part.get("fuente") if isinstance(part.get("fuente"), dict) else {}
+    path = Path(str(src.get("archivo") or ""))
+    if "punto" in src:
+        point = str(src["punto"]).strip()
+        return f"Sale de: «{path.stem}», punto {point}" + ("" if point.endswith(".") else ".")
+    n = src.get("diapositiva")
+    decks = source.get("decks") or []
+    slides = next((sl for p, sl in decks if p.resolve() == path.resolve()), [])
+    title = slides[n - 1][0] if isinstance(n, int) and 1 <= n <= len(slides) else ""
+    return (f"Sale de: diapositiva {n}" + (f" de «{path.name}»" if len(decks) > 1 else "")
+            + (f", «{title}»" if title else "") + ".")
+
+
+def source_units(spec):
+    """[(where, unit, count, rows, (part index, item index or None))] of everything that names where it was taught: each
+    question of the planned parts (in selección, one per option) and, with a presentation, each correspondence (one per
+    row)."""
+    out = []
+    for n, part in enumerate(spec.get("partes", [])):
+        kind = part.get("tipo")
+        name = f"{ROMAN[n]} Parte ({part.get('instrumento', kind)})"
+        if kind == "correspondencia":
+            rows = part.get("filas") if isinstance(part.get("filas"), list) else []
+            out.append((name, part, len(rows), True, (n, None)))
+        if kind not in PLANNED:
+            continue
+        for k, item in enumerate(part.get("items") or [], 1):
+            if isinstance(item, dict):
+                count = len(item.get("opciones") or []) if kind == "seleccion" else None
+                out.append((f"{name}, pregunta {k}", item, count, False, (n, k - 1)))
+    return out
+
+
+def source_labels(spec):
+    """{(part index, item index or None): [labels]} for the answer sheet: where each answer was taught, so the teacher
+    checks each question at a glance and can answer an appeal (creator, 2026-12-09, L24)."""
+    source = taught(spec)
+    out = {}
+    for _, unit, count, rows, key in source_units(spec):
+        if rows and source["kind"] != "deck":
+            out[key] = [f"tema «{unit.get('tema')}» de la Antología"] if unit.get("tema") else []
+            continue
+        out[key] = sources(unit, source, count, rows)[1]
+    return out
+
+
+def question_problems(spec):
+    """[(where, problem, way-out id)] across the exam's questions (creator, notes 78 and 80), checked at once with what
+    the spec already carries, never by re-reading the exam: every question says in «mide» what it checks (the task its
+    answer proves, never the theme nor the tools it uses) and no two lines are the same; no question writes another's answer in its statement or options; a selección statement carries no word of its
+    answer's family unless a wrong option carries it too; every question names where it was taught (the slides of the
+    presentation, or the Antología theme when the job has none: creator, 2026-12-09, L15-L24), never by comparing its
+    words with the slides."""
+    import text_forms
+    out, questions = [], []   # questions: (where, kind, item, text it shows)
+    for n, part in enumerate(spec.get("partes", [])):
+        kind = part.get("tipo")
+        name = f"{ROMAN[n]} Parte ({part.get('instrumento', kind)})"
+        if kind == "caso" and part.get("texto"):
+            questions.append((name, kind, None, part["texto"]))
+        if kind not in PLANNED:
+            continue
+        for k, item in enumerate(part.get("items") or [], 1):
+            if not isinstance(item, dict):
+                continue
+            where = f"{name}, pregunta {k}"
+            shown = " ".join([str(item.get("pregunta") or item.get("enunciado") or "")]
+                             + [str(o) for o in item.get("opciones") or []])
+            questions.append((where, kind, item, shown))
+
+    measured = {}
+    for where, kind, item, _ in questions:
+        if item is None:
+            continue
+        mide = item.get("mide")
+        if not isinstance(mide, str) or not mide.strip():
+            out.append((where, "no dice qué mide: cada pregunta lleva en «mide» lo que comprueba (la tarea que prueba su "
+                               "respuesta, un verbo y sobre qué actúa; nunca el tema ni las herramientas que usa), "
+                               "planificado antes de redactarla y distinto del de las demás", "exmide"))
+            continue
+        key = text_forms.key(mide)
+        if key in measured:
+            out.append((where, f"mide lo mismo que {measured[key]} («{mide}»): dos preguntas nunca comprueban la misma "
+                               "tarea; cambie esta para que compruebe otra tarea de la tabla", "exmide"))
+        else:
+            measured[key] = where
+
+    for where, kind, item, _ in questions:
+        for answer in main_answers(item, kind) if item is not None else []:
+            for other, _, other_item, shown in questions:
+                if other_item is not item and shows(shown, str(answer)):
+                    out.append((other, f"escribe «{answer}», la respuesta de {where}: quien lee una pregunta saca la "
+                                       "respuesta de la otra; reescriba esta sin esa palabra", "exleak"))
+
+    choices = [(w, it) for w, kind, it, _ in questions if kind == "seleccion"]
+    for where, item in choices:
+        answer = main_answers(item, "seleccion")
+        if not answer:
+            continue
+        wrong = [w for i, o in enumerate(item.get("opciones") or []) if i != item.get("correcta") for w in roots(o)]
+        hits = list(dict.fromkeys(w for w in roots(item.get("pregunta", ""))
+                                  if any(same_root(w, a) for a in roots(answer[0]))
+                                  and not any(same_root(w, x) for x in wrong)))
+        if hits:
+            words = ", ".join(f"«{w}»" for w in hits)
+            out.append((where, f"el enunciado dice {words}, de la misma familia que la respuesta «{answer[0]}»: la "
+                               "pregunta se responde sola; reescriba el enunciado sin esas palabras, o póngalas también "
+                               "en las opciones incorrectas para que ninguna opción se destaque", "exstem"))
+
+    source = taught(spec)
+    units = source_units(spec)
+    if units and source["kind"] is None:
+        out.append(("Todo el examen", source["problem"], "exbase"))
+    for where, unit, count, rows, _ in units:
+        if rows and source["kind"] != "deck":
+            continue   # without a presentation a correspondence names its theme in «tema» (instrument_problems)
+        out += [(where, why, "exbase") for why in sources(unit, source, count, rows)[2]]
+    return out
+
+
 def marked_picture(part):
     """The identification picture as the student sees it: a deck picture with the program's numbered markers at
     «marcas» (the practice's drawing); a practice's figure exactly as printed there, with its numbers; a figure made
@@ -707,6 +999,7 @@ def instrument_problems(spec):
                     "(lo ideal es una); deje las que mejor miden su contenido y quite las demás (si un resultado de "
                     "aprendizaje queda sin cubrir, páselo a otra parte que ya exista)", "excorr"))
     sections = antologia_sections(spec) if corr else None
+    source = taught(spec) if corr else None
     for n in corr:
         part, where = parts[n], f"{ROMAN[n]} Parte (correspondencia)"
         rows = part.get("filas") or []
@@ -726,6 +1019,9 @@ def instrument_problems(spec):
         if key not in sections:
             out.append((where, f"«{topic}» no es un tema de la Antología: escriba en «tema» el título tal como está en la "
                                "Antología (" + ", ".join(sorted(sections)) + ")", "excorrtema"))
+            continue
+        if source["kind"] == "deck":
+            out += [(where, why, "excorrtema") for why in theme_range_problems(part, topic, key, sections, source)]
             continue
         known = forms(sections[key])
         for row in rows:
@@ -749,6 +1045,38 @@ def instrument_problems(spec):
             out.append((where, "trae «imagen»: el examen no trae imágenes propias; diga en «fuente» de qué diapositiva "
                                "o de qué práctica aprobada sale y el programa la toma de ahí", "exseen"))
         out += [(where, why, wid) for why, wid in resolve_source(spec, part)]
+    return out
+
+
+def theme_range_problems(part, topic, key, sections, source):
+    """With a presentation, a correspondence is of one theme when every row comes from that theme's slides: from the
+    section slide with its title to the next section slide (creator, 2026-11-21: «nunca mezclar 2 o mas temas en un
+    asocie»). Rows that do not name valid slides are left to question_problems (exbase)."""
+    found, _, problems = sources(part, source, len(part.get("filas") or []), rows=True)
+    if problems or not found:
+        return []
+    out = []
+    for index in sorted({i for i, _ in found}):
+        path, slides = source["decks"][index]
+        # Each theme opens at the first slide with its title (its section slide); a content slide that repeats the
+        # title stays inside it. The theme runs to the next theme's opening, or to the closing «Muchas gracias».
+        opens = {}
+        for k, (title, _, _) in enumerate(slides, 1):
+            if theme_key(title) in sections:
+                opens.setdefault(theme_key(title), k)
+        first = opens.get(key)
+        if first is None:
+            return [f"la presentación «{path.name}» no tiene una diapositiva de sección con el título «{topic}»: "
+                    "escriba en «tema» el título del tema tal como lo muestran su diapositiva de sección y la Antología"]
+        ends = [k for k in opens.values() if k > first] + [k for k, sl in enumerate(slides, 1) if sl[2] and k > first]
+        last = min(ends) - 1 if ends else len(slides)
+        for (i, n), row in zip(found, part.get("filas") or []):
+            if i == index and not first <= n <= last:
+                concept = row[0] if isinstance(row, list) and row else row
+                out.append(f"la fila «{concept}» sale de la diapositiva {n}, fuera del tema «{topic}» (diapositivas "
+                           f"{first} a {last}): cada correspondencia es de un solo tema; cámbiela por un concepto de "
+                           "ese tema, o pase los conceptos del otro tema a una segunda correspondencia (como máximo 2 "
+                           "por examen)")
     return out
 
 
@@ -909,9 +1237,9 @@ def build(spec, out, narrower=0.0):
         # way-out: extipo
         sys.exit("Tipo de parte que el programa no arma: " + ", ".join(f"«{u}»" for u in unknown)
                  + ". Los tipos son: " + ", ".join(PART_TYPES) + ".")
-    bad = written_answer_problems(spec) + instrument_problems(spec) + line_problems(spec)
+    bad = written_answer_problems(spec) + instrument_problems(spec) + line_problems(spec) + question_problems(spec)
     if bad:
-        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters, exrequest, expicture, exlines
+        # way-out: shortcase, shortfields, shortlong, shortpoints, shortend, shortcount, restrverbs, restrcriteria, excorr, excases, excorrtema, exseen, exmarks, exfigure, exletters, exrequest, expicture, exlines, exmide, exleak, exstem, exbase
         sys.exit("El examen no cumple las reglas de sus partes:\n"
                  + "\n".join(f"- {w}: {why}" for w, why, _ in bad))
     inline = [it.get("respuesta") for part in spec["partes"] for it in part.get("items", [])] + \
@@ -1102,18 +1430,41 @@ def build(spec, out, narrower=0.0):
                        "filas": [[f"RA {r}", str(v)] for r, v in sorted(per_ra.items())] + [["**Total**", f"**{total}**"]],
                        "anchos": [4.0, 1.5]})
 
-    # Answer sheet.
+    # Answer sheet: each answer, then where it was taught (creator, 2026-12-09, L24: the teacher checks at a glance
+    # that nothing was asked beyond the class, and can answer an appeal).
     new_page(doc, "Hoja de respuestas", bold=True, size=14, align=C, after=8)
+    taught_in = source_labels(spec)
+    source = taught(spec)
+
+    def taught_line(key, wrong=None):
+        labels = taught_in.get(key) or []
+        if not labels:
+            return
+        if wrong is not None:   # selección: the right option's slide, then the wrong options'
+            right = labels[wrong] if wrong < len(labels) else labels[0]
+            others = [lb for k, lb in enumerate(labels) if k != wrong]
+            text = f"Sale de: {right}." + (f" Opciones incorrectas: {'; '.join(others)}." if others else "")
+        else:
+            text = f"Sale de: {'; '.join(labels)}."
+        para(doc, text, size=10, align=L, after=4)
+
     q = 0
     for n, part in enumerate(spec["partes"]):
         keep(para(doc, f"{ROMAN[n]} Parte. {part['instrumento']}", bold=True, before=8, after=4))
         t = part["tipo"]
         if t == "seleccion":
-            for it in part["items"]:
+            for k, it in enumerate(part["items"]):
                 q += 1
                 para(doc, f"**{q}.** {it['opciones'][it['correcta']]}", after=2)
+                taught_line((n, k), wrong=it["correcta"])
         elif t == "correspondencia":
             para(doc, part["respuesta"], after=2)
+            labels = taught_in.get((n, None)) or []
+            if labels and len(labels) == len(part["filas"]) and "diapositivas" in part:
+                para(doc, "Sale de: " + "; ".join(f"{row[0]}, {lb}" for row, lb in zip(part["filas"], labels)) + ".",
+                     size=10, align=L, after=4)
+            else:
+                taught_line((n, None))
         elif t == "identificacion" and "_letters" in part:
             # The whole figure with its texts and its letters, then what each letter is.
             keep(para(doc, align=C, after=6)).add_run().add_picture(part["_key"], width=Inches(part["_key_width"]))
@@ -1128,14 +1479,19 @@ def build(spec, out, narrower=0.0):
         elif t == "ejercicios":
             for k, it in enumerate(part["items"], 1):
                 exam_answer(doc, f"**Ejercicio {k}.**", it["respuesta"])
+                taught_line((n, k - 1))
         elif t == "caso":
-            for it in part["items"]:
+            for k, it in enumerate(part["items"]):
                 exam_answer(doc, f"**{it['letra']})**", it["respuesta"])
+                taught_line((n, k))
         elif t in WRITTEN_ANSWER:
             for k, it in enumerate(part["items"], 1):
                 written_answer(doc, k, it["respuesta"])
+                taught_line((n, k - 1))
         elif t == "ejecucion":
             exam_answer(doc, "", part["respuesta"])
+        if t == "identificacion":   # where the picture or figure was taken from
+            para(doc, picture_source(part, source), size=10, align=L, after=4)
     doc.core_properties.title = f"Examen - {spec['unidad']}"
     center_all(doc)
     import topic

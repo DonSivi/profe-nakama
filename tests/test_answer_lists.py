@@ -57,7 +57,8 @@ class InTheExam(unittest.TestCase):
     def test_the_exam_refuses_an_answer_numbered_inline(self):
         part = {"tipo": "caso", "instrumento": "Resolución de casos", "instruccion": "Lea el caso y responda.",
                 "caso": "Una tienda vende ropa.", "items": [
-                    {"ra": 1, "letra": "a", "pregunta": "¿Qué innovaciones aplica?", "puntos": 3, "respuesta": INLINE}]}
+                    {"ra": 1, "mide": "innovaciones de la tienda", "letra": "a", "pregunta": "¿Qué innovaciones aplica?", "puntos": 3, "respuesta": INLINE,
+                     "diapositivas": [1]}]}
         result, _ = build_exam(dict(BASE, modalidad="escrita", total=3, partes=[part]))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("numeración seguida", result.stdout + result.stderr)

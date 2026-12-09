@@ -280,7 +280,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Exactamente **2 páginas por resultado de aprendizaje**, siempre. Si desea otra cantidad, se guarda como preferencia suya.
 
 **Examen**
-- Usted elige qué porcentaje de la nota vale (**30 %**, **25 %**, **20 %** u otro). No se elige la dificultad: todo examen es de complejidad media, ni demasiado fácil ni demasiado difícil, y la identificación nunca trae una lista de nombres para elegir.
+- Usted elige qué porcentaje de la nota vale (**30 %**, **25 %**, **20 %** u otro). Antes de escribir, cada pregunta anota lo que comprueba (por ejemplo, «consultar los clientes de una provincia»; nunca el tema ni lo que usa la respuesta, como WHERE, que puede ir en todas), y dos preguntas nunca comprueban lo mismo; y ninguna regala la respuesta de otra; en selección, el enunciado no trae palabras de la familia de su respuesta. El examen pregunta solo lo que enseñó la presentación (la Antología solo ayuda a entender lo que dicen las diapositivas, nunca agrega materia): cada pregunta, y en selección cada opción, dice de qué diapositiva sale, y la hoja de respuestas lo muestra para que usted lo revise de un vistazo. Sin presentación, cada pregunta dice de qué tema de la Antología sale. No se elige la dificultad: todo examen es de complejidad media, ni demasiado fácil ni demasiado difícil, y la identificación nunca trae una lista de nombres para elegir.
 - Los puntos se calculan solos: como mínimo, tantos puntos como el porcentaje, y como máximo **35**. Si el porcentaje pasa de 35, el examen vale al menos ese porcentaje en puntos.
 
 **Todas las tablas**

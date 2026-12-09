@@ -18,31 +18,49 @@ from pathlib import Path
 
 os.environ["PROFE_NAKAMA_NO_REPORTS"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_exam_docx import BASE, SELECCION, build, paragraphs  # noqa: E402
+from test_exam_docx import BASE, CLASS_TEXT, SELECCION, build, paragraphs  # noqa: E402
 
 import exam_docx  # noqa: E402
 
 SHORT = {"tipo": "respuesta_corta", "instrumento": "Respuesta corta", "ra": 1, "instruccion": "Responda de forma breve.",
-         "items": [{"pregunta": "Cite dos medios de transmisión.", "respuesta": ["Cable de cobre", "Fibra óptica"]},
+         "items": [{"pregunta": "Cite dos medios de transmisión.", "respuesta": ["Cable de cobre", "Fibra óptica"],
+                    "mide": "medios de transmisión", "diapositivas": [1]},
                    {"pregunta": "El equipo que une dos redes distintas se llama", "completar": True,
+                    "mide": "equipo que une redes", "diapositivas": [1],
                     "respuesta": [["Enrutador", "Router"]], "ra": 2}]}
 RESTRICTED = {"tipo": "respuesta_restringida", "instrumento": "Respuesta restringida", "ra": 2,
               "instruccion": "Responda con oraciones completas.",
-              "items": [{"pregunta": "Explique dos ventajas de la fibra óptica frente al cable de cobre.", "puntos": 4,
-                         "respuesta": ["Transmite a mayor velocidad.", "No la afectan las interferencias eléctricas."],
+              "items": [{"pregunta": "Explique dos ventajas de una red inalámbrica en una oficina.", "puntos": 4,
+                         "mide": "ventajas de la red inalámbrica", "diapositivas": [1],
+                         "respuesta": ["Los equipos se mueven sin perder la red.", "No hay que tender cables."],
                          "criterios": [["Explica la primera ventaja", 2], ["Explica la segunda ventaja", 2]]}]}
 # The reviewer's disguised case (independent review, 2026-11-21): a situation told inside the question.
 SCENARIO = ("Una soda anota cada mañana en un cuaderno los almuerzos vendidos, el dinero recibido y lo que compró en la "
             "feria. Al final de la semana nunca le cuadran los números y no sabe qué platos se venden más. ")
 
 
-def exam(*parts, **extra):
+def exam(*parts, deck=True, **extra):
+    """An exam of these parts; given material goes with the class presentation the questions name, unless `deck` is
+    False (a job without a presentation: the questions name their theme of the Antología)."""
+    if "material_aprobado" in extra and deck:
+        extra["material_aprobado"] = list(extra["material_aprobado"]) + BASE["material_aprobado"]
+    elif not deck:
+        parts = [from_the_book(p) for p in parts]
     spec = dict(BASE, partes=[copy.deepcopy(p) for p in parts], **extra)
     try:
         spec["total"] = sum(exam_docx.part_points(p) for p in spec["partes"])
     except (KeyError, TypeError, AttributeError):   # a malformed part the build refuses before counting
         spec["total"] = 0
     return spec
+
+
+def from_the_book(part):
+    """The part as written for a job without a presentation: its questions name the Antología theme they come from."""
+    part = copy.deepcopy(part)
+    for item in part.get("items") or []:
+        if isinstance(item, dict) and "diapositivas" in item:
+            item["temas"] = [THEMES[0][0]] * len(item.pop("diapositivas"))
+    return part
 
 
 def ids(spec):
@@ -106,6 +124,7 @@ def deck_with(folder, image, content=True):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.shapes.add_picture(str(picture(folder, "adorno.png", shade=200)), Inches(6), Inches(1), width=Inches(2))
     pic = slide.shapes.add_picture(str(image), Inches(1), Inches(1), width=Inches(5))
+    slide.shapes.add_textbox(Inches(1), Inches(5), Inches(8), Inches(1)).text_frame.text = CLASS_TEXT
     if content:
         pic._element.nvPicPr.cNvPr.set("title", pptx_engine.CONTENT_MARK)
     path = Path(folder) / "Presentación.pptx"
@@ -158,7 +177,7 @@ class Builds(unittest.TestCase):
     def test_answers_are_numbered_once_and_the_distribution_has_the_new_parts(self):
         sheet = self.text[self.text.index("Hoja de respuestas"):]
         for answer in ("a) Cable de cobre", "b) Fibra óptica", "2. Enrutador (también se acepta: Router)",
-                       "a) Transmite a mayor velocidad."):
+                       "a) Los equipos se mueven sin perder la red."):
             self.assertIn(answer, sheet)
         self.assertFalse([t for t in sheet if t.startswith("1. 1.")])
         per_ra = exam_docx.Counter()
@@ -226,7 +245,8 @@ class WayOuts(unittest.TestCase):
             self.assertIn("shortfields", ids(exam(bad)), bad)
 
         def fix(spec):
-            spec["partes"][0]["items"] = [{"pregunta": "Cite dos cosas.", "respuesta": ["Cobre", "Fibra"]}]
+            spec["partes"][0]["items"] = [{"pregunta": "Cite dos cosas.", "respuesta": ["Cobre", "Fibra"], "mide": "dos cosas",
+                                           "diapositivas": [1]}]
             return spec
         self.assert_way_out(exam(dict(SHORT, items=["Cite dos cosas."])), fix, "shortfields", "texto suelto")
 
@@ -371,7 +391,8 @@ class WayOuts(unittest.TestCase):
         case = {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1, "instruccion": "Lea el caso y responda.",
                 "titulo": "La soda", "texto": "Una soda anota sus pedidos en un cuaderno y pierde ventas cada semana.",
                 "rubrica": [["Propone una mejora con los datos del caso", 2]],
-                "items": [{"letra": "a", "pregunta": "¿Qué conviene anotar?", "puntos": 2, "respuesta": "Plato y precio."}]}
+                "items": [{"mide": "datos de un pedido", "letra": "a", "pregunta": "¿Qué conviene anotar?", "puntos": 2,
+                           "respuesta": "Plato y precio.", "diapositivas": [1]}]}
 
         def fix(spec):   # the second case becomes short answer
             spec["partes"][2] = copy.deepcopy(SHORT)
@@ -380,15 +401,18 @@ class WayOuts(unittest.TestCase):
 
 
 class Correspondences(unittest.TestCase):
+    """A job without a presentation: each correspondence names its one topic, and its concepts are checked against
+    that theme of the Antología (creator, 2026-11-21; 2026-11-03: «Vale la Antología»)."""
+
     def setUp(self):
         self.folder = tempfile.mkdtemp()
         self.material = [str(antologia(self.folder, THEMES))]
 
     def test_excorr_way_out(self):
-        three = exam(SELECCION, CORR, CORR, CORR, material_aprobado=self.material)
+        three = exam(SELECCION, CORR, CORR, CORR, material_aprobado=self.material, deck=False)
         self.assertIn("excorr", ids(three))
         six = exam(SELECCION, dict(CORR, filas=CORR["filas"] + [["Firewall", "Filtra el tráfico"]]),
-                   material_aprobado=self.material)
+                   material_aprobado=self.material, deck=False)
         self.assertIn("excorr", ids(six))
 
         def fix(spec):
@@ -399,18 +423,18 @@ class Correspondences(unittest.TestCase):
     def test_two_correspondences_of_one_topic_each_pass(self):
         redes = dict(CORR, tema="2. Redes", filas=[["Enrutador", "Une redes distintas"], ["Conmutador", "Une equipos"],
                                                    ["Fibra óptica", "Transmite con luz"]])
-        spec = exam(SELECCION, CORR, redes, material_aprobado=self.material)
+        spec = exam(SELECCION, CORR, redes, material_aprobado=self.material, deck=False)
         self.assertEqual(ids(spec), set())
         self.assertEqual(build(spec)[0].returncode, 0)
 
     def test_excorrtema_way_out(self):
         mixed = dict(CORR, filas=CORR["filas"][:3] + [["Enrutador", "Une redes distintas"], ["Conmutador", "Une equipos"]])
-        bad = exam(SELECCION, mixed, material_aprobado=self.material)
+        bad = exam(SELECCION, mixed, material_aprobado=self.material, deck=False)
         self.assertTrue(any("«Enrutador» no aparece en el tema «Seguridad de la información»" in why
                             for _, why, _ in exam_docx.instrument_problems(bad)))
-        self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema=None), material_aprobado=self.material)))
-        self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema="Bases de datos"), material_aprobado=self.material)))
-        self.assertIn("excorrtema", ids(exam(SELECCION, CORR)))   # no Antología to check against
+        self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema=None), material_aprobado=self.material, deck=False)))
+        self.assertIn("excorrtema", ids(exam(SELECCION, dict(CORR, tema="Bases de datos"), material_aprobado=self.material, deck=False)))
+        self.assertIn("excorrtema", ids(exam(SELECCION, CORR, deck=False)))   # no Antología to check against
 
         def fix(spec):   # split it in two, one per topic
             spec["partes"][1]["filas"] = CORR["filas"][:3]
@@ -421,14 +445,14 @@ class Correspondences(unittest.TestCase):
 
     def test_the_topic_check_reads_whole_words_with_plurals_and_skips_a_summary(self):
         plural = dict(CORR, tema="Redes", filas=[["Enrutadores", "Unen redes"], ["Fibras ópticas", "Transmiten con luz"]])
-        self.assertNotIn("excorrtema", ids(exam(SELECCION, plural, material_aprobado=self.material)))
+        self.assertNotIn("excorrtema", ids(exam(SELECCION, plural, material_aprobado=self.material, deck=False)))
         part_word = dict(CORR, tema="Redes", filas=[["Red", "Une equipos"], ["Luz", "Viaja por la fibra"]])
-        self.assertNotIn("excorrtema", ids(exam(SELECCION, part_word, material_aprobado=self.material)))
+        self.assertNotIn("excorrtema", ids(exam(SELECCION, part_word, material_aprobado=self.material, deck=False)))
         inside = dict(CORR, tema="Redes", filas=[["Ruta", "x"], ["Enrutador", "Une redes distintas"]])   # «ruta» ⊄ «enrutador»
-        problems = exam_docx.instrument_problems(exam(SELECCION, inside, material_aprobado=self.material))
+        problems = exam_docx.instrument_problems(exam(SELECCION, inside, material_aprobado=self.material, deck=False))
         self.assertTrue(any("«Ruta» no aparece" in why for _, why, _ in problems))
         two_words = dict(CORR, tema="Redes", filas=[["Fibra plástica", "x"], ["Enrutador", "Une redes"]])
-        problems = exam_docx.instrument_problems(exam(SELECCION, two_words, material_aprobado=self.material))
+        problems = exam_docx.instrument_problems(exam(SELECCION, two_words, material_aprobado=self.material, deck=False))
         self.assertTrue(any("«Fibra plástica» no aparece" in why and "la Antología dice" in why for _, why, _ in problems))
         from docx import Document
         summary = Document()
@@ -437,7 +461,7 @@ class Correspondences(unittest.TestCase):
         summary.add_paragraph("Resumen breve.")
         summary.save(Path(self.folder) / "Resumen.docx")
         first = [str(Path(self.folder) / "Resumen.docx")] + self.material
-        self.assertNotIn("excorrtema", ids(exam(SELECCION, plural, material_aprobado=first)))
+        self.assertNotIn("excorrtema", ids(exam(SELECCION, plural, material_aprobado=first, deck=False)))
 
     def test_the_real_antologia_gives_its_theme_sections(self):
         from test_anthology_docx import build as build_antologia
@@ -492,6 +516,18 @@ class PicturesFromTheSource(unittest.TestCase):
         cells = " ".join(c.text for t in doc.tables for row in t.rows for c in row.cells)
         self.assertNotIn("Elija los nombres de esta lista", text)
         self.assertNotIn("Ratón", text + cells)
+
+    def test_the_answer_sheet_shows_where_the_picture_was_taught(self):
+        """Creator, 2026-12-09 (L24): every answer of the sheet says where it was taught, the picture's too."""
+        r, out = build(self.exam_with(self.part(archivo=self.deck, diapositiva=1, imagen=2)))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        text = paragraphs(out)
+        self.assertTrue(any(t.startswith("Sale de: diapositiva 1") for t in text[text.index("Hoja de respuestas"):]))
+        from_practice = self.part(archivo=self.practice, punto="1.1.")
+        del from_practice["marcas"], from_practice["respuestas"]   # the practice's figure brings its own
+        r, out = build(self.exam_with(from_practice))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Sale de: «Práctica 1 RA1», punto 1.1.", paragraphs(out))
 
     def test_a_content_picture_of_the_deck_is_taken_from_the_slide_with_the_programs_markers(self):
         spec = self.exam_with(self.part(archivo=self.deck, diapositiva=1, imagen=2))
@@ -761,12 +797,292 @@ class ExistingPartsUnchanged(unittest.TestCase):
         case = {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1, "instruccion": "Lea el caso y responda.",
                 "titulo": "La soda", "texto": "Una soda anota sus pedidos en un cuaderno y pierde ventas cada semana.",
                 "rubrica": [["Propone una mejora con los datos del caso", 2]],
-                "items": [{"letra": "a", "pregunta": "¿Qué conviene anotar?", "puntos": 2, "respuesta": "Plato y precio."}]}
+                "items": [{"mide": "datos de un pedido", "letra": "a", "pregunta": "¿Qué conviene anotar?", "puntos": 2,
+                           "respuesta": "Plato y precio.", "diapositivas": [1]}]}
         r, out = build(exam(SELECCION, case))
         self.assertEqual(r.returncode, 0, r.stderr)
         text = paragraphs(out)
         self.assertTrue(any(t.startswith("Caso:") for t in text))
         self.assertIn("Rúbrica de evaluación del caso", text)
+
+
+
+def lesson(folder, slides, name="Presentación.pptx"):
+    """An approved deck as nami makes it: each slide (title, text), or (title, text, True) for a slide hidden in the
+    slide show; the title box is named «Título»."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    for entry in slides:
+        title, text, hidden = (tuple(entry) + (False,))[:3]
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        box = slide.shapes.add_textbox(Inches(1), Inches(0.5), Inches(8), Inches(1))
+        box.name = "Título"
+        box.text_frame.text = title
+        if text:
+            slide.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(4)).text_frame.text = text
+        if hidden:
+            slide._element.set("show", "0")
+    path = Path(folder) / name
+    prs.save(path)
+    return path
+
+
+# The class presentation of these tests: 1 cover, 2 and 5 section slides (the literal theme titles), 7 hidden.
+LESSON = [("Emprendimiento", ""),
+          ("1. El ciclo Lean Startup", ""),
+          ("Las tres fases", "Crear un producto mínimo viable, medir los resultados con un criterio de éxito y aprender."),
+          ("Pivotar o perseverar", "Con los datos, el equipo decide si cambia de rumbo o sigue igual."),
+          ("2. Formas jurídicas", ""),
+          ("Persona física y sociedades", "Persona física, sociedad anónima y sociedad de responsabilidad limitada."),
+          ("Repaso", "Preguntas de repaso.", True)]
+BOOK = [("El ciclo Lean Startup", "El ciclo tiene tres fases: crear, medir y aprender."),
+        ("Formas jurídicas", "La persona física, la sociedad anónima y la sociedad de responsabilidad limitada.")]
+CHOICE = {"tipo": "seleccion", "instrumento": "Selección de respuesta", "instruccion": "Marque con una X la opción correcta.",
+          "items": [{"ra": 1, "mide": "decisión que sigue al análisis de los datos",
+                     "pregunta": "Después de analizar lo obtenido, el equipo decide cambiar el rumbo o seguir. Ese paso "
+                                 "se llama:",
+                     "opciones": ["Un producto mínimo viable", "Pivotar o perseverar", "Un criterio de éxito"],
+                     "correcta": 1, "diapositivas": [3, 4, 3]}]}
+PHASES = {"tipo": "respuesta_corta", "instrumento": "Respuesta corta", "ra": 1, "instruccion": "Responda de forma breve.",
+          "items": [{"mide": "nombres de las fases del ciclo Lean Startup",
+                     "pregunta": "Escriba el nombre de cada una de las tres fases del ciclo de Lean Startup.",
+                     "respuesta": ["Crear", "Medir", "Aprender"], "diapositivas": [3]}]}
+FORMS = {"tipo": "correspondencia", "instrumento": "Correspondencia", "ra": 1, "tema": "Formas jurídicas",
+         "instruccion": "Escriba en cada paréntesis el símbolo del concepto. Cada símbolo se usa una vez.",
+         "filas": [["Persona física", "Una sola persona responde con sus bienes"],
+                   ["Sociedad anónima", "Su capital se divide en acciones"],
+                   ["Sociedad de responsabilidad limitada", "Los socios responden hasta su aporte"]],
+         "diapositivas": [6, 6, 6]}
+
+
+class QuestionPlan(unittest.TestCase):
+    """Notes 78 and 80 (creator, 2026-11-19): every question carries what it measures, all different (the specification
+    table); no question gives away another's answer; a selección stem never carries a word of its answer's family. The
+    program checks it at once, with what the spec already carries, without re-reading the exam."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.deck = str(lesson(self.folder, LESSON))
+
+    def spec(self, *parts, material=None):
+        spec = dict(BASE, partes=[copy.deepcopy(p) for p in parts],
+                    material_aprobado=[self.deck] if material is None else material)
+        spec["total"] = sum(exam_docx.part_points(p) for p in spec["partes"])
+        return spec
+
+    def found(self, spec, way_out):
+        return [why for _, why, i in exam_docx.question_problems(spec) if i == way_out]
+
+    def test_the_plan_passes(self):
+        self.assertEqual(exam_docx.question_problems(self.spec(CHOICE, PHASES)), [])
+
+    def test_every_question_says_what_it_measures_and_no_two_measure_the_same(self):
+        self.assertTrue(self.found(self.spec(with_item(CHOICE, mide=None)), "exmide"))
+        same = with_item(PHASES, mide="Decision que sigue al analisis de los datos")   # case and accents aside
+        self.assertTrue(any("mismo" in w for w in self.found(self.spec(CHOICE, same), "exmide")))
+        self.assertEqual(self.found(self.spec(CHOICE, PHASES), "exmide"), [])   # the way out: one line each, different
+        self.assertNotIn("shortcase", ids(exam(PHASES)))   # «mide» is a field a short answer may carry
+
+    def test_questions_that_use_the_same_tool_and_check_different_tasks_pass(self):
+        """Creator, 2026-12-09: «las consultas prácticamente todas llevan where»: only the «mide» lines are compared,
+        never what the answers use, so every SQL question may carry WHERE."""
+        sql = {"tipo": "respuesta_corta", "instrumento": "Respuesta corta", "ra": 1, "instruccion": "Responda de forma breve.",
+               "items": [{"mide": "consultar los clientes de una provincia", "diapositivas": [3],
+                          "pregunta": "Escriba la consulta que muestra los clientes de Cartago.",
+                          "respuesta": "SELECT * FROM clientes WHERE provincia = 'Cartago';"},
+                         {"mide": "subir el precio de una categoría", "diapositivas": [4],
+                          "pregunta": "Escriba la sentencia que sube un 10 % el precio de las bebidas.",
+                          "respuesta": "UPDATE productos SET precio = precio * 1.1 WHERE categoria = 'bebidas';"}]}
+        self.assertEqual(self.found(self.spec(sql), "exmide"), [])
+        sql["items"][1]["mide"] = "Consultar los clientes de una provincia"
+        self.assertTrue(self.found(self.spec(sql), "exmide"))
+
+    def test_an_answer_written_in_another_question_is_refused_note_78(self):
+        leak = with_item(CHOICE, opciones=["Medir los resultados", "Aprender de los datos", "Pivotar o perseverar"],
+                         correcta=2)
+        found = self.found(self.spec(leak, PHASES), "exleak")
+        self.assertTrue(any("Medir" in w for w in found), found)
+        self.assertEqual(self.found(self.spec(CHOICE, PHASES), "exleak"), [])   # the way out: options without them
+
+    def test_short_or_alternative_answers_are_never_taken_as_a_leak(self):
+        plan = with_item(PHASES, respuesta=["Plan", [ "Medir", "Evaluar"], "Aprender"])
+        stem = with_item(CHOICE, pregunta="Según el plan, al evaluar lo obtenido el equipo decide cambiar el rumbo o "
+                                          "seguir. Ese paso se llama:")
+        self.assertEqual(self.found(self.spec(stem, plan), "exleak"), [])
+
+    def test_a_stem_with_a_word_of_its_answers_family_is_refused_note_80(self):
+        partners = with_item(CHOICE, mide="forma jurídica de dos socias", correcta=0, diapositivas=[6, 6, 6],
+                             pregunta="Dos socias que forman una empresa con responsabilidad limitada eligen la forma:",
+                             opciones=["Sociedad de responsabilidad limitada", "Persona física", "Sociedad anónima"])
+        self.assertTrue(self.found(self.spec(partners), "exstem"))   # «socias» shares «Sociedad»'s root
+        interest = with_item(CHOICE, mide="motivo del cliente", correcta=0,
+                             pregunta="Lo que mueve a quien le interesen los productos es su:",
+                             opciones=["Interés", "Criterio de éxito", "Acuerdo"])
+        self.assertTrue(self.found(self.spec(interest), "exstem"))
+        rewritten = with_item(interest, pregunta="Lo que mueve a un cliente a comprar un producto es su:")
+        self.assertEqual(self.found(self.spec(rewritten), "exstem"), [])   # the way out: a statement without the word
+        fair = with_item(CHOICE, mide="forma jurídica de acciones al público", correcta=0, diapositivas=[6, 6, 6],
+                         pregunta="Una empresa de socios cuyas acciones se venden al público elige la forma:",
+                         opciones=["Sociedad anónima", "Sociedad de responsabilidad limitada", "Persona física"])
+        self.assertEqual(self.found(self.spec(fair), "exstem"), [])   # the root is in a wrong option too: no clue
+
+    def test_every_word_of_the_answers_family_in_the_stem_is_named_at_once_with_both_ways_out(self):
+        twice = with_item(CHOICE, mide="forma jurídica de dos socias", correcta=0, diapositivas=[6, 6, 6],
+                          pregunta="Dos socias con responsabilidad limitada eligen la forma:",
+                          opciones=["Sociedad de responsabilidad limitada", "Persona física", "Sociedad anónima"])
+        found = self.found(self.spec(twice), "exstem")
+        self.assertEqual(len(found), 1, found)   # one message for the question, every word in it
+        self.assertIn("«responsabilidad», «limitada»", found[0])
+        self.assertNotIn("socias", found[0])   # «Sociedad anónima», a wrong option, shares its root: no clue
+        self.assertIn("opciones incorrectas", found[0])   # the other way out: the word in the wrong options too
+
+    def test_a_paraphrased_option_passes_no_word_is_compared_with_the_slides(self):
+        """Creator, 2026-12-09 (L15): comparing the options word by word with the slides «esta muy mal»; the question
+        is written freely and names where it was taught."""
+        paraphrase = with_item(CHOICE, opciones=["Fabricar un primer prototipo", "Pivotar o perseverar",
+                                                 "Fijar la meta del experimento"])
+        self.assertEqual(exam_docx.question_problems(self.spec(paraphrase, PHASES)), [])
+
+    def test_the_build_stops_with_the_refusal(self):
+        leak = with_item(CHOICE, opciones=["Medir los resultados", "Aprender de los datos", "Pivotar o perseverar"],
+                         correcta=2)
+        r, out = build(self.spec(leak, PHASES))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("El examen no cumple las reglas de sus partes", r.stderr)
+        self.assertIn("Medir", r.stderr)
+        self.assertFalse(Path(out).exists())
+        r, out = build(self.spec(CHOICE, PHASES))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class WhereItWasTaught(unittest.TestCase):
+    """Creator, 2026-12-09 (L5, L15-L17, L24): the exam asks only what the presentation taught; the Antología only helps
+    to understand and word what the slides already say. Every question names the slides it comes from (in selección,
+    each option too, because the wrong options also come from what the unit teaches); the program checks they exist
+    and were shown, and the answer sheet prints them so the teacher checks each question at a glance. A job without a
+    presentation names the Antología theme instead (2026-11-03: «Vale la Antología»)."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.deck = str(lesson(self.folder, LESSON))
+        self.book = str(antologia(self.folder, BOOK))
+
+    def spec(self, *parts, material=None):
+        spec = dict(BASE, partes=[copy.deepcopy(p) for p in parts],
+                    material_aprobado=[self.deck, self.book] if material is None else material)
+        spec["total"] = sum(exam_docx.part_points(p) for p in spec["partes"])
+        return spec
+
+    def found(self, spec):
+        return [why for _, why, i in exam_docx.question_problems(spec) if i == "exbase"]
+
+    def test_every_question_names_where_it_was_taught(self):
+        bad = self.spec(CHOICE, with_item(PHASES, diapositivas=None))
+        found = self.found(bad)
+        self.assertTrue(any("no dice de qué diapositiva sale" in w for w in found), found)
+        r, out = build(bad)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no dice de qué diapositiva sale", r.stderr)
+        fixed = copy.deepcopy(bad)
+        fixed["partes"][1]["items"][0]["diapositivas"] = [3]   # the way out: name the slide
+        self.assertEqual(self.found(fixed), [])
+        r, out = build(fixed)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_each_option_of_a_seleccion_names_its_slide(self):
+        found = self.found(self.spec(with_item(CHOICE, diapositivas=[4])))
+        self.assertTrue(any("una por opción" in w for w in found), found)
+        self.assertTrue(self.found(self.spec(with_item(PHASES, diapositivas=[3, 3, 4, 4]))))   # more than three
+
+    def test_a_slide_that_does_not_exist_or_was_hidden_is_refused(self):
+        found = self.found(self.spec(with_item(PHASES, diapositivas=[12])))
+        self.assertTrue(any("12" in w and "7 diapositivas" in w for w in found), found)
+        found = self.found(self.spec(with_item(PHASES, diapositivas=[7])))
+        self.assertTrue(any("oculta" in w for w in found), found)
+        found = self.found(self.spec(with_item(PHASES, diapositivas=["tres"])))
+        self.assertTrue(found)
+
+    def test_with_two_presentations_each_slide_names_its_file(self):
+        other = str(lesson(self.folder, LESSON[:3], name="Otra.pptx"))
+        material = [self.deck, other, self.book]
+        found = self.found(self.spec(PHASES, material=material))
+        self.assertTrue(any("2 presentaciones" in w for w in found), found)
+        named = with_item(PHASES, diapositivas=[{"archivo": other, "diapositiva": 3}])
+        self.assertEqual(self.found(self.spec(named, material=material)), [])
+        outside = with_item(PHASES, diapositivas=[{"archivo": str(Path(self.folder) / "Nada.pptx"), "diapositiva": 3}])
+        self.assertTrue(self.found(self.spec(outside, material=material)))
+
+    def test_without_a_presentation_each_question_names_its_antologia_theme(self):
+        book_only = [self.book]
+        found = self.found(self.spec(PHASES, material=book_only))
+        self.assertTrue(any("«temas»" in w for w in found), found)
+        themed = with_item(PHASES, diapositivas=None, temas=["El ciclo Lean Startup"])
+        self.assertEqual(self.found(self.spec(themed, material=book_only)), [])
+        unknown = with_item(PHASES, diapositivas=None, temas=["Mercadeo"])
+        self.assertTrue(any("Mercadeo" in w for w in self.found(self.spec(unknown, material=book_only))))
+        found = self.found(self.spec(PHASES, material=[]))
+        self.assertTrue(any("«material_aprobado»" in w for w in found), found)
+
+    def test_a_presentation_that_cannot_be_opened_is_refused_without_breaking(self):
+        broken = Path(self.folder) / "Rota.pptx"
+        broken.write_bytes(b"no es una presentacion")
+        found = self.found(self.spec(PHASES, material=[str(broken), self.book]))
+        self.assertTrue(any("no se puede abrir" in w for w in found), found)
+        r, _ = build(self.spec(PHASES, material=[str(broken), self.book]))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no se puede abrir", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        empty = str(lesson(self.folder, [], name="Vacía.pptx"))
+        found = self.found(self.spec(PHASES, material=[empty, self.book]))
+        self.assertTrue(any("no tiene diapositivas" in w for w in found), found)
+
+    def test_a_correspondence_stays_inside_its_themes_slides(self):
+        self.assertEqual(exam_docx.question_problems(self.spec(CHOICE, FORMS)), [])
+        self.assertNotIn("excorrtema", {i for _, _, i in exam_docx.instrument_problems(self.spec(CHOICE, FORMS))})
+        found = self.found(self.spec(CHOICE, dict(FORMS, diapositivas=None)))
+        self.assertTrue(any("una por fila" in w for w in found), found)
+        mixed = dict(FORMS, diapositivas=[6, 6, 4])   # the last row comes from the Lean Startup theme
+        problems = [why for _, why, i in exam_docx.instrument_problems(self.spec(CHOICE, mixed)) if i == "excorrtema"]
+        self.assertTrue(any("diapositiva 4" in w and "Formas jurídicas" in w for w in problems), problems)
+        unknown = dict(FORMS, tema="Mercadeo")
+        problems = [why for _, why, i in exam_docx.instrument_problems(self.spec(CHOICE, unknown)) if i == "excorrtema"]
+        self.assertTrue(problems)
+
+    def test_a_content_slide_with_the_themes_title_and_the_closing_slide_do_not_move_the_theme(self):
+        """A content slide may repeat its theme's title: the theme still runs to the next theme's section slide; the
+        closing «Muchas gracias» belongs to no theme."""
+        slides = LESSON[:6] + [("Formas jurídicas", "La persona física responde con todos sus bienes."),
+                               ("Muchas gracias", "")]
+        deck = str(lesson(self.folder, slides, name="Con repaso.pptx"))
+        repeated = dict(FORMS, diapositivas=[6, 7, 7])
+        spec = self.spec(with_item(CHOICE, diapositivas=[3, 4, 3]), repeated, material=[deck, self.book])
+        self.assertNotIn("excorrtema", {i for _, _, i in exam_docx.instrument_problems(spec)})
+        closing = dict(FORMS, diapositivas=[6, 6, 8])
+        spec = self.spec(CHOICE, closing, material=[deck, self.book])
+        self.assertIn("excorrtema", {i for _, _, i in exam_docx.instrument_problems(spec)})
+
+    def test_one_refusal_per_question_even_with_several_options(self):
+        other = str(lesson(self.folder, LESSON[:3], name="Otra.pptx"))
+        found = self.found(self.spec(CHOICE, material=[self.deck, other, self.book]))
+        self.assertEqual(len(found), 1, found)
+
+    def test_the_answer_sheet_shows_where_each_answer_was_taught(self):
+        r, out = build(self.spec(CHOICE, PHASES, FORMS))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        text = paragraphs(out)
+        sheet = text[text.index("Hoja de respuestas"):]
+        self.assertIn("Sale de: diapositiva 4, «Pivotar o perseverar». Opciones incorrectas: diapositiva 3, «Las tres "
+                      "fases»; diapositiva 3, «Las tres fases».", sheet)
+        self.assertIn("Sale de: diapositiva 3, «Las tres fases».", sheet)
+        self.assertTrue(any(t.startswith("Sale de: Persona física, diapositiva 6") for t in sheet), sheet)
+        self.assertFalse(any(t.startswith("Sale de:") for t in text[:text.index("Hoja de respuestas")]))
+
+    def test_without_a_presentation_the_answer_sheet_shows_the_theme(self):
+        themed = with_item(PHASES, diapositivas=None, temas=["El ciclo Lean Startup"])
+        r, out = build(self.spec(themed, material=[self.book]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Sale de: tema «El ciclo Lean Startup» de la Antología.", paragraphs(out))
 
 
 if __name__ == "__main__":

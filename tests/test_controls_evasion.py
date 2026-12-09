@@ -956,8 +956,8 @@ class ExamCasePart(unittest.TestCase):
         from test_exam_docx import BASE, SELECCION, build
         part = {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1,
                 "instruccion": "Lea el caso y responda en los renglones.",
-                "items": [{"letra": "a", "puntos": 2, "lineas": 2, "pregunta": "¿Qué tabla falta en la base de datos?",
-                           "respuesta": "La tabla de clientes."}]}
+                "items": [{"mide": "tabla que falta", "letra": "a", "puntos": 2, "lineas": 2, "pregunta": "¿Qué tabla falta en la base de datos?",
+                           "respuesta": "La tabla de clientes.", "diapositivas": [1]}]}
         spec = dict(BASE, total=3, partes=[SELECCION, part])
         refused, out = build(spec)
         self.assertNotEqual(refused.returncode, 0)

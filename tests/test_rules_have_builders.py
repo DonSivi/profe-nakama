@@ -627,15 +627,20 @@ def probe_exam():
     """Builds one exam with every part type and returns {key: problem or ""} (heading, question, answer, rubric)."""
     import exam_docx
     from test_exam_docx import BASE, EJECUCION, build, paragraphs
-    from test_exam_short_answer import CORR, THEMES, antologia, deck_with, picture
+    from test_exam_short_answer import CORR, THEMES, antologia, deck_with, lesson, picture
     tmp = tempfile.mkdtemp()
     shown = picture(tmp, "partes.png")
-    material = [str(antologia(tmp, THEMES)), str(deck_with(tmp, shown))]
+    taught = str(lesson(tmp, [("1. Seguridad de la información", ""), ("Los pilares", THEMES[0][1])], name="Clase.pptx"))
+    material = [str(antologia(tmp, THEMES)), str(deck_with(tmp, shown)), taught]
+    slide = {"archivo": taught, "diapositiva": 2}   # every question names the class slide it comes from
     parts = {
         "seleccion": {"tipo": "seleccion", "instrumento": "Selección de respuesta", "instruccion": "Marque la opción.",
-                      "items": [{"ra": 1, "pregunta": "Q-seleccion ¿Qué es una red?",
-                                 "opciones": ["A-seleccion", "Un dato", "Un cable"], "correcta": 0}]},
-        "correspondencia": dict(CORR, instruccion="Q-correspondencia Relacione cada concepto con su descripción."),
+                      "items": [{"ra": 1, "mide": "M-seleccion", "pregunta": "Q-seleccion ¿Qué es una red?",
+                                 "opciones": ["A-seleccion", "Un dato", "Una selección"], "correcta": 0,
+                                 "diapositivas": [slide] * 3}]},
+        # «selección» in a wrong option too: the probe's markers never give the answer away (exam_docx exstem)
+        "correspondencia": dict(CORR, instruccion="Q-correspondencia Relacione cada concepto con su descripción.",
+                                diapositivas=[slide] * len(CORR["filas"])),
         "identificacion": {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1,
                            "fuente": {"archivo": material[1], "diapositiva": 1, "imagen": 2},
                            "marcas": [[0.3, 0.4], [0.75, 0.6]],
@@ -643,20 +648,21 @@ def probe_exam():
                            "respuestas": ["A-identificacion", "Teclado"]},
         "respuesta_corta": {"tipo": "respuesta_corta", "instrumento": "Respuesta corta", "ra": 1,
                             "instruccion": "Responda de forma breve.",
-                            "items": [{"pregunta": "Q-respuesta_corta Cite dos equipos de red.",
-                                       "respuesta": ["A-respuesta_corta", "Switch"]}]},
+                            "items": [{"mide": "M-respuesta_corta", "pregunta": "Q-respuesta_corta Cite dos equipos de red.",
+                                       "respuesta": ["A-respuesta_corta", "Switch"], "diapositivas": [slide]}]},
         "respuesta_restringida": {"tipo": "respuesta_restringida", "instrumento": "Respuesta restringida", "ra": 1,
                                   "instruccion": "Responda con oraciones completas.",
-                                  "items": [{"pregunta": "Q-respuesta_restringida Explique una razón de compartir.",
-                                             "puntos": 2, "respuesta": "A-respuesta_restringida",
+                                  "items": [{"mide": "M-restringida", "pregunta": "Q-respuesta_restringida Explique una razón de compartir.",
+                                             "puntos": 2, "respuesta": "A-respuesta_restringida", "diapositivas": [slide],
                                              "criterios": [["CRIT-restringida explica la razón", 2]]}]},
         "ejercicios": {"tipo": "ejercicios", "instrumento": "Resolución de ejercicios", "ra": 1, "instruccion": "Resuelva.",
-                       "items": [{"puntos": 2, "enunciado": "Q-ejercicios Sume 1 + 1 en binario.", "criterio": "Procedimiento",
+                       "items": [{"mide": "M-ejercicios", "puntos": 2, "enunciado": "Q-ejercicios Sume 1 + 1 en binario.", "criterio": "Procedimiento",
                                   "niveles": [["Logrado", 2, "Correcto"], ["No logrado", 0, "Erróneo"]],
-                                  "respuesta": "A-ejercicios 10"}]},
+                                  "respuesta": "A-ejercicios 10", "diapositivas": [slide]}]},
         "caso": {"tipo": "caso", "instrumento": "Resolución de casos", "ra": 1, "instruccion": "Lea el caso.",
                  "titulo": "La soda", "texto": LONG_CASE, "rubrica": [["Analiza los datos", 2]],
-                 "items": [{"letra": "a", "pregunta": "Q-caso ¿Qué dato falta?", "puntos": 2, "respuesta": "A-caso"}]},
+                 "items": [{"mide": "M-caso", "letra": "a", "pregunta": "Q-caso ¿Qué dato falta?", "puntos": 2, "respuesta": "A-caso",
+                            "diapositivas": [slide]}]},
         "ejecucion": dict(EJECUCION, tareas=["Q-ejecucion Liste los productos."], respuesta="A-ejecucion"),
     }
     assert sorted(parts) == sorted(exam_docx.PART_TYPES)

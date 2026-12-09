@@ -27,15 +27,37 @@ def paragraphs(path):
     return [html.unescape(t) for t in texts if t.strip()]
 
 
+# What the class presentation shows: every question of these tests names its one slide (creator, 2026-12-09: «el único
+# recurso valido es la presentación»).
+CLASS_TEXT = ("Una tabla es un conjunto de filas. Un archivo guarda cada dato. Un cable une los equipos. La selección "
+              "de respuesta.")
+
+
+def class_deck(folder=None):
+    """An approved deck with one slide that shows CLASS_TEXT."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(2)).text_frame.text = CLASS_TEXT
+    path = Path(folder or tempfile.mkdtemp()) / "Presentación.pptx"
+    prs.save(path)
+    return path
+
+
+CLASS_DECK = str(class_deck())
 BASE = {
     "colegio": "Colegio Técnico Profesional de Pavas", "especialidad": "Informática", "subarea": "Bases de datos",
     "docente": "Nombre del docente", "nivel": "Undécimo", "unidad": "Bases de datos", "paginas": 3,
+    "material_aprobado": [CLASS_DECK],
 }
 
 SELECCION = {
     "tipo": "seleccion", "instrumento": "Selección de respuesta", "instruccion": "Marque con una X la opción correcta.",
-    "items": [{"ra": 1, "pregunta": "¿Qué es una tabla?", "opciones": ["Un conjunto de filas", "Un archivo", "Un dato"],
-               "correcta": 0}],
+    "items": [{"ra": 1, "mide": "definición de tabla", "pregunta": "¿Qué es una tabla?", "opciones": ["Un conjunto de filas", "Un archivo", "Un dato"],
+               "correcta": 0,
+               # the class slide, named with its file: other tests add decks of their own to the material
+               "diapositivas": [{"archivo": CLASS_DECK, "diapositiva": 1}] * 3}],
 }
 
 EJECUCION = {
@@ -142,9 +164,9 @@ def drawn(img):
 
 def seen_in_class(image):
     """The approved deck whose slide 1 shows the picture as content (picture 2): an exam takes its picture from there
-    (creator, 2026-11-24)."""
+    (creator, 2026-11-24); the class deck the other questions name goes too."""
     from test_exam_short_answer import deck_with
-    return [str(deck_with(tempfile.mkdtemp(), image))]
+    return [str(deck_with(tempfile.mkdtemp(), image)), CLASS_DECK]
 
 
 def from_deck(material):
