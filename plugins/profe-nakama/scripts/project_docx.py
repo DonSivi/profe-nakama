@@ -26,9 +26,16 @@ from stamp import apply
 import text_forms
 
 
-# Fixed, logical order of a project's parts (creator, 2026-10-14): research, written document, presentation,
-# and last any extra hand-made or digital product the teacher asks for (prototype, model, poster, infographic...).
-PART_ORDER = ["investigacion", "documento", "presentacion", "elaboracion"]
+# Fixed, logical order of a project's parts (creator, 2026-10-14): research, written document, the product (anything
+# tangible or digital the groups hand in: a database, a manual, a prototype…), and the presentation last, where the
+# product is shown (creator, 2026-12-09: «pueden ser presentados en la propia presentacion, no van "despues" o
+# "antes" […] lo que si debe quedar claro es que es una parte del proyecto y que vale puntos»).
+PART_ORDER = ["investigacion", "documento", "elaboracion", "presentacion"]
+
+# The project's shape, chosen with the proposal the teacher approved (creator, 2026-12-08, S6): one case per group
+# (the default, and every project made before), one topic shared by every group (each group may get its own
+# questions, «siempre la misma cantidad de preguntas»), or no case at all.
+SHAPES = ("por_grupo", "comun", "sin_caso")
 
 
 
@@ -87,8 +94,12 @@ def build(spec, group, out):
     for line in [modality_line(spec, "distribucion")] + GENERAL_DIRECTIONS:   # always the program's, never the spec's
         bullet(doc, line)
     para(doc, after=6)
-    para(doc, f"Grupo {group['numero']}: {group['tema']}", bold=True, size=14, align=C, after=4)
-    para(doc, group["descripcion"], align=C, after=10)
+    if spec.get("asignacion") == "sin_caso":   # no case: only the group's number
+        para(doc, f"Grupo {group['numero']}", bold=True, size=14, align=C, after=10)
+    else:
+        para(doc, f"Grupo {group['numero']}: {group['tema']}", bold=True, size=14, align=C, after=4)
+        para(doc, group["descripcion"], align=C, after=10)
+    campo = group.get("campo", "")
 
     # One part per component the user chose (research, written document, presentation, model...), titled like
     # the practices' parts. A part may carry an intro, requirement bullets and guiding questions grouped by theme.
@@ -99,36 +110,37 @@ def build(spec, group, out):
         if not part.get("intro"):
             # way-out: pintro
             sys.exit(f"La parte «{part['titulo']}» no tiene texto introductorio: en un proyecto es obligatorio.")
-        para(doc, part["intro"].format(campo=group["campo"]), after=4)
+        para(doc, part["intro"].format(campo=campo), after=4)
         if part["tipo"] == "presentacion" and spec.get("minutos_exposicion"):
             # The teacher's answer (sanji project.md step 8), written by the program, never by the AI (nota 75).
             para(doc, f"**Tiempo de exposición.** Cada grupo tiene {spec['minutos_exposicion']} minutos para exponer.",
                  after=6)
         for line in part.get("indicaciones", []):
-            bullet(doc, line.format(campo=group["campo"]))
+            bullet(doc, line.format(campo=campo))
         # Requirements as short labelled paragraphs, easier to read than a bare list of bullets.
         after_table = False
         for sec in part.get("secciones", []):
-            lead = para(doc, f"**{sec['titulo']}.** {sec['texto'].format(campo=group['campo'])}", after=6,
+            lead = para(doc, f"**{sec['titulo']}.** {sec['texto'].format(campo=campo)}", after=6,
                         before=TABLE_AIR if after_table else 0)
             after_table = bool(sec.get("tabla"))
             if after_table:
                 lead.paragraph_format.space_after = Pt(TABLE_AIR)
                 keep(lead)
-                section_table(doc, sec["tabla"], group["campo"])
-        for block in part.get("preguntas", []):
+                section_table(doc, sec["tabla"], campo)
+        own = (part.get("preguntas_por_grupo") or {}).get(str(group["numero"]), [])   # a shared topic, own questions
+        for block in part.get("preguntas", []) + own:
             # Theme titles without numbers: only the questions are numbered (creator, 2026-10-14).
             keep(para(doc, re.sub(r"^\d+\.\s*", "", block["titulo"]), bold=True, before=12, after=2))
             for q in block["items"]:
                 n += 1
-                p = para(doc, f"**{n}.** {q.format(campo=group['campo'])}", after=6)
+                p = para(doc, f"**{n}.** {q.format(campo=campo)}", after=6)
                 p.paragraph_format.left_indent = Inches(0.3)
         para(doc, after=6)
 
     new_page(doc, "Rúbrica", bold=True, size=14, align=C, after=8)
     rubric_table(doc, [(f"**{n}.** {r['aspecto']}", r["rubrica"]) for n, r in enumerate(spec["rubrica"], 1)],
                  3 * len(spec["rubrica"]))
-    doc.core_properties.title = f"Proyecto - Grupo {group['numero']} - {group['tema']}"
+    doc.core_properties.title = " - ".join(["Proyecto", f"Grupo {group['numero']}"] + ([topic] if (topic := shown_topic(spec, group)) else []))
     doc.core_properties.subject = spec["unidad"]
     center_all(doc)
     import topic
@@ -152,6 +164,11 @@ def group_problems(spec):
     section size when known; creator, 2026-11-01): one topic per group, no group beyond the distribution, the groups
     cover the section, and the directions say the same numbers."""
     out = modality_problems(spec, ("grupos",))
+    shape = spec.get("asignacion", "por_grupo")
+    if shape not in SHAPES:
+        return out + [f"la forma del proyecto «{shape}» no existe: es «por_grupo» (un caso por grupo), «comun» (el mismo "
+                      "tema para todos) o «sin_caso»"]
+    out += shape_problems(spec, shape)
     for part in spec.get("partes", []):   # a part's intro and directions never talk about the groups (final review, N1)
         out += stated_groups([""] + [str(part.get("intro", ""))] + [str(x) for x in part.get("indicaciones", [])])
     dist = spec.get("distribucion")
@@ -163,16 +180,54 @@ def group_problems(spec):
     for g in spec["grupos"]:
         if not 1 <= g["numero"] <= len(sizes):
             out.append(f"el grupo {g['numero']} no está en la distribución de {len(sizes)} grupos")
-    for g in spec["grupos"]:
+    for g in spec["grupos"] if shape != "sin_caso" else []:
         text = " ".join(str(g.get(k, "")) for k in ("tema", "descripcion", "campo"))
         r = text_forms.Reading(text)
         hits = [r.quote(m) for m in NARROWING.finditer(r.text)]
         if hits:
             out.append(f"el caso del grupo {g['numero']} acota el contexto de más ({', '.join(f'«{h}»' for h in hits)}): "
                        "sin barrio, edad ni público")
-    topics = [text_forms.key(g["tema"]) for g in spec["grupos"]]   # «Repostería» and «reposteria.» are one topic
-    if len(set(topics)) != len(topics):
+    topics = [text_forms.key(g.get("tema", "")) for g in spec["grupos"]]   # «Repostería» and «reposteria.» are one topic
+    if shape != "sin_caso" and any(not t.strip() for t in topics):
+        out.append("hay un grupo sin tema: en un proyecto con casos cada grupo lleva su tema")
+    if shape == "por_grupo" and len(set(topics)) != len(topics):
         out.append("dos grupos tienen el mismo tema: un tema por grupo")
+    if shape == "comun" and len(set(topics)) > 1:
+        out.append("los grupos tienen temas distintos y el proyecto es de un mismo tema para todos: el mismo tema en cada grupo")
+    return out
+
+
+def shown_topic(spec, group):
+    """The topic the document, its title and its file name show: none in a project without a case, even when the
+    group still carries one."""
+    return "" if spec.get("asignacion") == "sin_caso" else group.get("tema", "")
+
+
+def shape_problems(spec, shape):
+    """What the project's shape demands (S6): questions of their own only with a shared topic, one block list per group
+    with the same number of questions, and no «{campo}» left to fill when there is no case."""
+    out = []
+    numbers = {str(g["numero"]) for g in spec.get("grupos", [])}
+    for part in spec.get("partes", []):
+        own = part.get("preguntas_por_grupo")
+        if not own:
+            continue
+        if shape != "comun":
+            out.append(f"la parte «{part.get('titulo')}» tiene preguntas por grupo y solo un proyecto de un mismo tema "
+                       "para todos las lleva")
+            continue
+        if set(own) - numbers:
+            out.append(f"en la parte «{part.get('titulo')}» hay preguntas para el grupo "
+                       + ", ".join(sorted(set(own) - numbers)) + ", que no existe")
+        if not numbers <= set(own):
+            out.append(f"en la parte «{part.get('titulo')}» faltan las preguntas del grupo "
+                       + ", ".join(sorted(numbers - set(own), key=int)))
+        counts = {sum(len(b.get("items", [])) for b in blocks) for blocks in own.values()}
+        if len(counts) > 1:
+            out.append(f"en la parte «{part.get('titulo')}» los grupos tienen distinta cantidad de preguntas "
+                       f"({', '.join(str(c) for c in sorted(counts))}): todos la misma cantidad")
+    if shape == "sin_caso" and "{campo}" in json.dumps(spec.get("partes", []), ensure_ascii=False):
+        out.append("el proyecto no tiene caso y un texto todavía dice «{campo}»: escríbalo sin caso")
     return out
 
 
@@ -189,11 +244,13 @@ if __name__ == "__main__":
                  "eligió el docente («minutos_exposicion»).")
     bad = group_problems(spec)
     if bad:
-        # way-out: pgroups, narrow, stated
+        # way-out: pgroups, pshape, narrow, stated
         sys.exit("El proyecto no cumple las reglas de los grupos:\n" + "\n".join(f"- {b}" for b in bad))
     out_dir = Path(sys.argv[2])
     out_dir.mkdir(exist_ok=True)
     for group in spec["grupos"]:
-        out = out_dir / f"Proyecto Grupo {group['numero']} - {group['tema']}.docx"
+        topic = shown_topic(spec, group)   # none in a project without a case
+        out = out_dir / (f"Proyecto Grupo {group['numero']} - {topic}.docx" if topic
+                         else f"Proyecto Grupo {group['numero']}.docx")
         build(spec, group, out)
         print(out)

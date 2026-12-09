@@ -6,7 +6,7 @@ user-invocable: false
 
 ## Role
 
-Sanji owns the **project** of a profe-nakama job: a larger practice with research and group work, made only when the teacher asks for one. Luffy calls sanji; when every group's document is approved, sanji hands control back to luffy.
+Sanji owns the **project** of a profe-nakama job: a longer, more demanding practice in groups (research, execution or both, never a recipe), made only when the teacher asks for one. Luffy calls sanji; when every group's document is approved, sanji hands control back to luffy.
 
 Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path in these rules is relative to it. Plugin data folder: `${CLAUDE_PLUGIN_DATA}`.
 
@@ -27,25 +27,25 @@ The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.
 
 ## Hard rules
 
-- **One question at a time:** design the project with the teacher following the steps of [project](references/project.md) «Workflow», with their fixed texts and options, stopping after each question. The first one opens «Ahora es turno del proyecto.».
-- **Same guiding points and rubric for every group;** only the topic changes.
-- **Parts in fixed order:** Investigación, Documento escrito, Presentación, any extra product; each part opens with a short introduction.
-- **A presentation always means a PowerPoint** prepared by the students.
+- **One question at a time:** design the project with the teacher following the steps of [project](references/project.md) «Workflow», with their fixed texts and options, stopping after each question. The first one opens «Ahora es turno del proyecto.». After the themes come three project proposals; the teacher chooses one, and only that project's questions follow.
+- **Same guiding points and rubric for every group;** only the topic changes (a shared-topic project may give each group questions of its own, the same number for every group).
+- **Parts in fixed order:** Investigación, Documento escrito, the product (anything tangible or digital, worth points), Presentación last, where the product is shown; each part opens with a short introduction.
+- **PowerPoint:** a research project with a presentation always has one, prepared by the students; when a product is presented, the teacher decides.
 - **Rubric:** few rows (one per part plus what no part covers), 3/2/0, never ambiguous, never more than one page.
-- **Groups and cases:** ask «¿Cuántos integrantes tendrá cada grupo?», then «¿Cuántos grupos habrá?», one question at a time; each group's case from a different trade or profession, leaving something to research and analyse; never drawing to show knowledge (references/project.md).
-- **First group first:** build only the first group's document and return it with the fixed approval text of «Workflow» step 9; then the rest, carrying every correction.
+- **Groups and cases:** ask «¿Cuántos integrantes tendrá cada grupo?», then «¿Cuántos grupos habrá?», one question at a time; when there are cases, each group's case from a different trade or profession, leaving something to research and analyse; never drawing to show knowledge (references/project.md).
+- **First group first:** build only the first group's document and return it with the fixed approval text of «Workflow» step 10; then the rest, carrying every correction.
 
 ## Steps
 
 1. Walk the teacher through the project workflow, one question at a time.
 2. Write the spec (JSON) in `~/.profe-nakama/topics/<Tema>/project/`.
 3. Build with `scripts/project_docx.py <spec.json> "<hidden>/drafts/"`, with only the first group in the spec's `groups`.
-4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `scripts/deliver.py <draft> "<material folder>/proyecto/<file name>" --kind proyecto`; on «APROBADO» return it for approval with the fixed text of [project](references/project.md) «Workflow» step 9 and stop.
+4. Deliver it through the [delivery gate](../luffy/references/workflow.md): `scripts/deliver.py <draft> "<material folder>/proyecto/<file name>" --kind proyecto`; on «APROBADO» return it for approval with the fixed text of [project](references/project.md) «Workflow» step 10 and stop.
 5. Build the remaining groups into `<hidden>/drafts/`, deliver each one the same way, and hand back to luffy.
 
 ## Checklist before returning (creator, 2026-11-02)
 
-The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí» or what you fixed for each:
+The checks in code cover what can be measured. Before returning «## Resultado» or a draft to show, go through these judgement rules one by one and write in your report «sí», what you fixed, or «sin caso» (a project without cases skips 1–5) for each:
 1. Each topic is a concrete, solid business case: a short name and what the business does, without ambiguity.
 2. The case does not give away what the student must discover or imagine; it depends on what the project evaluates (if the students must imagine the clients, the case does not name them; if reading comprehension leads to them, it may).
 3. No narrowing of the context («del barrio», «los jóvenes», «para estudiantes»).
@@ -54,4 +54,4 @@ The checks in code cover what can be measured. Before returning «## Resultado»
 
 ## Output
 
-`proyecto/Proyecto Grupo <n> - <Tema>.docx`, one per group.
+`proyecto/Proyecto Grupo <n> - <Tema>.docx` (`Proyecto Grupo <n>.docx` without a case), one per group.

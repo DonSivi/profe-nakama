@@ -895,6 +895,72 @@ PROJECT = {
 }
 
 
+class ProjectShapes(unittest.TestCase):
+    """S6 (creator, 2026-12-08): the project's shape comes from the approved proposal: a case per group (default), one
+    topic for every group (questions of its own per group, «siempre la misma cantidad de preguntas»), or no case."""
+
+    def problems(self, **changes):
+        import copy
+        import project_docx
+        s = copy.deepcopy(PROJECT)
+        s["distribucion"] = {"integrantes": [3, 3], "seccion": 6}
+        s["grupos"] = [dict(PROJECT["grupos"][0], numero=1),
+                       dict(PROJECT["grupos"][0], numero=2, tema="Repostería", campo="la repostería")]
+        for key, value in changes.items():
+            if key == "own":
+                s["partes"][0]["preguntas_por_grupo"] = value
+            elif key == "same_topic":
+                s["grupos"][1].update(tema=s["grupos"][0]["tema"], campo=s["grupos"][0]["campo"])
+            else:
+                s[key] = value
+        return project_docx.group_problems(s)
+
+    def test_a_case_per_group_stays_the_default(self):
+        self.assertEqual(self.problems(), [])
+        self.assertTrue(any("mismo tema" in p for p in self.problems(same_topic=True)))
+
+    def test_a_shared_topic_is_the_same_in_every_group(self):
+        self.assertEqual(self.problems(asignacion="comun", same_topic=True), [])
+        self.assertTrue(any("temas distintos" in p for p in self.problems(asignacion="comun")))
+
+    def test_questions_per_group_only_with_a_shared_topic_and_the_same_count(self):
+        one = [{"titulo": "A", "items": ["¿Uno?"]}]
+        two = [{"titulo": "B", "items": ["¿Uno?", "¿Dos?"]}]
+        self.assertEqual(self.problems(asignacion="comun", same_topic=True, own={"1": one, "2": one}), [])
+        self.assertTrue(any("misma cantidad" in p for p in
+                            self.problems(asignacion="comun", same_topic=True, own={"1": one, "2": two})))
+        self.assertTrue(any("faltan las preguntas del grupo 2" in p for p in
+                            self.problems(asignacion="comun", same_topic=True, own={"1": one})))
+        self.assertTrue(any("preguntas por grupo" in p for p in self.problems(own={"1": one, "2": one})))
+
+    def test_questions_for_a_group_that_does_not_exist_are_refused(self):
+        one = [{"titulo": "A", "items": ["¿Uno?"]}]
+        found = self.problems(asignacion="comun", same_topic=True, own={"1": one, "2": one, "3": one})
+        self.assertTrue(any("grupo 3" in p and "no existe" in p for p in found), found)
+
+    def test_a_group_without_its_topic_is_refused_when_the_project_has_cases(self):
+        for shape in ("por_grupo", "comun"):
+            import copy
+            import project_docx
+            s = copy.deepcopy(PROJECT)
+            s["asignacion"] = shape
+            s["grupos"][0]["tema"] = " "
+            found = project_docx.group_problems(s)
+            self.assertTrue(any("sin tema" in p for p in found), (shape, found))
+
+    def test_no_case_leaves_no_field_to_fill_and_an_unknown_shape_is_refused(self):
+        import project_docx
+        self.assertTrue(any("{campo}" in p for p in self.problems(asignacion="sin_caso")))
+        self.assertTrue(any("no existe" in p for p in self.problems(asignacion="mixto")))
+        import copy
+        s = copy.deepcopy(PROJECT)
+        s["asignacion"] = "sin_caso"
+        s["partes"][0]["intro"] = "En esta parte el grupo investiga cómo se organiza una feria."
+        s["partes"][0]["preguntas"] = [{"titulo": "Feria", "items": ["¿Qué necesita una feria?"]}]
+        s["grupos"] = [{"numero": 1}]
+        self.assertEqual(project_docx.group_problems(s), [])
+
+
 @unittest.skipUnless(ARIAL.exists(), "the page model measures text with the macOS Arial files")
 class PracticePresentationTime(unittest.TestCase):
     def test_a_built_practice_carries_the_programs_time_and_refuses_another(self):
@@ -967,6 +1033,122 @@ class ProjectBuild(unittest.TestCase):
         r, out = self.build(s)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("Tiempo de exposición", " ".join(p.text for p in Document(str(next(out.glob("*.docx")))).paragraphs))
+
+    def test_the_product_is_its_own_part_and_the_presentation_comes_last(self):
+        """Creator, 2026-12-09: the product (here a database) is a part of the project worth points, shown in the
+        presentation, which comes last."""
+        import copy
+        from docx import Document
+        s = copy.deepcopy(PROJECT)
+        s["partes"] += [{"tipo": "presentacion", "titulo": "Presentación", "intro": "El grupo presenta su base de datos."},
+                        {"tipo": "elaboracion", "titulo": "Base de datos", "intro": "El grupo crea la base de datos."}]
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        heads = [p.text for p in Document(str(next(out.glob("*.docx")))).paragraphs if p.text.startswith("Parte ")]
+        self.assertEqual(heads, ["Parte 1 – Investigación", "Parte 2 – Base de datos", "Parte 3 – Presentación"])
+
+    def test_a_project_without_a_case_and_one_with_a_shared_topic_build(self):
+        """S6: a project may have no case (only «Grupo n») or one topic for every group, each group with its own
+        questions."""
+        import copy
+        from docx import Document
+        s = copy.deepcopy(PROJECT)
+        s["asignacion"] = "sin_caso"
+        s["partes"][0]["intro"] = "En esta parte el grupo investiga cómo se organiza una feria de emprendimiento."
+        s["partes"][0]["preguntas"] = [{"titulo": "Emprendimiento", "items": ["¿Qué necesita una feria?"]}]
+        s["grupos"] = [{"numero": 1}]
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = out / "Proyecto Grupo 1.docx"
+        self.assertTrue(doc.exists(), list(out.iterdir()))
+        self.assertIn("Grupo 1", [p.text for p in Document(str(doc)).paragraphs])
+        s = copy.deepcopy(PROJECT)
+        s["asignacion"] = "comun"
+        s["distribucion"] = {"integrantes": [3, 3], "seccion": 6}
+        s["grupos"] = [dict(PROJECT["grupos"][0], numero=n) for n in (1, 2)]
+        s["partes"][0]["preguntas_por_grupo"] = {
+            "1": [{"titulo": "Clientes", "items": ["¿Quiénes compran {campo}?"]}],
+            "2": [{"titulo": "Costos", "items": ["¿Cuánto cuesta producir {campo}?"]}]}
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        texts = {d.name: " ".join(p.text for p in Document(str(d)).paragraphs) for d in out.glob("*.docx")}
+        self.assertEqual(len(texts), 2)
+        one = next(t for n, t in texts.items() if "Grupo 1" in n)
+        self.assertIn("¿Quiénes compran las meriendas saludables?", one)
+        self.assertNotIn("¿Cuánto cuesta", one)
+        two = next(t for n, t in texts.items() if "Grupo 2" in n)
+        self.assertIn("¿Cuánto cuesta producir las meriendas saludables?", two)
+        self.assertNotIn("¿Quiénes compran", two)
+        self.assertIn("¿Qué trámites requiere un negocio de las meriendas saludables?", two)   # the shared questions too
+
+    def test_a_project_without_a_case_never_shows_a_topic_even_one_left_in_the_spec(self):
+        """S6, verifier minor: without a case the document, its title and its file name carry only «Grupo n», even
+        when a group still has a «tema» from an earlier draft."""
+        import copy
+        from docx import Document
+        s = copy.deepcopy(PROJECT)
+        s["asignacion"] = "sin_caso"
+        s["partes"][0]["intro"] = "En esta parte el grupo investiga cómo se organiza una feria."
+        s["partes"][0]["preguntas"] = [{"titulo": "Feria", "items": ["¿Qué necesita una feria?"]}]
+        r, out = self.build(s)   # the group keeps «tema», «descripcion» and «campo»
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([d.name for d in out.glob("*.docx")], ["Proyecto Grupo 1.docx"])
+        doc = Document(str(out / "Proyecto Grupo 1.docx"))
+        text = " ".join(p.text for p in doc.paragraphs)
+        self.assertIn("Grupo 1", [p.text for p in doc.paragraphs])
+        self.assertNotIn("Meriendas saludables", text)
+        self.assertNotIn("Un negocio que vende meriendas.", text)
+        self.assertEqual(doc.core_properties.title, "Proyecto - Grupo 1")
+
+    def test_a_shape_problem_stops_the_build_with_its_message(self):
+        """The refusals of the project's shape reach the teacher's AI through the build: exit 1, the message, no
+        document."""
+        import copy
+        s = copy.deepcopy(PROJECT)
+        s["asignacion"] = "sin_caso"   # the intro still says «{campo}»
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("El proyecto no cumple las reglas de los grupos", r.stderr)
+        self.assertIn("{campo}", r.stderr)
+        self.assertFalse(list(out.glob("*.docx")) if out.exists() else [])
+        s = copy.deepcopy(PROJECT)
+        s["asignacion"] = "comun"
+        s["distribucion"] = {"integrantes": [3, 3], "seccion": 6}
+        s["grupos"] = [dict(PROJECT["grupos"][0], numero=1),
+                       dict(PROJECT["grupos"][0], numero=2, tema="Repostería", campo="la repostería")]
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("temas distintos", r.stderr)
+
+    def test_no_field_to_fill_is_left_in_directions_or_sections_without_a_case(self):
+        import copy
+        for where in ("indicaciones", "secciones"):
+            s = copy.deepcopy(PROJECT)
+            s["asignacion"] = "sin_caso"
+            s["partes"][0]["intro"] = "En esta parte el grupo investiga cómo se organiza una feria."
+            s["partes"][0]["preguntas"] = [{"titulo": "Feria", "items": ["¿Qué necesita una feria?"]}]
+            s["partes"][0][where] = (["Investiguen sobre {campo}."] if where == "indicaciones"
+                                     else [{"titulo": "Fuentes", "texto": "Busquen datos de {campo}."}])
+            r, _ = self.build(s)
+            self.assertEqual(r.returncode, 1, where)
+            self.assertIn("{campo}", r.stderr, where)
+
+    def test_an_old_spec_keeps_its_parts_with_the_product_before_the_presentation(self):
+        """A spec made before the shapes (no «asignacion») builds as before, with the requested order: research,
+        the product, the presentation, whatever order the spec lists them in."""
+        import copy
+        from docx import Document
+        s = copy.deepcopy(PROJECT)
+        s["partes"] = [{"tipo": "elaboracion", "titulo": "Maqueta", "intro": "El grupo arma una maqueta de {campo}."},
+                       {"tipo": "presentacion", "titulo": "Presentación", "intro": "El grupo presenta su maqueta."},
+                       s["partes"][0]]
+        r, out = self.build(s)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = out / "Proyecto Grupo 1 - Meriendas saludables.docx"
+        paragraphs = [p.text for p in Document(str(doc)).paragraphs]
+        self.assertEqual([t for t in paragraphs if t.startswith("Parte ")],
+                         ["Parte 1 – Investigación", "Parte 2 – Maqueta", "Parte 3 – Presentación"])
+        self.assertIn("Grupo 1: Meriendas saludables", paragraphs)
 
     def test_pintro_way_out(self):
         import copy
