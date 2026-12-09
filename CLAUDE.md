@@ -6,6 +6,7 @@ Este repositorio publica el plugin **profe-nakama** para Claude Code (marketplac
 
 1. **Preguntar antes de empezar cualquier tarea.** Creador: «preguntáme siempre antes de empezar, no des por hecho que te dije que si por un si suelto en un mensaje, debés por obligación preguntar si arrancás con X tarea». Antes de cada tarea, Claude pregunta exactamente «¿Arranco con <tarea>?» y espera. Solo un sí a esa pregunta da permiso; un «sí» suelto en un mensaje que además trae una duda o una pregunta no lo da: se contesta la duda y se vuelve a preguntar.
 2. **Es obligatorio usar Engram.** Creador: «OBLIGADO USAR ENGRAM. OBLIGADO». Al empezar o retomar una sesión, y siempre después de un resumen de la conversación, Claude guarda el resumen (`mem_session_summary`) y recupera el contexto (`mem_context`) antes de seguir; cada decisión del creador, cada descubrimiento y cada cambio importante se guardan en Engram en el mismo turno.
+3. **Pensar desde la raíz antes de proponer (creador, 2026-12-08).** Antes de cualquier plan, Claude se detiene a entender dónde nace el error y, desde ahí, piensa las soluciones posibles y elige la mejor: la más eficiente y la que menos daña. Lo usual es que el plugin escriba lo estructural, en vez de recibirlo de la IA y validarlo; los controles se suman cuando hace falta recibir algo, o para proteger lo que escribe el programa. Antes de escribir código, la solución elegida pasa una vez por el «abogado del diablo» de gentle-ai (lo que gentle-ai llama «assumption challenge»).
 
 ## Quién hace qué
 
