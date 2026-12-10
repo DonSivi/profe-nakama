@@ -147,6 +147,14 @@ def _add_picture(header_part, path):
     return header_part.relate_to(part, RT.IMAGE)
 
 
+def _crest_run(rid, top):
+    """The run that holds the school crest anchored in a header (the bundled crest until set_crest changes it)."""
+    return ('<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Times New Roman" w:hAnsi="Calibri" w:cs="Times New Roman"/>'
+            '<w:b/><w:noProof/><w:color w:val="000000"/><w:szCs w:val="20"/><w:lang w:eastAsia="es-CR"/></w:rPr><w:drawing>'
+            f'{_anchor(rid, CREST_NAME, 3, CREST_CX, CREST_CY, top, "right", False, 251661312, False)}'
+            '</w:drawing></w:r>')
+
+
 def _header(section, plan=False):
     """The header paragraph with the two pictures, replacing whatever the section's header held."""
     section.different_first_page_header_footer = False
@@ -157,10 +165,7 @@ def _header(section, plan=False):
     logo_run = (f'<w:r><w:rPr><w:noProof/><w:lang w:eastAsia="es-CR"/></w:rPr><w:drawing>'
                 f'{_anchor(logo, "Imagen 1122872014", 1843032597, LOGO_CX, LOGO_CY, logo_top, "left", True, 251659264, True)}'
                 '</w:drawing></w:r>')
-    crest_run = ('<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Times New Roman" w:hAnsi="Calibri" w:cs="Times New Roman"/>'
-                 '<w:b/><w:noProof/><w:color w:val="000000"/><w:szCs w:val="20"/><w:lang w:eastAsia="es-CR"/></w:rPr><w:drawing>'
-                 f'{_anchor(crest, CREST_NAME, 3, CREST_CX, CREST_CY, crest_top, "right", False, 251661312, False)}'
-                 '</w:drawing></w:r>')
+    crest_run = _crest_run(crest, crest_top)
     runs = crest_run + logo_run if plan else logo_run + crest_run
     el = hdr._element
     for child in list(el):
@@ -241,6 +246,62 @@ def set_crest(header, school, crest=None):
     xfrm_ext.set("cx", str(cx)); xfrm_ext.set("cy", str(cy))
     for rid in old_rids - {rid}:
         header.part.drop_rel(rid)
+
+
+def _crest_docpr(header):
+    return next((p for p in header._element.iter(qn("wp:docPr")) if p.get("name") == CREST_NAME), None)
+
+
+def crest_hash(header):
+    """sha256 of the crest picture a header holds, or None when it holds none: how the change routine reads back
+    which crest a document really carries."""
+    import hashlib
+    pr = _crest_docpr(header)
+    if pr is None:
+        return None
+    blip = pr.getparent().find(".//" + qn("a:blip"))
+    rid = blip.get(qn("r:embed")) if blip is not None else None
+    part = header.part.related_parts.get(rid) if rid else None
+    return hashlib.sha256(part.blob).hexdigest() if part is not None else None
+
+
+def bundled_crest_hash():
+    import hashlib
+    return hashlib.sha256(CTP_CREST.read_bytes()).hexdigest()
+
+
+def has_logos(header):
+    """Whether a header is one of the plugin's (it holds the MEP and government logo)."""
+    return any(p.get("name") == "Imagen 1122872014" for p in header._element.iter(qn("wp:docPr")))
+
+
+def replace_crest(header, school, crest=None):
+    """Change the crest of a header the plugin wrote to the one `school` and `crest` say (CTP de Pavas: the bundled
+    crest; another school with an image: that image; without an image: none), in the place the header's own layout
+    gives it (the landscape plan writes it first and a hair higher). Nothing else of the header changes."""
+    logo = next((p for p in header._element.iter(qn("wp:docPr")) if p.get("name") == "Imagen 1122872014"), None)
+    if logo is None:
+        return False
+    plan = int(logo.getparent().find(qn("wp:positionV")).find(qn("wp:posOffset")).text) == PLAN_LOGO_TOP
+    pr = _crest_docpr(header)
+    if pr is not None:
+        anchor = pr.getparent()
+        rids = {el.get(qn("r:embed")) for el in anchor.iter() if el.get(qn("r:embed"))}
+        run = anchor.getparent().getparent()
+        run.getparent().remove(run)
+        for rid in rids:
+            header.part.drop_rel(rid)
+    if not is_ctp_pavas(school) and not crest:
+        return True
+    rid = _add_picture(header.part, CTP_CREST)
+    run = _xml(_crest_run(rid, PLAN_CREST_TOP if plan else CREST_TOP).replace("<w:r>", f"<w:r {NS}>", 1))
+    logo_run = logo.getparent().getparent().getparent()
+    if plan:
+        logo_run.addprevious(run)
+    else:
+        logo_run.addnext(run)
+    set_crest(header, school, crest)
+    return True
 
 
 def apply_header(doc, school, teacher, keep_geometry=False, crest=None):

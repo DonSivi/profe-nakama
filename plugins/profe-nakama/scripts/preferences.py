@@ -24,6 +24,8 @@ Usage:
   (one part may also be given as --document <mark> --control <id or encima>)
   pn preferences.py stop-asking --confirmation "Sí, seguir sin preguntar" --answer "<scope option the teacher chose>"
                          --material "<material folder>"
+  pn preferences.py import --answer "<option the teacher chose>" --line "<a line the question showed>" [--line …]
+                         --material "<material folder>"
   pn preferences.py list --material "<material folder>"
   pn preferences.py remove --line "<the line, as list printed it>" --confirmation "Sí, quitarla"
                          --material "<material folder>"
@@ -32,6 +34,11 @@ document, all but the deck) or todos.
 <id>: the control the delivery gate named («salida «<id>»»); «encima» for a change the programs cannot make.
 The line: «[<mark>] «<the teacher's words>» (<fecha>)», «[<mark>] Forzado (<id>) «<the teacher's words>» (<fecha>)»,
 or «[todos] Seguir sin preguntar (<fecha>)» (luffy rule 7).
+import: the general preference lines a material carried here from another computer (its «Nakama.txt») that this
+computer lacks are offered with one fixed question that shows each of them (a forced line, and «Seguir sin
+preguntar», with what they turn off); «Sí, agregarlas» adds the lines the teacher was shown, as they were written,
+«No, ninguna» records them as refused. A line the teacher removed or refused is never offered again: it goes to
+«removed.txt» (preferences folder), which travels with the material.
 save, force and stop-asking print «GUARDADA: <line>» (or «YA ESTABA: <line>»; force, one per part); list prints the numbered lines; remove
 prints «QUITADA: <line>»; each ends with 0. Otherwise it prints why nothing changed and ends with 2.
 """
@@ -55,6 +62,11 @@ FORCE_THIS = "Sí, forzar solo en el material de esta carpeta"
 FORCE_ALL = "Sí, forzar en este y futuros materiales de profe-nakama"
 FORCE_SCOPES = {FORCE_THIS: "material", FORCE_ALL: "todos"}
 REMOVE = "Sí, quitarla"
+IMPORT_YES = "Sí, agregarlas"
+IMPORT_NO = "No, ninguna"
+IMPORT_START = "Estas preferencias de su material no están en las suyas:"
+IMPORT_END = "¿Las agrega a las suyas?"
+TOMBSTONES = "removed.txt"   # the lines the teacher removed or refused; no «pref» in its name, so it is not a preference file
 SCOPE_NAMES = {"material": "solo el material de esta carpeta", "todos": "este y futuros materiales"}
 MARKS = ["antología", "resumen", "cuestionario", "práctica", "proyecto", "examen", "presentación", "planeamiento", "word",
          "todos"]   # «word»: every Word document, all but the deck (creator, L155)
@@ -213,8 +225,106 @@ def remove(line, confirmation, material):
             k = next(i for i, raw in enumerate(old) if _strip_marker(raw) == wanted)
             path.write_text("".join(old[:k] + old[k + 1:]), encoding="utf-8")
             _forget_reported(path.parent, wanted)
+            if scope == "todos":
+                add_tombstones([body(existing)])   # a removed general line is never offered again from a material
             return True, existing
     return "No se quitó nada: esa línea no está en las preferencias (use la que muestra la lista, tal cual)."
+
+
+def body(line):
+    """A preference line without its date: what makes two lines the same one."""
+    return line.strip().rsplit(" (", 1)[0]
+
+
+def _tombstone_file():
+    import topic
+    return topic.home() / "preferences" / TOMBSTONES
+
+
+def tombstones():
+    """The bodies of the lines the teacher removed or refused here."""
+    try:
+        return {l.strip() for l in _tombstone_file().read_text(encoding="utf-8").splitlines() if l.strip()}
+    except (OSError, ValueError):
+        return set()
+
+
+def add_tombstones(bodies):
+    path = _tombstone_file()
+    known = tombstones()
+    new = [b for b in dict.fromkeys(bodies) if b and b not in known]
+    if new:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("".join(b + "\n" for b in new))
+
+
+def general_lines():
+    import forced
+    import topic
+    return forced.lines(topic.home() / "preferences" / "preferences.md")
+
+
+def travelling(material):
+    """The block «Nakama.txt» carries (None when there is none): the general lines with a mark this material uses, and
+    every line removed or refused. What an earlier save carried stays until a line is removed here, so a computer that
+    has not yet decided about a line never loses it for the next one."""
+    import nakama
+    folder = Path(material)
+    marks = {_key(m) for m in nakama.used_marks(folder)}
+    old = nakama.preferences_block(folder) or {"lines": [], "removed": []}
+    removed = sorted(tombstones() | set(old["removed"]))
+    seen, lines = set(), []
+    for line in general_lines() + old["lines"]:
+        m = re.match(r"\[([^\]]+)\]", line)
+        if not m or _key(m.group(1)) not in marks or body(line) in removed or body(line) in seen:
+            continue
+        seen.add(body(line))
+        lines.append(line)
+    return {"lines": lines, "removed": removed} if lines or removed else None
+
+
+def offered(material):
+    """The lines the material carried that this computer neither has nor removed or refused."""
+    import nakama
+    block = nakama.preferences_block(Path(material))
+    if not block:
+        return []
+    have = {body(l) for l in general_lines()}
+    gone = tombstones() | set(block["removed"])
+    return [l for l in block["lines"] if body(l) not in have and body(l) not in gone]
+
+
+def describe(line):
+    """The line, and for a forced one or «Seguir sin preguntar» what it turns off."""
+    forced_line = re.match(r"\[[^\]]+\] Forzado \(([^)]+)\)", line.strip())
+    if forced_line:
+        return f"{line} (desactiva el control «{forced_line.group(1)}»: profe-nakama deja de revisar esa parte)"
+    if re.match(r"\[todos\] Seguir sin preguntar", line.strip()):
+        return f"{line} (desactiva las preguntas de aprobación entre un documento y el siguiente)"
+    return line
+
+
+def question(lines):
+    """The fixed question that offers the lines the material carried."""
+    return IMPORT_START + "".join("\n- " + describe(l) for l in lines) + "\n" + IMPORT_END
+
+
+def import_lines(answer, lines, material):
+    """[(written, line)] or a str with why nothing changed: only the lines offered, with the answer to the fixed question."""
+    yes, no = _key(answer) == _key(IMPORT_YES), _key(answer) == _key(IMPORT_NO)
+    if not (yes or no):
+        return ("No se guardó nada: falta la respuesta de la persona docente a la pregunta fija de las preferencias del "
+                f"material («{IMPORT_YES}» o «{IMPORT_NO}»).")
+    shown = offered(material)
+    if not lines or any(l not in shown for l in lines):
+        return "No se guardó nada: cada --line debe ser una de las preferencias que la pregunta fija le mostró."
+    if no:
+        add_tombstones([body(l) for l in lines])
+        return [(False, l) for l in lines]
+    import topic
+    path = topic.home() / "preferences" / "preferences.md"
+    return [append(path, l) for l in lines]
 
 
 def _forget_reported(folder, line):
@@ -235,21 +345,23 @@ FLAGS = {"save": {"--answer", "--document", "--words", "--material"},
          "stop-asking": {"--confirmation", "--answer", "--material"},
          "force": {"--answer", "--part", "--document", "--control", "--words", "--material"},
          "list": {"--material"},
-         "remove": {"--line", "--confirmation", "--material"}}
+         "remove": {"--line", "--confirmation", "--material"},
+         "import": {"--answer", "--line", "--material"}}
 
 
 def main(argv):
     opts, many, k = {}, [], 1
     known = FLAGS.get(argv[0] if argv else "", set())
+    repeats = {"import": "--line"}.get(argv[0] if argv else "", "--part")
     while k < len(argv):
         # every word is a known «--flag value» pair, read as the guard reads it (verifier, L156): a stray word or flag
         # saves nothing, so a request is never saved in part
         flag = argv[k]
-        if flag not in known or k + 1 >= len(argv) or argv[k + 1].startswith("--") or (flag != "--part" and flag in opts):
+        if flag not in known or k + 1 >= len(argv) or argv[k + 1].startswith("--") or (flag != repeats and flag in opts):
             print(f"No se guardó nada: «{flag}» no es una opción de preferences.py {argv[0]} seguida de su valor, o va "
                   "repetida.")
             return 2
-        if flag == "--part":
+        if flag == repeats:
             many.append(argv[k + 1])
         else:
             opts[flag] = argv[k + 1]
@@ -263,6 +375,13 @@ def main(argv):
         if isinstance(out, list):
             for written, line in out:
                 print(f"{'GUARDADA' if written else 'YA ESTABA'}: {line}")
+            return 0
+    elif argv[:1] == ["import"]:
+        out = import_lines(opts.get("--answer"), many, opts.get("--material"))
+        if isinstance(out, list):
+            for written, line in out:
+                print(f"{'GUARDADA' if written else 'YA ESTABA'}: {line}" if _key(opts["--answer"]) == _key(IMPORT_YES)
+                      else f"DESCARTADA: {line}")
             return 0
     elif argv[:1] == ["list"]:
         print(show(opts.get("--material")))

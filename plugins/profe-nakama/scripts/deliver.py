@@ -167,9 +167,11 @@ def _mark_forced(destination, kind, on_top_applied=False):
 
 
 def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace=False, last_attempt=False,
-            attempts=3, forced_change=None, places=()):
+            attempts=3, forced_change=None, places=(), tracking=True, skip_gate=False):
     """Copy the draft to the destination only when every check passes, or on the last attempt whatever they find (the
-    failures then go to the creator). Returns (delivered, failures)."""
+    failures then go to the creator). Returns (delivered, failures). `tracking` False: the change replaces no words of
+    the teacher's (identity.py changes a name in place), so the list of paragraphs removed whole is not made.
+    `skip_gate` delivers whatever the gate finds: only identity.py, for a document the teacher forced («idfit»)."""
     draft, destination = Path(draft), Path(destination)
     if kind not in KINDS:
         # invariant: the crew passes one of the kinds the usage lists; a wrong call, no document is refused
@@ -187,7 +189,7 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     if destination.exists() and not replace:
         # way-out: exists
         sys.exit(f"{destination} ya existe: un documento entregado se cambia en su lugar (--replace, con respaldo).")
-    if replace and destination.is_file() and {draft.suffix.lower(), destination.suffix.lower()} == {".docx"}:
+    if tracking and replace and destination.is_file() and {draft.suffix.lower(), destination.suffix.lower()} == {".docx"}:
         track_removed(draft, destination)
     import ownership
     # The plugin's units after this change, and the ones it made (None on a first delivery: everything is checked).
@@ -203,6 +205,8 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
             raw = forced.without(raw, forced_ids)
         except Exception:
             pass   # a forced control that cannot be applied is checked as always
+    if skip_gate:
+        raw = []   # the teacher forced this document past the controls (forced line «idfit»; the guard checked it)
     found = _joined(raw)
     history = report_failure.record_attempt(draft, kind, raw)   # the plugin counts the attempts, not the AI
     if found and not last_attempt:

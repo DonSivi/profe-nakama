@@ -1195,6 +1195,8 @@ def build(spec, out, air=1.0, last_attempt=False, puzzle_layout=None, search_sca
     search's cells, only when build_fitted tries it with fewer words: the air never does (creator, 2026-12-07: «que cada
     celda crezca un poco más»). A puzzle is never moved to the next page: that leaves a hole (creator, 2026-11-26, L87)."""
     puzzle_layout = puzzle_layout or {}
+    import identity
+    spec = identity.applied(spec, out)   # the job's record decides the school and crest
 
     def a(points, floor=0):
         return max(floor, round(points * air, 1))

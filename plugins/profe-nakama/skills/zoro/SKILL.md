@@ -12,7 +12,7 @@ Plugin root: `${CLAUDE_PLUGIN_ROOT}`. Every `scripts/…` and `assets/…` path 
 
 Run every script through the plugin's launcher, which prepares Python and its components by itself: `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" <script>.py …` (a bare script name is found in the plugin's `scripts/` folder), e.g. `. "${CLAUDE_PLUGIN_ROOT}/scripts/launcher/pn.cmd" "${CLAUDE_PLUGIN_DATA}" exam_docx.py spec.json out.docx`. Every script command in these rules (`scripts/<script>.py …` or `<script>.py …`) runs that way, the same in every terminal; never run Python directly.
 
-The spec's `school`, `teacher` and `crest` come from the teacher's profile, `~/.profe-nakama/preferences/profile.json` (see luffy [preferences](../luffy/references/preferences.md)); the school decides the crest in the header.
+The spec's `school`, `teacher` and `crest` are written by the program, never copied by you: inside a job the generator takes them from the material's identity record (`identity.json` in the hidden folder, see luffy [preferences](../luffy/references/preferences.md) «Identity of the material»), whatever the spec says; leave them out of the spec or give any value. The school decides the crest in the header.
 
 ## Read first
 

@@ -1231,6 +1231,8 @@ def figure_width(doc, part):
 
 
 def build(spec, out, narrower=0.0):
+    import identity
+    spec = identity.applied(spec, out)   # the job's record decides the teacher, school and crest
     check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
     unknown = [p_.get("tipo") for p_ in spec["partes"] if p_.get("tipo") not in PART_TYPES]
     if unknown:

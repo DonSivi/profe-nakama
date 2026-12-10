@@ -83,6 +83,8 @@ def start(spec):
 
 
 def build(spec, group, out):
+    import identity
+    spec = identity.applied(spec, out)   # the job's record decides the teacher, school and crest
     check_drawing(spec)   # never an activity that depends on drawing (creator, 2026-10-25)
     doc = start(spec)
     total = 3 * len(spec["rubrica"])
@@ -234,6 +236,8 @@ def shape_problems(spec, shape):
 if __name__ == "__main__":
     with open(sys.argv[1], encoding="utf-8") as fh:
         spec = json.load(fh)
+    import identity
+    spec = identity.applied(spec, sys.argv[2])
     for key in ("colegio", "docente"):
         if not spec.get(key):
             # way-out: key

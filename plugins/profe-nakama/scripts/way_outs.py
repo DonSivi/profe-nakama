@@ -45,6 +45,11 @@ FINDINGS = [
     (r"no mantiene sus filas juntas", "rows"),
     (r"solo .* de contenido$", "fill"),
     (r"debe caber en una", "onepage"),
+    # What identity.py reports when it cannot change a document (the teacher may force it, forced.py): not a finding of
+    # the delivery gate, but of the change of the material's identity.
+    (r"^identidad del material: texto escrito a mano", "idtext"),
+    (r"^identidad del material: escudo colocado a mano", "idcrestown"),
+    (r"^identidad del material: el documento no pasa los controles", "idfit"),
 ]
 
 

@@ -463,6 +463,7 @@ class WholeJob(JobFixture):
                 f"{LAUNCHER} report_failure.py notice examen \"texto propio: una situación\"",
                 f"{LAUNCHER} stamp.py --read \"{self.material}/examen/Examen U.docx\"",
                 f"{LAUNCHER} cleanup.py review --data {data} --json", f"{LAUNCHER} nakama.py save {m}",
+                f"{LAUNCHER} identity.py check --material {m}", f"{LAUNCHER} identity.py retry --material {m}",
                 f"{LAUNCHER} job_context.py", f"{LAUNCHER} version_check.py {data}",
                 "claude plugin install profe-nakama@profe-nakama", "ls -la", f"cat \"{self.hidden}/tracker.md\""]
 

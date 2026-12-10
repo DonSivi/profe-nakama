@@ -293,6 +293,8 @@ def plan_table(doc, spec, width):
 
 
 def build(spec, out):
+    import identity
+    spec = identity.applied(spec, out, inner="datos", keys=("centro", "docente", "escudo"))
     choose_font()
     doc = Document()
     normal = doc.styles["Normal"]

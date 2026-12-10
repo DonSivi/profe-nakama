@@ -343,6 +343,8 @@ def without_questions(lines):
 
 
 def build(source, output):
+    import identity
+    SPEC.update(identity.applied(dict(SPEC), output))   # the job's record decides the teacher, school and crest
     lines = without_questions(Path(source).read_text(encoding="utf-8").splitlines())
     doc = Document(); setup(doc); kit = Kit(doc)
     question_groups = numbered_question_groups(doc, sum(l.startswith("### Preguntas del tema ") for l in lines))
@@ -506,6 +508,8 @@ def main(argv):
         print(__doc__.split("\n\n")[1]); return 2
     source, spec_path, out = args
     SPEC.clear(); SPEC.update(json.loads(Path(spec_path).read_text(encoding="utf-8")))
+    import identity
+    SPEC.update(identity.applied(dict(SPEC), out))
     for key in ("unidad", "colegio", "docente", "portada_subtitulo", "resultados"):
         if not SPEC.get(key):
             # way-out: akey

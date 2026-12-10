@@ -23,6 +23,13 @@ Format (UTF-8, «\\n» line ends; a copy saved with «\\r\\n» still reads):
   <the archive (deterministic zip), base64, 76 characters per line>
   -----END PROFE-NAKAMA-----
 
+A second block may follow the first (grupo 9): the teacher's general preference lines that carry a mark this material
+uses, and the lines the teacher removed or refused («-----BEGIN PROFE-NAKAMA-PREFERENCES-----», a hash line, a blank line
+and the lines as base64 JSON). It is outside the compressed copy, the «kept» and «newer» comparisons and the saved time:
+a changed line rewrites the file but not the block above, and an older plugin reads the file as before. Its lines are
+offered to the teacher on a computer that lacks them (preferences.py import). The teacher's identity (identity.json and
+the crest copy) travels inside the compressed copy like every other file of the hidden folder; no profile travels.
+
 Usage:
   pn nakama.py save <material folder>     write «Nakama.txt» from the topic's hidden folder
   pn nakama.py save --hook                the Stop hook: reads {"cwd": …} from stdin; silent; never fails
@@ -55,6 +62,11 @@ BEGIN, END = "-----BEGIN PROFE-NAKAMA-----", "-----END PROFE-NAKAMA-----"
 FORMAT = "1"
 LEGACY = ".profe-nakama"   # the hidden marker of versions before «Nakama»
 RECORD = "topic.json"
+# The teacher's global preference lines this material needs travel in a second block, after the first one: outside the
+# compressed copy, the «kept» and «newer» comparisons and the saved time (an older plugin reads the file as before).
+BEGIN_PREFS, END_PREFS = "-----BEGIN PROFE-NAKAMA-PREFERENCES-----", "-----END PROFE-NAKAMA-PREFERENCES-----"
+MARKS = {"antología": "antología", "resumen": "resumen", "cuestionarios": "cuestionario", "practicas": "práctica",
+         "presentaciones": "presentación", "proyecto": "proyecto", "examen": "examen", "planeamiento": "planeamiento"}
 # Rebuilt or downloaded again whenever needed: never carried.
 SKIP_DIRS = {"fonts", "icons", "previews", "candidates", "drafts", "approved", "backups", "__pycache__"}
 SKIP_SUFFIXES = {".bak", ".tmp", ".pyc"}
@@ -173,6 +185,47 @@ def render(topic_id, title, saved, data):
             f"sha256: {hashlib.sha256(data).hexdigest()}\n\n{body}\n{END}\n")
 
 
+def used_marks(folder):
+    """The preference marks the material uses: «todos», the mark of each deliverable folder that holds a file, and
+    «word» when any of them is a Word document."""
+    marks = {"todos"}
+    for sub in Path(folder).iterdir() if Path(folder).is_dir() else []:
+        mark = MARKS.get(unicodedata.normalize("NFC", sub.name))
+        if mark and sub.is_dir() and any(f.is_file() and not f.name.startswith(("~$", ".")) for f in sub.rglob("*")):
+            marks.add(mark)
+            if mark != "presentación":
+                marks.add("word")
+    return marks
+
+
+def render_preferences(block):
+    data = json.dumps({"lines": block["lines"], "removed": block["removed"]}, ensure_ascii=False, sort_keys=True).encode()
+    b64 = base64.b64encode(data).decode("ascii")
+    body = "\n".join(b64[i:i + WRAP] for i in range(0, len(b64), WRAP))
+    return f"\n{BEGIN_PREFS}\nsha256: {hashlib.sha256(data).hexdigest()}\n\n{body}\n{END_PREFS}\n"
+
+
+def preferences_block(folder):
+    """{'lines', 'removed'} of the preference block of «Nakama.txt», or None when it has none or it was changed."""
+    lines = _lines(folder)
+    if not lines:
+        return None
+    lines = [l.strip() for l in lines]
+    if BEGIN_PREFS not in lines or END_PREFS not in lines:
+        return None
+    body = lines[lines.index(BEGIN_PREFS) + 1:lines.index(END_PREFS)]
+    try:
+        blank = body.index("")
+        want = body[0].partition(":")[2].strip()
+        data = base64.b64decode("".join(body[blank + 1:]), validate=True)
+        if hashlib.sha256(data).hexdigest() != want:
+            return None
+        found = json.loads(data.decode("utf-8"))
+        return {"lines": [str(l) for l in found["lines"]], "removed": [str(l) for l in found["removed"]]}
+    except (ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
 def write_atomic(path, text):
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
@@ -235,6 +288,13 @@ def save(folder, hidden=None):
         elif old[0]["saved_at"] > local_time(hidden):
             return {"status": "newer", "id": record["id"]}
     text = render(record["id"], record["topic"], saved, data)
+    try:
+        import preferences
+        block = preferences.travelling(folder)
+    except Exception:
+        block = None   # the lines are a convenience: the job is saved without them
+    if block:
+        text += render_preferences(block)
     try:
         current = path.read_bytes().decode("utf-8") if existed else None
     except (OSError, UnicodeDecodeError):

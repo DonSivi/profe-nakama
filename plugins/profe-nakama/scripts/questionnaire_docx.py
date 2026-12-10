@@ -87,6 +87,8 @@ def theme_prose(md):
 
 def build(md_path, out, ra, ra_text, wanted, air=21, school=None, crest=None):
     # Same institutional header as every document (the two logos; creator, 2026-10-16) and the school's crest.
+    import identity
+    school, crest = identity.school_crest(out, school, crest)   # the job's record decides them
     if not school:
         # way-out: qschool
         sys.exit("Falta --school: el colegio decide el escudo del encabezado.")

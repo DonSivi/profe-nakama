@@ -761,7 +761,7 @@ def deletion_refusal(data):
 # delivers a document belongs to the crew member that owns it.
 LUFFY_RUNS = {SETUP, "topic.py", "nakama.py", "job_context.py", "version_check.py", "versions.py", "diagnosis.py", "catalog.py",
               "approved.py", "fingerprints.py", "report_failure.py", "preferences.py", "preflight.py", "unsplash_key.py",
-              "setup_environment.py", "cleanup.py", "stamp.py"}
+              "setup_environment.py", "cleanup.py", "stamp.py", "identity.py"}
 OWNERS = {"anthology_docx": "robin", "finish_anthology": "robin", "summary_docx": "clover",
           "questionnaire_docx": "usopp", "practice_docx": "brook", "specialty_share": "brook",
           "presentation_pptx": "nami", "pptx_engine": "nami", "pptx_merge": "nami", "pptx_icons": "nami",
@@ -856,6 +856,10 @@ STOP_ANSWER = "Sí, seguir sin preguntar"
 FORCE_QUESTION = "Lo que pide va contra una regla de profe-nakama"
 FORCE_ANSWERS = ("Sí, forzar solo en el material de esta carpeta", "Sí, forzar en este y futuros materiales de profe-nakama")
 REMOVE_QUESTION = "Se quitará:"
+# The preference lines a material carried from another computer (preferences.py import).
+IMPORT_QUESTION = "Estas preferencias de su material no están en las suyas:"
+IMPORT_END = "¿Las agrega a las suyas?"
+IMPORT_ANSWERS = ("Sí, agregarlas", "No, ninguna")
 REMOVE_ANSWER = "Sí, quitarla"
 
 
@@ -887,7 +891,7 @@ def _events(transcript, size, mtime):
             for line in fh:
                 compact = line.replace(" ", "")
                 is_user = '"type":"user"' in compact
-                if not is_user and "preferences.py" not in line:
+                if not is_user and "preferences.py" not in line and "identity.py" not in line:
                     continue
                 try:
                     e = json.loads(line)
@@ -899,7 +903,9 @@ def _events(transcript, size, mtime):
                 if e.get("type") == "assistant":
                     for b in content if isinstance(content, list) else []:
                         command = str(((b or {}).get("input") or {}).get("command") or "") if isinstance(b, dict) else ""
-                        if b.get("type") == "tool_use" and re.search(r"preferences\.py\W+(?:save|stop-asking|force|remove)", command):
+                        if b.get("type") == "tool_use" and re.search(
+                                r"(?:preferences\.py\W+(?:save|stop-asking|force|remove|import)|"
+                                r"identity\.py\W+(?:start|install|change|keep|adopt|unlock|dismiss))", command):
                             out.append(("save", b.get("id")))
                     continue
                 if e.get("type") != "user" or e.get("isMeta"):
@@ -957,8 +963,8 @@ def consent_refusal(data, args):
     # the last AskUserQuestion call may hold several questions: the fixed one is found among all its answers
     last_call = events[answers[-1]][3]
     in_call = [k for k in answers if events[k][3] == last_call]
-    fixed_q = lambda q: any(str(_norm(q)).startswith(_norm(s)) for s in (FORCE_QUESTION, REMOVE_QUESTION)) or \
-        _same(q, SCOPE_QUESTION)
+    fixed_q = lambda q: any(str(_norm(q)).startswith(_norm(s)) for s in (FORCE_QUESTION, REMOVE_QUESTION,
+                                                                           IMPORT_QUESTION)) or _same(q, SCOPE_QUESTION)
     last = next((k for k in in_call if fixed_q(events[k][1])), in_call[-1])
     _, question, label, _ = events[last]
     last = in_call[-1]
@@ -974,6 +980,15 @@ def consent_refusal(data, args):
         if not (_same(question, SCOPE_QUESTION) and any(_same(label, a) for a in SCOPE_ANSWERS)
                 and STOP_WHOLE.fullmatch(_norm(earlier[1])) and _same(earlier[2], STOP_ANSWER)):
             return "La persona docente no respondió las dos preguntas fijas de «No me pregunte más»."
+        return None
+    if args[:1] == ["import"]:
+        shown = _norm(question)
+        lines = [args[k + 1] for k, a in enumerate(args[:-1]) if a == "--line"]
+        if not (shown.startswith(_norm(IMPORT_QUESTION)) and shown.endswith(_norm(IMPORT_END))
+                and any(_same(label, a) for a in IMPORT_ANSWERS)):
+            return "La última pregunta respondida no es la pregunta fija de las preferencias que trae el material."
+        if not lines or any(_norm(l) not in shown for l in lines):
+            return "--line no es una de las preferencias que la pregunta fija le mostró a la persona docente."
         return None
     if args[:1] == ["remove"]:
         line = _norm(opts.get("--line") or "")
@@ -1144,7 +1159,8 @@ def request_refusal(data, command):
     return None
 
 
-PREFERENCE_FLAGS = {"save": {"--answer", "--document", "--words", "--material"},
+PREFERENCE_FLAGS = {"import": {"--answer", "--line", "--material"},
+                    "save": {"--answer", "--document", "--words", "--material"},
                     "stop-asking": {"--confirmation", "--answer", "--material"},
                     "force": {"--answer", "--part", "--document", "--control", "--words", "--material"},
                     "remove": {"--line", "--confirmation", "--material"}}
@@ -1153,14 +1169,14 @@ SHELL_REASON = ("Una orden de preferencias va sin nada que la terminal cambie an
                 "la persona docente van sin $, ` ni \\ (se guardan sin ellos).")
 
 
-def _shell_changes(command):
+def _shell_changes(command, program="preferences.py"):
     """Whether bash or zsh would change the words of this command before running it, so the guard would not see what
     the program gets (verifier, L156: «{--part,todos=encima}», «$'--part'»): outside single quotes $ (variables,
     $'…', $(…)), backquotes and backslashes; outside any quote, braces and wildcards; a quote left open. The
     launcher's own two variables are the only ones allowed."""
     # the launcher's two variables only before «preferences.py», whole (recheck, L157: «$CLAUDE_PLUGIN_DATAX»,
     # «$CLAUDE_PLUGIN_DATA[0]», a value assigned in the same command), never assigned and never in a value
-    at = command.find("preferences.py")
+    at = command.find(program)
     if at < 0:
         return True
     launcher = re.sub(r"\$\{CLAUDE_PLUGIN_(?:ROOT|DATA)\}|\$CLAUDE_PLUGIN_(?:ROOT|DATA)(?![\w\[:{])", "PLUGIN",
@@ -1191,7 +1207,7 @@ def _stray_arguments(args):
         flag = args[k]
         if flag not in known or k + 1 >= len(args) or args[k + 1].startswith("--"):
             return f"«{flag}» no es una opción de preferences.py {args[0]} seguida de su valor."
-        if flag != "--part" and flag in seen:
+        if flag not in ("--part", "--line" if args[0] == "import" else "--part") and flag in seen:
             return f"«{flag}» va una sola vez."
         seen.add(flag)
         k += 2
@@ -1200,12 +1216,12 @@ def _stray_arguments(args):
 
 def preferences_call_refusal(data, command):
     calls = [(n, a) for n, a in (_launcher(seg) for seg in _segments(_tokens(_plain(command))))
-             if n == "preferences.py" and a[:1] in (["save"], ["stop-asking"], ["force"], ["remove"])]
+             if n == "preferences.py" and a[:1] in (["save"], ["stop-asking"], ["force"], ["remove"], ["import"])]
     if len(calls) > 1:
         return _deny("Una sola preferencia por orden, con su propia respuesta. " + PREFERENCES_REASON)
     # a command that names preferences.py with a verb that writes is a preference call even when the words above did
     # not find it (recheck, L160: «dirname() ( … );» glued «);» to the call, which then went unseen)
-    named = "preferences.py" in command and re.search(r"(?<![\w-])(?:save|stop-asking|force|remove)(?![\w-])", command)
+    named = "preferences.py" in command and re.search(r"(?<![\w-])(?:save|stop-asking|force|remove|import)(?![\w-])", command)
     if named and not calls:
         return _deny("Una orden de preferencias va sola, sin otra orden antes ni después. " + PREFERENCES_REASON)
     if calls and _shell_changes(command):
@@ -1218,6 +1234,148 @@ def preferences_call_refusal(data, command):
         why = _stray_arguments(args) or consent_refusal(data, args)
         if why:
             return _deny(why + " " + PREFERENCES_REASON)
+    return None
+
+
+# ---------------------------------------------------------------- the material's identity (grupo 9)
+IDENTITY_GATED = {"start", "install", "change", "keep", "adopt", "unlock", "dismiss"}
+IDENTITY_REASON = ("La identidad de un material (la persona docente, el colegio y el escudo) cambia solo con identity.py "
+                   "(luffy, references/preferences.md): después de que la persona docente respondió, en la conversación "
+                   "principal, la pregunta fija de ese paso, una respuesta por orden.")
+
+
+def _template_match(template, question):
+    """The groups of a fixed question's text («{name}» placeholders) that `question` fills in, or None."""
+    pieces = re.split(r"\{(\w+)\}", _norm(template))
+    regex = "".join(re.escape(p) if k % 2 == 0 else f"(?P<{p}>.+?)" for k, p in enumerate(pieces))
+    found = re.fullmatch(regex, _norm(question))
+    return found.groupdict() if found else None
+
+
+def identity_consent_refusal(data, args):
+    """Why an identity.py call that decides a material's identity is refused, or None: only the main conversation, only
+    with the most recent button answer given to the fixed question of that verb (with that scope), once per answer."""
+    import identity
+    if data.get("agent_id") or data.get("agent_type"):
+        return "Solo luffy, en la conversación principal, decide la identidad de un material, después de preguntarle a la persona docente."
+    verb, opts = args[0], _options(args[1:])
+    if verb == "adopt" and not opts.get("--choose"):
+        # only documents that exist and agree are adopted without a question; with none, or with documents that
+        # disagree, the teacher decides (start or the choice of Q_OLD)
+        try:
+            docentes, colegios, pairs, _ = identity.read_documents(opts.get("--material") or "")
+        except Exception:
+            docentes, colegios, pairs = [], [], []
+        if (docentes or colegios) and not identity._old_options(docentes, colegios, pairs):
+            return None
+        return ("Sin documentos entregados, o con documentos que dicen cosas distintas, la identidad la decide la "
+                "persona docente: se empieza con la pregunta fija (start) o se elige entre lo que dicen los documentos.")
+    events = _conversation(data.get("transcript_path") or "")
+    answers = [k for k, e in enumerate(events) if e[0] == "answer"]
+    if not answers:
+        return "No hay una respuesta de la persona docente a la pregunta fija de identidad."
+    last = answers[-1]
+    _, question, label, _ = events[last]
+    if not _same(label, opts.get("--answer")):
+        return "La última respuesta de la persona docente no es la que se pasó en --answer."
+    if any(e[0] == "save" and e[1] != data.get("tool_use_id") for e in events[last + 1:]):
+        return "Esa respuesta ya se usó: una respuesta, una orden."
+    if any(e[0] == "typed" for e in events[last + 1:]):
+        return "La persona docente escribió algo después de responder: esa respuesta ya no vale."
+    for template, accepted, only, kind in identity.FIXED[verb]:
+        groups = _template_match(template, question)
+        if groups is None:
+            continue
+        ok = False
+        for a in accepted:
+            if a == "{lista}":
+                ok = ok or any(_norm(label) == item for item in groups["lista"].split("; "))
+                continue
+            expect = _norm(a)
+            for name, value in groups.items():
+                expect = expect.replace("{" + name + "}", value)
+            ok = ok or _norm(label) == expect
+        if not ok:
+            continue
+        if _norm(opts.get("--only") or "") != _norm(only or ""):
+            return "El alcance (--only) de la orden no es el de la pregunta fija que la persona docente respondió."
+        if kind not in (None, "any") and opts.get("--kind") != kind:
+            return "El tipo (--kind) de la orden no es el de la pregunta fija que la persona docente respondió."
+        if verb in ("unlock", "dismiss") and _norm(opts.get("--document") or "") != groups["documento"]:
+            return "--document no es el documento que la pregunta fija le mostró a la persona docente."
+        return None
+    return "La última pregunta respondida no es la pregunta fija de identidad de esta orden."
+
+
+def identity_force_refusal(data, args):
+    """Why `identity.py change --only <document> --force` is refused, or None: only the main conversation, only for a
+    document the program reminded about, only after the teacher answered «Sí» to the forcing question that names the
+    control of that reason, and only with the forced line that answer saved."""
+    import forced
+    import identity
+    if data.get("agent_id") or data.get("agent_type"):
+        return "Solo luffy, en la conversación principal, cambia un documento forzado, después de la respuesta de la persona docente."
+    opts = _options(args[1:])
+    only, material = opts.get("--only"), opts.get("--material")
+    if not only or not material or opts.get("--answer"):
+        return "--force va con --only <documento> y sin --answer."
+    try:
+        record = identity.read_record(identity._hidden(Path(material))) or {}
+    except (SystemExit, Exception):   # an unlinked folder: identity._hidden exits; deny, never crash the guard
+        record = {}
+    entry = next((e for e in record.get("reported", []) if e["path"] == only), None)
+    if entry is None:
+        return "Ese documento no está entre los que el programa avisó."
+    control = identity.FORCE_CONTROLS.get(entry["reason"], "idfit")
+    path = Path(material) / only
+    try:
+        saved = control in forced.controls(identity._kind(Path(material), path), path)
+    except Exception:
+        saved = False
+    if not saved:
+        return f"Falta la preferencia forzada «{control}» que guarda la respuesta de la persona docente a la pregunta de forzar."
+    events = _conversation(data.get("transcript_path") or "")
+    if not any(e[0] == "answer" and _norm(e[1]).startswith(_norm(FORCE_QUESTION)) and
+               _norm(f"control «{control}»") in _norm(e[1]) and any(_same(e[2], a) for a in FORCE_ANSWERS)
+               for e in events):
+        return f"La persona docente no respondió «Sí» a la pregunta de forzar que nombra el control «{control}»."
+    return None
+
+
+def identity_call_refusal(data, command):
+    calls = [(n, a) for n, a in (_launcher(seg) for seg in _segments(_tokens(_plain(command)))) if n == "identity.py"]
+    named = "identity.py" in command and re.search(
+        r"(?<![\w-])(?:start|install|change|keep|adopt|unlock|dismiss)(?![\w-])", command)
+    if named and not calls:
+        return _deny("Una orden de identidad va sola, sin otra orden antes ni después. " + IDENTITY_REASON)
+    gated = [(n, a) for n, a in calls if a[:1] and a[0] in IDENTITY_GATED]
+    if not gated:
+        return None
+    if len(gated) > 1 or len(_segments(_tokens(_plain(command)))) != 1:
+        return _deny("Una orden de identidad va sola, con su propia respuesta. " + IDENTITY_REASON)
+    if _shell_changes(command, "identity.py"):
+        return _deny(SHELL_REASON.replace("preferencias", "identidad") + " " + IDENTITY_REASON)
+    import identity
+    for _, args in gated:
+        if args[0] == "change" and "--force" in args[1:]:
+            plain = [a for a in args if a != "--force"]
+            known, k = identity.FLAGS["change"], 1
+            while k < len(plain):
+                if plain[k] not in known or k + 1 >= len(plain) or plain[k + 1].startswith("--"):
+                    return _deny(f"«{plain[k]}» no es una opción de identity.py change seguida de su valor. " + IDENTITY_REASON)
+                k += 2
+            why = identity_force_refusal(data, plain)
+            if why:
+                return _deny(why + " " + IDENTITY_REASON)
+            continue
+        known, k = identity.FLAGS[args[0]], 1
+        while k < len(args):
+            if args[k] not in known or k + 1 >= len(args) or args[k + 1].startswith("--"):
+                return _deny(f"«{args[k]}» no es una opción de identity.py {args[0]} seguida de su valor. " + IDENTITY_REASON)
+            k += 2
+        why = identity_consent_refusal(data, args)
+        if why:
+            return _deny(why + " " + IDENTITY_REASON)
     return None
 
 
@@ -1246,7 +1404,7 @@ WRITE_PRIMITIVE = re.compile(r"open\([^,()]*,\s*(?!['\"]r[bt]?['\"]\s*\))|\.writ
 # Plugin programs that may write inside a material folder (their own job): delivery, the job's folders and memory, and
 # the approved copies put back. Readers may be given a material path to read. Any other program (the generators)
 # writes only inside the hidden folder: a material path is accepted only as the input of an input option.
-MATERIAL_WRITERS = {"deliver.py", "topic.py", "nakama.py", "approved.py"}
+MATERIAL_WRITERS = {"deliver.py", "topic.py", "nakama.py", "approved.py", "identity.py"}
 READERS = {SETUP, "catalog.py", "versions.py", "diagnosis.py", "fingerprints.py", "report_failure.py", "preferences.py",
            "content_checks.py", "check_pages.py", "pptx_checks.py", "language.py", "docx_pages.py", "ownership.py",
            "job_context.py", "version_check.py", "preflight.py", "unsplash_key.py", "setup_environment.py",
@@ -1727,6 +1885,8 @@ def file_tool_refusal(data):
                 "Los documentos llegan a la carpeta del material solo con deliver.py; nada se escribe ahí con Write o "
                 "Edit.")
         if kind == "hidden":
+            if name in ("identity.json", "identity-crest.png"):
+                return _deny("La identidad del material solo la escribe identity.py. " + IDENTITY_REASON)
             if "pref" in name and not name.startswith(("profile", "crest")):
                 return _deny(PREFERENCES_REASON)
             if name == "tracker.md" and _tracker_invents_preferences(data.get("tool_input"), _real(t).parent):
@@ -1919,6 +2079,9 @@ def _decision(data):
         refused = preferences_call_refusal(data, command)
         if refused or writes_preferences(command, data.get("cwd")):
             return refused or _deny(PREFERENCES_REASON)
+        refused = identity_call_refusal(data, command)
+        if refused:
+            return refused
         refused = ancestor_refusal(data, command) or request_refusal(data, command)
         if refused:
             return refused

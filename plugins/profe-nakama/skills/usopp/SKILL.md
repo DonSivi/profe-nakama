@@ -33,7 +33,7 @@ Run every script through the plugin's launcher, which prepares Python and its co
 
 1. For each theme of the approved learning outcome, write its ten questions with answers under «### Preguntas del tema N» in `book.md`, following [questions](references/questions.md).
 2. Build the questionnaire:
-   `scripts/questionnaire_docx.py <book.md> "<hidden>/drafts/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3> --school "<school>" [--crest <crest image>]`, with the school and crest from the teacher's profile (`~/.profe-nakama/preferences/profile.json`)
+   `scripts/questionnaire_docx.py <book.md> "<hidden>/drafts/Cuestionario RA<n>.docx" <n> "<RA text>" <theme numbers, e.g. 1,2,3>`; the school and the crest come from the material's identity record, which the generator finds from its output folder (`--school "<school>" [--crest <crest image>]` only outside a job)
 3. Deliver through the [delivery gate](../luffy/references/workflow.md): `scripts/deliver.py "<hidden>/drafts/Cuestionario RA<n>.docx" "<material folder>/cuestionarios/Cuestionario RA<n>.docx" --kind cuestionario`; on «NO APROBADO» (three attempts at most, the third with `--last-attempt`: [delivery gate](../luffy/references/workflow.md)) fix and build again.
 4. On «APROBADO», hand back to luffy.
 

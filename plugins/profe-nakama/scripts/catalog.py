@@ -44,7 +44,8 @@ def outside(folder, files):
 
 # What the rules place in a topic's hidden folder (luffy workflow «Folder layout»; creator, 2026-10-25: «nunca crear
 # archivos ni carpetas que ninguna regla pide»). Anything else at its top level is reported.
-HIDDEN_FILES = {"book.md", "anthology.json", "summary.json", "manifest.md", "preferences.md", "topic.json", "tracker.md"}
+HIDDEN_FILES = {"book.md", "anthology.json", "summary.json", "manifest.md", "preferences.md", "topic.json", "tracker.md",
+                "identity.json", "identity-crest.png"}   # the material's identity record and its crest copy (identity.py)
 HIDDEN_DIRS = {"practices", "project", "exam", "plan", "presentacion", "presentation", "fonts", "images", "icons",
                "previews", "diagnoses", "drafts", "approved", "candidates"}
 DELIVERABLE_DIRS = {"antología", "resumen", "cuestionarios", "practicas", "presentaciones", "proyecto", "examen",
