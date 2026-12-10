@@ -1555,7 +1555,8 @@ class InvariantsAndInputs(unittest.TestCase):
         self.assertNotIn("Traceback", refused.stderr)
         self.assertEqual(self.exam(nivel="Undécimo").returncode, 0)
         long_name = "Nombre Segundo Nombre Primer Apellido Segundo Apellido de la persona docente"
-        self.assertEqual(self.exam(docente=long_name).returncode, 0)   # a long name takes two lines, never refused
+        self.assertIn("se pasa por", self.exam(docente=long_name).stderr)   # over 36 characters: the idlong way out
+        self.assertEqual(self.exam(docente="Nombre Segundo Apellido Primero").returncode, 0)   # a name of one line
 
     def test_exopts_way_out(self):
         long = ["Una opción tan larga que no entra en una sola línea del examen " * 2] * 3

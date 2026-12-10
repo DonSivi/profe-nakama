@@ -563,6 +563,84 @@ class GuardAsksTheTeacher(Fixtures):
             data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.material)}
             self.assertIsNone(guard_plugin.decision(data), verb)
 
+    # -- a name over its cap is forced only after the answer to the forced question (name_fit.py force)
+    def name_call(self, transcript, answer="Sí, dejarlo así (forzado)", agent=None, verb="force", extra=""):
+        command = f'{LAUNCHER} name_fit.py {verb} --field docente --answer "{answer}"{extra}'
+        data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.material),
+                "transcript_path": transcript}
+        if agent:
+            data.update(agent_id="a1", agent_type=agent)
+        out = guard_plugin.decision(data)
+        return out is not None and out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+    def test_name_force_needs_the_forced_answer_given_in_the_main_conversation_once(self):
+        import name_fit
+        yes = answered(name_fit.Q_FORCE, name_fit.ANS_FORCE)
+        self.assertFalse(self.name_call(self.transcript(yes)))
+        self.assertTrue(self.name_call(self.transcript(said("lo dejo así"))), "no answer at all")
+        self.assertTrue(self.name_call(self.transcript(typed("Sí, dejarlo así (forzado)"))), "typed, not a button")
+        self.assertTrue(self.name_call(self.transcript(answered(name_fit.Q_FORCE, name_fit.ANS_SHORTER)),
+                                       answer=name_fit.ANS_SHORTER), "the other option never forces")
+        self.assertTrue(self.name_call(self.transcript(answered("¿Continuamos?", name_fit.ANS_FORCE))))
+        self.assertTrue(self.name_call(self.transcript(yes), agent="profe-nakama:zoro"))
+        self.assertTrue(self.name_call(self.transcript(yes, typed("espere"))))
+        self.assertTrue(self.name_call(self.transcript(
+            yes, {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "x1", "input": {"command": f"{LAUNCHER} name_fit.py force --field docente "
+                                                                      "--answer y"}}]}})), "one answer, one call")
+
+    def test_name_check_is_read_only_and_needs_no_answer(self):
+        command = f'{LAUNCHER} name_fit.py check --field docente --value "Ana Mena"'
+        data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.material)}
+        self.assertIsNone(guard_plugin.decision(data))
+
+    # -- the forced name is set only by name_fit.py force: no Write, Edit or shell write may change the profile's «forzado»
+    def profile_tool(self, tool, tool_input, agent=None):
+        data = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.material)}
+        if agent:
+            data.update(agent_id="a1", agent_type=agent)
+        out = guard_plugin.decision(data)
+        return out is not None and out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+    def profile_json(self, **more):
+        path = self.home / "preferences" / "profile.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.update(more)
+        return str(path), data
+
+    def test_a_write_or_an_edit_that_adds_a_forced_name_is_denied(self):
+        path, data = self.profile_json(forzado={"docente": "X" * 50})
+        content = json.dumps(data, ensure_ascii=False)
+        self.assertTrue(self.profile_tool("Write", {"file_path": path, "content": content}))
+        self.assertTrue(self.profile_tool("Write", {"file_path": path, "content": content}, agent="profe-nakama:zoro"))
+        old = Path(path).read_text(encoding="utf-8")
+        self.assertTrue(self.profile_tool("Edit", {"file_path": path, "old_string": '"escudo"',
+                                                   "new_string": '"forzado": {"docente": "x"}, "escudo"'}))
+        self.assertIn('"escudo"', old)
+
+    def test_a_write_that_keeps_the_forced_name_on_disk_and_changes_another_field_is_allowed(self):
+        path, data = self.profile_json(forzado={"docente": ANA})
+        Path(path).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")   # what name_fit.py force left
+        data["colegio"] = "Liceo Nuevo"
+        self.assertFalse(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}))
+        data["forzado"] = {"docente": "Otro nombre"}
+        self.assertTrue(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}))
+        del data["forzado"]
+        self.assertTrue(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}),
+                        "dropping it is a change too: only name_fit.py touches it")
+
+    def test_previous_behaviour_the_profile_is_still_written_without_a_forced_name(self):
+        path, data = self.profile_json()
+        data["colegio"] = "Liceo Nuevo"
+        self.assertFalse(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}))
+
+    def test_a_shell_write_that_touches_the_forced_name_is_denied(self):
+        path, data = self.profile_json(forzado={"docente": "X" * 50})
+        text = json.dumps(data, ensure_ascii=False)
+        self.assertTrue(self.profile_tool("Bash", {"command": f"echo '{text}' > {path}"}))
+        self.assertTrue(self.profile_tool("Bash", {"command": f"cat > {path} <<'EOF'\n{text}\nEOF"}))
+        self.assertTrue(self.profile_tool("Bash", {"command": f"python3 -c \"open('{path}','w').write('{{}}')\""}))
+
     def test_t8_luffy_may_run_identity_but_a_crew_member_may_not_in_a_job(self):
         command = f'{LAUNCHER} identity.py check --material "{self.material}"'
         data = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.material)}
@@ -578,6 +656,16 @@ class FixedTextsAgree(unittest.TestCase):
                 "SKILL.md").read_text(encoding="utf-8")
         for fixed in (i.Q_MID, i.ANS_CHANGE, i.ANS_SAME, i.Q_CREST, i.Q_NO_PROFILE.split("{")[0],
                       i.ANS_FIX_NOW, i.ANS_LATER, i.ANS_NO_NEED):
+            self.assertIn(fixed, text)
+
+    def test_the_name_questions_in_the_rules_are_the_programs_texts(self):
+        import name_fit
+        text = (Path(__file__).resolve().parent.parent / "plugins" / "profe-nakama" / "skills" / "luffy" /
+                "SKILL.md").read_text(encoding="utf-8")
+        for fixed in (name_fit.Q_DOCENTE, name_fit.Q_COLEGIO, name_fit.Q_FORCE, name_fit.ANS_FORCE, name_fit.ANS_SHORTER,
+                      name_fit.Q_LONG.split("{")[0], name_fit.Q_LONG_SCHOOL.split("{")[0],
+                      name_fit.Q_ACRONYM.split("{")[0], name_fit.ANS_ACRONYM_YES, name_fit.ANS_ACRONYM_NO,
+                      name_fit.Q_CONFIRM.split("{")[0], name_fit.Q_CONFIRM_SCHOOL.split("{")[0], name_fit.ANS_CONFIRM_NO):
             self.assertIn(fixed, text)
 
 

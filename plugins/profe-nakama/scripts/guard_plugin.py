@@ -761,7 +761,7 @@ def deletion_refusal(data):
 # delivers a document belongs to the crew member that owns it.
 LUFFY_RUNS = {SETUP, "topic.py", "nakama.py", "job_context.py", "version_check.py", "versions.py", "diagnosis.py", "catalog.py",
               "approved.py", "fingerprints.py", "report_failure.py", "preferences.py", "preflight.py", "unsplash_key.py",
-              "setup_environment.py", "cleanup.py", "stamp.py", "identity.py"}
+              "setup_environment.py", "cleanup.py", "stamp.py", "identity.py", "name_fit.py"}
 OWNERS = {"anthology_docx": "robin", "finish_anthology": "robin", "summary_docx": "clover",
           "questionnaire_docx": "usopp", "practice_docx": "brook", "specialty_share": "brook",
           "presentation_pptx": "nami", "pptx_engine": "nami", "pptx_merge": "nami", "pptx_icons": "nami",
@@ -891,7 +891,7 @@ def _events(transcript, size, mtime):
             for line in fh:
                 compact = line.replace(" ", "")
                 is_user = '"type":"user"' in compact
-                if not is_user and "preferences.py" not in line and "identity.py" not in line:
+                if not is_user and not any(n in line for n in ("preferences.py", "identity.py", "name_fit.py")):
                     continue
                 try:
                     e = json.loads(line)
@@ -905,7 +905,8 @@ def _events(transcript, size, mtime):
                         command = str(((b or {}).get("input") or {}).get("command") or "") if isinstance(b, dict) else ""
                         if b.get("type") == "tool_use" and re.search(
                                 r"(?:preferences\.py\W+(?:save|stop-asking|force|remove|import)|"
-                                r"identity\.py\W+(?:start|install|change|keep|adopt|unlock|dismiss))", command):
+                                r"identity\.py\W+(?:start|install|change|keep|adopt|unlock|dismiss)|"
+                                r"name_fit\.py\W+force)", command):
                             out.append(("save", b.get("id")))
                     continue
                 if e.get("type") != "user" or e.get("isMeta"):
@@ -1244,6 +1245,10 @@ IDENTITY_REASON = ("La identidad de un material (la persona docente, el colegio 
                    "principal, la pregunta fija de ese paso, una respuesta por orden.")
 
 
+NAME_FIT_REASON = ("Un nombre que pasa su máximo de caracteres queda forzado solo con name_fit.py force, después de que la "
+                   "persona docente respondió, en la conversación principal, la pregunta fija de forzar el nombre.")
+
+
 def _template_match(template, question):
     """The groups of a fixed question's text («{name}» placeholders) that `question` fills in, or None."""
     pieces = re.split(r"\{(\w+)\}", _norm(template))
@@ -1376,6 +1381,55 @@ def identity_call_refusal(data, command):
         why = identity_consent_refusal(data, args)
         if why:
             return _deny(why + " " + IDENTITY_REASON)
+    return None
+
+
+def name_fit_consent_refusal(data, args):
+    """Why `name_fit.py force` is refused, or None: only the main conversation, only with the most recent button answer
+    given to the forced question (name_fit.Q_FORCE) with the option that forces, passed in --answer, once per answer."""
+    import name_fit
+    if data.get("agent_id") or data.get("agent_type"):
+        return "Solo luffy, en la conversación principal, fuerza un nombre, después de preguntarle a la persona docente."
+    opts = _options(args[1:])
+    events = _conversation(data.get("transcript_path") or "")
+    answers = [k for k, e in enumerate(events) if e[0] == "answer"]
+    if not answers:
+        return "No hay una respuesta de la persona docente a la pregunta fija de forzar el nombre."
+    last = answers[-1]
+    _, question, label, _ = events[last]
+    if not _same(question, name_fit.Q_FORCE) or not _same(label, name_fit.ANS_FORCE):
+        return "La última respuesta de la persona docente no es «Sí» a la pregunta fija de forzar el nombre."
+    if not _same(label, opts.get("--answer")):
+        return "La última respuesta de la persona docente no es la que se pasó en --answer."
+    if any(e[0] == "save" and e[1] != data.get("tool_use_id") for e in events[last + 1:]):
+        return "Esa respuesta ya se usó: una respuesta, una orden."
+    if any(e[0] == "typed" for e in events[last + 1:]):
+        return "La persona docente escribió algo después de responder: esa respuesta ya no vale."
+    return None
+
+
+def name_fit_call_refusal(data, command):
+    """The guard of name_fit.py: `check` decides nothing; `force` runs alone and only after the teacher's answer."""
+    calls = [(n, a) for n, a in (_launcher(seg) for seg in _segments(_tokens(_plain(command)))) if n == "name_fit.py"]
+    named = "name_fit.py" in command and re.search(r"(?<![\w-])force(?![\w-])", command)
+    if named and not calls:
+        return _deny("Una orden para forzar un nombre va sola, sin otra orden antes ni después. " + NAME_FIT_REASON)
+    gated = [(n, a) for n, a in calls if a[:1] and a[0] == "force"]
+    if not gated:
+        return None
+    if len(gated) > 1 or len(_segments(_tokens(_plain(command)))) != 1:
+        return _deny("Una orden para forzar un nombre va sola, con su propia respuesta. " + NAME_FIT_REASON)
+    if _shell_changes(command, "name_fit.py"):
+        return _deny(SHELL_REASON.replace("preferencias", "nombres") + " " + NAME_FIT_REASON)
+    for _, args in gated:
+        k = 1
+        while k < len(args):
+            if args[k] not in ("--field", "--answer") or k + 1 >= len(args) or args[k + 1].startswith("--"):
+                return _deny(f"«{args[k]}» no es una opción de name_fit.py force seguida de su valor. " + NAME_FIT_REASON)
+            k += 2
+        why = name_fit_consent_refusal(data, args)
+        if why:
+            return _deny(why + " " + NAME_FIT_REASON)
     return None
 
 
@@ -1863,6 +1917,46 @@ def _tracker_invents_preferences(tool_input, hidden):
     return False
 
 
+def _forced_of(text):
+    """The «forzado» of a profile's text: (dict, True), or (None, False) when the text is not a JSON object."""
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return None, False
+    return (data.get("forzado") or {}, True) if isinstance(data, dict) else (None, False)
+
+
+def _profile_forced_refusal(tool_input, path):
+    """Why a Write or an Edit of the teacher's profile is refused, or None: it never changes the profile's «forzado»
+    (only `name_fit.py force`, after the teacher's answer, does). The rest of the profile is saved as always: what is
+    judged is the «forzado» the file would have afterwards against the one on disk."""
+    try:
+        disk = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        disk = ""
+    before, _ = _forced_of(disk)
+    before = before or {}
+    strings = [v for _, v in _walk(tool_input or {}) if isinstance(v, str)]
+    ti = tool_input if isinstance(tool_input, dict) else {}
+    if isinstance(ti.get("content"), str):                       # Write: the whole file
+        after, parsed = _forced_of(ti["content"])
+        changed = (after or {}) != before if parsed else "forzado" in ti["content"] or bool(before)
+    elif isinstance(ti.get("old_string"), str) or isinstance(ti.get("edits"), list):   # Edit, MultiEdit
+        text = disk
+        for old, new in ([(ti.get("old_string"), ti.get("new_string"))] if "old_string" in ti else
+                         [(e.get("old_string"), e.get("new_string")) for e in ti["edits"] if isinstance(e, dict)]):
+            if not isinstance(old, str) or not isinstance(new, str):
+                return "No se pudo comprobar que el perfil no cambia su nombre forzado."
+            text = text.replace(old, new, 0 if not old else (-1 if ti.get("replace_all") else 1))
+        after, parsed = _forced_of(text)
+        changed = (after or {}) != before if parsed else any("forzado" in v for v in strings)
+    else:                                                        # any other tool: cannot be judged, so not with «forzado»
+        changed = any("forzado" in v for v in strings)
+    if changed:
+        return "El nombre forzado del perfil («forzado») no se escribe con Write ni Edit."
+    return None
+
+
 def file_tool_refusal(data):
     """Write, Edit and the other tools that write a file: never in a material folder (documents arrive only through
     deliver.py), never a preference store other than the program's, never a deliverable at the hidden folder's top
@@ -1889,6 +1983,10 @@ def file_tool_refusal(data):
                 return _deny("La identidad del material solo la escribe identity.py. " + IDENTITY_REASON)
             if "pref" in name and not name.startswith(("profile", "crest")):
                 return _deny(PREFERENCES_REASON)
+            if _real(t) == _real(home()) / "preferences" / "profile.json":
+                why = _profile_forced_refusal(data.get("tool_input"), _real(t))
+                if why:
+                    return _deny(why + " " + NAME_FIT_REASON)
             if name == "tracker.md" and _tracker_invents_preferences(data.get("tool_input"), _real(t).parent):
                 return _deny("El registro del trabajo solo nombra preferencias que preferences.py ya guardó, tal cual "
                              "están en preferences.md. " + PREFERENCES_REASON)
@@ -2079,7 +2177,7 @@ def _decision(data):
         refused = preferences_call_refusal(data, command)
         if refused or writes_preferences(command, data.get("cwd")):
             return refused or _deny(PREFERENCES_REASON)
-        refused = identity_call_refusal(data, command)
+        refused = identity_call_refusal(data, command) or name_fit_call_refusal(data, command)
         if refused:
             return refused
         refused = ancestor_refusal(data, command) or request_refusal(data, command)

@@ -108,13 +108,14 @@ KINDS = {"antología": "antologia", "resumen": "resumen", "cuestionarios": "cues
 _templates = {}
 
 
-def job_template(docente, colegio, crest=None, record=True):
+def job_template(docente, colegio, crest=None, record=True, forced=()):
     """A real job in a template folder (built once per run): the profile, the hidden folder and the material folder
     with one delivered document of every type. `record`: False builds a job of an earlier version (no identity
-    record: the documents take the spec's values)."""
-    key = (docente, colegio, str(crest), record)
+    record: the documents take the spec's values). `forced`: the fields («docente», «colegio») whose value the teacher
+    forced past its cap (the profile's «forzado»)."""
+    key = (docente, colegio, str(crest), record, tuple(forced))
     if key not in _templates:
-        _templates[key] = _build_job(docente, colegio, crest, record)
+        _templates[key] = _build_job(docente, colegio, crest, record, tuple(forced))
     return _templates[key]
 
 
@@ -128,7 +129,7 @@ def _place(src, dest, kind):
     return dest
 
 
-def _build_job(docente, colegio, crest, record):
+def _build_job(docente, colegio, crest, record, forced=()):
     import atexit
 
     import nakama
@@ -141,7 +142,8 @@ def _build_job(docente, colegio, crest, record):
     before = os.environ.get("PROFE_NAKAMA_HOME")
     os.environ["PROFE_NAKAMA_HOME"] = str(home)
     try:
-        write_profile(home, docente, colegio, crest)
+        extra = {"forzado": {f: {"docente": docente, "colegio": colegio}[f] for f in forced}} if forced else {}
+        write_profile(home, docente, colegio, crest, **extra)
         hidden = Path(topic.start(material, TITLE)["hidden"])
         for name in ("book.md", "anthology.json", "summary.json", "manifest.md", "tracker.md"):
             shutil.copy2(FIXTURE / name, hidden / name)
@@ -209,11 +211,11 @@ def delivered(material):
 class JobSandbox(Sandbox):
     """A sandbox that starts from a copy of a template job (the computer that made it)."""
 
-    def use_job(self, docente=ANA, colegio=LICEO_A, crest=None, record=True):
+    def use_job(self, docente=ANA, colegio=LICEO_A, crest=None, record=True, forced=()):
         self.tmp, self._cleanup = scratch(self)
         self.addCleanup(self._cleanup)
         self.addCleanup(lambda: os.environ.pop("PROFE_NAKAMA_HOME", None))
-        template = job_template(docente, colegio, crest, record)
+        template = job_template(docente, colegio, crest, record, forced)
         shutil.copytree(template, self.tmp / "job")
         self.home = self.tmp / "job" / "home"
         self.material = self.tmp / "job" / "Material"

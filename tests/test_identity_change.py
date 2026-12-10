@@ -94,7 +94,7 @@ class DocumentsTakeTheRecord(Job):
         self.assertIn(f"Docente: {ANA}", exam)
         plan = " ".join(texts(self.doc("planeamiento")))
         self.assertIn(f"Centro educativo: {LICEO_A}", plan)
-        self.assertIn(f"Nombre de la persona docente: {ANA}", plan)
+        self.assertIn(f"Nombre de la persona docente:\n{ANA}", plan)
 
     def test_t7_outside_a_job_the_spec_decides(self):
         from test_anthology_docx import build
@@ -272,7 +272,7 @@ class ChangeRoutine(Job):
         self.assertNotIn(LICEO_A, " ".join(exam))
         plan = " ".join(texts(self.doc("planeamiento")))
         self.assertIn(f"Centro educativo: {LICEO_B}", plan)
-        self.assertIn(f"Nombre de la persona docente: {JUAN}", plan)
+        self.assertIn(f"Nombre de la persona docente:\n{JUAN}", plan)
         self.assertNotIn(ANA, plan)
         self.assertNotEqual(old_record, ownership.read_record(anthology))
 
@@ -329,8 +329,10 @@ class ChangeRoutine(Job):
         self.assertNotIn(rel(self.material, path), report["changed"])
 
     def test_idfit_way_out(self):
-        # the way out: the document stays as it was and is named; once it passes the gate (the name is shortened or
-        # the page is freed) the same routine changes it
+        # the way out: the document stays as it was and is named; once it passes the gate (the page is freed or the
+        # document is updated) the same routine changes it; the row never tells the teacher to shorten the name
+        import way_outs
+        self.assertNotRegex(way_outs.row("idfit")[1].lower(), r"shorten|acort")
         import deliver
         path = self.doc("examen")
         with mock.patch.object(deliver, "deliver", return_value=(False, [("Páginas", ["no cabe entero"])])):
@@ -738,6 +740,148 @@ class CheckFindsDocumentsThatDiffer(Job):
         self.assertEqual(ident().check(self.material)["kind"], "diff")
         ident().keep(self.material, "documents")
         self.assertEqual(ident().check(self.material)["status"], "ok")
+
+
+LONG = "Ana María de los Ángeles Mena Mora Solís"      # 40 characters, 4 over the cap of a teacher's name
+FORCED_Q = None
+
+
+def edge(kind, field):
+    from test_name_fit import edge as found
+    return found(kind, field)
+
+
+def runs_of(path, kind, field):
+    """The sizes (points, None: not set) of the runs that hold the field's name in a delivered document."""
+    doc = Document(str(path))
+    entry = next(e for e in ident()._fields(doc, kind) if e[0] == field)
+    return [r.font.size.pt if r.font.size else None for r in entry[1].runs]
+
+
+class NamesFitOneLine(Job):
+    """D4-D6 and D11: a forced name travels in the record and is honoured; the change routine sets or removes the
+    1 pt reduction of a name that crosses it, without changing the text; a plan of the old layout is moved to the new."""
+
+    def test_a_forced_name_is_copied_to_the_record_and_every_document_carries_it(self):
+        self.use_job(LONG, LICEO_A, CREST_A, forced=("docente",))
+        self.docs = delivered(self.material)
+        self.assertEqual(self.record()["forzado"], {"docente": LONG})
+        exam = texts(self.doc("examen"))
+        self.assertIn(f"Docente: {LONG}", exam)
+        self.assertIn(f"Docente: {LONG}", " ".join(texts(self.doc("antología"))))
+        self.assertEqual(runs_of(self.doc("examen"), "examen", "docente"), [11.0])
+
+    def test_a_forced_value_written_in_a_spec_never_reaches_a_generator(self):
+        # inside a job only the record decides (None when it has none); outside a job a spec's value is ignored
+        spec = {"colegio": "x", "docente": "y", "forzado": {"docente": LONG}}
+        self.assertIsNone(ident().applied(spec, self.hidden / "drafts" / "a.docx")["forzado"])
+        self.assertNotIn("forzado", ident().applied(spec, self.tmp / "afuera.docx"))
+        plan = ident().applied({"datos": {"centro": "x", "docente": "y", "forzado": {"docente": LONG}}},
+                               self.tmp / "afuera.docx", inner="datos", keys=("centro", "docente", "escudo"))
+        self.assertNotIn("forzado", plan["datos"])
+        record = self.record()
+        record["forzado"] = {"docente": ANA}
+        (self.hidden / "identity.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(ident().applied(spec, self.hidden / "drafts" / "a.docx")["forzado"], {"docente": ANA})
+
+    def test_previous_behaviour_a_record_of_short_names_has_no_forced_field(self):
+        self.assertNotIn("forzado", self.record())
+
+    def test_an_unforced_name_over_its_cap_is_refused_by_start_with_its_question(self):
+        import contextlib
+        import io
+        write_profile(self.home, LONG, LICEO_A, CREST_A)
+        (self.hidden / "identity.json").rename(self.hidden / "identity.old")
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
+            ident().start(self.material)
+        self.assertIn("se pasa por 4 caracteres del máximo de 36", str(caught.exception))
+        self.assertFalse((self.hidden / "identity.json").exists())
+
+    def test_idlong_way_out(self):
+        # a record whose name is over its cap and not forced (a profile edited by hand, an adopted record) is refused by
+        # the generators; the way out: the name verb asks the teacher and the shorter name is saved
+        import way_outs
+        record = self.record()
+        record["docente"] = LONG
+        (self.hidden / "identity.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        out = self.hidden / "drafts" / "Examen largo.docx"
+        exam_spec = self.hidden / "exam.json"
+        result = run_script("exam_docx.py", exam_spec, out, cwd=self.hidden)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("se pasa por 4 caracteres del máximo de 36", result.stderr)
+        self.assertEqual(way_outs.of_finding(result.stderr), "idlong")
+        ask = json.loads(run_script("name_fit.py", "check", "--field", "docente", "--value", LONG,
+                                    home=self.home).stdout)
+        self.assertEqual(ask["status"], "ask")
+        shorter = json.loads(run_script("name_fit.py", "check", "--field", "docente", "--value", "ANA MENA MORA",
+                                        "--confirmado", home=self.home).stdout)["value"]
+        record["docente"] = shorter
+        (self.hidden / "identity.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        result = run_script("exam_docx.py", exam_spec, out, cwd=self.hidden)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"Docente: {shorter}", texts(out))
+
+    def test_a_change_sets_the_reduction_when_a_name_crosses_it_and_removes_it_going_back(self):
+        long_name, long_school = edge("examen", "docente"), edge("examen", "colegio")
+        text_before = {p: texts(p) for p in self.docs}
+        write_profile(self.home, long_name, long_school, CREST_A)
+        report = ident().change(self.material)
+        exam = self.doc("examen")
+        self.assertEqual(report["reported"], [])
+        self.assertEqual(runs_of(exam, "examen", "docente"), [11.0])
+        self.assertEqual(runs_of(exam, "examen", "colegio"), [13.0])
+        self.assertIn(f"Docente: {long_name}", texts(exam))
+        self.assertIn(long_school, texts(exam))
+        plan_name = edge("planeamiento", "docente")
+        write_profile(self.home, plan_name, long_school, CREST_A)
+        ident().change(self.material)
+        runs = runs_of(self.doc("planeamiento"), "planeamiento", "docente")
+        self.assertEqual(runs[-1], 11.0)
+        write_profile(self.home, ANA, LICEO_A, CREST_A)
+        ident().change(self.material)
+        self.assertEqual(runs_of(exam, "examen", "docente"), [None])
+        self.assertEqual(runs_of(exam, "examen", "colegio"), [14.0])
+        self.assertEqual(runs_of(self.doc("planeamiento"), "planeamiento", "docente")[-1], 12.0)
+        self.assertEqual(texts(exam), text_before[exam])
+
+    def test_previous_behaviour_a_short_name_change_sets_no_size(self):
+        write_profile(self.home, JUAN, LICEO_B, CREST_B)
+        ident().change(self.material)
+        self.assertEqual(runs_of(self.doc("examen"), "examen", "docente"), [None])
+        self.assertEqual(runs_of(self.doc("examen"), "examen", "colegio"), [14.0])
+
+    def old_layout(self, path):
+        """The plan as the earlier versions wrote it: the label and its space in one run, the name right after it."""
+        doc = Document(str(path))
+        entry = next(e for e in ident()._fields(doc, "planeamiento") if e[0] == "docente")
+        p = entry[1]
+        label, br = p.runs[0], p.runs[1]
+        label.text = "Nombre de la persona docente: "
+        br._r.getparent().remove(br._r)
+        doc.save(path)
+        ownership.write_record(path, set(ownership.units(path)))
+
+    def test_an_old_layout_plan_is_moved_to_the_new_layout_on_a_change(self):
+        plan = self.doc("planeamiento")
+        before = ownership.read_record(plan)
+        self.old_layout(plan)
+        self.assertIn("Nombre de la persona docente: " + ANA, texts(plan))
+        self.assertEqual(ownership.read_record(plan), before, "a break counts as a space: the same unit")
+        write_profile(self.home, JUAN, LICEO_B, CREST_B)
+        report = ident().change(self.material)
+        self.assertIn(rel(self.material, plan), report["changed"])
+        runs = Document(str(plan)).tables[0].cell(2, 0).paragraphs[0].runs
+        self.assertEqual([r.text for r in runs], ["Nombre de la persona docente:", "\n", JUAN])
+        self.assertTrue(runs[0].bold)
+        self.assertIn(ownership.digest(f"Nombre de la persona docente: {JUAN}"), ownership.read_record(plan))
+
+    def test_adopt_reads_the_name_from_both_plan_layouts(self):
+        plan = self.doc("planeamiento")
+        self.assertEqual(ident().document_identity(plan, "planeamiento")["docente"], ANA)
+        self.old_layout(plan)
+        self.assertEqual(ident().document_identity(plan, "planeamiento")["docente"], ANA)
+        docentes, colegios, pairs, _ = ident().read_documents(self.material)
+        self.assertEqual(docentes, [ANA])
 
 
 if __name__ == "__main__":

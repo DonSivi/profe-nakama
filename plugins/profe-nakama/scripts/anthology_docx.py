@@ -345,6 +345,8 @@ def without_questions(lines):
 def build(source, output):
     import identity
     SPEC.update(identity.applied(dict(SPEC), output))   # the job's record decides the teacher, school and crest
+    import name_fit
+    name_fit.require(SPEC.get("docente"), SPEC.get("colegio"), SPEC.get("forzado"))   # one line each, or forced
     lines = without_questions(Path(source).read_text(encoding="utf-8").splitlines())
     doc = Document(); setup(doc); kit = Kit(doc)
     question_groups = numbered_question_groups(doc, sum(l.startswith("### Preguntas del tema ") for l in lines))

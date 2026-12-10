@@ -1230,9 +1230,17 @@ def figure_width(doc, part):
     return max(part.get("ancho", text_width), min(text_width, fits))
 
 
+# The first page's names (name_fit.py measures them with these): the school's line, the «Docente:» line and the width of
+# the administrative table's two columns (inches; a cell loses ADMIN_PAD points to its margins).
+SCHOOL_PT, DOCENTE_PT = 14, 12
+ADMIN_LEFT_IN, ADMIN_RIGHT_IN, ADMIN_PAD = 3.9, 3.0, 11
+
+
 def build(spec, out, narrower=0.0):
     import identity
+    import name_fit
     spec = identity.applied(spec, out)   # the job's record decides the teacher, school and crest
+    name_fit.require(spec.get("docente"), spec.get("colegio"), spec.get("forzado"))   # one line each, or forced
     check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
     unknown = [p_.get("tipo") for p_ in spec["partes"] if p_.get("tipo") not in PART_TYPES]
     if unknown:
@@ -1267,7 +1275,10 @@ def build(spec, out, narrower=0.0):
     percent = spec.get("porcentaje", 25)
     percent = int(percent) if float(percent).is_integer() else percent
     # Administrative part (MEP 10.1), creator's format (2026-10-13).
-    para(doc, spec["colegio"], bold=True, size=14, align=C, after=8)
+    # One line each (creator, 2026-12-10): a name that does not fit at the normal size goes 1 point smaller.
+    school_pt = name_fit.reduced_pt("examen", "colegio", spec["colegio"]) or SCHOOL_PT
+    docente_pt = name_fit.reduced_pt("examen", "docente", spec["docente"])
+    para(doc, spec["colegio"], bold=True, size=school_pt, align=C, after=8)
     left = [f"Especialidad: {spec['especialidad']}", f"Subárea: {spec['subarea']}", f"Docente: {spec['docente']}",
             "Estudiante: ______________________________", "Sección: ________________________________",
             "Nombre y firma encargado legal:", "______________________________________", "______________________________________"]
@@ -1275,20 +1286,21 @@ def build(spec, out, narrower=0.0):
              "Duración de la prueba: 80 minutos", f"Puntuación: {total} puntos", f"Valor porcentual: {percent}%",
              "Puntos obtenidos: ____________", "Porcentaje obtenido: ____________", "Calificación obtenida: ____________"]
     # Every administrative line fits ONE line of its column (measured with the real font).
-    # The specialty, the subarea and the teacher's name may take two lines: a long name cannot be shortened.
-    wide = [ln for lines, w in ((left, 3.9), (right, 3.0)) for ln in lines
+    # The specialty, the subarea and the teacher's name are not measured here: the name has its own cap and size
+    # (name_fit.py), the specialty and the subarea may take two lines.
+    wide = [ln for lines, w in ((left, ADMIN_LEFT_IN), (right, ADMIN_RIGHT_IN)) for ln in lines
             if not ln.startswith(("Especialidad", "Subárea", "Docente"))
-            and font(12, False).getlength(ln) / SCALE > w * 72 - 11]
+            and font(12, False).getlength(ln) / SCALE > w * 72 - ADMIN_PAD]
     if wide:
         # way-out: exadmin
         sys.exit("Líneas administrativas que no caben en una línea: " + " | ".join(wide)
                  + ". Escriba el nivel como lo nombra el programa («Undécimo»).")
     adm = doc.add_table(rows=1, cols=2)
-    for cell, lines, w in zip(adm.rows[0].cells, (left, right), (3.9, 3.0)):
+    for cell, lines, w in zip(adm.rows[0].cells, (left, right), (ADMIN_LEFT_IN, ADMIN_RIGHT_IN)):
         cell.width = Inches(w)
         for k, ln in enumerate(lines):
             p = cell.paragraphs[0] if k == 0 else cell.add_paragraph()
-            add_runs(p, ln); p.alignment = L
+            add_runs(p, ln, size=docente_pt if ln.startswith("Docente: ") else None); p.alignment = L
             p.paragraph_format.space_after = Pt(1)
     keep_table(adm)
     parts = [p_["instrumento"][:1].lower() + p_["instrumento"][1:] for p_ in spec["partes"]]

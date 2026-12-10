@@ -37,6 +37,8 @@ PLAN_COLS = [2.0, 2.09, 2.3, 2.09, 1.09]   # MEP template «Plantilla-Practica-P
 LABEL = 12   # labels and table headings
 BODY = 10    # every cell of the plan rows
 CELL_PAD = 5.4   # Word's default left/right cell margin, points
+ADMIN_FRACTIONS = [0.357, 0.213, 0.04, 0.39]   # the administrative table's columns (name_fit.py measures the first)
+DOCENTE_LABEL = "Nombre de la persona docente:"   # on its own line; the name goes below it
 
 
 CATALOGS = json.loads((Path(__file__).resolve().parent.parent / "assets" / "plan-catalogs.json").read_text(encoding="utf-8"))
@@ -199,8 +201,7 @@ def admin_table(doc, spec, width):
     t = doc.add_table(rows=6, cols=4)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     borders(t)
-    fr = [0.357, 0.213, 0.04, 0.39]
-    set_widths(t, [width * f for f in fr])
+    set_widths(t, [width * f for f in ADMIN_FRACTIONS])
     title = t.cell(0, 0).merge(t.cell(0, 3))
     write(title, [("PLAN DE PRÁCTICA PEDAGÓGICA", True)], LABEL, WD_ALIGN_PARAGRAPH.CENTER)
     title.paragraphs[0].runs[0].font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -213,6 +214,15 @@ def admin_table(doc, spec, width):
             # Same drop-down list as the MEP template; the value always comes from its catalog.
             p = write(cell, [(f"{label}: ", True)], LABEL)
             combo(p, catalog, value, LABEL)
+        elif label == "Nombre de la persona docente":
+            # The label on its own line and the name below it (creator, 2026-12-10), one point smaller where it does
+            # not fit its line (name_fit.py): label run, break run, name run.
+            import name_fit
+            p = write(cell, [(DOCENTE_LABEL, True)], LABEL)
+            br = p.add_run()
+            style_run(br, LABEL)
+            br.add_break()
+            style_run(p.add_run(value or ""), name_fit.reduced_pt("planeamiento", "docente", value) or LABEL)
         else:
             write(cell, [(f"{label}: ", True), (value or "", False)], LABEL)
     field(1, 0, 3, "Centro educativo", a["centro"])
@@ -295,6 +305,8 @@ def plan_table(doc, spec, width):
 def build(spec, out):
     import identity
     spec = identity.applied(spec, out, inner="datos", keys=("centro", "docente", "escudo"))
+    import name_fit
+    name_fit.require(spec["datos"].get("docente"), spec["datos"].get("centro"), spec["datos"].get("forzado"))
     choose_font()
     doc = Document()
     normal = doc.styles["Normal"]

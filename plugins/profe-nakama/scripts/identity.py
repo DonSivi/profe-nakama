@@ -191,8 +191,9 @@ def _crest_file(value):
 
 
 def read_profile():
-    """{'docente', 'colegio', 'crest', 'raw'} of the teacher's profile, or None when it is missing, unreadable or has
-    no teacher or no school (a profile like that is no profile)."""
+    """{'docente', 'colegio', 'crest', 'forzado', 'raw'} of the teacher's profile, or None when it is missing, unreadable
+    or has no teacher or no school (a profile like that is no profile). 'forzado': the names the teacher forced past
+    their cap (name_fit.py), by field, each only while it is exactly the profile's value."""
     try:
         data = json.loads(profile_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -202,8 +203,12 @@ def read_profile():
     docente, colegio = data.get("docente"), data.get("colegio")
     if not (isinstance(docente, str) and docente.strip() and isinstance(colegio, str) and colegio.strip()):
         return None
-    return {"docente": docente.strip(), "colegio": colegio.strip(), "crest": _crest_file(data.get("escudo")),
-            "raw": data}
+    forced = data.get("forzado") if isinstance(data.get("forzado"), dict) else {}
+    values = {"docente": docente.strip(), "colegio": colegio.strip()}
+    # a forced value counts only while the profile still holds exactly that value: changing the name clears it
+    forced = {f: v for f, v in forced.items() if f in values and v == values[f]}
+    return {"docente": values["docente"], "colegio": values["colegio"], "crest": _crest_file(data.get("escudo")),
+            "forzado": forced, "raw": data}
 
 
 def normalized_png(source):
@@ -260,8 +265,19 @@ def record_of(material):
     return read_record(_hidden(material))
 
 
-def _new_record(hidden, docente, colegio, crest_png):
-    """The record for a teacher, a school and a crest image (bytes) or none; writes the crest copy."""
+def _forced_for(docente, colegio, *sources):
+    """{field: value} of the names over their cap that one of the `sources` («forzado» dicts) forced exactly."""
+    import name_fit
+    out = {}
+    for field, value in (("docente", docente), ("colegio", colegio)):
+        if name_fit.over(field, value) and any(name_fit.is_forced(s, field, value) for s in sources):
+            out[field] = value
+    return out
+
+
+def _new_record(hidden, docente, colegio, crest_png, forzado=None):
+    """The record for a teacher, a school and a crest image (bytes) or none; writes the crest copy. `forzado`: the
+    names the teacher forced past their cap, by field (the generators honour exactly those values)."""
     import header
     hidden = Path(hidden)
     if header.is_ctp_pavas(colegio) or not crest_png:
@@ -269,8 +285,11 @@ def _new_record(hidden, docente, colegio, crest_png):
     else:
         (hidden / CREST_FILE).write_bytes(crest_png)
         kind, digest = CREST_FILE, _sha(crest_png)
-    return {"docente": docente, "colegio": colegio, "escudo": kind, "escudo_sha256": digest, "answers": [],
-            "pending": [], "previous": [], "crests_seen": [], "documents": {}}
+    record = {"docente": docente, "colegio": colegio, "escudo": kind, "escudo_sha256": digest, "answers": [],
+              "pending": [], "previous": [], "crests_seen": [], "documents": {}}
+    if forzado:
+        record["forzado"] = dict(forzado)
+    return record
 
 
 def start(material):
@@ -280,8 +299,11 @@ def start(material):
     if not profile:
         # way-out: key
         sys.exit("Falta el perfil de la persona docente («colegio» o «docente»): se pregunta al iniciar el trabajo.")
+    import name_fit
+    name_fit.require(profile["docente"], profile["colegio"], profile["forzado"])   # one line each, or forced
     png = normalized_png(profile["crest"]) if profile["crest"] else None
-    record = _new_record(hidden, profile["docente"], profile["colegio"], png)
+    record = _new_record(hidden, profile["docente"], profile["colegio"], png,
+                         _forced_for(profile["docente"], profile["colegio"], profile["forzado"]))
     write_record(hidden, record)
     _save_nakama(material)
     return record
@@ -316,8 +338,10 @@ def install(material):
     if record.get("escudo") == CREST_FILE and (hidden / CREST_FILE).is_file():
         crest = preferences / "crest.png"
         shutil.copyfile(hidden / CREST_FILE, crest)
-    _write(profile_path(), json.dumps({"docente": record["docente"], "colegio": record["colegio"],
-                                       "escudo": str(crest) if crest else None}, ensure_ascii=False, indent=2))
+    data = {"docente": record["docente"], "colegio": record["colegio"], "escudo": str(crest) if crest else None}
+    if record.get("forzado"):
+        data["forzado"] = dict(record["forzado"])
+    _write(profile_path(), json.dumps(data, ensure_ascii=False, indent=2))
     return read_profile()
 
 
@@ -398,11 +422,64 @@ def _fields(doc, kind):
                         if p.text.startswith("Docente: "):
                             out.append(("docente", p, "Docente: ", None))
     elif kind == "planeamiento":
+        # the teacher's label is on its own line since grupo 9 (the name below it); plans made before have it inline
         for p in _cells(doc):
-            for field, prefix in (("colegio", "Centro educativo: "), ("docente", "Nombre de la persona docente: ")):
-                if p.text.startswith(prefix):
+            for field, prefixes in (("colegio", ("Centro educativo: ",)), ("docente", PLAN_PREFIXES)):
+                prefix = next((x for x in prefixes if p.text.startswith(x)), None)
+                if prefix:
                     out.append((field, p, prefix, None))
     return out
+
+
+PLAN_LABEL = "Nombre de la persona docente:"
+PLAN_PREFIXES = (PLAN_LABEL + "\n", PLAN_LABEL + " ")   # the new layout, then the one of earlier plans
+
+
+def _plan_layout(entry):
+    """The entry of a plan's teacher field in the new layout (the label on its own line): a plan of the old layout, its
+    label run «Nombre…: » and the name after it, gets a break run after the label (the plugin's own field; a break
+    counts as a space for the ownership record, so the unit does not change). Anything else is left as it is."""
+    import copy
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    field, p, prefix, run = entry
+    if field != "docente" or prefix != PLAN_LABEL + " ":
+        return entry
+    label = next((r for r in p.runs if r.text == prefix), None)
+    if label is None:
+        return entry
+    label.text = PLAN_LABEL
+    br = copy.deepcopy(label._r)
+    for t in br.findall(qn("w:t")):
+        br.remove(t)
+    br.append(OxmlElement("w:br"))
+    label._r.addnext(br)
+    return (field, p, PLAN_LABEL + "\n", None)
+
+
+def _size_entry(kind, entry, text):
+    """The 1 pt reduction of a name that does not fit one line at the normal size (name_fit.py), set or removed in the
+    runs that hold it, without touching the text (the exam: the whole line, label included; the plan: the name run)."""
+    from docx.shared import Pt
+    import name_fit
+    field, p, prefix, run = entry
+    reduced = name_fit.reduced_pt(kind, field, text)
+    if kind == "examen" and field == "colegio":
+        import exam_docx
+        size, targets = Pt(reduced or exam_docx.SCHOOL_PT), p.runs
+    elif kind == "examen" and field == "docente":
+        size, targets = (Pt(reduced) if reduced else None), p.runs
+    elif kind == "planeamiento" and field == "docente":
+        import teaching_plan_docx
+        size, pos, targets = Pt(reduced or teaching_plan_docx.LABEL), 0, []
+        for r in p.runs:
+            if pos >= len(prefix):
+                targets.append(r)
+            pos += len(r.text)
+    else:
+        return
+    for r in targets:
+        r.font.size = size
 
 
 def _value(entry):
@@ -527,7 +604,7 @@ def adopt(material, choose=None):
     png = None
     if crest not in (None, PAVAS) and not _is_pavas(colegio):
         png = normalized_png(crest)
-    record = _new_record(hidden, docente, colegio, png)
+    record = _new_record(hidden, docente, colegio, png, _forced_for(docente, colegio, (profile or {}).get("forzado")))
     # what the documents carry today is what the plugin put there: it is not «different» from the record
     for path in delivered(material):
         try:
@@ -759,12 +836,22 @@ def applied(spec, out, inner=None, keys=("colegio", "docente", "escudo")):
     hidden = job_of(out)
     record = read_record(hidden) if hidden else None
     if not record:
+        # outside a job a spec's «forzado» is ignored: only a record (written from the profile by identity.py) forces
+        holder = spec.get(inner) if inner else spec
+        if isinstance(holder, dict) and "forzado" in holder:
+            spec = dict(spec)
+            if inner:
+                spec[inner] = {k: v for k, v in holder.items() if k != "forzado"}
+            else:
+                del spec["forzado"]
         return spec
     school, teacher, crest = keys
     spec = dict(spec)
     holder = dict(spec.get(inner) or {}) if inner else spec
     holder[school], holder[teacher] = record["colegio"], record["docente"]
     holder[crest] = str(crest_path(record, hidden)) if crest_path(record, hidden) else None
+    # the names the teacher forced past their cap: only the record's (None when it has none), never the spec's
+    holder["forzado"] = dict(record["forzado"]) if record.get("forzado") else None
     if inner:
         spec[inner] = holder
     return spec
@@ -853,6 +940,8 @@ def _apply_to(material, hidden, record, path, force_stale=False, forcing=None):
         return "reported", "crest"
     texts = {"docente": record["docente"], "colegio": record["colegio"]}
     fields = _fields(doc, kind)
+    if kind == "planeamiento":
+        fields = [_plan_layout(e) for e in fields]
     schools = [record["colegio"]] + [p["colegio"] for p in record.get("previous", [])]
     if forcing != "texto" and any(e[0] == "colegio" and kind == "examen" and
                                   not any(same_school(_value(e), x) for x in schools) for e in fields):
@@ -864,6 +953,7 @@ def _apply_to(material, hidden, record, path, force_stale=False, forcing=None):
         return "unchanged", None
     for entry in edits:
         _set_value(entry, texts[entry[0]])
+        _size_entry(kind, entry, texts[entry[0]])
     if crest_edit:
         for h in _own_headers(doc):
             header.replace_crest(h, record["colegio"], crest_path(record, hidden))
@@ -948,8 +1038,12 @@ def change(material, only=None, force=False):
         old_text = (record["docente"], record["colegio"])
         docente = record["docente"] if only in ("school", "crest") else profile["docente"]
         colegio = record["colegio"] if only == "crest" else profile["colegio"]
+        import name_fit   # one line each, or forced: only what is taken from the profile is checked
+        name_fit.require(None if only in ("school", "crest") else docente, None if only == "crest" else colegio,
+                         profile["forzado"])
         png = normalized_png(profile["crest"]) if profile["crest"] and not _is_pavas(colegio) else None
-        new = _new_record(hidden, docente, colegio, png)
+        new = _new_record(hidden, docente, colegio, png, _forced_for(docente, colegio, profile["forzado"],
+                                                                     record.get("forzado")))
         for key in ("answers", "pending", "previous", "crests_seen", "documents", "reported"):
             new[key] = record.get(key, [] if key != "documents" else {})
         new["previous"] = record.get("previous", []) + [old]

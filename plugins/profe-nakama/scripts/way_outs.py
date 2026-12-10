@@ -50,6 +50,8 @@ FINDINGS = [
     (r"^identidad del material: texto escrito a mano", "idtext"),
     (r"^identidad del material: escudo colocado a mano", "idcrestown"),
     (r"^identidad del material: el documento no pasa los controles", "idfit"),
+    # What the generators and identity.py print for a name over its cap that the teacher did not force (name_fit.py).
+    (r"se pasa por \d+ caracteres del máximo de \d+", "idlong"),
 ]
 
 
