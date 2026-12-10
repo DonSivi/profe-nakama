@@ -27,7 +27,7 @@ Run every script through the plugin's launcher, which prepares Python and its co
 - **Never in the Antología:** the questions live only in the job's `book.md` source (under «### Preguntas del tema N») and in the questionnaire.
 - **Exactly ten per theme,** at the end of each major theme: the core of the theme, short review questions, one thing each ([questions](references/questions.md)); the build refuses cases and compound questions.
 - **Answerable from the Antología:** every question and its «Respuesta:» come only from that theme's text in the Antología.
-- **Scope fidelity:** every question uses only concepts traceable to a manifest row of the same theme.
+- **Scope fidelity:** every question uses only concepts traceable to a manifest row of the same theme, or what the approved Antología teaches as a point of that theme.
 
 ## Steps
 

@@ -69,7 +69,7 @@ Also apply every rule in [shared-documents](../../luffy/references/shared-docume
 
 ## Scope fidelity of the text
 
-- Every example, case and end-of-theme question uses only concepts traceable to a manifest row of the same theme ([quality checks](../../luffy/references/quality-checks.md) gate 2).
+- Every example, case and end-of-theme question uses only concepts traceable to a manifest row of the same theme, or a vital addition ([shared documents](../../luffy/references/shared-documents.md), «Only what the theme needs»; [quality checks](../../luffy/references/quality-checks.md) gate 2).
 - A mechanism the book mentions only as an illustrative detail is not an essential point: keep the book's own treatment brief and non-assessed (gate 2, step 3).
 
 ## TOC styles survive «Actualizar tabla»
