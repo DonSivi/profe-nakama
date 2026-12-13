@@ -73,11 +73,13 @@ def _plain_word(part):
     return _capitalise(part.lower())
 
 
-def _part(part, first, small_ok, whole_caps, mayuscula, palabra):
+def _part(field, part, first, small_ok, whole_caps, mayuscula, palabra):
     """(text, sigla): one word with its case normalised; `sigla` when it is an unknown acronym to ask about."""
     core = _letters(part)
     if not core:
         return part, None
+    if field == "docente" and len(core) == 1 and not core.islower():
+        return part.upper(), None                      # a capital letter in a teacher's name is an initial (A, E, O, U, Y too)
     if small_ok and core.casefold() in SMALL and not (len(core) == 1 and "." in part):
         return (_capitalise(part.lower()) if first else part.lower()), None
     if len(core) == 1:
@@ -109,7 +111,7 @@ def normalise(field, text, mayuscula=(), palabra=()):
         parts = word.split("-")
         done = []
         for j, part in enumerate(parts):
-            new, sigla = _part(part, k == 0 and j == 0, len(parts) == 1, whole_caps, mayuscula, palabra)
+            new, sigla = _part(field, part, k == 0 and j == 0, len(parts) == 1, whole_caps, mayuscula, palabra)
             if sigla:
                 return {"ask": "acronym", "sigla": sigla, "question": Q_ACRONYM.format(sigla=sigla),
                         "options": [ANS_ACRONYM_YES, ANS_ACRONYM_NO]}

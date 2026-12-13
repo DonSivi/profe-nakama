@@ -52,6 +52,19 @@ class Normalise(unittest.TestCase):
         self.assertEqual(norm("docente", "maria j corrales"), "Maria J Corrales")
         self.assertEqual(norm("docente", "Maria j. Corrales"), "Maria J. Corrales")
 
+    def test_a_lone_capital_in_a_teachers_name_is_an_initial_even_a_e_o_u_y(self):
+        for raw in ("Luis A Mora", "María E. Solís", "Rosa Y Mora", "Ana O Mena"):
+            with self.subTest(raw=raw):
+                self.assertEqual(norm("docente", raw), raw)
+        self.assertEqual(norm("docente", "LUIS A MORA"), "Luis A Mora")
+        self.assertEqual(norm("docente", "luis a mora"), "Luis a Mora", "written in lowercase it is the small word")
+        self.assertEqual(norm("colegio", "COLEGIO DEL VALLE Y EL MAR"), "Colegio del Valle y el Mar")
+
+    def test_the_cli_confirms_an_all_caps_name_with_a_lone_initial(self):
+        result = run_script("name_fit.py", "check", "--field", "docente", "--value", "LUIS A MORA")
+        out = json.loads(result.stdout)
+        self.assertEqual((out["kind"], out["value"]), ("confirm", "Luis A Mora"))
+
     def test_a_word_in_mixed_case_is_kept_as_written(self):
         self.assertEqual(norm("docente", "Juan McDonald DeLeón"), "Juan McDonald DeLeón")
 

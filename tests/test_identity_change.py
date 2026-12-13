@@ -797,29 +797,53 @@ class NamesFitOneLine(Job):
         self.assertIn("se pasa por 4 caracteres del máximo de 36", str(caught.exception))
         self.assertFalse((self.hidden / "identity.json").exists())
 
-    def test_idlong_way_out(self):
-        # a record whose name is over its cap and not forced (a profile edited by hand, an adopted record) is refused by
-        # the generators; the way out: the name verb asks the teacher and the shorter name is saved
-        import way_outs
+    def over_cap_job(self):
+        """A job whose record holds a 40-character teacher name that nobody forced (the profile says the same)."""
+        self.use_job(LONG, LICEO_A, CREST_A, forced=("docente",))
+        self.docs = delivered(self.material)
         record = self.record()
-        record["docente"] = LONG
-        (self.hidden / "identity.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
-        out = self.hidden / "drafts" / "Examen largo.docx"
-        exam_spec = self.hidden / "exam.json"
-        result = run_script("exam_docx.py", exam_spec, out, cwd=self.hidden)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("se pasa por 4 caracteres del máximo de 36", result.stderr)
-        self.assertEqual(way_outs.of_finding(result.stderr), "idlong")
-        ask = json.loads(run_script("name_fit.py", "check", "--field", "docente", "--value", LONG,
-                                    home=self.home).stdout)
-        self.assertEqual(ask["status"], "ask")
-        shorter = json.loads(run_script("name_fit.py", "check", "--field", "docente", "--value", "ANA MENA MORA",
-                                        "--confirmado", home=self.home).stdout)["value"]
-        record["docente"] = shorter
-        (self.hidden / "identity.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
-        result = run_script("exam_docx.py", exam_spec, out, cwd=self.hidden)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"Docente: {shorter}", texts(out))
+        del record["forzado"]
+        ident().write_record(self.hidden, record)
+        write_profile(self.home, LONG, LICEO_A, CREST_A)
+        return self.hidden / "drafts" / "Examen largo.docx"
+
+    def generator(self, out):
+        return run_script("exam_docx.py", self.hidden / "exam.json", out, cwd=self.hidden)
+
+    def change_cli(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            return ident().main(["change", "--material", str(self.material), "--answer", "Sí"])
+
+    def test_idlong_way_out(self):
+        # the documented steps through the public commands: refused -> the name verb (shorter name, or forced after the
+        # teacher's answer) -> identity.py change copies the profile into the record -> the generator builds
+        import way_outs
+        out = self.over_cap_job()
+        refused = self.generator(out)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("se pasa por 4 caracteres del máximo de 36", refused.stderr)
+        self.assertEqual(way_outs.of_finding(refused.stderr), "idlong")
+        self.assertIn("identity.py change", way_outs.row("idlong")[1])
+        # (a) forced: the gated verb writes the profile, `change` copies it into the record
+        forced = run_script("name_fit.py", "force", "--field", "docente", "--answer", "Sí, dejarlo así (forzado)",
+                            home=self.home)
+        self.assertEqual(forced.returncode, 0, forced.stderr)
+        self.assertNotEqual(self.generator(out).returncode, 0, "the record still has no forced value")
+        self.assertEqual(self.change_cli(), 0)
+        self.assertEqual(self.record()["forzado"], {"docente": LONG})
+        self.assertEqual(self.generator(out).returncode, 0)
+        self.assertIn(f"Docente: {LONG}", texts(out))
+        # (b) shorter: the name verb prints the value, the profile takes it, `change` copies it into the record
+        out = self.over_cap_job()
+        checked = json.loads(run_script("name_fit.py", "check", "--field", "docente", "--value", "Ana Mena Mora",
+                                        home=self.home).stdout)
+        write_profile(self.home, checked["value"], LICEO_A, CREST_A)
+        self.assertEqual(self.change_cli(), 0)
+        self.assertEqual(self.record()["docente"], "Ana Mena Mora")
+        self.assertEqual(self.generator(out).returncode, 0)
+        self.assertIn("Docente: Ana Mena Mora", texts(out))
 
     def test_a_change_sets_the_reduction_when_a_name_crosses_it_and_removes_it_going_back(self):
         long_name, long_school = edge("examen", "docente"), edge("examen", "colegio")
