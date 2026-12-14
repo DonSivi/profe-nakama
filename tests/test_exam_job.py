@@ -300,3 +300,40 @@ class HealingByName(Job):
         result, _ = self.build(spec_for(named("Vieja.pptx")))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("«Vieja.pptx» no es la presentación aprobada de este material", result.stderr)
+
+
+class ReviewNotes(Job):
+    """Native review notes of d01bf42 (R3-001, R3-002, R3-003)."""
+
+    def test_an_unreadable_sibling_never_hides_the_one_readable_deck(self):
+        self.deck("Mi unidad.pptx", kind=None)
+        (self.material / "presentaciones" / "Parcial.pptx").write_bytes(b"not a zip")
+        result, _ = self.build(spec_for(named("Mi unidad.pptx")))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("«Mi unidad.pptx»", result.stdout)
+
+    def test_the_answer_sheet_names_a_practice_by_its_file_name_whatever_path_the_spec_wrote(self):
+        from test_exam_short_answer import picture, practice_with
+        self.deck()
+        made = self.tmp / "made"
+        made.mkdir(exist_ok=True)
+        source = practice_with(made, picture(made, "partes.png"))
+        target = self.material / "practicas" / "RA1" / "Práctica 1 RA1 - El taller.docx"
+        target.parent.mkdir(parents=True)
+        shutil.copy(source, target)
+        part = {"tipo": "identificacion", "instrumento": "Identificación", "ra": 1,
+                "instruccion": "Escriba el nombre de cada parte numerada.",
+                "fuente": {"archivo": "C:\\Users\\Ana\\Material\\practicas\\RA1\\" + target.name, "punto": "1.1."}}
+        result, out = self.build(spec_for(named(DECK), part, total=3))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = paragraphs(out)
+        self.assertTrue(any("Sale de: «Práctica 1 RA1 - El taller», punto 1.1." in t for t in text), text)
+        self.assertFalse(any("C:\\Users" in t for t in text))
+
+    def test_a_delivery_into_the_material_folder_from_outside_every_job_is_read_as_the_spec_says(self):
+        self.deck()
+        out = self.material / "examen" / "Examen Unidad.docx"
+        out.parent.mkdir()
+        result, _ = self.build(spec_for(), out=out, cwd=self.tmp)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("«material_aprobado»", result.stderr)      # no job found: the spec decides, as before 2a

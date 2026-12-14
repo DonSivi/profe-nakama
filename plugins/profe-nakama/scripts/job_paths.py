@@ -269,6 +269,7 @@ KINDS = {"antología": ("antologia", True), "presentaciones": ("presentacion", F
 # Practices carry their RA in their name, so they never compete for one place: every catalog-named practice counts,
 # stamped or not. The stamp only chooses among several candidates for one place (the deck, the Antología).
 EVERY_ONE_COUNTS = {"practicas"}
+UNREADABLE = object()   # a candidate whose stamp cannot be read: it fills its slot only when nothing else can
 
 
 class Approved:
@@ -307,7 +308,7 @@ def approved(hidden_folder):
             except Exception:   # a file that cannot be opened is no stamped one; the exam says it cannot open it
                 if top in EVERY_ONE_COUNTS:
                     continue
-                kind = None
+                kind = UNREADABLE
             candidates[top].append((path, kind))
         except Exception:   # an unreadable path is skipped, never raised
             continue
@@ -318,15 +319,17 @@ def approved(hidden_folder):
             continue
         kind, several_is_normal = KINDS[top]
         stamped = [p for p, k in found if k == kind]
+        readable = [(p, k) for p, k in found if k is not UNREADABLE]
+        pool = readable or found    # an unreadable sibling never hides the one readable file; alone, it is named
         if stamped and (several_is_normal or len(stamped) == 1):
             out.files += stamped
         elif stamped:
             out.ambiguous[top] = stamped
-        elif len(found) == 1:
-            out.files.append(found[0][0])
-            out.lone.append(found[0][0])
-        elif found:
-            out.ambiguous[top] = [p for p, _ in found]
+        elif len(pool) == 1:
+            out.files.append(pool[0][0])
+            out.lone.append(pool[0][0])
+        elif pool:
+            out.ambiguous[top] = [p for p, _ in pool]
     out.files.sort()
     out.lone.sort()
     return out

@@ -16,7 +16,7 @@ import math
 import re
 import sys
 import unicodedata
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from collections import Counter, defaultdict
 
 from docx import Document
@@ -948,15 +948,16 @@ def picture_source(part, source):
     """«Sale de: …» of an identification: the slide its picture or figure was taken from, or the practice's point."""
     src = part.get("fuente") if isinstance(part.get("fuente"), dict) else {}
     path = Path(str(src.get("archivo") or ""))
+    label = PureWindowsPath(str(src.get("archivo") or ""))   # its name, of either separator, whatever path the spec wrote
     if "punto" in src:
         point = str(src["punto"]).strip()
-        return f"Sale de: «{path.stem}», punto {point}" + ("" if point.endswith(".") else ".")
+        return f"Sale de: «{label.stem}», punto {point}" + ("" if point.endswith(".") else ".")
     n = src.get("diapositiva")
     decks = source.get("decks") or []
     index = deck_index(decks, path, source.get("job")) if decks else None
     slides = decks[index][1] if index is not None else []
     title = slides[n - 1][0] if isinstance(n, int) and 1 <= n <= len(slides) else ""
-    return (f"Sale de: diapositiva {n}" + (f" de «{path.name}»" if len(decks) > 1 else "")
+    return (f"Sale de: diapositiva {n}" + (f" de «{label.name}»" if len(decks) > 1 else "")
             + (f", «{title}»" if title else "") + ".")
 
 
