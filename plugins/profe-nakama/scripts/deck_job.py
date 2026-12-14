@@ -211,10 +211,9 @@ def _missing_name(exc):
 
 def _environment(name):
     """True when a missing file is the plugin's or the Python's own, never the deck's: under the plugin folder, the
-    Python's folders (sys.prefix, sys.base_prefix) or the plugin's data folder, or a bare program name with no folder
-    part (`soffice`). A relative file with a folder (`fonts/x.ttf`) or an extension (`papel.png`) is the deck's."""
-    if not ("/" in name or "\\" in name or "." in name):
-        return True
+    Python's folders (sys.prefix, sys.base_prefix) or the plugin's data folder. A program the plugin launches is told
+    apart by where the error comes from (`_launched`). A relative name (`fonts/x.ttf`, `papel.png`, `fondos`) is the
+    deck's."""
     if not (Path(name).is_absolute() or PureWindowsPath(name).is_absolute()):
         return False
     homes = [HERE.parent, Path(sys.prefix), Path(sys.base_prefix)]
@@ -228,6 +227,17 @@ def _environment(name):
         return False
 
 
+def _launched(exc):
+    """True when the missing-file error comes from starting a program (subprocess, e.g. a missing `soffice`): that
+    is the computer's, never the deck's, whatever the program is called."""
+    tb = exc.__traceback__
+    while tb is not None:
+        if Path(tb.tb_frame.f_code.co_filename).name == "subprocess.py":
+            return True
+        tb = tb.tb_next
+    return False
+
+
 @contextlib.contextmanager
 def _net():
     """The deck's code opens a file or a folder that is not on this computer: stop with its name, never a traceback.
@@ -239,7 +249,7 @@ def _net():
         name = _missing_name(exc)
         if name is None:
             raise
-        if _environment(name):
+        if _launched(exc) or _environment(name):
             raise
         # way-out: deckfile
         raise SystemExit(

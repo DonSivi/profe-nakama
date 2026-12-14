@@ -90,9 +90,13 @@ def use_design(fonts_dir=None, **tokens):
     fuentes_dir: the job's font files, used to measure text exactly as PowerPoint will draw it.
     Inside a job (a topic.json above the work area) the program gives the fonts (<hidden>/fonts) and the photo folder
     (<hidden>/images): the files of a job travel to other computers, so whatever `fonts_dir` and `images` name is
-    ignored (group 9 part 2a, 12.7)."""
+    ignored (group 9 part 2a, 12.7); with no fonts there, it stops plainly as deck_job.run does."""
     job = _job()
     if job is not None:
+        if not chk.preview.FAMILIES and not job_paths.has_fonts(job / "fonts"):
+            import deck_job                  # the same plain stop as deck_job.run, naming the families (R3-001)
+            deck_job._fonts_of_the_topic(job, job / "presentation", [], tokens.get("title_font"),
+                                         tokens.get("body_font"))
         fonts_dir = job / "fonts" if job_paths.has_fonts(job / "fonts") and not chk.preview.FAMILIES else None
         tokens["images"] = job / "images"
     for k, v in tokens.items():

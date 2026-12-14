@@ -539,8 +539,8 @@ class DeckJob(unittest.TestCase):
         self.assertNotIn("Armada:", run.stdout)
 
     def test_the_environment_is_never_blamed_on_the_deck(self):
-        """12.6 / correction: a missing file under the Python's own folders, the plugin's data or a bare program name is
-        the environment's; a relative deck file stays the deck's."""
+        """12.6 / correction: a missing file under the Python's own folders, the plugin's data or a program the plugin
+        launches is the environment's; a relative deck file stays the deck's."""
         import errno
         import deck_job
         import pptx
@@ -551,14 +551,16 @@ class DeckJob(unittest.TestCase):
             with deck_job._net():
                 raise exc
         for exc in (FileNotFoundError(errno.ENOENT, "No such file", template),
-                    PackageNotFoundError(f"Package not found at '{template}'"),
-                    FileNotFoundError(errno.ENOENT, "No such file or directory", "soffice")):
+                    PackageNotFoundError(f"Package not found at '{template}'")):
             with self.assertRaises((FileNotFoundError, PackageNotFoundError)):
                 through_the_net(exc)
+        with self.assertRaises(FileNotFoundError):              # a program the plugin launches is the environment's
+            with deck_job._net():
+                subprocess.run(["profe-nakama-no-such-program"], check=False)
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.tmp / "data")}):
             with self.assertRaises(FileNotFoundError):
                 through_the_net(FileNotFoundError(errno.ENOENT, "No such file", str(self.tmp / "data" / "x" / "y.bin")))
-        for name in ("fonts/x.ttf", "fondos/x.png", "papel.png"):
+        for name in ("fonts/x.ttf", "fondos/x.png", "papel.png", "fondos"):   # R3-002: a bare folder is the deck's
             with self.assertRaises(SystemExit):
                 through_the_net(FileNotFoundError(errno.ENOENT, "No such file", name))
 
@@ -582,6 +584,21 @@ class DeckJob(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertTrue(self.draft.is_file())
         self.assertNotIn("nombra carpetas", run.stderr)
+
+    def test_a_direct_build_inside_a_job_without_the_topic_fonts_stops_plainly(self):
+        """R3-001: use_design ignores an explicit fonts_dir inside a job, so with no fonts in <hidden>/fonts it stops
+        with the same plain message as deck_job.run, never builds silently with other fonts."""
+        elsewhere = self.tmp / "otras-fuentes"
+        shutil.move(str(self.hidden / "fonts"), str(elsewhere))
+        script = (f'import sys\nimport pptx_engine\npptx_engine.use_design(fonts_dir="{elsewhere}")\n'
+                  f'import diseno\nimport contenido\nimport presentation_pptx as pp\n'
+                  f'builders = pp.slide_builders("{self.work / "diapositivas"}")\n'
+                  f'pp.build(contenido.SLIDES, builders, "{self.draft}", fonts_dir="{elsewhere}", replace=True)\n')
+        run = self.script(script)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("La carpeta de fuentes del tema", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertFalse(self.draft.is_file())
 
     def test_a_relative_design_file_opens_from_the_work_area_whatever_the_working_folder(self):
         """13.4: ("i", "fondos/papel.png") is read from <hidden>/presentation/, not from the process folder."""
