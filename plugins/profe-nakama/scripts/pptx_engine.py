@@ -34,6 +34,7 @@ from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.oxml.ns import qn
 from pptx.util import Emu
 
+import job_paths
 import pptx_checks as chk
 
 PX = 9525
@@ -67,11 +68,33 @@ class Design:
 
 
 D = Design()
+JOB = None   # the topic's hidden folder, set by deck_job.run (otherwise found from the working folder)
+
+
+def _job():
+    return JOB or job_paths.hidden()
+
+
+def design_file(name):
+    """A file of the design named in a background spec (`("i", name)`): a relative name opens from the job's work area
+    (<hidden>/presentation/), whatever the process folder is, so the file travels with the job (group 9 part 2a, 13.4)."""
+    path = Path(name)
+    job = _job()
+    if not path.is_absolute() and job is not None and (job / "presentation").is_dir():
+        return job / "presentation" / path
+    return path
 
 
 def use_design(fonts_dir=None, **tokens):
     """Set the job's design: any Design field (title_font, body_font, tinta, acento, fondo, marco_foto, imagenes, alt…).
-    fuentes_dir: the job's font files, used to measure text exactly as PowerPoint will draw it."""
+    fuentes_dir: the job's font files, used to measure text exactly as PowerPoint will draw it.
+    Inside a job (a topic.json above the work area) the program gives the fonts (<hidden>/fonts) and the photo folder
+    (<hidden>/images): the files of a job travel to other computers, so whatever `fonts_dir` and `images` name is
+    ignored (group 9 part 2a, 12.7)."""
+    job = _job()
+    if job is not None:
+        fonts_dir = job / "fonts" if job_paths.has_fonts(job / "fonts") and not chk.preview.FAMILIES else None
+        tokens["images"] = job / "images"
     for k, v in tokens.items():
         if not hasattr(D, k):
             # way-out: efield
@@ -259,7 +282,7 @@ def _layer_array(spec, w, h):
     if kind == "f":
         return _stains(spec, w, h)
     if kind == "i":
-        return np.asarray(Image.open(spec[1]).convert("RGB").resize((w, h), Image.LANCZOS), float)
+        return np.asarray(Image.open(design_file(spec[1])).convert("RGB").resize((w, h), Image.LANCZOS), float)
     # way-out: ebg
     raise ValueError(f"fondo desconocido: {spec}")
 

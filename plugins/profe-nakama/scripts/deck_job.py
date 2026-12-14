@@ -6,6 +6,12 @@ calls run(); the launcher runs it in the cage like any work script, so the slide
 hidden folder. run() reads the job's own parts from the work area: contenido.py (SLIDES), diseno.py (imported by the
 slide files) and diapositivas/ (one file per slide).
 
+The deck's files travel inside Nakama.txt to other computers (group 9 part 2a), so they never name a folder or a file of
+this computer. Inside a job (a topic.json beside the work area) run() gives the topic's own fonts (<hidden>/fonts),
+photo folder (<hidden>/images), photo index and credits, ignoring any it is given; `teacher=True` is the delivered deck
+and `redo="pendientes"` the slides still waiting for their photo. Before building, the code is scanned for a folder or a
+file of this computer (way out jobpath), and a file it opens that is not here stops with its name (way out deckfile).
+
   - No delivered deck yet (first outcome): builds every slide of contenido.py into drafts/<title>.pptx. A deck
     already delivered is never rebuilt (nota 107): then `teacher` is required.
   - The teacher's deck (next outcomes, or a fix to a delivered deck): adds the slides of `outcome` to a copy of it
@@ -18,10 +24,13 @@ The checks are the delivery gate's own (deliver.py): the same checks, the same s
 delivery; on the teacher's deck the slides this change made) and the controls the teacher forced left out, so
 «APROBADO» here is what the gate will say. Delivering stays deliver.py's job, run as a plugin program on its own.
 """
+import contextlib
+import errno
 import json
+import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -148,6 +157,116 @@ def _refuse(message):
     raise SystemExit(message)
 
 
+def _short(text, limit=100):
+    """The text shortened in the middle past `limit` characters, so the end of a path stays visible."""
+    text = " ".join(str(text).split())
+    keep = limit // 2 - 1
+    return text if len(text) <= limit else text[:keep] + "…" + text[-keep:]
+
+
+def _machine_paths(work, hidden):
+    """Stop before building when the deck's code names a folder or a file of this computer (way out jobpath)."""
+    import job_paths
+    main = sys.argv[0] if sys.argv and sys.argv[0] and Path(sys.argv[0]).resolve().parent == work.resolve() else None
+    found = job_paths.scan(job_paths.loaded_files(work, main), job_paths.roots(hidden))
+    if found:
+        # way-out: jobpath
+        raise SystemExit(
+            "El código de la presentación nombra carpetas o archivos de esta computadora; en otra computadora el "
+            "material no podría seguir: " + "; ".join(f"{name} línea {line}: «{_short(text)}» ({why})"
+                                                      for name, line, text, why in found) +
+            ". Escribí teacher=True para la presentación entregada, guardá cualquier otro archivo del diseño en "
+            'presentation/ nombrándolo relativo a esa carpeta (por ejemplo "fondos/papel.png") y, en un texto que '
+            "muestre una carpeta, usá una genérica («C:\\Users\\Estudiante\\Documentos»); el programa da las "
+            "fuentes, las fotos, el índice y los créditos del tema.")
+
+
+def _fonts_of_the_topic(hidden, work, families, title_font, body_font):
+    """The topic's own fonts folder; a plain stop naming the families the deck's files declare when it is not here
+    (the fonts do not travel with Nakama.txt yet: part 3 refills it)."""
+    import job_paths
+    fonts = hidden / "fonts"
+    if not job_paths.has_fonts(fonts):
+        declared = [f[0] for f in families if f] + [f for f in (title_font, body_font) if f]
+        main = sys.argv[0] if sys.argv and sys.argv[0] and Path(sys.argv[0]).resolve().parent == work.resolve() else None
+        for name in job_paths.declared_families(job_paths.loaded_files(work, main)):
+            if name not in declared:
+                declared.append(name)
+        _refuse("La carpeta de fuentes del tema (fonts/) no está en esta computadora: copiá las fuentes del diseño con "
+                f'font_census.py --copy "<familia>" "{fonts}" o descargalas de nuevo, y volvé a armar.'
+                + (f" El diseño usa: {', '.join(dict.fromkeys(declared))}." if declared else ""))
+    return fonts
+
+
+def _missing_name(exc):
+    """The file or folder a missing-file error names, or None when the error is something else."""
+    from pptx.exc import PackageNotFoundError
+    if isinstance(exc, PackageNotFoundError):
+        found = re.search(r"'([^']+)'", str(exc))
+        return found.group(1) if found else str(exc)
+    if isinstance(exc, OSError) and exc.errno == errno.ENOENT:
+        return str(exc.filename) if exc.filename else str(exc)
+    return None
+
+
+def _environment(name):
+    """True when a missing file is the plugin's or the Python's own, never the deck's: under the plugin folder, the
+    Python's folders (sys.prefix, sys.base_prefix) or the plugin's data folder, or a bare program name with no folder
+    part (`soffice`). A relative file with a folder (`fonts/x.ttf`) or an extension (`papel.png`) is the deck's."""
+    if not ("/" in name or "\\" in name or "." in name):
+        return True
+    if not (Path(name).is_absolute() or PureWindowsPath(name).is_absolute()):
+        return False
+    homes = [HERE.parent, Path(sys.prefix), Path(sys.base_prefix)]
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        homes.append(Path(os.environ["CLAUDE_PLUGIN_DATA"]))
+    try:
+        target = Path(name)
+        resolved = target.resolve()
+        return any(target.is_relative_to(h) or resolved.is_relative_to(h.resolve()) for h in homes)
+    except (OSError, ValueError):
+        return False
+
+
+@contextlib.contextmanager
+def _net():
+    """The deck's code opens a file or a folder that is not on this computer: stop with its name, never a traceback.
+    A missing file of the plugin itself is a plugin defect and is raised as it is."""
+    from pptx.exc import PackageNotFoundError
+    try:
+        yield
+    except (OSError, PackageNotFoundError) as exc:
+        name = _missing_name(exc)
+        if name is None:
+            raise
+        if _environment(name):
+            raise
+        # way-out: deckfile
+        raise SystemExit(
+            f"No se encuentra «{name}», que el código de la presentación abre (un archivo o una carpeta). El material "
+            "lleva solo lo que está en la carpeta del tema: guardá ese archivo en presentation/ y nombralo relativo a "
+            "esa carpeta, o usá otro recurso del diseño; las fuentes, las fotos, el índice, los créditos y la "
+            "presentación entregada los da el programa (teacher=True).") from None
+
+
+def _the_delivered_deck(hidden, destination):
+    """`teacher=True`: the deck named like the unit in presentaciones/, else the one deck the folder holds (a deck the
+    teacher renamed, or re-saved from Google Slides or Keynote, which drops the stamp)."""
+    import job_paths
+    if destination is not None and destination.is_file():
+        return destination
+    found = job_paths.approved(hidden)
+    decks = [p for p in (found.files if found else []) if p.suffix.lower() == ".pptx"]
+    if decks:
+        return decks[0]
+    if found and found.ambiguous.get("presentaciones"):
+        names = "; ".join(p.name for p in found.ambiguous["presentaciones"])
+        _refuse(f"Hay varias presentaciones en presentaciones/ ({names}) y ninguna es la del tema: dejá solo esa en la "
+                'carpeta, o escribí teacher="<nombre>.pptx" con la que es.')
+    _refuse("teacher=True es la presentación ya entregada, y todavía no hay ninguna en presentaciones/: el primer RA "
+            "se arma sin teacher.")
+
+
 def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, index_path=None, credits=None,
         teacher=None, outcome=None, redo=(), changed=(), paused=(), drop_titles=(), out_of_scope=(), pending=None,
         approximate=None, reasons=None, work=None):
@@ -164,9 +283,39 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                 "inicio y sin punto ni espacio al final.")
     work = Path(work or Path.cwd())
     hidden = work.parent
+    if isinstance(redo, str):
+        if redo != "pendientes":
+            _refuse('redo es una lista de claves o "pendientes".')
+        if not teacher:
+            _refuse('redo="pendientes" necesita teacher=True y outcome=<RA>: son las diapositivas de ese RA que siguen '
+                    "esperando su foto en la presentación entregada.")
+        redo, pending_redo = (), True
+    else:
+        pending_redo = False
+    record = {}
+    if (hidden / "topic.json").is_file():
+        try:
+            record = json.loads((hidden / "topic.json").read_text(encoding="utf-8"))
+        except ValueError:
+            record = {}
+        # Inside a job the program gives the topic's own folders and the deck's files name none of this computer's
+        import pptx_engine
+        _machine_paths(work, hidden)
+        fonts_dir = _fonts_of_the_topic(hidden, work, families, title_font, body_font)
+        if not preview.FAMILIES:
+            import pptx_checks
+            pptx_checks.use_fonts(fonts_dir)
+        pptx_engine.JOB = hidden
+        pptx_engine.D.images = hidden / "images"
+        index_path = hidden / "images" / "index.json"
+        index_path, credits = (index_path, hidden / "presentacion" / "image-credits.md") if index_path.is_file() \
+            else (None, None)
+        if credits:
+            credits.parent.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(work))
     import importlib
-    contenido = importlib.import_module("contenido")
+    with _net():
+        contenido = importlib.import_module("contenido")
     del sys.path[0]       # the plugin's modules below are never the job's files of the same name
     slides = [c for c in contenido.SLIDES if c["key"] not in set(paused)]
     keys = [c["key"] for c in contenido.SLIDES]
@@ -177,20 +326,26 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
     if both:
         _refuse(f"{', '.join(both)} está en paused y también en redo o changed: una diapositiva en pausa no se arma; "
                 "quitala de una de las dos listas.")
-    builders = pp.slide_builders(work / "diapositivas")
+    with _net():
+        builders = pp.slide_builders(work / "diapositivas")
     if pending is None:   # what to look for, as the design gave it to use_design (images.md handoff)
         import pptx_engine
         pending = dict(pptx_engine.D.pending)
     draft = hidden / "drafts" / f"{title}.pptx"
     fonts = str(fonts_dir) if fonts_dir else None
-    record = {}
-    if (hidden / "topic.json").is_file():
-        try:
-            record = json.loads((hidden / "topic.json").read_text(encoding="utf-8"))
-        except ValueError:
-            record = {}
     destination = Path(record["folder"]) / "presentaciones" / f"{title}.pptx" if record.get("folder") else None
     draft.parent.mkdir(parents=True, exist_ok=True)
+    if teacher is True:
+        teacher = _the_delivered_deck(hidden, destination)
+    elif isinstance(teacher, str) and teacher:
+        given = Path(teacher)
+        if not given.is_absolute() and record.get("folder"):    # a name: from the material folder or its presentaciones/
+            given = next((c for c in (Path(record["folder"]) / teacher,
+                                      Path(record["folder"]) / "presentaciones" / teacher) if c.is_file()), given)
+        teacher = given
+    if teacher and not Path(teacher).is_file():
+        _refuse(f"La presentación del docente «{Path(teacher).name}» no se encuentra en esta computadora: "
+                "teacher=True es la ya entregada en presentaciones/.")
     if teacher:
         if outcome is None:
             _refuse("Con la presentación del docente hace falta outcome=<número del RA que se agrega o se corrige>.")
@@ -202,6 +357,8 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
         if outside:
             _refuse(f"Solo se rehacen diapositivas del RA {outcome}: {', '.join(outside)} es de otro. Corregí cada "
                     "RA con su propio outcome.")
+        if pending_redo:
+            redo = sorted(pm.pending_keys(str(teacher), sequence))
         base = Path(teacher)
         if drop_titles:
             base = hidden / "drafts" / f"{title}-sin-retituladas.pptx"
@@ -211,7 +368,8 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
         before = {ownership.slide_hash(s) for s in Presentation(str(base)).slides}
         # only this outcome's slides; `draft` is the merged deck
         outcome_draft = hidden / "drafts" / f"{title}-borrador.pptx"
-        report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo))
+        with _net():
+            report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo))
         print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
         if index_path and credits:   # every photo of the merged deck, the earlier outcomes' included (CC BY)
             images = _merged_images(merged=draft, built=built, built_path=outcome_draft)
@@ -219,11 +377,12 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
     else:
         if destination is not None and destination.is_file():
             _refuse(f"La presentación ya está entregada ({destination.name}): nunca se rehace (nota 107). Agregá o "
-                    "corregí con teacher=<ese archivo> y outcome=<RA>.")
+                    "corregí con teacher=True y outcome=<RA>.")
         before = None
-        pp.build(slides, builders, draft, families=families, fonts_dir=fonts, title_font=title_font,
-                 body_font=body_font, index_path=index_path, credits=credits, approximate=approximate,
-                 reasons=reasons, pending=pending, replace=True)
+        with _net():
+            pp.build(slides, builders, draft, families=families, fonts_dir=fonts, title_font=title_font,
+                     body_font=body_font, index_path=index_path, credits=credits, approximate=approximate,
+                     reasons=reasons, pending=pending, replace=True)
     deck_slides = list(Presentation(str(draft)).slides)
     titles = _titles(draft)
     wanted = {_clean(c["titulo"]) for c in slides if c["key"] in set(changed)}

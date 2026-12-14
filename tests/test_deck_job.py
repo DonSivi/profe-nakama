@@ -14,17 +14,21 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent / "plugins" / "profe-nakama"
 SCRIPTS = PLUGIN / "scripts"
 RUN = SCRIPTS / "launcher" / "run.py"
-FONTS = Path("/System/Library/Fonts/Supplemental")
+# The fonts every case measures with, on every computer (group 9 part 2a, 12.10): the showcase fonts of the tests, copied
+# into the job's own fonts/ folder, where the program finds them.
+FONTS = Path(__file__).resolve().parent / "fixtures" / "showcase-fonts"
+FAMILY = "Atkinson Hyperlegible"
 sys.path.insert(0, str(SCRIPTS))
 
 DESIGN = f'''import pptx_engine as e
-e.use_design(fonts_dir="{FONTS}", title_font="Arial", title_bold_font="Arial", body_font="Arial",
-             body_bold_font="Arial", ink="1F2933", soft_ink="52606D", accent="C2410C", background="FFFFFF",
+e.use_design(title_font="{FAMILY}", title_bold_font="{FAMILY}", body_font="{FAMILY}",
+             body_bold_font="{FAMILY}", ink="1F2933", soft_ink="52606D", accent="C2410C", background="FFFFFF",
              inverted={{"background": "1F2933", "ink": "FFFFFF", "soft_ink": "E4E7EB"}})
 '''
 TITLE_ONLY = 'def build(sl, c):\n    sl.title(c["titulo"])\n'
@@ -60,7 +64,6 @@ def titles(deck):
     return deck_job._titles(deck)
 
 
-@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "measured with the macOS Arial files")
 class DeckJob(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="pn-deck-job-")).resolve()
@@ -76,6 +79,9 @@ class DeckJob(unittest.TestCase):
         (self.hidden / "topic.json").write_text(json.dumps({"id": "x", "topic": "Unidad de prueba",
                                                             "folder": str(self.material)}), encoding="utf-8")
         (self.work / "diseno.py").write_text(DESIGN, encoding="utf-8")
+        (self.hidden / "fonts").mkdir()
+        for font in FONTS.glob("*.ttf"):
+            shutil.copy(font, self.hidden / "fonts" / font.name)
         self.storyboard(RA1)
         for key in ("portada", "s1", "s2", "gracias"):
             (self.work / "diapositivas" / f"{key}.py").write_text(TITLE_ONLY, encoding="utf-8")
@@ -89,7 +95,7 @@ class DeckJob(unittest.TestCase):
 
     def armar(self, arguments="", title="Unidad de prueba"):
         (self.work / "armar.py").write_text(
-            f'import sys\nimport deck_job\nsys.exit(deck_job.run({title!r}, fonts_dir="{FONTS}"{arguments}))\n',
+            f'import sys\nimport deck_job\nsys.exit(deck_job.run({title!r}{arguments}))\n',
             encoding="utf-8")
         env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
         return subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(self.work / "armar.py")],
@@ -114,7 +120,8 @@ class DeckJob(unittest.TestCase):
         import deliver
         import ownership
         own, scope = ownership.after_fix(teacher, self.draft) if teacher else (None, None)
-        return [item for _, items in deliver.problems(str(self.draft), "presentacion", str(FONTS), scope=scope,
+        return [item for _, items in deliver.problems(str(self.draft), "presentacion", str(self.hidden / "fonts"),
+                                                      scope=scope,
                                                       own=own) for item in items]
 
     def same_as_gate(self, out, teacher=None):
@@ -155,7 +162,7 @@ class DeckJob(unittest.TestCase):
     def test_on_the_teacher_deck_only_the_new_outcome_is_built_checked_and_previewed(self):
         self.deliver_first_outcome()
         before = digest(self.teacher)
-        run = self.armar(f', teacher="{self.teacher}", outcome=2')
+        run = self.armar(', teacher=True, outcome=2')
         self.assertIn("Armada: Unidad de prueba.pptx (7 diapositivas; vista previa: 5-6)", run.stdout, run.stderr)
         self.assertEqual(self.previews(), ["diapositiva-05.png", "diapositiva-06.png"])
         self.assertEqual(self.sheets(), ["hoja-05-06.png"])
@@ -164,14 +171,14 @@ class DeckJob(unittest.TestCase):
 
     def test_a_fix_on_the_teacher_deck_finds_its_slide_even_when_the_title_has_odd_spaces(self):
         self.deliver_first_outcome()
-        run = self.armar(f', teacher="{self.teacher}", outcome=1, redo=["t1_dos"], changed=["t1_dos"]')
+        run = self.armar(', teacher=True, outcome=1, redo=["t1_dos"], changed=["t1_dos"]')
         self.assertIn("vista previa: 4)", run.stdout, run.stderr)
         self.assertEqual(self.previews(), ["diapositiva-04.png"])
         self.same_as_gate(run.stdout, self.teacher)
 
     def test_a_slide_of_another_outcome_is_never_silently_skipped(self):
         self.deliver_first_outcome()
-        run = self.armar(f', teacher="{self.teacher}", outcome=2, redo=["t1_uno"]')
+        run = self.armar(', teacher=True, outcome=2, redo=["t1_uno"]')
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("Solo se rehacen diapositivas del RA 2: t1_uno es de otro.", run.stderr)
 
@@ -181,40 +188,38 @@ class DeckJob(unittest.TestCase):
         run = self.armar()
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("La presentación ya está entregada (Unidad de prueba.pptx): nunca se rehace", run.stderr)
+        self.assertIn("con teacher=True y outcome=<RA>", run.stderr)
         self.assertEqual(digest(self.teacher), before)
 
     def test_the_old_version_of_a_retitled_slide_leaves_the_deck(self):
         self.deliver_first_outcome()
         self.storyboard(RA1.replace('"Una idea clara"', '"La idea, retitulada"'), RA2)
-        run = self.armar(f', teacher="{self.teacher}", outcome=1, drop_titles=["Una idea clara"]')
+        run = self.armar(', teacher=True, outcome=1, drop_titles=["Una idea clara"]')
         self.assertIn("Armada:", run.stdout, run.stderr)
         self.assertNotIn("Una idea clara", titles(self.draft))
         self.assertIn("La idea, retitulada", titles(self.draft))
-        run = self.armar(f', teacher="{self.teacher}", outcome=1, drop_titles=["No existe"]')
+        run = self.armar(', teacher=True, outcome=1, drop_titles=["No existe"]')
         self.assertIn("no tiene diapositivas con estos títulos: No existe.", run.stderr)
 
     def test_adding_an_outcome_keeps_the_credits_of_the_earlier_ones(self):
         """CC BY and CC BY-SA need their attribution: the credits list every photo of the merged deck, not only the
         outcome just added (T7 recheck, D2)."""
         from PIL import Image
-        images = self.tmp / "imagenes"
+        images = self.hidden / "images"     # the topic's own photo folder, where the program looks
         images.mkdir()
         Image.new("RGB", (1600, 1000), (120, 90, 60)).save(images / "volcan.jpg")
         (images / "index.json").write_text(json.dumps({"volcan": {
             "archivo": "volcan.jpg", "licencia": "CC BY 4.0", "origen": "commons", "titulo": "File:Volcán.jpg",
             "pagina": "https://commons.wikimedia.org/wiki/File:Volc%C3%A1n.jpg", "autor": "Autor de prueba"}}),
             encoding="utf-8")
-        (self.work / "diseno.py").write_text(DESIGN.replace('"E4E7EB"})', f'"E4E7EB"}}, images="{images}")'),
-                                             encoding="utf-8")
         (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
             "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
             encoding="utf-8")
         credits = self.hidden / "presentacion" / "image-credits.md"
-        files = f', index_path="{images / "index.json"}", credits="{credits}"'
-        self.armar(files)
+        self.armar()        # no folder named anywhere: the program gives the photos, the index and the credits
         self.assertIn("| 3 | `imagenes/volcan.jpg`", credits.read_text(encoding="utf-8"))
         self.deliver_first_outcome()
-        run = self.armar(f', teacher="{self.teacher}", outcome=2' + files)
+        run = self.armar(', teacher=True, outcome=2')
         self.assertIn("Armada:", run.stdout, run.stderr)
         self.assertIn("| 3 | `imagenes/volcan.jpg`", credits.read_text(encoding="utf-8"))
 
@@ -234,11 +239,8 @@ class DeckJob(unittest.TestCase):
 
     def test_the_handoff_says_what_to_look_for_from_the_design(self):
         """Without pending= the handoff takes the descriptions the design gave use_design (T6 review)."""
-        images = self.tmp / "imagenes"
-        images.mkdir()
         (self.work / "diseno.py").write_text(
-            DESIGN.replace('"E4E7EB"})', f'"E4E7EB"}}, images="{images}", pending={{"volcan": "Un volcán activo"}})'),
-            encoding="utf-8")
+            DESIGN.replace('"E4E7EB"})', '"E4E7EB"}, pending={"volcan": "Un volcán activo"})'), encoding="utf-8")
         (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
             "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
             encoding="utf-8")
@@ -277,12 +279,348 @@ class DeckJob(unittest.TestCase):
         self.assertFalse(outside.exists())
 
     def test_with_the_teacher_deck_the_outcome_is_required(self):
-        run = self.armar(f', teacher="{self.teacher}"')
+        self.deliver_first_outcome()
+        run = self.armar(', teacher=True')
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("hace falta outcome=", run.stderr)
 
+    # ------------------------------------------------------------------ no folder in the deck's files (group 9 part 2a)
+    def script(self, source):
+        """Run a work script of the job through the launcher's cage, as the crew's armar.py runs."""
+        (self.work / "armar.py").write_text(source, encoding="utf-8")
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        return subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(self.work / "armar.py")],
+                              cwd=self.tmp, capture_output=True, text=True, env=env, timeout=300)
 
-@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "measured with the macOS Arial files")
+    def with_photo(self):
+        """A photo of the topic in its own images/ folder and a slide that asks for it, still with no image yet."""
+        from PIL import Image
+        (self.hidden / "images").mkdir(exist_ok=True)
+        Image.new("RGB", (1600, 1000), (120, 90, 60)).save(self.hidden / "images" / "volcan.jpg")
+        (self.hidden / "images" / "index.json").write_text(json.dumps({"volcan": {
+            "archivo": "volcan.jpg", "licencia": "CC BY 4.0", "origen": "commons", "titulo": "File:Volcán.jpg",
+            "pagina": "https://commons.wikimedia.org/wiki/File:Volc%C3%A1n.jpg", "autor": "Autor de prueba"}}),
+            encoding="utf-8")
+
+    def test_no_folder_is_named_and_the_deck_builds_with_the_topics_own(self):
+        """T4: fonts, photos, index and credits come from the topic's hidden folder; nothing is written in the files."""
+        self.with_photo()
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
+            encoding="utf-8")
+        run = self.armar()
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", run.stdout, run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("| 3 | `imagenes/volcan.jpg`",
+                      (self.hidden / "presentacion" / "image-credits.md").read_text(encoding="utf-8"))
+        for name in ("armar.py", "diseno.py"):
+            self.assertNotIn(str(self.hidden), (self.work / name).read_text(encoding="utf-8"))
+
+    def test_the_folders_a_script_names_for_the_four_things_are_ignored_never_refused(self):
+        """T5 (12.7, 13.3): inside a job the program's own fonts, photos, index and credits are always used, however an
+        old script names them (a constant, a variable, positional)."""
+        self.with_photo()
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
+            encoding="utf-8")
+        (self.work / "diseno.py").write_text(DESIGN.replace('"E4E7EB"})', '"E4E7EB"}, images="/otra/imagenes")')
+                                             .replace("e.use_design(", 'e.use_design(fonts_dir="/otra/fuentes", '),
+                                             encoding="utf-8")
+        elsewhere = self.script(
+            'import sys\nimport deck_job\nsys.exit(deck_job.run("Unidad de prueba", fonts_dir="/otra/fuentes", '
+            'index_path="/otra/index.json", credits="/otra/creditos.md"))\n')
+        self.assertIn("Armada:", elsewhere.stdout, elsewhere.stderr)
+        self.assertIn("| 3 | `imagenes/volcan.jpg`",
+                      (self.hidden / "presentacion" / "image-credits.md").read_text(encoding="utf-8"))
+        self.assertFalse(Path("/otra").exists())
+        topic = self.hidden
+        named = self.script(
+            f'import sys\nimport deck_job\nFONTS = "{topic / "fonts"}"\nINDEX = "{topic / "images" / "index.json"}"\n'
+            f'sys.exit(deck_job.run("Unidad de prueba", (), FONTS, None, None, INDEX, '
+            f'"{topic / "presentacion" / "image-credits.md"}"))\n')
+        self.assertIn("Armada:", named.stdout, named.stderr)
+        self.assertNotIn("nombra carpetas", named.stderr)
+
+    def test_the_fonts_folder_missing_stops_plainly_naming_the_families(self):
+        """T11 (12.3): no traceback, and the families the carried files already declare."""
+        for font in (self.hidden / "fonts").glob("*"):
+            font.unlink()
+        (self.work / "diseno.py").write_text(DESIGN.replace(FAMILY, "Lexend", 1), encoding="utf-8")
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("La carpeta de fuentes del tema (fonts/) no está en esta computadora", run.stderr)
+        self.assertIn("font_census.py --copy", run.stderr)
+        self.assertIn("Lexend", run.stderr)
+        self.assertIn(FAMILY, run.stderr)
+        self.assertFalse(self.draft.exists())
+
+    def test_teacher_true_is_the_delivered_deck_and_adds_the_outcome_like_the_path_form(self):
+        """T6: the same slides as the path of the teacher's file gave."""
+        self.deliver_first_outcome()
+        before = digest(self.teacher)
+        run = self.armar(', teacher=True, outcome=2')
+        self.assertIn("Armada: Unidad de prueba.pptx (7 diapositivas; vista previa: 5-6)", run.stdout, run.stderr)
+        self.assertEqual(digest(self.teacher), before)
+        by_name = self.armar(', teacher="Unidad de prueba.pptx", outcome=2')
+        self.assertIn("Armada: Unidad de prueba.pptx (7 diapositivas; vista previa: 5-6)", by_name.stdout,
+                      by_name.stderr)
+
+    def test_teacher_true_with_nothing_delivered_is_refused_by_name(self):
+        run = self.armar(', teacher=True, outcome=1')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("teacher=True es la presentación ya entregada, y todavía no hay ninguna en presentaciones/: el "
+                      "primer RA se arma sin teacher.", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertFalse(self.draft.exists())
+
+    def test_a_teacher_that_is_not_a_file_is_refused_naming_it_without_a_traceback(self):
+        self.deliver_first_outcome()
+        run = self.armar(', teacher="Falta.pptx", outcome=2')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Falta.pptx", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertNotIn("PackageNotFoundError", run.stderr)
+
+    def test_teacher_true_takes_the_one_deck_of_presentaciones_whatever_its_name(self):
+        """12.4: a deck the teacher renamed is still the deck; with several the refusal names them."""
+        self.deliver_first_outcome()
+        renamed = self.material / "presentaciones" / "Mi presentación.pptx"
+        self.teacher.rename(renamed)
+        run = self.armar(', teacher=True, outcome=2')
+        self.assertIn("Armada: Unidad de prueba.pptx (7 diapositivas; vista previa: 5-6)", run.stdout, run.stderr)
+        shutil.copy(renamed, self.material / "presentaciones" / "Otra.pptx")
+        run = self.armar(', teacher=True, outcome=2')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Mi presentación.pptx", run.stderr)
+        self.assertIn("Otra.pptx", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_redo_pendientes_rebuilds_the_slides_still_waiting_for_their_photo(self):
+        """T7: the same slides as redo=<keys of the pending frames>."""
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
+            encoding="utf-8")
+        (self.work / "diseno.py").write_text(
+            DESIGN.replace('"E4E7EB"})', '"E4E7EB"}, pending={"volcan": "Un volcán activo"})'), encoding="utf-8")
+        self.deliver_first_outcome()
+        self.with_photo()
+        import ownership
+        from pptx import Presentation
+
+        def hashes():
+            return [ownership.slide_hash(s) for s in Presentation(str(self.draft)).slides]
+        plain = self.armar(', teacher=True, outcome=1')
+        without = hashes()
+        pending = self.armar(', teacher=True, outcome=1, redo="pendientes"')
+        by_pending = hashes()
+        listed = self.armar(', teacher=True, outcome=1, redo=["t1_uno"]')
+        self.assertIn("Armada:", pending.stdout, pending.stderr)
+        self.assertEqual(by_pending, hashes())
+        self.assertNotEqual(by_pending, without)
+        self.assertEqual(pending.stdout.splitlines()[0], listed.stdout.splitlines()[0])
+
+    def test_redo_pendientes_without_the_teachers_deck_is_refused(self):
+        run = self.armar(', redo="pendientes"')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn('redo="pendientes" necesita teacher=True y outcome=<RA>', run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def machine_files(self):
+        """What T8 builds: the deck's code names the delivered deck and a background image by this computer's folders."""
+        from PIL import Image
+        outside = self.home / "otros" / "papel.png"
+        outside.parent.mkdir(parents=True)
+        Image.new("RGB", (64, 36), (240, 240, 240)).save(outside)
+        (self.work / "diseno.py").write_text(
+            DESIGN.replace('background="FFFFFF"', f'background=("i", r"{outside}")'), encoding="utf-8")
+        return outside
+
+    def test_jobpath_way_out(self):
+        """T8: the code that names a folder or a file of this computer is refused before building, with its way out."""
+        self.deliver_first_outcome()
+        outside = self.machine_files()
+        run = self.armar(f', teacher="{self.teacher}", outcome=2')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("El código de la presentación nombra carpetas o archivos de esta computadora", run.stderr)
+        self.assertIn("armar.py línea 3", run.stderr)
+        self.assertIn("diseno.py línea 3", run.stderr)
+        self.assertIn("teacher=True", run.stderr)
+        self.assertIn("presentation/", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertFalse(self.draft.exists() and "Armada:" in run.stdout)
+        # the way out: the delivered deck as teacher=True and the image kept in presentation/, named relative to it
+        (self.work / "fondos").mkdir()
+        shutil.copy(outside, self.work / "fondos" / "papel.png")
+        (self.work / "diseno.py").write_text(DESIGN.replace('background="FFFFFF"', 'background=("i", "fondos/papel.png")'),
+                                             encoding="utf-8")
+        run = self.armar(', teacher=True, outcome=2')
+        self.assertIn("Armada: Unidad de prueba.pptx (7 diapositivas", run.stdout, run.stderr)
+        self.assertNotIn("nombra carpetas", run.stderr)
+
+    def test_a_refusal_for_a_machine_path_writes_no_draft(self):
+        outside = self.machine_files()
+        self.assertTrue(outside.is_file())
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("diseno.py línea 3", run.stderr)
+        self.assertFalse(self.draft.exists())
+
+    def test_slide_texts_that_teach_paths_are_never_refused(self):
+        """T9: a unit on operating systems or networks shows folders; none is this computer's."""
+        text = "Abrí /etc/hosts, C:\\Users\\Usuario\\Documentos, ~/Documentos y https://example.org/a/b.png"
+        self.storyboard(RA1.replace("Un párrafo corto que explica la idea de la diapositiva.",
+                                    json.dumps(text, ensure_ascii=False)[1:-1]))
+        run = self.armar()
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", run.stdout, run.stderr)
+        self.assertNotIn("nombra carpetas", run.stderr)
+
+    def test_a_comment_or_docstring_naming_the_first_computer_is_refused(self):
+        """12.10: the carried text never names the first computer, comments included."""
+        (self.work / "diapositivas" / "t1_uno.py").write_text(
+            TEXT + f"# la foto estaba en {self.home}/topics/Unidad/images/x.png\n", encoding="utf-8")
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("t1_uno.py línea", run.stderr)
+
+    def test_deckfile_way_out(self):
+        """T10: a file the code opens that is not on this computer stops with its name, never a traceback."""
+        (self.work / "diapositivas" / "t1_uno.py").write_text(
+            TEXT.replace("    sl.title", '    open("/otra-computadora/fondo.png", "rb")\n    sl.title'), encoding="utf-8")
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("No se encuentra «/otra-computadora/fondo.png»", run.stderr)
+        self.assertIn("presentation/", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertFalse(self.draft.exists())
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT, encoding="utf-8")   # the way out: another resource
+        self.assertIn("Armada:", self.armar().stdout)
+
+    def test_a_missing_file_of_the_plugin_is_never_blamed_on_the_deck(self):
+        import errno
+        import deck_job
+        from pptx.exc import PackageNotFoundError
+
+        def through_the_net(exc):
+            with deck_job._net():
+                raise exc
+        with self.assertRaises(FileNotFoundError):
+            through_the_net(FileNotFoundError(errno.ENOENT, "No such file", str(SCRIPTS / "falta.py")))
+        for exc in (FileNotFoundError(errno.ENOENT, "No such file", "/otra/f.ttf"),
+                    OSError(errno.ENOENT, "No such file or directory", "/otra/carpeta"),
+                    PackageNotFoundError("Package not found at '/otra/Unidad.pptx'")):
+            with self.assertRaises(SystemExit) as stop:
+                through_the_net(exc)
+            self.assertIn("No se encuentra", str(stop.exception))
+            self.assertIn("/otra/", str(stop.exception))
+        with self.assertRaises(PermissionError):    # not a missing file: left as it is
+            through_the_net(PermissionError(errno.EACCES, "denied", "/otra/f.ttf"))
+
+    def test_an_old_script_builds_the_four_folders_from_a_constant_inside_a_job(self):
+        """An old armar.py writes the topic's folder once and builds fonts, photos and index from it: it still builds."""
+        topic = self.hidden
+        scripts = {
+            "concatenated": f'HIDDEN = "{topic}"\nargs = dict(fonts_dir=HIDDEN + "/fonts", index_path=HIDDEN + "/images/index.json")\n',
+            "os.path.join": f'import os\nHIDDEN = "{topic}"\nargs = dict(fonts_dir=os.path.join(HIDDEN, "fonts"))\n',
+            "Path": f'from pathlib import Path\nHIDDEN = "{topic}"\nargs = dict(fonts_dir=Path(HIDDEN) / "images")\n',
+            "home": 'from pathlib import Path\nargs = dict(fonts_dir=Path.home() / ".profe-nakama" / "topics" / "Unidad" / "fonts")\n',
+        }
+        for name, head in scripts.items():
+            run = self.script("import sys\nimport deck_job\n" + head +
+                              'sys.exit(deck_job.run("Unidad de prueba", **args))\n')
+            self.assertIn("Armada:", run.stdout, f"{name}: {run.stderr}")
+            self.assertNotIn("nombra carpetas", run.stderr, name)
+
+    def test_an_absolute_file_inside_the_hidden_folder_is_still_refused(self):
+        run = self.script(f'import sys\nimport deck_job\nBG = "{self.hidden}/presentation/fondos/x.png"\n'
+                          'sys.exit(deck_job.run("Unidad de prueba"))\n')
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("armar.py línea 3", run.stderr)
+        self.assertNotIn("Armada:", run.stdout)
+
+    def test_the_environment_is_never_blamed_on_the_deck(self):
+        """12.6 / correction: a missing file under the Python's own folders, the plugin's data or a bare program name is
+        the environment's; a relative deck file stays the deck's."""
+        import errno
+        import deck_job
+        import pptx
+        template = os.path.join(os.path.dirname(pptx.__file__), "templates", "default.pptx")
+        from pptx.exc import PackageNotFoundError
+
+        def through_the_net(exc):
+            with deck_job._net():
+                raise exc
+        for exc in (FileNotFoundError(errno.ENOENT, "No such file", template),
+                    PackageNotFoundError(f"Package not found at '{template}'"),
+                    FileNotFoundError(errno.ENOENT, "No such file or directory", "soffice")):
+            with self.assertRaises((FileNotFoundError, PackageNotFoundError)):
+                through_the_net(exc)
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.tmp / "data")}):
+            with self.assertRaises(FileNotFoundError):
+                through_the_net(FileNotFoundError(errno.ENOENT, "No such file", str(self.tmp / "data" / "x" / "y.bin")))
+        for name in ("fonts/x.ttf", "fondos/x.png", "papel.png"):
+            with self.assertRaises(SystemExit):
+                through_the_net(FileNotFoundError(errno.ENOENT, "No such file", name))
+
+    def test_a_missing_package_file_is_caught_by_the_net(self):
+        """12.6: python-pptx's PackageNotFoundError of a deck path the code opens is also a missing file."""
+        (self.work / "diapositivas" / "t1_uno.py").write_text(
+            TEXT.replace("    sl.title", '    from pptx import Presentation\n    Presentation("/otra/Unidad.pptx")\n'
+                         '    sl.title'), encoding="utf-8")
+        run = self.armar()
+        self.assertIn("No se encuentra", run.stderr)
+        self.assertIn("/otra/Unidad.pptx", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_a_deck_built_with_presentation_pptx_directly_is_not_refused(self):
+        """T12: older decks that do not go through deck_job keep their absolute paths; 2a does not touch them."""
+        script = (f'import sys\nimport diseno\nimport contenido\nimport presentation_pptx as pp\n'
+                  f'FONTS = "{self.hidden / "fonts"}"\n'
+                  f'builders = pp.slide_builders("{self.work / "diapositivas"}")\n'
+                  f'pp.build(contenido.SLIDES, builders, "{self.draft}", fonts_dir=FONTS, replace=True)\n')
+        run = self.script(script)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertTrue(self.draft.is_file())
+        self.assertNotIn("nombra carpetas", run.stderr)
+
+    def test_a_relative_design_file_opens_from_the_work_area_whatever_the_working_folder(self):
+        """13.4: ("i", "fondos/papel.png") is read from <hidden>/presentation/, not from the process folder."""
+        from PIL import Image
+        (self.work / "fondos").mkdir()
+        Image.new("RGB", (64, 36), (240, 240, 240)).save(self.work / "fondos" / "papel.png")
+        (self.work / "diseno.py").write_text(DESIGN.replace('background="FFFFFF"', 'background=("i", "fondos/papel.png")'),
+                                             encoding="utf-8")
+        elsewhere = self.tmp / "otra carpeta"
+        elsewhere.mkdir()
+        code = (f'import sys\nsys.path.insert(0, r"{SCRIPTS}")\nimport deck_job\n'
+                f'sys.exit(deck_job.run("Unidad de prueba", work=r"{self.work}"))\n')
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        run = subprocess.run([sys.executable, "-c", code], cwd=elsewhere, capture_output=True, text=True, env=env,
+                             timeout=300)
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", run.stdout, run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_nami_rules_name_no_folder_in_the_decks_files(self):
+        """T19: the rules write no folder into armar.py or diseno.py (the renamed-label guard)."""
+        rules = PLUGIN / "skills" / "nami" / "references"
+        engine = (rules / "engine.md").read_text(encoding="utf-8")
+        images = (rules / "images.md").read_text(encoding="utf-8")
+        design = [ln for ln in engine.splitlines() if "pptx_engine.use_design(" in ln]
+        self.assertEqual(len(design), 1)
+        for old in ("fonts_dir=", "images=", "<fonts>", "<image folder>"):
+            self.assertNotIn(old, design[0])
+        script = engine[engine.index("import sys\nimport deck_job"):].split("```")[0]
+        for old in ("fonts_dir=", "index_path=", "credits=", "<fonts>", "<images>", "<hidden>"):
+            self.assertNotIn(old, script)
+        for text in (engine, images):
+            self.assertNotIn("pending_keys(", text)
+            self.assertNotIn('teacher="<', text)
+            self.assertNotIn("slide_builders(", text)
+        self.assertIn('teacher=True, outcome=<n>, redo="pendientes"', images)
+        self.assertIn("never name a folder or a file of this computer", engine)
+        self.assertIn("named relative to it", engine)
+
+
 class WithoutSlides(unittest.TestCase):
     def test_only_the_slide_list_changes_every_other_part_is_kept(self):
         import deck_job
@@ -290,8 +628,8 @@ class WithoutSlides(unittest.TestCase):
         import pptx_merge as mg
         tmp = Path(tempfile.mkdtemp(prefix="pn-without-"))
         self.addCleanup(shutil.rmtree, tmp, True)
-        e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
-                     body_bold_font="Arial")
+        e.use_design(fonts_dir=FONTS, title_font=FAMILY, title_bold_font=FAMILY, body_font=FAMILY,
+                     body_bold_font=FAMILY)
         slides = [dict(key=f"k{n}", tipo="contenido", titulo=t, pasos=[], ra=1, recursos=[])
                   for n, t in enumerate(["Uno", "Dos", "Tres"])]
         mg.build_all(slides, {c["key"]: (lambda sl, c: sl.title(c["titulo"])) for c in slides}, 1, tmp / "a.pptx")
