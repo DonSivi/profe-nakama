@@ -302,8 +302,14 @@ def approved(hidden_folder):
             top = rel.split("/")[0]
             if top not in KINDS:
                 continue
-            candidates[top].append((path, stamp.read(path).get("documento")))
-        except Exception:   # an unreadable file is skipped, never raised
+            try:
+                kind = stamp.read(path).get("documento")
+            except Exception:   # a file that cannot be opened is no stamped one; the exam says it cannot open it
+                if top in EVERY_ONE_COUNTS:
+                    continue
+                kind = None
+            candidates[top].append((path, kind))
+        except Exception:   # an unreadable path is skipped, never raised
             continue
     out = Approved()
     for top, found in candidates.items():

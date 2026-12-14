@@ -281,9 +281,97 @@ def written_answer_problems(spec):
 
 
 def material_files(spec):
-    """The job's approved files the spec lists in «material_aprobado» (the Antología, the deck, the practices)."""
+    """The job's approved files (the Antología, the deck, the practices): inside a job, those the program found in this
+    computer's material folder (`job_spec`); outside a job, those the spec lists in «material_aprobado»."""
     from pathlib import Path
+    if "_aprobados" in spec:
+        return list(spec["_aprobados"])
     return [Path(p) for p in spec.get("material_aprobado") or [] if isinstance(p, str)]
+
+
+def job_spec(spec, out):
+    """The spec with the approved documents of its job, in memory only (never written back to the spec): the program
+    lists them from the material folder, plus every entry of an old spec's «material_aprobado» that exists as written on
+    this computer, so an old spec on the computer that wrote it behaves as today. The job comes from `out` or, for a
+    delivery into the material folder, from the working folder. Outside a job the spec decides (plan 5, unit C)."""
+    import job_paths
+    hidden = job_paths.hidden(out)
+    if hidden is None:   # a delivery into the material folder of the job that holds the working folder
+        here = job_paths.hidden()
+        folder = job_paths.material(here) if here else None
+        if folder is not None and folder.resolve() in [Path(out).resolve(), *Path(out).resolve().parents]:
+            hidden = here
+    if hidden is None:   # a scratch folder (tools/release_check.py) is outside a job: the spec decides
+        return spec
+    written = [Path(p) for p in spec.get("material_aprobado") or [] if isinstance(p, str) and Path(p).is_file()]
+    found = job_paths.approved(hidden)
+    if found is None and not written:
+        # invariant: a correct call on a complete job never reaches this (luffy runs `find` first)
+        sys.exit("No se encuentra la carpeta del material de este trabajo en esta computadora: abra profe-nakama en la "
+                 "carpeta del material.")
+    files = list(found.files) if found else []
+    ambiguous = dict(found.ambiguous) if found else {}
+    # a deck or an Antología the spec names where it was written fills its slot, as today; the program's list fills only
+    # the slots the spec does not name
+    if any(p.suffix.lower() == ".pptx" for p in written):
+        files = [f for f in files if f.suffix.lower() != ".pptx"]
+        ambiguous.pop("presentaciones", None)
+    if any(p.suffix.lower() == ".docx" and _docx_kind(p) == "antologia" for p in written):
+        files = [f for f in files if not (f.suffix.lower() == ".docx" and _docx_kind(f) == "antologia")]
+        ambiguous.pop("antología", None)
+    for path in written:
+        if not any(path.resolve() == f.resolve() for f in files):
+            files.append(path)
+    spec = dict(spec)
+    spec["_aprobados"], spec["_ambiguos"] = files, ambiguous
+    spec["_unica"] = [f for f in (found.lone if found else []) if any(f.resolve() == g.resolve() for g in files)]
+    return spec
+
+
+def display_name(ref):
+    """The file name a spec's reference ends with, as written (either separator)."""
+    from pathlib import PureWindowsPath
+    return PureWindowsPath(str(ref)).name
+
+
+def approved_path(spec, ref):
+    """The file a spec's reference means: as written outside a job; inside a job, the approved file at that path or,
+    failing that, the one approved file with that name (`..` never escapes: a name is only matched against the list).
+    None when it is none of them."""
+    if "_aprobados" not in spec:
+        return Path(str(ref))
+    import job_paths
+    files = spec["_aprobados"]
+    try:
+        given = Path(str(ref)).resolve()
+        for f in files:
+            if f.resolve() == given:
+                return f
+    except (OSError, ValueError):
+        pass
+    return job_paths.by_name(ref, files)
+
+
+def ambiguity(top, candidates):
+    """Why the stamp cannot choose among the documents of one folder of the material, and which one to keep."""
+    names = ", ".join(f"«{c.name}»" for c in candidates)
+    if top == "presentaciones":
+        return (f"presentaciones/ trae {len(candidates)} presentaciones ({names}) y no se sabe cuál es la de la clase: "
+                "deje en presentaciones/ solo la presentación que se usó en clase y arme el examen de nuevo")
+    return (f"antología/ trae {len(candidates)} documentos ({names}) y no se sabe cuál es la Antología aprobada: deje en "
+            "antología/ solo las Antologías de este material y arme el examen de nuevo")
+
+
+def not_approved(spec, ref):
+    """Why a reference is no approved document of the job (message in Spanish): the folder is ambiguous, or the file is
+    not one of the approved ones."""
+    import job_paths
+    wanted = job_paths.name_of(ref)
+    for top, candidates in spec.get("_ambiguos", {}).items():
+        if any(job_paths.name_of(c.name) == wanted for c in candidates):
+            return ambiguity(top, candidates)
+    return (f"«{display_name(ref)}» no es un documento aprobado de este material (la Antología, la presentación o una "
+            "práctica entregadas)")
 
 
 def _docx_kind(path):
@@ -446,7 +534,13 @@ def resolve_source(spec, part):
         return [("no dice de dónde sale su imagen: «fuente» es {\"archivo\": la presentación aprobada, \"diapositiva\": "
                  "N, \"imagen\": N} o {\"archivo\": la presentación, \"diapositiva\": N, \"figura\": true} o "
                  "{\"archivo\": la práctica aprobada, \"punto\": \"N.N.\"}", "exseen")]
-    path = Path(src["archivo"])
+    if "_aprobados" in spec:
+        path = approved_path(spec, src["archivo"])
+        if path is None:
+            # way-out: exseen
+            return [(not_approved(spec, src["archivo"]), "exseen")]
+    else:
+        path = Path(src["archivo"])
     approved = {Path(f).resolve() for f in material_files(spec)}
     if path.resolve() not in approved:
         # way-out: exseen
@@ -455,7 +549,8 @@ def resolve_source(spec, part):
                  "exseen")]
     if not path.is_file():
         # way-out: exseen
-        return [(f"no se encuentra «{path}»: dé la ruta del archivo aprobado", "exseen")]
+        return [(f"no se encuentra «{path}»" + ("" if "_aprobados" in spec else ": dé la ruta del archivo aprobado"),
+                 "exseen")]
     out = Path(tempfile.mkdtemp())
     kind = source_kind(part)
     if path.suffix.lower() == ".pptx" and kind == "figura":
@@ -725,22 +820,26 @@ def taught(spec):
     closing) per slide])]}, {"kind": "antologia", "themes": {theme key: title}}, or {"kind": None, "problem": why}."""
     from pptx import Presentation
     decks = [p for p in material_files(spec) if p.suffix.lower() == ".pptx"]
+    job = "_aprobados" in spec
+    if job and not decks and "presentaciones" in spec["_ambiguos"]:   # never «no deck» when the stamp cannot choose
+        return {"kind": None, "problem": ambiguity("presentaciones", spec["_ambiguos"]["presentaciones"])}
     if decks:
         out = []
         for path in decks:
             if not path.is_file():
-                return {"kind": None, "problem": f"no se encuentra la presentación «{path}»: dé la ruta de la "
-                                                 "presentación aprobada en «material_aprobado»"}
+                return {"kind": None, "problem": f"no se encuentra la presentación «{path}»"
+                                                 + ("" if job else ": dé la ruta de la presentación aprobada en "
+                                                    "«material_aprobado»")}
             try:
                 import pptx_checks
                 slides = [(slide_title(sl), sl._element.get("show") in ("0", "false"), pptx_checks._is_thanks(sl))
                           for sl in Presentation(str(path)).slides]
             except Exception:   # a damaged or foreign file: refused with its way out, never a crash
                 return {"kind": None, "problem": f"no se puede abrir la presentación «{path.name}»: guárdela de "
-                                                 "nuevo desde PowerPoint, o ponga en «material_aprobado» la "
-                                                 "presentación aprobada del trabajo"}
+                                                 "nuevo desde PowerPoint" + ("" if job else ", o ponga en "
+                                                 "«material_aprobado» la presentación aprobada del trabajo")}
             out.append((path, slides))
-        return {"kind": "deck", "decks": out}
+        return {"kind": "deck", "decks": out, "job": job}
     titles = {}
     for path in material_files(spec):
         if path.suffix.lower() == ".docx" and path.is_file() and _docx_kind(path) == "antologia":
@@ -750,9 +849,25 @@ def taught(spec):
             break
     if titles:
         return {"kind": "antologia", "themes": titles}
+    if job:
+        if "antología" in spec["_ambiguos"]:
+            return {"kind": None, "problem": ambiguity("antología", spec["_ambiguos"]["antología"])}
+        return {"kind": None, "problem": "el material no tiene todavía su presentación ni su Antología entregadas: cada "
+                                         "pregunta dice de dónde sale lo que pregunta; entregue la presentación primero"}
     return {"kind": None, "problem": "«material_aprobado» no lista la presentación aprobada del trabajo (ni la "
                                      "Antología, si el trabajo no tiene presentación): cada pregunta dice de dónde "
                                      "sale lo que pregunta; agréguela"}
+
+
+def deck_index(decks, path, job):
+    """The index in `decks` [(path, slides)] of the deck a reference names: the same file; inside a job, also the deck
+    with that name (an old full path of another computer)."""
+    import job_paths
+    index = next((k for k, (p, _) in enumerate(decks) if p.resolve() == path.resolve()), None)
+    if index is None and job:
+        found = job_paths.by_name(path, [p for p, _ in decks])
+        index = next((k for k, (p, _) in enumerate(decks) if p == found), None) if found else None
+    return index
 
 
 def sources(unit, source, count=None, rows=False):
@@ -795,14 +910,16 @@ def sources(unit, source, count=None, rows=False):
     for ref in refs:
         if isinstance(ref, dict):
             path = Path(str(ref.get("archivo") or ""))
-            index = next((k for k, (p, _) in enumerate(decks) if p.resolve() == path.resolve()), None)
+            index = deck_index(decks, path, source.get("job"))
             n = ref.get("diapositiva")
             if index is None:
-                problems.append(f"«{path.name}» no es una presentación de «material_aprobado»: use "
-                                + ", ".join(f"«{p}»" for p, _ in decks))
+                what = (f"«{display_name(path)}» no es la presentación aprobada de este material: use " if source.get("job")
+                        else f"«{path.name}» no es una presentación de «material_aprobado»: use ")
+                problems.append(what + ", ".join(f"«{p.name if source.get('job') else p}»" for p, _ in decks))
                 continue
         elif len(decks) > 1:
-            problems.append(f"«material_aprobado» trae {len(decks)} presentaciones: cada diapositiva dice de cuál es, "
+            problems.append(("este material trae" if source.get("job") else "«material_aprobado» trae")
+                            + f" {len(decks)} presentaciones: cada diapositiva dice de cuál es, "
                             "{\"archivo\": la presentación, \"diapositiva\": N}")
             continue
         else:
@@ -811,8 +928,9 @@ def sources(unit, source, count=None, rows=False):
         if not isinstance(n, int) or isinstance(n, bool):
             problems.append(f"«{n}» no es un número de diapositiva: escriba el número que muestra PowerPoint")
         elif not slides:
-            problems.append(f"la presentación «{path.name}» no tiene diapositivas: ponga en «material_aprobado» la "
-                            "presentación aprobada del trabajo")
+            problems.append(f"la presentación «{path.name}» no tiene diapositivas: "
+                            + ("entregue la presentación aprobada con sus diapositivas" if source.get("job") else
+                               "ponga en «material_aprobado» la presentación aprobada del trabajo"))
         elif not 1 <= n <= len(slides):
             problems.append(f"la diapositiva {n} no existe: la presentación «{path.name}» tiene {len(slides)} "
                             "diapositivas")
@@ -835,7 +953,8 @@ def picture_source(part, source):
         return f"Sale de: «{path.stem}», punto {point}" + ("" if point.endswith(".") else ".")
     n = src.get("diapositiva")
     decks = source.get("decks") or []
-    slides = next((sl for p, sl in decks if p.resolve() == path.resolve()), [])
+    index = deck_index(decks, path, source.get("job")) if decks else None
+    slides = decks[index][1] if index is not None else []
     title = slides[n - 1][0] if isinstance(n, int) and 1 <= n <= len(slides) else ""
     return (f"Sale de: diapositiva {n}" + (f" de «{path.name}»" if len(decks) > 1 else "")
             + (f", «{title}»" if title else "") + ".")
@@ -1012,8 +1131,12 @@ def instrument_problems(spec):
                                "en «tema» el título del tema de la Antología", "excorrtema"))
             continue
         if sections is None:
-            out.append((where, "no se puede comprobar su tema: agregue la Antología aprobada a «material_aprobado»",
-                        "excorrtema"))
+            if "_aprobados" in spec:
+                why = (ambiguity("antología", spec["_ambiguos"]["antología"]) if "antología" in spec["_ambiguos"]
+                       else "no se puede comprobar su tema: la Antología aprobada de este material no está entregada")
+            else:
+                why = "no se puede comprobar su tema: agregue la Antología aprobada a «material_aprobado»"
+            out.append((where, why, "excorrtema"))
             continue
         key = plain(re.sub(r"^\s*\d+\.\s*", "", topic)).strip()
         if key not in sections:
@@ -1240,6 +1363,11 @@ def build(spec, out, narrower=0.0):
     import identity
     import name_fit
     spec = identity.applied(spec, out)   # the job's record decides the teacher, school and crest
+    spec = job_spec(spec, out)   # inside a job the program lists the approved documents (plan 5, unit C)
+    if narrower == 0.0:
+        for path in spec.get("_unica", []):
+            print(f"Usé «{path.name}» como " + ("la presentación" if path.suffix.lower() == ".pptx" else "la Antología")
+                  + " aprobada del material: es la única de su carpeta y no trae la marca de profe-nakama.")
     name_fit.require(spec.get("docente"), spec.get("colegio"), spec.get("forzado"))   # one line each, or forced
     check_drawing(spec)   # never an item that depends on drawing (creator, 2026-10-25)
     unknown = [p_.get("tipo") for p_ in spec["partes"] if p_.get("tipo") not in PART_TYPES]

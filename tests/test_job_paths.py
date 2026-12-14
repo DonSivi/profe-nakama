@@ -216,6 +216,13 @@ class Approved(unittest.TestCase):
         self.assertEqual(self.names(approved.files), ["Unidad.pptx"])
         self.assertEqual(approved.ambiguous, {})
 
+    def test_a_lone_deck_that_cannot_be_opened_is_still_the_lone_candidate(self):
+        (self.material / "presentaciones").mkdir()
+        (self.material / "presentaciones" / "Rota.pptx").write_bytes(b"not a zip")
+        approved = self.jp.approved(self.hidden)
+        self.assertEqual(self.names(approved.files), ["Rota.pptx"])
+        self.assertEqual(self.names(approved.lone), ["Rota.pptx"])
+
     def test_a_lone_unstamped_deck_is_the_deck_and_says_so(self):
         """A deck re-saved from Google Slides or Keynote loses its stamp: the only pptx there is the deck (12.2)."""
         make_pptx(self.material / "presentaciones" / "Mi unidad.pptx")
