@@ -625,9 +625,37 @@ class GuardAsksTheTeacher(Fixtures):
         self.assertFalse(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}))
         data["forzado"] = {"docente": "Otro nombre"}
         self.assertTrue(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}))
+
+    def test_a_write_or_an_edit_that_drops_a_stale_forced_name_is_allowed(self):
+        path, data = self.profile_json(forzado={"docente": ANA, "colegio": "C" * 80})
+        Path(path).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")   # what name_fit.py force left
+        data["docente"] = "Ana Mena"
+        data["forzado"] = {"colegio": "C" * 80}
+        self.assertFalse(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}),
+                         "dropping one forced name, after shortening it, is allowed")
         del data["forzado"]
+        self.assertFalse(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}),
+                         "dropping every forced name is allowed")
+        data["forzado"] = {"colegio": "C" * 80, "docente": "Ana Mena"}
         self.assertTrue(self.profile_tool("Write", {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}),
-                        "dropping it is a change too: only name_fit.py touches it")
+                        "changing a forced name is still denied")
+
+    def test_an_edit_that_drops_a_stale_forced_name_is_allowed(self):
+        path, data = self.profile_json(forzado={"docente": ANA})
+        Path(path).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.assertFalse(self.profile_tool("Edit", {"file_path": path, "old_string": f'"forzado": {{"docente": "{ANA}"}}',
+                                                    "new_string": '"forzado": {}'}))
+
+    def test_a_malformed_forced_value_on_disk_counts_as_none_and_adding_one_is_refused_with_its_reason(self):
+        path, data = self.profile_json(forzado=["docente"])
+        Path(path).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        data["forzado"] = {"docente": "X" * 50}
+        why = guard_plugin._profile_forced_refusal({"file_path": path, "content": json.dumps(data, ensure_ascii=False)},
+                                                   Path(path))
+        self.assertIn("forzado", why or "")
+        data["forzado"] = {}
+        self.assertIsNone(guard_plugin._profile_forced_refusal(
+            {"file_path": path, "content": json.dumps(data, ensure_ascii=False)}, Path(path)))
 
     def test_previous_behaviour_the_profile_is_still_written_without_a_forced_name(self):
         path, data = self.profile_json()

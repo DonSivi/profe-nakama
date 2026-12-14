@@ -221,9 +221,10 @@ def force(field):
     value = data.get(field) if isinstance(data, dict) else None
     if not isinstance(value, str) or not over(field, value.strip()):
         return None
+    value = value.strip()
     data["forzado"] = dict(data.get("forzado") if isinstance(data.get("forzado"), dict) else {}, **{field: value})
     identity._write(path, json.dumps(data, ensure_ascii=False, indent=2))
-    return {"status": "forced", "field": field, "value": value, "over": over(field, value.strip())}
+    return {"status": "forced", "field": field, "value": value, "over": over(field, value)}
 
 
 def _options(argv, known, repeated=()):

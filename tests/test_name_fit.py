@@ -187,6 +187,19 @@ class Verb(Sandbox, unittest.TestCase):
         import identity
         self.assertEqual(identity.read_profile()["forzado"], {"docente": name})
 
+    def test_the_forced_value_is_recorded_without_outer_spaces(self):
+        name = self.long_profile()
+        path = self.home / "preferences" / "profile.json"
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw["docente"] = "  " + name + " "
+        path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+        result = self.force()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(raw["forzado"], {"docente": name})
+        import identity
+        self.assertEqual(identity.read_profile()["forzado"], {"docente": name})
+
     def test_changing_the_name_clears_the_forced_value_naturally(self):
         self.long_profile()
         self.force()

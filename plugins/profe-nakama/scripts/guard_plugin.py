@@ -1926,21 +1926,28 @@ def _forced_of(text):
     return (data.get("forzado") or {}, True) if isinstance(data, dict) else (None, False)
 
 
+def _forced_kept_or_dropped(after, before):
+    """Whether the «forzado» a profile would have afterwards only keeps or drops names of the one on disk: dropping a
+    stale forced name (the teacher shortened it) is harmless; adding or changing one is not."""
+    return isinstance(after, dict) and all(k in before and before[k] == v for k, v in after.items())
+
+
 def _profile_forced_refusal(tool_input, path):
-    """Why a Write or an Edit of the teacher's profile is refused, or None: it never changes the profile's «forzado»
-    (only `name_fit.py force`, after the teacher's answer, does). The rest of the profile is saved as always: what is
-    judged is the «forzado» the file would have afterwards against the one on disk."""
+    """Why a Write or an Edit of the teacher's profile is refused, or None: it never adds or changes a forced name in
+    the profile's «forzado» (only `name_fit.py force`, after the teacher's answer, does); dropping one is allowed. The
+    rest of the profile is saved as always: what is judged is the «forzado» the file would have afterwards against the
+    one on disk."""
     try:
         disk = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         disk = ""
     before, _ = _forced_of(disk)
-    before = before or {}
+    before = before if isinstance(before, dict) else {}           # a malformed «forzado» on disk forces nothing
     strings = [v for _, v in _walk(tool_input or {}) if isinstance(v, str)]
     ti = tool_input if isinstance(tool_input, dict) else {}
     if isinstance(ti.get("content"), str):                       # Write: the whole file
         after, parsed = _forced_of(ti["content"])
-        changed = (after or {}) != before if parsed else "forzado" in ti["content"] or bool(before)
+        changed = not _forced_kept_or_dropped(after or {}, before) if parsed else "forzado" in ti["content"] or bool(before)
     elif isinstance(ti.get("old_string"), str) or isinstance(ti.get("edits"), list):   # Edit, MultiEdit
         text = disk
         for old, new in ([(ti.get("old_string"), ti.get("new_string"))] if "old_string" in ti else
@@ -1949,7 +1956,7 @@ def _profile_forced_refusal(tool_input, path):
                 return "No se pudo comprobar que el perfil no cambia su nombre forzado."
             text = text.replace(old, new, 0 if not old else (-1 if ti.get("replace_all") else 1))
         after, parsed = _forced_of(text)
-        changed = (after or {}) != before if parsed else any("forzado" in v for v in strings)
+        changed = not _forced_kept_or_dropped(after or {}, before) if parsed else any("forzado" in v for v in strings)
     else:                                                        # any other tool: cannot be judged, so not with «forzado»
         changed = any("forzado" in v for v in strings)
     if changed:
