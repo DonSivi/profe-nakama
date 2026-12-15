@@ -237,6 +237,42 @@ class Rule(Folder):
         self.assertIsNone(design_images.fit(self.hidden, {"fondos/a.png", "fondos/b.png"}, heavy=True))   # never again
         self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (a, b)}, files)
 
+    def test_the_teachers_permission_covers_only_the_backgrounds(self):
+        self.make("fondos/a.png", noise((1920, 1080)))
+        self.make("fondos/b.png", noise((1920, 1080)))
+        used = {"fondos/a.png", "fondos/b.png"}
+        (self.work / "motivos").mkdir()
+        (self.work / "motivos" / "icono.bin").write_bytes(os.urandom(20 * KB))
+        self.assertIn("porque usted lo permitió", design_images.fit(self.hidden, used, heavy=True))
+        pesada = self.work / "motivos" / "pesada.bin"
+        pesada.write_bytes(os.urandom(2 * 1024 * KB + KB))
+        before = {p: p.read_bytes() for p in self.work.rglob("*") if p.is_file()}
+        with self.assertRaises(SystemExit) as caught:
+            design_images.fit(self.hidden, used, heavy=True)
+        message = str(caught.exception)
+        self.assertIn("«motivos/pesada.bin»", message)
+        self.assertIn("(no es un fondo del diseño)", message)
+        self.assertIn("el permiso del docente es solo para los fondos", message)
+        self.assertNotIn("¿Qué prefiere?", message)
+        self.assertEqual({p: p.read_bytes() for p in self.work.rglob("*") if p.is_file()}, before)
+
+    def test_a_write_that_fails_names_its_real_cause(self):
+        a = self.make("fondos/a.png", noise((1000, 700)))
+        self.make("fondos/b.png", noise((800, 600)))
+        a_bytes = a.read_bytes()
+        real = os.replace
+
+        def replace(src, dst, *args, **kwargs):
+            if Path(dst).name == "a.png":
+                raise OSError(28, "No space left on device", str(dst))
+            return real(src, dst, *args, **kwargs)
+
+        with mock.patch.object(os, "replace", replace):
+            notice = design_images.fit(self.hidden, {"fondos/a.png", "fondos/b.png"})
+        self.assertEqual(a.read_bytes(), a_bytes)
+        self.assertIn("no se pudo achicar «fondos/a.png» (No space left on device)", notice)
+        self.assertNotIn("otro programa", notice)
+
     def test_a_file_the_design_does_not_use_is_never_rewritten(self):
         alpha = Image.new("RGBA", (400, 400), (255, 0, 0, 0))
         hoja = self.make("motivos/hoja.png", alpha)

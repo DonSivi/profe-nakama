@@ -169,6 +169,8 @@ def fit(hidden, used, heavy=False):
         if weight <= CAP:
             break
     q, changes, weight = chosen
+    if heavy and sum(size for rel, size in sizes.items() if rel not in used) > CAP:
+        _floor(files, sizes, changes, used, heavy=True)   # the teacher allowed heavier backgrounds, nothing else
     if weight > CAP and not heavy:
         _floor(files, sizes, changes, used)
     if not changes:
@@ -176,7 +178,7 @@ def fit(hidden, used, heavy=False):
     return _write(hidden, files, sizes, changes, used, q, total, weight)
 
 
-def _floor(files, sizes, changes, used):
+def _floor(files, sizes, changes, used, heavy=False):
     ranked = sorted(((len(changes[rel]) if rel in changes else sizes[rel], rel) for rel, _ in files), reverse=True)
     listing = ", ".join(f"«{rel}» {_kb(size)}" + ("" if rel in used else " (no es un fondo del diseño)")
                         for size, rel in ranked)
@@ -186,7 +188,11 @@ def _floor(files, sizes, changes, used):
         f"JPEG calidad {STEPS[-1]}, y el máximo es {LIMIT} para que viajen en Nakama.txt: {listing}. "
         "1) Un archivo marcado «no es un fondo del diseño» que el código de la presentación no abre se mueve a drafts/ "
         '(en un guion de trabajo en presentation/: Path("fondos/x.png").replace("../drafts/x.png"); drafts/ no viaja y '
-        "Kuma lo limpia; nunca se borra) y se arma de nuevo. 2) Si sobra peso con solo fondos del diseño, nami le "
+        "Kuma lo limpia; nunca se borra) y se arma de nuevo." + (
+            f" Los fondos pueden pesar más, pero el permiso del docente es solo para los fondos: los archivos que no "
+            f"son fondos del diseño suman más de {LIMIT} y no viajan así; no se le vuelve a preguntar al docente."
+            if heavy else
+        " 2) Si sobra peso con solo fondos del diseño, nami le "
         "devuelve a luffy esta pregunta fija para el docente, tal cual y sin nada más: «Los fondos de la presentación "
         "pesan más de lo esperado. ¿Qué prefiere?» con las opciones «Permitir que pesen más» / «Cambiarlos para aliviar "
         "el peso». «Permitir que pesen más»: escribí heavy_backgrounds=True en la llamada a deck_job.run(...) de "
@@ -194,12 +200,13 @@ def _floor(files, sizes, changes, used):
         "preguntar por esos archivos. «Cambiarlos para aliviar el peso»: en diseno.py cambiá el fondo de imagen más "
         "pesado por uno que dibuja el motor, lo más parecido que se pueda (color, degradado, ruido, desenfoque, "
         "manchas: viajan como código y no pesan), movelo a drafts/ y armá de nuevo; repetí con el siguiente más pesado "
-        "hasta que arme.")
+        "hasta que arme."))
 
 
 def _write(hidden, files, sizes, changes, used, q, total, weight):
     """Write each changed file beside itself and swap it in (os.replace, the cage allows both ends in presentation/);
-    a file another program holds is left as it is and said. Returns the notice."""
+    a file it cannot write (held by another program, no space, no permission) is left as it is and said. Returns the
+    notice."""
     paths = dict(files)
     done, left, final = [], [], total
     for rel, data in sorted(changes.items(), key=lambda item: -sizes[item[0]]):
@@ -208,8 +215,8 @@ def _write(hidden, files, sizes, changes, used, q, total, weight):
         try:
             tmp.write_bytes(data)
             os.replace(tmp, path)
-        except OSError:
-            left.append(rel)
+        except OSError as error:
+            left.append((rel, error.strerror or type(error).__name__))
             try:
                 tmp.unlink()
             except OSError:
@@ -222,8 +229,8 @@ def _write(hidden, files, sizes, changes, used, q, total, weight):
         parts.append(f"Imágenes del diseño: pesaban {_mb(total)} y ahora {_mb(final)}, en JPEG calidad {q} y de "
                      f"1920×1080 o menos, para viajar en Nakama.txt: {', '.join(done)}.")
     if left:
-        text = "; ".join(f"no se pudo achicar «{rel}»: otro programa lo tiene abierto; se achica en la próxima armada"
-                         for rel in left)
+        text = "; ".join(f"no se pudo achicar «{rel}» ({why}); se intenta de nuevo en la próxima armada"
+                         for rel, why in left)
         parts.append(text + (f"; sigue pesando más de {LIMIT} hasta la próxima armada." if final > CAP else "."))
     elif final > CAP:
         parts.append(f"Los fondos pesan más de lo esperado ({_mb(final)}) porque usted lo permitió.")
