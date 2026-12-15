@@ -189,7 +189,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 | **Sus preferencias de un material** | `~/.profe-nakama/topics/<tema>/preferences.md` | Lo que dura el material |
 | **Marcos de fotos que pone usted** («No, las busco yo») | `~/.profe-nakama/topics/<tema>/images/teacher-photos.json` | Lo que dura el material: esos marcos nunca se buscan ni se cuentan como fotos pendientes |
 | **Aviso de forzado ya enviado** | `forzado-avisado.txt`, junto a cada archivo de preferencias | Mientras exista esa preferencia: así el aviso de que se forzó llega una sola vez |
-| **Nakama.txt**: el avance del material | Un archivo visible, `Nakama.txt`, en la carpeta del material | Siempre: así Profe Nakama reconoce la carpeta aunque la mueva, le cambie el nombre o la lleve a otra computadora. Se actualiza solo y, si se borra, se vuelve a crear. Kuma nunca lo borra |
+| **Nakama.txt**: el avance del material | Un archivo visible, `Nakama.txt`, en la carpeta del material | Siempre: así Profe Nakama reconoce la carpeta aunque la mueva, le cambie el nombre o la lleve a otra computadora. Se actualiza solo y, si se borra, se vuelve a crear. Lo que lleva no depende de las carpetas de la computadora. Kuma nunca lo borra |
 | **A nombre de quién es el material**: su nombre, su colegio y su escudo | `~/.profe-nakama/topics/<tema>/identity.json` y `identity-crest.png`, y viajan en `Nakama.txt` | Lo que dura el material. Se escriben una sola vez, al empezar; solo cambian si usted lo pide o responde la pregunta fija. El escudo debe ser una imagen PNG o JPG (un EMF o WMF no sirve). Kuma nunca los borra |
 | **Documentos que no se pudieron cambiar** al pasar el material a otro nombre o colegio (un renglón escrito a mano, un escudo colocado a mano, o un documento de una versión anterior que hoy no pasa los controles) | Anotados en `identity.json`, y viajan en `Nakama.txt` | Se le recuerdan con un mensaje fijo cada vez que retoma el material, hasta que responde «No, así está bien», el documento ya coincide con el resto del material o usted pide forzar el cambio |
 | **Sus preferencias generales que el material necesita** | Un segundo bloque dentro de `Nakama.txt` y `~/.profe-nakama/preferences/removed.txt` | Las que usted guardó para todos los materiales y usa este material, para ofrecérselas en otra computadora con una sola pregunta. Una que usted quitó o rechazó nunca se vuelve a ofrecer |
@@ -267,6 +267,8 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Un cierre (una idea que resume) solo va cuando la diapositiva de verdad lo necesita, y cada vez en otro lugar y con otro estilo, nunca siempre un párrafo al pie.
 - Los textos hermanos (las etiquetas de una línea de tiempo, de una fila de pasos) ocupan todos la misma cantidad de líneas.
 - Un texto nunca va del mismo color que la tarjeta que lo lleva.
+- El código de la presentación no nombra carpetas ni archivos de esta computadora: así el material sigue en cualquier otra. Las fuentes, las fotos y la presentación entregada las encuentra el programa.
+- Las imágenes propias del diseño (por ejemplo, la textura de un fondo) se guardan con el tema y viajan dentro de `Nakama.txt`. Son solo texturas livianas, cerca de 1 MB en total, para que el archivo no crezca de más.
 
 **Propuesta de diseño**
 - **3 direcciones** de verdad distintas: si dos usan colores casi iguales, no se muestran. Usted elige una o «Ninguna me gusta»; las propuestas nunca se mezclan.
