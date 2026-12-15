@@ -121,6 +121,34 @@ class AfterCompaction(unittest.TestCase):
         tracker.write_text("RA1 aprobado.\n", encoding="utf-8")
         self.assertNotIn("No es posible", self.context("startup"))   # a material with its Antología: as always
 
+    def folders_line(self, text):
+        hidden = self.home / "topics" / "Internet de todo"
+        line = next((l for l in text.splitlines() if l.startswith("On this computer the material folder is ")), None)
+        self.assertIsNotNone(line, text)
+        self.assertIn(str(self.material.resolve()), line)
+        self.assertTrue(str(hidden) in line or str(hidden.resolve()) in line, line)
+        self.assertIn("take folders only from here or from topic.py find", line)
+        return line
+
+    def test_every_session_names_this_computers_folders(self):
+        """Group 9 part 2a, unit E: a folder written in the tracker may be another computer's; the AI takes this
+        computer's folders from the program, at every session start and after every compaction."""
+        self.folders_line(self.context("startup"))
+        text = self.context("compact")
+        line = self.folders_line(text)
+        self.assertLess(text.index(line), text.index("RA1 aprobado"))   # before the tracker
+
+    def test_a_lost_hidden_folder_still_names_the_material_folder_and_how_to_rebuild_it(self):
+        """The creator: «si la puta carpeta oculta desaparece … nakama.txt pueda rearmar lo que sea perfecto»."""
+        import shutil
+        shutil.move(str(self.home / "topics" / "Internet de todo"), str(self.base / "gone"))
+        for source in ("startup", "compact"):
+            text = self.context(source)
+            line = next((l for l in text.splitlines() if l.startswith("On this computer the material folder is ")), None)
+            self.assertIsNotNone(line, text)
+            self.assertIn(str(self.material.resolve()), line)
+            self.assertIn("topic.py find", line)
+
     def test_the_tracker_comes_back_for_a_folder_with_nakama(self):
         (self.material / ".profe-nakama").unlink()
         record = self.home / "topics" / "Internet de todo" / "topic.json"

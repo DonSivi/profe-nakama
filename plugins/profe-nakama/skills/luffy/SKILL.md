@@ -181,7 +181,7 @@ The presentation comes before the practices, the exam and the project, because o
 
 Hand-offs between crew subagents always go through luffy: after each step, record it in the job tracker and decide the next one.
 
-**The tracker is the job's memory (creator, 2026-11-02):** after every approved stage, write in `<topic's hidden folder>/tracker.md` the state of the job: what is approved (document and learning outcome), what the teacher decided (rejections still in force, and only the preferences `scripts/preferences.py` already saved, copied as they are in `preferences.md`; the plugin's guard refuses any other), what is pending and what comes next. When Claude compacts the conversation, the plugin gives this tracker back in full, so nothing depends on the automatic summary; with Engram, it is an extra backup.
+**The tracker is the job's memory (creator, 2026-11-02):** after every approved stage, write in `<topic's hidden folder>/tracker.md` the state of the job: what is approved (document and learning outcome), what the teacher decided (rejections still in force, and only the preferences `scripts/preferences.py` already saved, copied as they are in `preferences.md`; the plugin's guard refuses any other), what is pending and what comes next. When Claude compacts the conversation, the plugin gives this tracker back in full, so nothing depends on the automatic summary; with Engram, it is an extra backup. The tracker travels to other computers inside Nakama.txt: it names documents by file name and never a folder of this computer; take folders only from `topic.py find` or the plugin's «On this computer…» line.
 
 ## Decision gates
 

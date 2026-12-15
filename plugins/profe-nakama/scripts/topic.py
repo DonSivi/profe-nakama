@@ -12,7 +12,8 @@ folder is «unlinked» and chopper diagnoses it from scratch.
 
 Usage:
   pn topic.py start <folder> "<topic title>"   link the folder to a new hidden topic folder (or find it again)
-  pn topic.py find <folder>                      print the link as JSON; exit 2 when the folder is unlinked
+  pn topic.py find <folder>                      print the link as JSON (its «folders» line names this computer's
+                                                      material and hidden folders); exit 2 when the folder is unlinked
   pn topic.py relink <folder> <topic id>         link an unlinked folder again to a known topic (the id that
                                                       Engram remembers when «Nakama.txt» and the stamps are gone)
   pn topic.py teacher-photos <folder>            the teacher answered «No, las busco yo» (nota 54): every frame still
@@ -189,10 +190,19 @@ def stamped_ids(folder, found=None):
     return ids
 
 
+def folders(folder, hidden):
+    """This computer's folders of the job, for the AI: the tracker is free text that travels, so a folder written there
+    may be another computer's (group 9 part 2a, unit E). Computed here, never written anywhere."""
+    return (f"On this computer the material folder is {Path(folder).resolve()} and the topic's hidden folder is "
+            f"{hidden}; a folder written in the tracker may be another computer's: take folders only from here or "
+            "from topic.py find.")
+
+
 def linked(status, hidden, folder):
     record = remember(hidden, folder)
     state = write_link(folder, hidden, record["topic"])
-    return {"status": status, "id": record["id"], "topic": record["topic"], "hidden": str(hidden), "nakama": state}
+    return {"status": status, "id": record["id"], "topic": record["topic"], "hidden": str(hidden), "nakama": state,
+            "folders": folders(folder, hidden)}
 
 
 def find(folder):
@@ -241,7 +251,8 @@ def start(folder, title):
     record = {"id": topic_id, "topic": title, "folder": str(folder.resolve())}
     (hidden / RECORD).write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     state = write_link(folder, hidden, title)
-    return {"status": "linked", "id": topic_id, "topic": title, "hidden": str(hidden), "nakama": state}
+    return {"status": "linked", "id": topic_id, "topic": title, "hidden": str(hidden), "nakama": state,
+            "folders": folders(folder, hidden)}
 
 
 def relink(folder, topic_id):

@@ -57,6 +57,15 @@ class TopicLink(unittest.TestCase):
             topic.teacher_photos(self.folder)
         self.assertFalse(self.home.exists() and any(self.home.rglob("teacher-photos.json")))
 
+    def test_find_names_this_computers_folders(self):
+        """Group 9 part 2a, unit E: luffy takes this computer's folders from `find`, never from the tracker."""
+        hidden = topic.start(self.folder, TITLE)["hidden"]
+        found = topic.find(self.folder)
+        self.assertEqual(found["folders"],
+                         f"On this computer the material folder is {self.folder.resolve()} and the topic's hidden folder "
+                         f"is {hidden}; a folder written in the tracker may be another computer's: take folders only "
+                         "from here or from topic.py find.")
+
     def test_start_creates_the_hidden_folder_with_the_exact_title_and_nakama(self):
         info = topic.start(self.folder, TITLE)
         hidden = self.home / "topics" / TITLE

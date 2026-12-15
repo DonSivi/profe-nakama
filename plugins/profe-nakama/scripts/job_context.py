@@ -9,7 +9,9 @@ A job whose tracker has the line «- no-anthology: <date>» (the teacher went on
 another notice: profe-nakama stays off unless named, and creates nothing there.
 
 After a compaction (hook input «source»: «compact») it also gives back the job's tracker in full, so the state of the
-job never depends on the automatic summary (creator, 2026-11-02; teachers without Engram).
+job never depends on the automatic summary (creator, 2026-11-02; teachers without Engram). Every session of a job
+also gets this computer's material and hidden folders, before the tracker: a folder written in the tracker may be
+another computer's (group 9 part 2a, unit E).
 
 Reads the hook input (JSON with «cwd» and «source») from stdin and prints the hook output; never fails the session.
 """
@@ -45,8 +47,9 @@ NO_ANTHOLOGY = "- no-anthology:"   # the tracker line luffy writes when the teac
 NO_ANTHOLOGY_ANSWER = "No es posible crear documentos con profe-nakama sin una Antología que cubra sus temas."
 
 
-def tracker(cwd, full=False):
-    """The tracker of the job that holds cwd (cwd or a folder above it), or None; its end only, unless `full`."""
+def job_of(cwd):
+    """(material folder, hidden folder or None when this computer does not have it) of the job that holds cwd (cwd or a
+    folder above it), or None."""
     home = Path.home().resolve()
     for folder in [cwd, *cwd.parents]:
         if folder == home:
@@ -55,12 +58,18 @@ def tracker(cwd, full=False):
             import topic
             marker = topic.read_marker(folder) or {}
             hidden = topic.hidden_for(marker.get("id"))
-            path = Path(hidden) / TRACKER if hidden else None
-            if not (path and path.is_file()):
-                return None
-            text = path.read_text(encoding="utf-8")
-            return text if full else text[-MAX_TRACKER:]
+            return folder, (Path(hidden) if hidden else None)
     return None
+
+
+def tracker(cwd, full=False):
+    """The tracker of the job that holds cwd, or None; its end only, unless `full`."""
+    job = job_of(cwd)
+    path = job[1] / TRACKER if job and job[1] else None
+    if not (path and path.is_file()):
+        return None
+    text = path.read_text(encoding="utf-8")
+    return text if full else text[-MAX_TRACKER:]
 
 
 def jobs(cwd):
@@ -106,6 +115,16 @@ def main():
         text = (f"This folder holds a profe-nakama job ({'; '.join(titles)}). The teacher already started "
                 "profe-nakama here, so the name is not needed again: for any request about this material (continue, "
                 "review, fix, update, clean up, a new document) use the profe-nakama:luffy skill.")
+    try:
+        job = job_of(cwd)
+        if job and job[1]:
+            import topic
+            text += "\n\n" + topic.folders(*job)   # a folder written in the tracker may be another computer's
+        elif job:
+            text += (f"\n\nOn this computer the material folder is {job[0]}, and the topic's hidden folder is not here: "
+                     "run topic.py find on the material folder, which rebuilds it from Nakama.txt, before any other step.")
+    except Exception:
+        pass
     if data.get("source") == "compact":
         try:
             state = tracker(cwd)
