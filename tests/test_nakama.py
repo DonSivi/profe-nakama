@@ -382,5 +382,108 @@ class StopHook(Base):
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
 
+class Travel(unittest.TestCase):
+    """T20, the creator's test (group 9, part 2a): «se borra la carpeta oculta a mitad del material». A job made the 2a
+    way is saved; computer A's folders disappear; the material is copied to another computer, where the title is
+    already taken; Nakama.txt rebuilds it, no carried text names computer A, the deck goes on with RA 2 and the exam
+    finds its deck by name."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="nakama-travel-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        old = os.environ.get("PROFE_NAKAMA_HOME")
+        self.addCleanup(lambda: os.environ.pop("PROFE_NAKAMA_HOME", None) if old is None
+                        else os.environ.__setitem__("PROFE_NAKAMA_HOME", old))
+        self.title = "Unidad de prueba"
+
+    def armar(self, home, hidden, arguments=""):
+        import test_deck_job as deck
+        (hidden / "presentation" / "armar.py").write_text(
+            f"import sys\nimport deck_job\nsys.exit(deck_job.run({self.title!r}{arguments}))\n", encoding="utf-8")
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        return subprocess.run([sys.executable, str(deck.RUN), str(self.tmp / "data"),
+                               str(hidden / "presentation" / "armar.py")],
+                              cwd=self.tmp, capture_output=True, text=True, env=env, timeout=300)
+
+    def fonts(self, hidden):
+        import test_deck_job as deck
+        (hidden / "fonts").mkdir(exist_ok=True)
+        for font in deck.FONTS.glob("*.ttf"):
+            shutil.copy(font, hidden / "fonts" / font.name)
+
+    def test_the_hidden_folder_disappears_halfway_through_the_material(self):
+        import test_deck_job as deck
+        import exam_docx
+        import identity
+        a_home = self.tmp / "compA" / "home" / ".profe-nakama"
+        a_material = self.tmp / "compA" / "Escritorio" / "Material Unidad"
+        a_material.mkdir(parents=True)
+        os.environ["PROFE_NAKAMA_HOME"] = str(a_home)
+        hidden = Path(topic.start(a_material, self.title)["hidden"])
+        work = hidden / "presentation"
+        self.fonts(hidden)
+        touch(work / "diseno.py", deck.DESIGN)
+        touch(work / "contenido.py", "SLIDES = [\n" + deck.RA1 + deck.CLOSING + "]\n")
+        for key in ("portada", "s1", "s2", "gracias"):
+            touch(work / "diapositivas" / f"{key}.py", deck.TITLE_ONLY)
+        for key in ("t1_uno", "t1_dos", "t2_uno"):
+            touch(work / "diapositivas" / f"{key}.py", deck.TEXT)
+        run = self.armar(a_home, hidden)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        (a_material / "presentaciones").mkdir()
+        delivered = a_material / "presentaciones" / f"{self.title}.pptx"
+        shutil.copy(hidden / "drafts" / f"{self.title}.pptx", delivered)          # the delivery gate's copy
+        touch(hidden / "exam" / "examen.json", json.dumps({"partes": [{"tipo": "identificacion", "fuente": {
+            "archivo": f"{self.title}.pptx", "diapositiva": 3, "imagen": 1}}]}, ensure_ascii=False))
+        touch(hidden / "tracker.md", "# Tracker\nRA1 aprobado. Sigue: RA2 de la presentación.\n")
+        logos = sorted((PLUGIN / "assets" / "logos").iterdir())
+        (hidden / identity.CREST_FILE).write_bytes(logos[0].read_bytes())
+        touch(hidden / "plan" / "plan.json", json.dumps({"datos": {"centro": "x", "docente": "y", "escudo": None}}))
+        record = {"docente": "Nombre del docente", "colegio": "Nombre del colegio", "escudo": identity.CREST_FILE,
+                  "escudo_sha256": None, "answers": []}
+        identity.write_record(hidden, record)
+        identity._update_specs(hidden, record)   # the program's sync: it writes this computer's crest path
+        self.assertIn(str(hidden), (hidden / "plan" / "plan.json").read_text(encoding="utf-8"))
+        self.assertIn(nakama.save(a_material)["status"], ("created", "updated"))
+
+        # another computer: A's folders are gone, the material is on a USB, the title is already taken there
+        b_home = self.tmp / "compB" / "Usuarios" / "maría" / ".profe-nakama"
+        b_material = self.tmp / "compB" / "USB" / "Material Unidad"
+        b_material.parent.mkdir(parents=True)
+        shutil.copytree(a_material, b_material)
+        os.rename(self.tmp / "compA", self.tmp / "compA-gone")
+        os.environ["PROFE_NAKAMA_HOME"] = str(b_home)
+        touch(b_home / "topics" / self.title / "topic.json",
+              json.dumps({"id": "other", "topic": self.title, "folder": "/nowhere"}))
+        found = topic.find(b_material)
+        self.assertEqual(found["status"], "restored", found)
+        b_hidden = Path(found["hidden"])
+        self.assertEqual(b_hidden.name, f"{self.title} (2)")
+
+        gone = [str(self.tmp / "compA"), str(a_home), str(hidden), str(a_material), "compA"]
+        leaks = []
+        for name, path in nakama.carried(b_hidden):
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            leaks += [f"{name}: {mark}" for mark in gone if mark in text]
+        self.assertEqual(leaks, [])
+
+        self.fonts(b_hidden)                                   # part 3: fonts do not travel yet
+        touch(b_hidden / "presentation" / "contenido.py", "SLIDES = [\n" + deck.RA1 + deck.RA2 + deck.CLOSING + "]\n")
+        b_delivered = b_material / "presentaciones" / f"{self.title}.pptx"
+        teacher_bytes = b_delivered.read_bytes()
+        run = self.armar(b_home, b_hidden, ", teacher=True, outcome=2")
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertNotIn("Traceback", run.stdout + run.stderr)
+        self.assertEqual(b_delivered.read_bytes(), teacher_bytes)    # the teacher's deck is never overwritten
+        self.assertIn("Idea del segundo RA", deck.titles(b_hidden / "drafts" / f"{self.title}.pptx"))
+
+        spec = json.loads((b_hidden / "exam" / "examen.json").read_text(encoding="utf-8"))
+        spec = exam_docx.job_spec(spec, b_hidden / "exam" / "examen.docx")
+        self.assertEqual(exam_docx.approved_path(spec, f"{self.title}.pptx").resolve(), b_delivered.resolve())
+
+
 if __name__ == "__main__":
     unittest.main()
