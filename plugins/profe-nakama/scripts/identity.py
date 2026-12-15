@@ -891,6 +891,97 @@ def _spec_files(hidden):
                 yield path
 
 
+def _bare_name(ref):
+    """The file name a reference ends with, whichever separator it was written with."""
+    from pathlib import PureWindowsPath
+    return PureWindowsPath(ref).name
+
+
+def _clean_refs(node, may_rename):
+    """Rewrite, in place, every file reference of an exam spec (`material_aprobado` entries and every «archivo») to its
+    bare name when `may_rename(reference, name)` allows it; True when something changed."""
+    changed = False
+    if isinstance(node, dict):
+        for key, value in list(node.items()):
+            if key == "archivo" and isinstance(value, str):
+                name = _bare_name(value)
+                if name and name != value and may_rename(value, name):
+                    node[key], changed = name, True
+            elif key == "material_aprobado" and isinstance(value, list):
+                names = []
+                for entry in value:
+                    name = _bare_name(entry) if isinstance(entry, str) else None
+                    names.append(name if name and name != entry and may_rename(entry, name) else entry)
+                names = [n for i, n in enumerate(names) if not (isinstance(n, str) and n in names[:i])]
+                if names != value:
+                    node[key], changed = names, True
+            elif _clean_refs(value, may_rename):
+                changed = True
+    elif isinstance(node, list):
+        for value in node:
+            if _clean_refs(value, may_rename):
+                changed = True
+    return changed
+
+
+def clean_specs(hidden):
+    """Nothing in a spec names a folder of this computer when Nakama.txt is saved (group 9 part 2a, 13.1): the exam
+    spec's file references become the bare file name, and the crest of every spec becomes «identity-crest.png» (or the
+    key is removed when the record has no crest). A reference is rewritten only when its name finds the same file the
+    reference means: one that exists as written outside the material's approved documents, or whose name is shared, stays
+    as written (the exam keeps its approved documents). A spec that does not parse is left untouched."""
+    import job_paths
+    hidden = Path(hidden)
+    record = read_record(hidden)
+    found = job_paths.approved(hidden)
+
+    def may_rename(ref, name):
+        try:
+            exists = Path(ref).is_file()
+        except (OSError, ValueError):
+            exists = False
+        if not exists:
+            return True   # another computer's path: the exam reads it by name already
+        if found is None:
+            return False
+        match = job_paths.by_name(name, found.files)
+        try:
+            return match is not None and match.resolve() == Path(ref).resolve()
+        except OSError:
+            return False
+
+    for path in _spec_files(hidden):
+        try:
+            _clean_spec(path, record, hidden, may_rename)
+        except (OSError, ValueError, RecursionError):
+            continue   # this spec stays as it is; the others are still cleaned
+
+
+def _clean_spec(path, record, hidden, may_rename):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return
+    changed = False
+    exam = path.parent.name == "exam" or (path.parent == Path(hidden) and ("partes" in data or "material_aprobado" in data))
+    if exam:   # the exam's spec, never a practice's or the project's
+        changed = _clean_refs(data, may_rename)
+    if record:
+        for holder in (data, data.get("datos")):
+            if isinstance(holder, dict) and isinstance(holder.get("escudo"), str):
+                if crest_path(record, hidden) and (hidden / CREST_FILE).is_file():
+                    if holder["escudo"] != CREST_FILE:
+                        holder["escudo"], changed = CREST_FILE, True
+                else:
+                    del holder["escudo"]
+                    changed = True
+    if changed:
+        # Cleaning is not the teacher's work: the spec keeps its time, so a job older than the Nakama.txt saved on
+        # another computer never overwrites it (nakama.save's «newer» check reads these times).
+        stat = path.stat()
+        _write(path, json.dumps(data, ensure_ascii=False, indent=1))
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+
 def _update_specs(hidden, record, old=None):
     """The teacher, school and crest in the specs and the tracker's identity lines follow the record."""
     crest = str(crest_path(record, hidden)) if crest_path(record, hidden) else None
@@ -909,7 +1000,11 @@ def _update_specs(hidden, record, old=None):
                 if key in holder and holder[key] != value:
                     holder[key], changed = value, True
         if changed:
+            # Cleaning is not the teacher's work: the spec keeps its time, so a job older than the Nakama.txt saved on
+            # another computer never overwrites it (nakama.save's «newer» check reads these times).
+            stat = path.stat()
             _write(path, json.dumps(data, ensure_ascii=False, indent=1))
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     tracker = Path(hidden) / "tracker.md"
     if tracker.is_file():
         text = tracker.read_text(encoding="utf-8")

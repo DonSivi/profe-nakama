@@ -72,6 +72,41 @@ class Job(unittest.TestCase):
         return result, out
 
 
+class SavedJob(Job):
+    """Saving Nakama.txt cleans the spec (group 9 part 2a, 13): the saved job builds its exam with the same documents."""
+
+    def save(self):
+        import nakama
+        (self.hidden / "topic.json").write_text(json.dumps({"id": "x1", "topic": "X", "folder": str(self.material)}),
+                                                encoding="utf-8")
+        self.assertIn(nakama.save(self.material, self.hidden)["status"], ("created", "updated"))
+        return json.loads((self.hidden / "examen.json").read_text(encoding="utf-8"))
+
+    def test_a_saved_spec_names_the_approved_deck_by_name_and_builds_the_same_exam(self):
+        deck = self.deck()
+        spec = spec_for(named(str(deck)), material_aprobado=[str(deck)])
+        before, out_before = self.build(spec)
+        self.assertEqual(before.returncode, 0, before.stderr)
+        saved = self.save()
+        self.assertEqual(saved["material_aprobado"], [DECK])
+        self.assertEqual(saved["partes"][0]["items"][0]["diapositivas"][0]["archivo"], DECK)
+        after, out_after = self.build(saved)
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(paragraphs(out_before), paragraphs(out_after))
+
+    def test_a_deck_that_exists_only_as_written_outside_the_material_still_fills_its_slot_after_saving(self):
+        (self.tmp / "elsewhere").mkdir()
+        elsewhere = class_deck(self.tmp / "elsewhere")      # not in the material folder
+        spec = spec_for(named(str(elsewhere)), material_aprobado=[str(elsewhere)])
+        before, out_before = self.build(spec)
+        self.assertEqual(before.returncode, 0, before.stderr)
+        saved = self.save()
+        self.assertEqual(saved["material_aprobado"], [str(elsewhere)])   # its bare name would point to no file
+        after, out_after = self.build(saved)
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(paragraphs(out_before), paragraphs(out_after))
+
+
 class ByName(Job):
     def test_a_spec_naming_the_deck_by_its_name_builds_without_a_list_of_files(self):
         self.deck()

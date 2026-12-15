@@ -165,6 +165,36 @@ class ReleaseCheckVerdictTest(unittest.TestCase):
         self.assertIn("FALLÓ el control de antologia Antología.docx: KeyError", out)
 
 
+class ReleaseCheckCrestTest(unittest.TestCase):
+    """A synced spec names its crest by file name, beside the spec (group 9 part 2a, 12.5): the check reads it from the
+    job folder, never from the process folder."""
+
+    def test_a_crest_named_by_file_name_is_read_from_the_job_folder(self):
+        job = Path(tempfile.mkdtemp(prefix="release-check-crest-"))
+        self.addCleanup(shutil.rmtree, job, ignore_errors=True)
+        (job / "book.md").write_text("# texto\n", encoding="utf-8")
+        (job / "identity-crest.png").write_bytes(b"png")
+        (job / "anthology.json").write_text(json.dumps(
+            {"colegio": "Liceo", "escudo": "identity-crest.png",
+             "resultados": [{"numero": 1, "texto": "Texto", "temas": [1]}]}), encoding="utf-8")
+        calls = []
+
+        def fake_run(script, *args, env=None, cwd=None):
+            calls.append((script, [str(a) for a in args]))
+            return True, [], False
+        elsewhere = Path(tempfile.mkdtemp(prefix="release-check-cwd-"))
+        self.addCleanup(shutil.rmtree, elsewhere, ignore_errors=True)
+        previous = Path.cwd()
+        os.chdir(elsewhere)
+        self.addCleanup(os.chdir, previous)
+        with mock.patch.object(release_check, "run", fake_run):
+            list(release_check.builds(job, elsewhere))
+        questionnaire = [args for script, args in calls if script == "questionnaire_docx.py"]
+        self.assertEqual(len(questionnaire), 1)
+        self.assertIn("--crest", questionnaire[0])
+        self.assertEqual(questionnaire[0][questionnaire[0].index("--crest") + 1], str(job / "identity-crest.png"))
+
+
 class AnonymizedCopyTest(unittest.TestCase):
     """The copy holds texts and specs only, and nothing personal (CLAUDE.md «Datos personales»)."""
 

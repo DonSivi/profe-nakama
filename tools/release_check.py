@@ -63,8 +63,8 @@ def builds(job, out):
             yield ("resumen", summary, *make("summary_docx.py", anthology, job / "summary.json", summary))
         data = json.loads(spec.read_text(encoding="utf-8"))
         school = ["--school", data["colegio"]] if data.get("colegio") else []
-        if data.get("escudo") and Path(data["escudo"]).is_file():
-            school += ["--crest", data["escudo"]]
+        if data.get("escudo") and (job / data["escudo"]).is_file():   # a name beside the spec (an absolute path stays itself)
+            school += ["--crest", str(job / data["escudo"])]
         for outcome in data.get("resultados", []):
             if not outcome.get("temas"):   # an outcome whose themes robin has not written yet
                 continue

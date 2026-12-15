@@ -274,6 +274,11 @@ def save(folder, hidden=None):
     if not hidden or not (hidden / RECORD).is_file():
         return {"status": "unknown"}
     record = json.loads((hidden / RECORD).read_text(encoding="utf-8"))
+    try:
+        import identity
+        identity.clean_specs(hidden)   # no folder of this computer travels in a spec (group 9 part 2a)
+    except Exception:
+        pass   # a spec that cannot be cleaned stays as it is: the job is saved all the same
     data = archive(hidden)
     path = folder / NAME
     existed = path.is_file()

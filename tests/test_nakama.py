@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -210,6 +211,115 @@ class SaveAndRestore(Base):
         found = topic.find(self.folder)
         self.assertEqual((found["status"], found["stamped"]), ("unlinked", True))
         self.assertEqual(topic.start(self.folder, TITLE)["id"], info["id"])
+
+
+class SpecsHoldOnlyNames(Base):
+    """Group 9 part 2a, 13.1-13.2: when Nakama.txt is saved, the job's specs name files by their name and the crest by
+    «identity-crest.png», so nothing that travels names a folder of this computer."""
+
+    DECK = "Presentación.pptx"
+
+    def setUp(self):
+        super().setUp()
+        self.hidden = Path(topic.start(self.folder, TITLE)["hidden"])
+        self.deck = touch(self.folder / "presentaciones" / self.DECK)
+        self.gone = "/Users/otra-persona/Escritorio/Material/presentaciones/" + self.DECK   # another computer's folder
+
+    def spec(self, name="examen.json", **extra):
+        path = self.hidden / "exam" / name
+        data = {"total": 1, "material_aprobado": [str(self.deck), self.gone, "C:\\Users\\Ana\\Material\\Práctica 1 RA1.docx"],
+                "partes": [{"tipo": "seleccion", "items": [{"diapositivas": [{"archivo": str(self.deck), "diapositiva": 1}]}],
+                            "fuente": {"archivo": self.gone, "diapositiva": 2}}]}
+        data.update(extra)
+        touch(path, json.dumps(data, ensure_ascii=False, indent=1))
+        return path
+
+    def carried_text(self):
+        head, data = nakama.read(self.folder)
+        with zipfile.ZipFile(__import__("io").BytesIO(data)) as z:
+            return {n: z.read(n).decode("utf-8", "replace") for n in z.namelist()}
+
+    def test_saving_a_job_whose_specs_carry_absolute_paths_leaves_only_names(self):
+        spec = self.spec(escudo=str(self.tmp / "perfil" / "escudo.png"))
+        anthology = touch(self.hidden / "anthology.json", json.dumps({"colegio": "Liceo", "escudo": str(self.tmp / "x" / "e.png")}))
+        (self.hidden / "identity-crest.png").write_bytes(b"png")
+        touch(self.hidden / "identity.json", json.dumps({"docente": "Docente", "colegio": "Liceo", "escudo": "identity-crest.png"}))
+        nakama.save(self.folder)
+        data = json.loads(spec.read_text(encoding="utf-8"))
+        self.assertEqual(data["material_aprobado"], [self.DECK, "Práctica 1 RA1.docx"])
+        self.assertEqual(data["partes"][0]["items"][0]["diapositivas"][0]["archivo"], self.DECK)
+        self.assertEqual(data["partes"][0]["fuente"]["archivo"], self.DECK)
+        self.assertEqual(data["escudo"], "identity-crest.png")
+        self.assertEqual(json.loads(anthology.read_text(encoding="utf-8"))["escudo"], "identity-crest.png")
+        for name, text in self.carried_text().items():
+            self.assertNotIn(str(self.tmp), text, name)
+            self.assertNotIn("otra-persona", text, name)
+            self.assertNotIn("C:\\\\Users", text, name)
+
+    def test_a_spec_without_a_crest_loses_its_escudo(self):
+        touch(self.hidden / "identity.json", json.dumps({"docente": "Docente", "colegio": "Liceo", "escudo": None}))
+        spec = self.spec(escudo=str(self.tmp / "perfil" / "escudo.png"))
+        nakama.save(self.folder)
+        self.assertNotIn("escudo", json.loads(spec.read_text(encoding="utf-8")))
+
+    def test_a_spec_that_does_not_parse_is_left_untouched(self):
+        broken = touch(self.hidden / "exam" / "roto.json", '{"material_aprobado": ["/Users/x/' + self.DECK + '"], ')
+        before = broken.read_bytes()
+        self.assertIn(nakama.save(self.folder)["status"], ("created", "updated"))
+        self.assertEqual(broken.read_bytes(), before)
+
+    def test_a_file_that_exists_elsewhere_is_never_turned_into_another_file(self):
+        elsewhere = touch(self.tmp / "otro sitio" / "Otra.pptx")
+        spec = self.spec(material_aprobado=[str(elsewhere), str(self.deck)])
+        nakama.save(self.folder)
+        # «Otra.pptx» is not in the material folder: its bare name would point to nothing, so it stays as written
+        self.assertEqual(json.loads(spec.read_text(encoding="utf-8"))["material_aprobado"], [str(elsewhere), self.DECK])
+
+    def test_saving_again_does_not_rewrite_the_specs(self):
+        spec = self.spec()
+        nakama.save(self.folder)
+        first = (spec.read_bytes(), spec.stat().st_mtime_ns, (self.folder / "Nakama.txt").read_bytes())
+        time.sleep(0.02)
+        self.assertEqual(nakama.save(self.folder)["status"], "kept")
+        self.assertEqual((spec.read_bytes(), spec.stat().st_mtime_ns, (self.folder / "Nakama.txt").read_bytes()), first)
+
+    def age(self, when):
+        for path in self.hidden.rglob("*"):
+            if path.is_file():
+                os.utime(path, (when, when))
+
+    def test_cleaning_a_spec_never_makes_an_older_job_overwrite_a_newer_nakama(self):
+        spec = self.spec()
+        dirty = spec.read_bytes()
+        old = time.time() - 3600
+        self.age(old)
+        touch(self.hidden / "tracker.md", "more progress saved on another computer")
+        nakama.save(self.folder)
+        newer = (self.folder / "Nakama.txt").read_bytes()
+        # this computer's older state: the progress is missing and the spec still names a folder
+        (self.hidden / "tracker.md").unlink()
+        spec.write_bytes(dirty)
+        self.age(old)
+        self.assertEqual(nakama.save(self.folder)["status"], "newer")
+        self.assertEqual((self.folder / "Nakama.txt").read_bytes(), newer)
+
+    def test_only_the_exam_specs_have_their_files_renamed(self):
+        practice = touch(self.hidden / "practices" / "practica.json",
+                         json.dumps({"partes": [{"archivo": self.gone}], "material_aprobado": [self.gone]}))
+        before = practice.read_bytes()
+        nakama.save(self.folder)
+        self.assertEqual(practice.read_bytes(), before)
+
+    def test_a_spec_that_cannot_be_cleaned_never_stops_the_save(self):
+        deep = {"partes": []}
+        node = deep
+        for _ in range(5000):
+            node["n"] = {}
+            node = node["n"]
+        spec = touch(self.hidden / "exam" / "hondo.json", json.dumps(deep))   # json reads it; cleaning it recurses too deep
+        self.spec()
+        self.assertIn(nakama.save(self.folder)["status"], ("created", "updated"))
+        self.assertTrue(spec.is_file())
 
 
 class LegacyMarker(Base):
