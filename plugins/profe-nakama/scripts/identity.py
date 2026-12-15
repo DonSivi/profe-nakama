@@ -1000,11 +1000,7 @@ def _update_specs(hidden, record, old=None):
                 if key in holder and holder[key] != value:
                     holder[key], changed = value, True
         if changed:
-            # Cleaning is not the teacher's work: the spec keeps its time, so a job older than the Nakama.txt saved on
-            # another computer never overwrites it (nakama.save's «newer» check reads these times).
-            stat = path.stat()
             _write(path, json.dumps(data, ensure_ascii=False, indent=1))
-            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     tracker = Path(hidden) / "tracker.md"
     if tracker.is_file():
         text = tracker.read_text(encoding="utf-8")

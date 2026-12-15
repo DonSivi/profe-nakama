@@ -303,6 +303,15 @@ class SpecsHoldOnlyNames(Base):
         self.assertEqual(nakama.save(self.folder)["status"], "newer")
         self.assertEqual((self.folder / "Nakama.txt").read_bytes(), newer)
 
+    def test_an_identity_change_is_the_teachers_work_and_moves_the_spec_time(self):
+        import identity
+        spec = self.spec(colegio="Liceo viejo")
+        old = time.time() - 3600
+        os.utime(spec, (old, old))
+        identity._update_specs(self.hidden, {"colegio": "Liceo nuevo", "docente": "Docente", "escudo": None})
+        self.assertEqual(json.loads(spec.read_text(encoding="utf-8"))["colegio"], "Liceo nuevo")
+        self.assertGreater(spec.stat().st_mtime, old + 60)
+
     def test_only_the_exam_specs_have_their_files_renamed(self):
         practice = touch(self.hidden / "practices" / "practica.json",
                          json.dumps({"partes": [{"archivo": self.gone}], "material_aprobado": [self.gone]}))
