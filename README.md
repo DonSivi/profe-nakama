@@ -193,6 +193,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 | **A nombre de quién es el material**: su nombre, su colegio y su escudo | `~/.profe-nakama/topics/<tema>/identity.json` y `identity-crest.png`, y viajan en `Nakama.txt` | Lo que dura el material. Se escriben una sola vez, al empezar; solo cambian si usted lo pide o responde la pregunta fija. El escudo debe ser una imagen PNG o JPG (un EMF o WMF no sirve). Kuma nunca los borra |
 | **Documentos que no se pudieron cambiar** al pasar el material a otro nombre o colegio (un renglón escrito a mano, un escudo colocado a mano, o un documento de una versión anterior que hoy no pasa los controles) | Anotados en `identity.json`, y viajan en `Nakama.txt` | Se le recuerdan con un mensaje fijo cada vez que retoma el material, hasta que responde «No, así está bien», el documento ya coincide con el resto del material o usted pide forzar el cambio |
 | **Sus preferencias generales que el material necesita** | Un segundo bloque dentro de `Nakama.txt` y `~/.profe-nakama/preferences/removed.txt` | Las que usted guardó para todos los materiales y usa este material, para ofrecérselas en otra computadora con una sola pregunta. Una que usted quitó o rechazó nunca se vuelve a ofrecer |
+| **Imágenes propias del diseño** (por ejemplo, la textura de un fondo) | `~/.profe-nakama/topics/<tema>/presentation/`, y viajan en `Nakama.txt` | Lo que dura el material. Entre todas pesan como máximo **2 MB**: si pesan más, el programa achica solo los fondos del diseño, en JPEG calidad **92** y, si hace falta, **75**, nunca menos |
 
 ### Límites para no gastar de más
 
@@ -268,7 +269,7 @@ Profe Nakama trabaja con reglas fijas. Aquí están todas las que tienen un núm
 - Los textos hermanos (las etiquetas de una línea de tiempo, de una fila de pasos) ocupan todos la misma cantidad de líneas.
 - Un texto nunca va del mismo color que la tarjeta que lo lleva.
 - El código de la presentación no nombra carpetas ni archivos de esta computadora: así el material sigue en cualquier otra. Las fuentes, las fotos y la presentación entregada las encuentra el programa.
-- Las imágenes propias del diseño (por ejemplo, la textura de un fondo) se guardan con el tema y viajan dentro de `Nakama.txt`. Son solo texturas livianas, cerca de 1 MB en total, para que el archivo no crezca de más.
+- Las imágenes propias del diseño (por ejemplo, la textura de un fondo) se guardan con el tema y viajan dentro de `Nakama.txt`. Entre todas pesan como máximo 2 MB: si pesan más, el programa achica solo los fondos del diseño, en JPEG, con una misma regla: prueba calidad 92 y después 75, lleva todos los fondos al mismo escalón (salvo el que ya está en ese escalón o más abajo, o el que quedaría más pesado) y se queda con el primero en que entran. Nunca baja de calidad 75. Solo si ni así entran, la presentación se detiene y se le pregunta si permite que los fondos pesen más de lo esperado o si prefiere que se cambien por otros que alivien el peso.
 
 **Propuesta de diseño**
 - **3 direcciones** de verdad distintas: si dos usan colores casi iguales, no se muestran. Usted elige una o «Ninguna me gusta»; las propuestas nunca se mezclan.

@@ -483,6 +483,196 @@ class DeckJob(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("t1_uno.py línea", run.stderr)
 
+    # ---- the weight of the design images (group 9 part 2a; odd/tmp/g9-weight/plan-v2.md, section 13) ----
+
+    def noise_image(self, name, size, fmt="PNG"):
+        """A design file in presentation/; noise cannot be compressed, so its weight is real."""
+        from PIL import Image
+        path = self.work / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3)).save(path, fmt)
+        return path
+
+    def backgrounds(self, **kinds):
+        """diseno.py with the given backgrounds by kind of slide: a name with a dot or a slash is an image, else a colour."""
+        spec = ", ".join(f'"{kind}": ("i", "{name}")' if "/" in name or "." in name else f'"{kind}": "{name}"'
+                         for kind, name in kinds.items())
+        (self.work / "diseno.py").write_text(DESIGN + f"e.use_design(backgrounds={{{spec}}})\n", encoding="utf-8")
+
+    def design_weight(self):
+        return sum(p.stat().st_size for p in (self.work / "fondos").glob("*") if p.is_file())
+
+    def work_script(self, name, source):
+        """A work script run through the launcher's cage, as nami's way outs are."""
+        (self.work / name).write_text(source, encoding="utf-8")
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        done = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(self.work / name)],
+                              cwd=self.tmp, capture_output=True, text=True, env=env, timeout=120)
+        (self.work / name).unlink()
+        return done
+
+    def test_heavy_design_images_are_fitted_by_the_program(self):
+        """The design files weigh 2 MB at most: over it the program shrinks the backgrounds, says so, and does it once."""
+        from PIL import Image
+        a, b = self.noise_image("fondos/a.png", (800, 600)), self.noise_image("fondos/b.png", (800, 600))
+        self.backgrounds(portada="fondos/a.png", contenido="fondos/b.png")
+        self.assertGreater(self.design_weight(), 2 * 1024 * 1024)
+        run = self.armar()
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", run.stdout, run.stderr)
+        self.assertIn("Imágenes del diseño: pesaban", run.stdout)
+        self.assertIn("calidad 92", run.stdout)
+        self.assertIn("«fondos/a.png»", run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertLessEqual(self.design_weight(), 2 * 1024 * 1024)
+        for path in (a, b):
+            with Image.open(path) as image:
+                self.assertEqual(image.format, "JPEG", path.name)   # JPEG bytes under the same name: the code never changes
+        files = {p: p.read_bytes() for p in (a, b)}
+        again = self.armar()
+        self.assertNotIn("Imágenes del diseño", again.stdout)
+        self.assertEqual({p: p.read_bytes() for p in (a, b)}, files)
+
+    def test_deckweight_way_out(self):
+        """Not even the floor fits: the build stops, nothing is written, and the written way out is applied in each of
+        its forms: a file that is not a background goes to drafts/; the teacher allows the weight (heavy_backgrounds=True)
+        or lets nami change the backgrounds for ones the engine draws."""
+        # 1) a heavy file that is not a background: it counts by its weight and the message names it
+        self.noise_image("fondos/a.png", (300, 300))
+        pesada = self.work / "fondos" / "pesada.bin"
+        pesada.write_bytes(os.urandom(2300 * 1024))
+        self.backgrounds(portada="fondos/a.png")
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("«fondos/pesada.bin»", run.stderr)
+        self.assertIn("(no es un fondo del diseño)", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertFalse(self.draft.exists())
+        done = self.work_script("mover.py", 'from pathlib import Path\nPath("fondos/pesada.bin").replace("../drafts/pesada.bin")\n')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", self.armar().stdout)
+        # 2) two heavy backgrounds the design uses: the floor, the fixed question to the teacher, nothing written
+        a, b = self.noise_image("fondos/a.png", (1920, 1080)), self.noise_image("fondos/b.png", (1920, 1080))
+        self.backgrounds(portada="fondos/a.png", contenido="fondos/b.png")
+        files = {p: p.read_bytes() for p in (a, b)}
+        self.draft.unlink()
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("«Los fondos de la presentación pesan más de lo esperado. ¿Qué prefiere?»", run.stderr)
+        self.assertIn("«Permitir que pesen más» / «Cambiarlos para aliviar el peso»", run.stderr)
+        self.assertIn("heavy_backgrounds=True", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertEqual({p: p.read_bytes() for p in (a, b)}, files)
+        self.assertFalse(self.draft.exists())
+        # 2a) «Permitir que pesen más»: heavy_backgrounds=True in the run call; they go to 75, it builds, nothing again
+        run = self.armar(", heavy_backgrounds=True")
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", run.stdout, run.stderr)
+        self.assertIn("calidad 75", run.stdout)
+        self.assertIn("pesan más de lo esperado", run.stdout)
+        self.assertGreater(self.design_weight(), 2 * 1024 * 1024)
+        self.assertNotIn("Imágenes del diseño", self.armar(", heavy_backgrounds=True").stdout)
+        self.draft.unlink()
+        self.assertNotEqual(self.armar().returncode, 0)   # without the flag it is still refused
+        # 2b) «Cambiarlos para aliviar el peso»: engine-drawn backgrounds, the images go to drafts/
+        self.backgrounds(portada="F2EFE6", contenido="E8EEF2")
+        done = self.work_script("mover.py", 'from pathlib import Path\n'
+                                'for n in ("a.png", "b.png"):\n    Path("fondos", n).replace(Path("..", "drafts", n))\n')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        run = self.armar()
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", run.stdout, run.stderr)
+        self.assertNotIn("Imágenes del diseño", run.stdout)
+
+    def test_deckimage_way_out(self):
+        """A background that cannot travel (it is not carried) or cannot be opened stops with its name, no traceback."""
+        from PIL import Image
+        (self.hidden / "images").mkdir()
+        Image.new("RGB", (64, 36), (200, 220, 200)).save(self.hidden / "images" / "x.jpg")
+        (self.work / "fondos").mkdir()
+        (self.work / "fondos" / "corta.jpg").write_bytes(b"\xff\xd8\xff\xe0 a picture that was cut")
+        (self.work / "drafts").mkdir()
+        (self.work / "drafts" / "papel.png").write_bytes(b"x")   # inside presentation/, but drafts/ never travels
+        for name, why in (("../images/x.jpg", "no viaja"), ("drafts/papel.png", "no viaja"),
+                          ("fondos/corta.jpg", "no se puede abrir")):
+            self.backgrounds(portada=name)
+            run = self.armar()
+            self.assertNotEqual(run.returncode, 0, name)
+            self.assertIn(f"«{name}» {why}", run.stderr)
+            self.assertNotIn("Traceback", run.stderr)
+            self.assertFalse(self.draft.exists())
+        # the way outs: copy the image into presentation/ and name it relative to it; or change that background
+        done = self.work_script("copiar.py", 'from PIL import Image\n'
+                                'Image.open("../images/x.jpg").save("fondos/x.jpg", "JPEG", quality=92)\n')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.backgrounds(portada="fondos/x.jpg")
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", self.armar().stdout)
+        self.draft.unlink()
+        self.backgrounds(portada="F2EFE6")
+        self.assertIn("Armada: Unidad de prueba.pptx (5 diapositivas", self.armar().stdout)
+
+    def test_jobpath_stops_before_the_weight(self):
+        """A path of this computer and heavy images: jobpath says so first and nothing in presentation/ is rewritten."""
+        a, b = self.noise_image("fondos/a.png", (800, 600)), self.noise_image("fondos/b.png", (800, 600))
+        outside = self.machine_files()
+        files = {p: p.read_bytes() for p in (a, b)}
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("nombra carpetas o archivos de esta computadora", run.stderr)
+        self.assertNotIn("Imágenes del diseño", run.stdout + run.stderr)
+        self.assertEqual({p: p.read_bytes() for p in (a, b)}, files)
+        self.assertTrue(outside.is_file())
+
+    def test_the_deck_rebuilt_on_another_computer_needs_no_fit(self):
+        """What travels is already within the limit: another computer builds the same files, byte for byte, and says nothing."""
+        import nakama
+        import topic
+        self.noise_image("fondos/a.png", (800, 600))
+        self.noise_image("fondos/b.png", (800, 600))
+        self.backgrounds(portada="fondos/a.png", contenido="fondos/b.png")
+        self.assertIn("Imágenes del diseño", self.armar().stdout)
+        self.assertEqual(nakama.save(self.material, hidden=self.hidden)["status"], "created")
+        other = self.tmp / "casa" / ".profe-nakama"
+        old = os.environ.get("PROFE_NAKAMA_HOME")
+        os.environ["PROFE_NAKAMA_HOME"] = str(other)
+        try:
+            found = topic.find(self.material)
+        finally:
+            if old is None:
+                os.environ.pop("PROFE_NAKAMA_HOME")
+            else:
+                os.environ["PROFE_NAKAMA_HOME"] = old
+        self.assertEqual(found["status"], "restored", found)
+        new = Path(found["hidden"])
+        for name in ("a.png", "b.png"):
+            self.assertEqual((new / "presentation" / "fondos" / name).read_bytes(),
+                             (self.work / "fondos" / name).read_bytes())
+        (new / "fonts").mkdir(exist_ok=True)
+        for font in FONTS.glob("*.ttf"):
+            shutil.copy(font, new / "fonts" / font.name)
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(other), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        run = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data2"), str(new / "presentation" / "armar.py")],
+                             cwd=self.tmp, capture_output=True, text=True, env=env, timeout=300)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertNotIn("Imágenes del diseño", run.stdout)
+        for name in ("a.png", "b.png"):
+            self.assertEqual((new / "presentation" / "fondos" / name).read_bytes(),
+                             (self.work / "fondos" / name).read_bytes())
+
+    def test_design_images_added_in_a_later_outcome(self):
+        """A heavy background added for the second outcome is fitted on that build; the teacher's slides keep their bytes."""
+        self.noise_image("fondos/a.png", (300, 300))
+        self.backgrounds(portada="fondos/a.png")
+        self.deliver_first_outcome()
+        before = digest(self.teacher)
+        self.noise_image("fondos/b.png", (800, 600))
+        self.noise_image("fondos/c.png", (1000, 700))
+        self.backgrounds(portada="fondos/a.png", contenido="fondos/b.png", seccion="fondos/c.png")
+        self.assertGreater(self.design_weight(), 2 * 1024 * 1024)
+        run = self.armar(", teacher=True, outcome=2")
+        self.assertIn("Imágenes del diseño: pesaban", run.stdout, run.stderr)
+        self.assertIn("Armada: Unidad de prueba.pptx (7 diapositivas", run.stdout, run.stderr)
+        self.assertLessEqual(self.design_weight(), 2 * 1024 * 1024)
+        self.assertEqual(digest(self.teacher), before)
+        self.same_as_gate(run.stdout, self.teacher)
+
     def test_deckfile_way_out(self):
         """T10: a file the code opens that is not on this computer stops with its name, never a traceback."""
         (self.work / "diapositivas" / "t1_uno.py").write_text(

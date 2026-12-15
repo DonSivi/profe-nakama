@@ -196,6 +196,28 @@ def _check_background(spec):
                 raise ValueError(f"mancha {stain!r}: la opacidad va de 0 a 1")
 
 
+def image_names():
+    """The files of the design the engine draws as backgrounds: every `("i", name)` in the design's background,
+    backgrounds (by kind of slide, lists in turns) and inverted fields, also under the bases of noise, blur and stains.
+    These are the only design files the program may shrink (design_images); the names are as the specs write them."""
+    found = set()
+
+    def walk(spec):
+        if isinstance(spec, list):
+            for one in spec:
+                walk(one)
+        elif isinstance(spec, tuple) and spec:
+            if spec[0] == "i" and len(spec) > 1:
+                found.add(str(spec[1]))
+            elif spec[0] in ("n", "d", "f") and len(spec) > 1:
+                walk(spec[1])
+
+    for field in (D.background, *D.backgrounds.values(),
+                  *(((D.inverted or {}).get("background"),) + tuple((D.inverted or {}).get("backgrounds", {}).values()))):
+        walk(field)
+    return sorted(found)
+
+
 def E(px):
     return Emu(int(round(px * PX)))
 

@@ -11,6 +11,10 @@ this computer. Inside a job (a topic.json beside the work area) run() gives the 
 photo folder (<hidden>/images), photo index and credits, ignoring any it is given; `teacher=True` is the delivered deck
 and `redo="pendientes"` the slides still waiting for their photo. Before building, the code is scanned for a folder or a
 file of this computer (way out jobpath), and a file it opens that is not here stops with its name (way out deckfile).
+After the slides' code is loaded, the design files of presentation/ are kept within 2 MB by the program itself
+(design_images.fit): it says what it shrank, and stops only for a background that cannot travel or be opened (way out
+deckimage) or when not even JPEG quality 75 fits (way out deckweight); `heavy_backgrounds=True` is the teacher having
+allowed the backgrounds to weigh more, and travels as code.
 
   - No delivered deck yet (first outcome): builds every slide of contenido.py into drafts/<title>.pptx. A deck
     already delivered is never rebuilt (nota 107): then `teacher` is required.
@@ -279,7 +283,7 @@ def _the_delivered_deck(hidden, destination):
 
 def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, index_path=None, credits=None,
         teacher=None, outcome=None, redo=(), changed=(), paused=(), drop_titles=(), out_of_scope=(), pending=None,
-        approximate=None, reasons=None, work=None):
+        approximate=None, reasons=None, work=None, heavy_backgrounds=False):
     """Build, check and preview; print only what is wrong. Returns 0 on «APROBADO», 1 otherwise (the work script
     passes it to sys.exit)."""
     import ownership
@@ -338,6 +342,11 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                 "quitala de una de las dos listas.")
     with _net():
         builders = pp.slide_builders(work / "diapositivas")
+    if (hidden / "topic.json").is_file():   # the design files travel inside Nakama.txt: 2 MB at most, kept by the program
+        import design_images
+        notice = design_images.fit(hidden, pptx_engine.image_names(), heavy=heavy_backgrounds)
+        if notice:
+            print(notice)
     if pending is None:   # what to look for, as the design gave it to use_design (images.md handoff)
         import pptx_engine
         pending = dict(pptx_engine.D.pending)
