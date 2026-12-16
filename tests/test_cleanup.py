@@ -126,6 +126,12 @@ class Sweep(unittest.TestCase):
         listed = self.paths(cleanup.review(data_dir=data), safe=True)
         self.assertTrue({old_jobs, stray, old_deps} <= listed)
 
+    def test_the_old_shared_icon_folder_is_offered(self):
+        """Icons now come from the packs inside the plugin and the job's own icons/; the shared folder is unused."""
+        shared = touch(self.home / "icons" / "lucide-static@0.400.0" / "icons" / "sun.svg").parents[2]
+        self.assertIn(shared, self.paths(cleanup.review(), safe=True))
+        self.assertTrue(all(p.exists() for p in self.keep if p != self.material / topic.LINK))
+
     def test_remove_refuses_anything_the_review_did_not_offer(self):
         with self.assertRaises(cleanup.NotOffered):
             cleanup.remove([self.home / "preferences"])

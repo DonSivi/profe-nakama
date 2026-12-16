@@ -16,7 +16,7 @@ All paths are relative to `${CLAUDE_PLUGIN_ROOT}/scripts/`; run each script, the
 | `presentation_pptx.py` | `build(...)`: builds the deck, builds each slide's animation from its «pasos», sets Spanish, embeds the fonts, stamps the version, writes the image credits (`deck_job.run` calls it) |
 | `pptx_merge.py` | `add(...)`: adds the next learning outcome's slides to the deck the teacher already edited, keeping their slides byte for byte |
 | `free_images.py` | Free photos (Openverse free banks by default, Unsplash with the teacher's key, Wikimedia Commons, direct links) into the job's image folder, with `index.json` for the credits |
-| `pptx_icons.py` | One vector icon set per deck (SVG with PNG fallback; needs `rsvg-convert`) |
+| `pptx_icons.py` | One vector icon set per deck (SVG with PNG fallback drawn by the plugin itself; the five sets ship inside the plugin) |
 | `preview.py` | Renders slides to images for the mandatory visual review; `--sheets` also draws thumbnail sheets, several slides per image |
 | `pptx_checks.py` | Text that does not fit, overlaps, minimum sizes, centring, out-of-scope terms, motion and embedded fonts; cover and «Muchas gracias» contents, section-number centring, table row heights, stray dots, image and card heights, image resolution, text bigger than the title, a repeated closing bar and slides per theme (quality round, 2026-10-20) |
 | `content_checks.py` | Geographic names, AI-pattern example names, «X no es Y» titles, «94 %», Markdown marks |
@@ -86,4 +86,4 @@ It builds the slides of `contenido.py` with their builders into `<hidden>/drafts
 ## Images and icons
 
 - **Photos:** a second stage with its own subagent and rules, [imágenes](images.md). The deck stage leaves a pending frame per planned image (`picture_slot`: the default image, with its animation step); `deck_job.run` writes the handoff on every run.
-- **Icons:** the design system's set and style, `pptx_icons.use_icon_set(<set>, <style>)` before drawing them; names by word with `pptx_icons.py find <set> <style> <word>…` (English names). Each icon is fetched once into the shared folder `~/.profe-nakama/icons/`; the deck checks report icons of more than one set. Decks made before the fixed sets keep `use_icons(<folder>)`.
+- **Icons:** the design system's set and style, `pptx_icons.use_icon_set(<set>, <style>)` before drawing them. Check every icon name with `pptx_icons.py find <set> <style> <word>…` (English names) before building: a name the set does not have leaves all the cards of that group without icons. The five sets ship inside the plugin (nothing is downloaded, no connection is needed); each icon the deck uses is copied into the job's own `icons/` folder, which travels in Nakama.txt, so another computer rebuilds the same icons. The deck checks report icons of more than one set. Decks made before the fixed sets keep `use_icons(<folder>)`.

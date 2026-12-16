@@ -1699,17 +1699,29 @@ class ToolsThatFail(unittest.TestCase):
 
     def test_without_icons_the_slide_goes_on_and_the_creator_gets_one_notice(self):
         import pptx_icons
-        saved, pptx_icons._FAILED[:] = pptx_icons.svg_bytes, []
-        pptx_icons.svg_bytes = lambda *a, **k: (_ for _ in ()).throw(SystemExit("Falta el programa rsvg-convert: …"))
+        pptx_icons._FAILED[:] = []
         try:
             from pptx import Presentation
             shapes = Presentation().slides.add_slide(Presentation().slide_layouts[6]).shapes
-            self.assertIsNone(pptx_icons.add_icon(shapes, "eye", 100, 100, 48, "000000"))
-            self.assertIsNone(pptx_icons.add_icon(shapes, "globe", 200, 100, 48, "000000"))
+            pptx_icons.use_icon_set("lucide", "linea")
+            self.assertIsNone(pptx_icons.add_icon(shapes, "no-existe-este-icono", 100, 100, 48, "000000"))
+            self.assertIsNone(pptx_icons.add_icon(shapes, "tampoco-existe", 200, 100, 48, "000000"))
         finally:
-            pptx_icons.svg_bytes = saved
             pptx_icons._FAILED[:] = []
-        self.assertEqual(self.notices, [("presentacion", "íconos: Falta el programa rsvg-convert")])
+            pptx_icons.CHOSEN = None
+        self.assertEqual(self.notices, [("presentacion", "íconos: El ícono «no-existe-este-icono» no existe en lucide linea")])
+
+    def test_iconname_way_out(self):
+        """A name the set does not have: the message says how to search, and a name found that way is drawn."""
+        import pptx_icons
+        pptx_icons.use_icon_set("lucide", "linea")
+        self.addCleanup(setattr, pptx_icons, "CHOSEN", None)
+        self.assertFalse(pptx_icons.drawable(["flama"], "000000"))
+        with self.assertRaisesRegex(ValueError, r"pptx_icons\.py find lucide linea"):
+            pptx_icons.svg_bytes("flama", "000000")
+        offered = pptx_icons.find("lucide", "linea", "flame")    # the way out: search by word, in English
+        self.assertIn("flame", offered)
+        self.assertTrue(pptx_icons.drawable(offered[:3], "000000"))
 
     def test_without_century_gothic_the_plan_takes_a_similar_font(self):
         import fonts

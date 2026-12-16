@@ -1,12 +1,17 @@
 """Vector icons for a profe-nakama deck: ONE icon set and style per deck, chosen by the design among five fixed sets
 (creator, 2026-11-01): Lucide, Phosphor, Tabler, Material Symbols and Iconoir, each pinned to one version. Embedded as
-SVG with a high-resolution PNG fallback (rendered with rsvg-convert, from librsvg), the way PowerPoint stores SVG
-pictures.
+SVG with a high-resolution PNG fallback (drawn by svg_raster.py, the plugin's own drawing: no outside program), the way
+PowerPoint stores SVG pictures.
 
-use_icon_set(<set>, <style>) picks them. Each set's list of names is fetched once and each icon the first time it is
-used, from the public jsDelivr mirror of its pinned package, into ~/.profe-nakama/icons/ (shared by every topic on
-the machine): nothing is downloaded twice. find() searches the names by word. use_icons(<folder>) still reads a
-folder of <name>.svg files (decks made before the fixed sets).
+The five sets ship inside the plugin (icon-sets/<set>.pack: one solid lzma stream of the SVG files with a name index,
+beside its licence, pinned version and npm integrity hash; tools/icon_packs.py builds and checks them). Nothing is
+downloaded and the shared ~/.profe-nakama/icons folder is no longer read (group 9 part 3).
+
+use_icon_set(<set>, <style>) picks them. Each icon is looked up in the job's own icons/ folder first (any version of
+the set and style the job already holds: a job keeps the exact icons it was built with), then in the pack; the one the
+build uses is copied into <hidden>/icons/<package>@<version>/<style>/<name>.svg, which travels in Nakama.txt. find()
+searches the names by word, and offers only icons the build can open (the pack's and this job's). use_icons(<folder>)
+still reads a folder of <name>.svg files (decks made before the fixed sets).
 
 Every icon is drawn on a square grid treated as 24 units, so `size` means the same for every set. Icons are
 positioned by their VISIBLE bounds (ink of the rendered glyph, stroke included), never by their file canvas, so they
@@ -16,11 +21,11 @@ Command line:
   pn pptx_icons.py sets                          the sets, their styles and licences
   pn pptx_icons.py find <set> <style> <word>…    icon names containing any of the words (English names)
 """
-import json
-import urllib.request
 import io
+import json
+import lzma
 import re
-import subprocess
+import struct
 import sys
 from pathlib import Path
 
@@ -31,12 +36,12 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.opc.package import Part
 from pptx.opc.packuri import PackURI
 
+import svg_raster
+
 FOLDER = None              # the job's icon folder (use_icons)
 CHOSEN = None              # (set, style) chosen with use_icon_set
-CACHE = Path("~/.profe-nakama/icons").expanduser()
-CDN = "https://cdn.jsdelivr.net/npm/"
-LISTING = "https://data.jsdelivr.com/v1/packages/npm/"
-UA = {"User-Agent": "profe-nakama (educational teaching materials; https://github.com/DonSivi/profe-nakama)"}
+PACKS = Path(__file__).resolve().parent.parent / "icon-sets"     # <set>.pack, its licence and sources.json
+MAGIC = b"PNICONS1\n"      # pack: MAGIC, u32 length of the compressed index, lzma(index JSON [[path, size], …]), lzma(files)
 # The five sets (creator, 2026-11-01): package, pinned version, licence and the file of each style.
 SETS = {
     "lucide": dict(package="lucide-static", version="1.66.0", license="ISC", styles={"linea": "icons/{}.svg"}),
@@ -80,37 +85,101 @@ def use_icon_set(name, style):
     CHOSEN, FOLDER = (name, style), None
 
 
-def _fetch(url):
-    """The bytes at url, two tries at most; then it stops and says so (never retries in the background)."""
-    for _ in range(2):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=40) as r:
-                return r.read()
-        except Exception as exc:     # noqa: BLE001 — any network failure ends the same way
-            err = exc
-    # invariant: network stop while downloading an icon: no document is refused (workflow «Tools that fail»)
-    sys.exit(f"No se pudo descargar {url} ({err}).")
+def unpack(data):
+    """(index, body) of a pack's bytes: index = {path in the package: (start, size)} into the body (every file one
+    after the other, sorted by path). Raises ValueError for anything that is not a pack."""
+    if data[:len(MAGIC)] != MAGIC:
+        # invariant: a damaged plugin file; add_icon and drawable catch it, the cards go without icons and the creator is told
+        raise ValueError("not an icon pack")
+    index, packed = _parts(data)
+    return index, lzma.decompress(packed)
+
+
+def _parts(data):
+    start = len(MAGIC) + 4
+    (length,) = struct.unpack(">I", data[len(MAGIC):start])
+    index, pos = {}, 0
+    for path, size in json.loads(lzma.decompress(data[start:start + length]).decode("utf-8")):
+        index[path] = (pos, size)
+        pos += size
+    return index, data[start + length:]
+
+
+_PACKS = {}      # set -> [index, packed body, body or None]: each pack is read once per process
+_NAMES = {}      # (set, style) -> names in the pack
+
+
+def _pack(name):
+    if name not in _PACKS:
+        data = (PACKS / f"{name}.pack").read_bytes()
+        if data[:len(MAGIC)] != MAGIC:
+            # invariant: a damaged plugin file; add_icon and drawable catch it, the cards go without icons and the creator is told
+            raise ValueError(f"el paquete de íconos {name} está dañado")
+        index, packed = _parts(data)
+        _PACKS[name] = [index, packed, None]
+    return _PACKS[name]
+
+
+def pack_names(name):
+    """Every file path of a set's pack (relative to its npm package)."""
+    return sorted(_pack(name)[0])
+
+
+def pack_file(name, path):
+    """The bytes of one file of a set's pack, or None when the pack has no such file."""
+    entry = _pack(name)
+    if path not in entry[0]:
+        return None
+    if entry[2] is None:
+        entry[2] = lzma.decompress(entry[1])
+    start, size = entry[0][path]
+    return entry[2][start:start + size]
 
 
 def _home(name):
+    """The folder of a set's pinned version inside an icons/ folder (the layout the job keeps its icons in)."""
     info = SETS[name]
-    return CACHE / f"{info['package'].replace('/', '+')}@{info['version']}"
+    return f"{info['package'].replace('/', '+')}@{info['version']}"
+
+
+def _job_icons():
+    """The job's own icons/ folder (<hidden>/icons), or None outside a job (tests, the find command)."""
+    import job_paths
+    engine = sys.modules.get("pptx_engine")
+    job = getattr(engine, "JOB", None) or job_paths.hidden()
+    return Path(job) / "icons" if job else None
+
+
+def _job_folders(name, style):
+    """The job's folders holding this set's style: the pinned version first, then any other version it already has."""
+    base = _job_icons()
+    if base is None or not base.is_dir():
+        return []
+    prefix = SETS[name]["package"].replace("/", "+") + "@"
+    pinned = _home(name)
+    folders = sorted((d for d in base.iterdir() if d.name.startswith(prefix) and (d / style).is_dir()),
+                     key=lambda d: (d.name != pinned, d.name), reverse=False)
+    return [d / style for d in folders]
+
+
+def _pack_names(name, style):
+    if (name, style) not in _NAMES:
+        info = SETS[name]
+        pattern = re.compile("^" + re.escape(info["styles"][style]).replace(r"\{\}", "(.+)") + "$")
+        others = [re.compile("^" + re.escape(t).replace(r"\{\}", "(.+)") + "$")
+                  for st, t in info["styles"].items() if st != style and len(t) > len(info["styles"][style])]
+        _NAMES[(name, style)] = sorted(m.group(1) for f in _pack(name)[0] if (m := pattern.match(f))
+                                       and not any(o.match(f) for o in others))
+    return _NAMES[(name, style)]
 
 
 def names(name, style):
-    """Every icon name of a set's style; the list is fetched once and kept in the shared folder."""
-    info, home = SETS[name], _home(name)
-    index = home / "index.json"
-    if not index.exists():
-        listing = json.loads(_fetch(f"{LISTING}{info['package']}@{info['version']}?structure=flat"))
-        home.mkdir(parents=True, exist_ok=True)
-        index.write_text(json.dumps([f["name"].lstrip("/") for f in listing["files"] if f["name"].endswith(".svg")]),
-                         encoding="utf8")
-    files = set(json.loads(index.read_text(encoding="utf8")))
-    pattern = re.compile("^" + re.escape(info["styles"][style]).replace(r"\{\}", "(.+)") + "$")
-    others = [re.compile("^" + re.escape(t).replace(r"\{\}", "(.+)") + "$")
-              for st, t in info["styles"].items() if st != style and len(t) > len(info["styles"][style])]
-    return sorted(m.group(1) for f in files if (m := pattern.match(f)) and not any(o.match(f) for o in others))
+    """Every icon name of a set's style the build can open: the pack's, and the ones this job already holds. Read from
+    the pack in the plugin; nothing is written anywhere."""
+    found = set(_pack_names(name, style))
+    for folder in _job_folders(name, style):
+        found.update(p.stem for p in folder.glob("*.svg"))
+    return sorted(found)
 
 
 def find(name, style, *words):
@@ -119,16 +188,40 @@ def find(name, style, *words):
     return [n for n in names(name, style) if any(w in n.lower() for w in words)]
 
 
+def _missing(name, st, style):
+    return ValueError(f"El ícono «{name}» no existe en {st} {style}: busque su nombre con pptx_icons.py find {st} {style} "
+                      "<palabra en inglés> y use uno de los que muestra.")
+
+
+def _original(st, style, name):
+    """The bytes of an icon of the chosen set: the job's own copy first (the pinned version, then any other), then the
+    pack, whose copy the job keeps in its icons/ folder from then on."""
+    if not re.fullmatch(r"[\w.+-]+", name):
+        # way-out: iconname
+        raise _missing(name, st, style)
+    for folder in _job_folders(st, style):
+        if (folder / f"{name}.svg").is_file():
+            return (folder / f"{name}.svg").read_bytes()
+    data = pack_file(st, SETS[st]["styles"][style].format(name))
+    if data is None:
+        # way-out: iconname
+        raise _missing(name, st, style)
+    base = _job_icons()
+    if base is not None:
+        try:
+            target = base / _home(st) / style / f"{name}.svg"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        except OSError:
+            pass    # the picture is still drawn; the copy that travels is made the next time
+    return data
+
+
 def _source(name):
-    """The SVG text of an icon: from the chosen set (fetched once into the shared folder) or the job's folder."""
+    """The SVG text of an icon: from the chosen set (job's icons/, then the pack) or the job's older folder."""
     if CHOSEN:
         st, style = CHOSEN
-        path = _home(st) / style / f"{name}.svg"
-        if not path.exists():
-            data = _fetch(f"{CDN}{SETS[st]['package']}@{SETS[st]['version']}/{SETS[st]['styles'][style].format(name)}")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-        return path.read_text(encoding="utf8"), st
+        return _original(st, style, name).decode("utf-8"), st
     if FOLDER is None:
         # invariant: nami calls use_icon_set before drawing icons; a wrong call, no document is refused
         sys.exit("Falta el juego de íconos: llame a use_icon_set(<juego>, <estilo>) antes de dibujar íconos.")
@@ -155,14 +248,9 @@ def svg_bytes(name, color, fills=None):
     return etree.tostring(root)
 
 
-def render_png(svg, px):
-    try:
-        out = subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px), "-f", "png"], input=svg, capture_output=True, check=True)
-    except FileNotFoundError:
-        # invariant: rsvg-convert comes with the plugin's setup; a missing install, no document is refused
-        sys.exit("Falta el programa rsvg-convert (paquete librsvg), necesario para dibujar íconos: "
-                 "en macOS «brew install librsvg»; en Windows, el paquete librsvg de MSYS2 o una presentación sin íconos.")
-    return out.stdout
+def render_png(svg, px, supersample=svg_raster.SUPERSAMPLE):
+    """The icon's SVG drawn as a PNG of px x px by the plugin itself (svg_raster)."""
+    return svg_raster.render(svg, px, supersample)
 
 
 def visible_bounds(svg):
@@ -170,21 +258,26 @@ def visible_bounds(svg):
     if svg not in _BOUNDS:
         im = Image.open(io.BytesIO(render_png(svg, 960))).split()[3].point(lambda v: 255 if v > 20 else 0)
         bb = im.getbbox()
+        if bb is None:
+            raise ValueError("el ícono no dibuja nada")
         _BOUNDS[svg] = tuple(v / 40.0 for v in bb)
     return _BOUNDS[svg]
 
 
 _FAILED = []   # why icons could not be drawn in this build (reported once)
+# what a missing or damaged icon raises: an unknown name or no set chosen, a damaged plugin pack (cut lzma stream or
+# index), an icon of the job that is not XML or draws nothing; the slide goes on without icons in every case
+FAILURES = (SystemExit, OSError, ValueError, lzma.LZMAError, struct.error, etree.XMLSyntaxError)
 
 
 def drawable(names, color):
-    """True when every icon of `names` can be drawn (its set, its file and the drawing tool are there); otherwise the
+    """True when every icon of `names` can be drawn (its set and its file are there); otherwise the
     creator gets the same notice add_icon sends, and the caller draws none of them (cards: siblings carry an icon each
     or none at all)."""
     for name in names:
         try:
             visible_bounds(svg_bytes(name, color))
-        except (SystemExit, OSError, ValueError) as exc:
+        except FAILURES as exc:
             if not _FAILED:
                 _FAILED.append(str(exc))
                 import report_failure
@@ -195,14 +288,13 @@ def drawable(names, color):
 
 def add_icon(shapes, name, cx, cy, size, color, fills=None, alt=None, px=9525):
     """Adds the icon so that the centre of its VISIBLE bounds sits on (cx, cy); `size` is the 24-unit grid in design px.
-    Returns the picture shape (named «Ícono: <name>»), or None when icons cannot be drawn (no rsvg-convert, no set, no
-    network): icons are complementary, so the slide goes on without it and the creator gets a notice, never the
+    Returns the picture shape (named «Ícono: <name>»), or None when icons cannot be drawn (no set, no such name): icons are complementary, so the slide goes on without it and the creator gets a notice, never the
     teacher (creator, 2026-11-03: «si por algun motivo NO EXISTE un pack de iconos o no se pudo bajar o algo falló,
     NO SE USAN íconos y ya está … pero si debería enviar un log a nuestro google form»)."""
     try:
         svg = svg_bytes(name, color, fills)
         x0, y0, x1, y1 = visible_bounds(svg)
-    except (SystemExit, OSError, ValueError) as exc:
+    except FAILURES as exc:
         if not _FAILED:
             _FAILED.append(str(exc))
             import report_failure

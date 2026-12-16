@@ -66,9 +66,10 @@ class Base(unittest.TestCase):
         touch(hidden / "images" / "index.json", "[]")
         touch(hidden / "diagnoses" / "2026-11-08.md", "Revisión guardada.")
         touch(hidden / "book-images" / "aula.png", "png")
-        for skipped in ("fonts/Inter.ttf", "images/foto.jpg", "icons/a.svg", "previews/s1.png", "candidates/c.png",
+        touch(hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg", "<svg>a</svg>")   # the job's icons travel
+        for skipped in ("fonts/Inter.ttf", "images/foto.jpg", "previews/s1.png", "candidates/c.png",
                         "drafts/Antología.docx", "approved/antología/Antología.docx", "presentacion/__pycache__/d.pyc",
-                        "book.md.bak", "tmp.tmp"):
+                        "book.md.bak", "tmp.tmp", "presentation/icons/x.svg", "icons/b.svg.bak", "icons/c.tmp"):
             touch(hidden / skipped)
         nakama.save(self.folder)
         return info, hidden
@@ -97,9 +98,9 @@ class SaveAndRestore(Base):
                      "practices/practica-ra1.json", "presentacion/guion-RA1.md", "presentation/contenido.py",
                      "presentation/diapositivas/uno.py", "presentation/diseno.py", "presentation/armar.py",
                      "images/index.json",
-                     "diagnoses/2026-11-08.md", "book-images/aula.png"):
+                     "diagnoses/2026-11-08.md", "book-images/aula.png", "icons/lucide-static@1.66.0/linea/a.svg"):
             self.assertEqual((new / name).read_bytes(), (hidden / name).read_bytes(), name)
-        for name in ("fonts", "images/foto.jpg", "icons", "previews", "candidates", "drafts", "approved",
+        for name in ("fonts", "images/foto.jpg", "presentation/icons", "icons/b.svg.bak", "icons/c.tmp", "previews", "candidates", "drafts", "approved",
                      "presentacion/__pycache__", "book.md.bak", "tmp.tmp"):
             self.assertFalse((new / name).exists(), name)
         record = json.loads((new / "topic.json").read_text(encoding="utf-8"))
@@ -139,6 +140,57 @@ class SaveAndRestore(Base):
         touch(hidden / "tracker.md", "RA3 aprobado en el trabajo.")
         self.assertEqual(nakama.restore(self.folder)["status"], "newer")   # the local folder is newer now
         self.assertEqual((hidden / "tracker.md").read_text(encoding="utf-8"), "RA3 aprobado en el trabajo.")
+
+    def test_a_hidden_folder_copied_without_its_icons_gets_them_back_and_nothing_else(self):
+        """Creator: «si la carpeta oculta desaparece, o un usuario no la copia, nakama.txt pueda rearmar lo que sea».
+        The local folder is the newer one (restore changes nothing), yet the icons of Nakama.txt it lacks are written."""
+        info, hidden = self.job()
+        self.home_computer()
+        home_hidden = Path(topic.find(self.folder)["hidden"])
+        mine = home_hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg"
+        shutil.rmtree(home_hidden / "icons")                       # copied without icons/
+        (home_hidden / "presentation" / "diseno.py").unlink()      # a file deleted on purpose stays deleted
+        touch(home_hidden / "tracker.md", "RA2 aprobado en la casa.")
+        os.utime(home_hidden / "tracker.md", (time.time() + 5, time.time() + 5))   # local work is the newer
+        mine_other = touch(home_hidden / "icons" / "lucide-static@1.66.0" / "linea" / "kept.svg", "<svg>mine</svg>")
+        saved_at = nakama.read(self.folder)[0]["saved_at"]
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")
+        self.assertEqual(mine.read_bytes(), (hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg").read_bytes())
+        self.assertAlmostEqual(mine.stat().st_mtime, saved_at, delta=0.01)      # the time of the others
+        self.assertEqual(mine_other.read_text(encoding="utf-8"), "<svg>mine</svg>")   # never an overwrite
+        self.assertFalse((home_hidden / "presentation" / "diseno.py").exists())  # only icons/ refills
+        self.assertEqual((home_hidden / "tracker.md").read_text(encoding="utf-8"), "RA2 aprobado en la casa.")
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")          # and again: nothing changes
+
+    def test_a_file_where_the_icons_folder_should_be_never_breaks_the_restore(self):
+        info, hidden = self.job()
+        self.home_computer()
+        home_hidden = Path(topic.find(self.folder)["hidden"])
+        shutil.rmtree(home_hidden / "icons")
+        (home_hidden / "icons").write_text("not a folder", encoding="utf-8")
+        touch(home_hidden / "tracker.md", "RA2 aprobado en la casa.")
+        os.utime(home_hidden / "tracker.md", (time.time() + 5, time.time() + 5))   # local work is the newer
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")
+        self.assertEqual((home_hidden / "icons").read_text(encoding="utf-8"), "not a folder")   # left as it was
+        self.assertEqual((home_hidden / "tracker.md").read_text(encoding="utf-8"), "RA2 aprobado en la casa.")
+
+    def test_an_icon_changed_here_is_never_overwritten_by_the_one_in_nakama(self):
+        info, hidden = self.job()
+        self.home_computer()
+        home_hidden = Path(topic.find(self.folder)["hidden"])
+        icon = home_hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg"
+        icon.write_text("<svg>edited here</svg>", encoding="utf-8")
+        os.utime(icon, (time.time() + 5, time.time() + 5))
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")
+        self.assertEqual(icon.read_text(encoding="utf-8"), "<svg>edited here</svg>")
+
+    def test_restored_icons_carry_the_time_nakama_was_saved(self):
+        self.job()
+        self.home_computer()
+        home_hidden = Path(topic.find(self.folder)["hidden"])
+        saved_at = nakama.read(self.folder)[0]["saved_at"]
+        icon = home_hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg"
+        self.assertAlmostEqual(icon.stat().st_mtime, saved_at, delta=0.01)
 
     def test_a_damaged_block_never_crashes_and_falls_back_to_the_stamps(self):
         info, hidden = self.job()

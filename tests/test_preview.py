@@ -29,7 +29,7 @@ R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 ASVG = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
 
 
-@unittest.skipUnless(shutil.which("rsvg-convert") and FONTS.exists(), "needs rsvg-convert and the macOS fonts")
+@unittest.skipUnless(FONTS.exists(), "needs the macOS fonts")
 class SvgOnlyIcons(unittest.TestCase):
     """PowerPoint for Mac drops the PNG copy of an SVG icon when it saves a deck (Beta 2026-11-03: 48 of the 70 icons
     of the delivered deck), and the renderer crashed on «no relationship with key 'None'»."""

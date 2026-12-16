@@ -39,7 +39,8 @@ SAFE_DIRS = {"previews", "candidates", "drafts", "__pycache__"}   # drafts: the 
 SAFE_SUFFIXES = {".bak", ".tmp", ".pyc"}
 DOCUMENTS = {".docx", ".pptx", ".xlsx", ".pdf", ".doc", ".ppt", ".xls"}   # never swept as extras (review, S4)
 ABANDONED_DAYS = 30   # a topic without changes for this long counts as abandoned (creator, 2026-11-02)
-LEGACY = ["trabajos", "respaldos"]   # folders of versions before 1.0.0
+LEGACY = ["trabajos", "respaldos", "icons"]   # folders of earlier versions (icons: the shared icon cache, unused since
+#                                                the icon sets ship inside the plugin)
 
 
 class NotOffered(Exception):

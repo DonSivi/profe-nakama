@@ -1,0 +1,57 @@
+{
+  "lucide": {
+    "package": "lucide-static",
+    "version": "1.66.0",
+    "license": "ISC",
+    "integrity": "sha512-j8Bjf/f21PtlD8p0wx1lRxyOrs98WZ1QEImkWmfskuJ8mOCwTN7Dwc6EHUzJDSzh79aB+Bo7SWcoTCM2zEjnJg==",
+    "license_file": "lucide.LICENSE.txt",
+    "pack": "lucide.pack",
+    "pack_sha256": "40b6a856995bcc6900f97105d2ee38ffedbc7430aa3b61454beb10a00f599761",
+    "icons": 2292,
+    "raw_bytes": 1104566
+  },
+  "phosphor": {
+    "package": "@phosphor-icons/core",
+    "version": "2.1.1",
+    "license": "MIT",
+    "integrity": "sha512-v4ARvrip4qBCImOE5rmPUylOEK4iiED9ZyKjcvzuezqMaiRASCHKcRIuvvxL/twvLpkfnEODCOJp5dM4eZilxQ==",
+    "license_file": "phosphor.LICENSE.txt",
+    "pack": "phosphor.pack",
+    "pack_sha256": "12518c5327fc29106dafa6d377a720c50d7f3485fdcf22815b324e41883b9d9b",
+    "icons": 9072,
+    "raw_bytes": 4767507
+  },
+  "tabler": {
+    "package": "@tabler/icons",
+    "version": "3.50.0",
+    "license": "MIT",
+    "integrity": "sha512-HflLxyrH1cqC7s7jzQGSjpsTAVIoaf7+/yHjbdM59rJQBMjliibp+LYhDPFxOMcwa1M8DNpOk6ENzQiWn9a1Dg==",
+    "license_file": "tabler.LICENSE.txt",
+    "pack": "tabler.pack",
+    "pack_sha256": "b48bc269e53b86e2e90e20722f0c1bc84a0ccb54df44a351198d55226385d5c3",
+    "icons": 6257,
+    "raw_bytes": 3661595
+  },
+  "material": {
+    "package": "@material-symbols/svg-400",
+    "version": "0.48.2",
+    "license": "Apache-2.0",
+    "integrity": "sha512-JJXRvRoHhMbrSFQIkiUwjFkCnurH0Yg+cGMCn9xS0PRtLXovIAQCz7NltNn/teQ9VRYmbzZB75Uw6Hx0umu5Bg==",
+    "license_file": "material.LICENSE.txt",
+    "pack": "material.pack",
+    "pack_sha256": "2761e1248ccc50f701620707b8964e4961ff47c2a8269247b4749ec51a2ffe08",
+    "icons": 23622,
+    "raw_bytes": 13130471
+  },
+  "iconoir": {
+    "package": "iconoir",
+    "version": "7.12.1",
+    "license": "MIT",
+    "integrity": "sha512-7ei4jd1bss0Ukyz/bbM9Zc96aLfZuwTEkSW8u5fx5h3X9912MsnmWwPw9LyTUtcf0ShfTzQeQ9oG7IslW3hrLg==",
+    "license_file": "iconoir.LICENSE.txt",
+    "pack": "iconoir.pack",
+    "pack_sha256": "c9577475b3d7b6b8e9cc532442b76b2ff19e29c7b50f1451b36e68bb053d8dd8",
+    "icons": 1671,
+    "raw_bytes": 1333696
+  }
+}

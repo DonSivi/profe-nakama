@@ -288,7 +288,6 @@ class Pieces(unittest.TestCase):
         self.assertFalse([s.name for g in made for s in g.shapes if s.name.startswith("Ícono")])
         self.assertAlmostEqual(h, h0, delta=0.1)
 
-    @unittest.skipUnless(shutil.which("rsvg-convert"), "icons are drawn with rsvg-convert")
     def test_cards_with_icons_draw_each_icon_at_the_top_and_the_text_under_it(self):
         import pptx_icons
         import pptx_pieces as p

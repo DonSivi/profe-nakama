@@ -345,7 +345,7 @@ def report(kind, failures, attempts, folder=None, history=None):
 
 
 def notice(kind, control, attempts=1, folder=None):
-    """Send a tool that failed («íconos: falta rsvg-convert», a fixed text of the plugin's own), when the teacher
+    """Send a tool that failed («íconos: El ícono «x» no existe en lucide linea», a fixed text of the plugin's own), when the teacher
     allowed it. Never the document's text; never raises; never waits."""
     try:
         if not allowed():

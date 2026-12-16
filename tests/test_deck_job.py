@@ -790,6 +790,85 @@ class DeckJob(unittest.TestCase):
         self.assertNotIn("Traceback", run.stderr)
         self.assertFalse(self.draft.is_file())
 
+    CARDS = ('''import diseno  # noqa: F401
+import pptx_engine as e
+import pptx_icons
+import pptx_pieces as p
+
+
+def build(sl, c):
+    sl.title(c["titulo"])
+    pptx_icons.use_icon_set("lucide", "linea")
+    made, _ = p.cards(sl, [{"titulo": "Sol", "texto": "Luz y calor.", "icono": "sun"},
+                           {"titulo": "Viento", "texto": "Aire en movimiento.", "icono": "wind"}],
+                      72, 200, 1136, p.look(fill="F2F3F5"))
+    sl.click(made[0])
+    sl.click(made[1])
+''')
+
+    def cards_slide(self):
+        self.storyboard(RA1.replace('"pasos": ["auto"],\n     "texto": "Un párrafo corto que explica la idea de la diapositiva."',
+                                    '"pasos": ["auto", "clic"], "texto": "Tarjetas."'))
+        (self.work / "diapositivas" / "t1_uno.py").write_text(self.CARDS, encoding="utf-8")
+
+    def parts(self, deck):
+        with zipfile.ZipFile(deck) as z:
+            return {n: z.read(n) for n in z.namelist()}
+
+    def test_icons_are_drawn_inside_the_cage(self):
+        """Since 2026-12-02 every card with icons lost them silently: the cage refuses rsvg-convert and the shared icon
+        folder. The plugin draws them itself and keeps each in the job's icons/ folder."""
+        self.cards_slide()
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        parts = self.parts(self.draft)
+        svgs = sorted(n for n in parts if n.endswith(".svg"))
+        self.assertEqual(len(svgs), 2, run.stdout)
+        self.assertEqual(len([n for n in parts if n.startswith("ppt/media/") and n.endswith(".png")]) >= 2, True)
+        slide = next(parts[n] for n in parts if n.startswith("ppt/slides/slide") and "Ícono: sun".encode() in parts[n])
+        self.assertIn("Ícono: wind".encode(), slide)
+        saved = sorted(p.name for p in (self.hidden / "icons").rglob("*.svg"))
+        self.assertEqual(saved, ["sun.svg", "wind.svg"])
+        self.assertIn("lucide-static@1.66.0", str(next((self.hidden / "icons").rglob("sun.svg"))))
+        self.assertFalse((self.home / "icons").exists())    # the shared folder is not used
+
+    def test_a_restored_job_rebuilds_the_same_deck_without_any_network(self):
+        """Group 9 part 3: the job travels with its icons; another computer, with no network, draws the same SVG at the
+        same positions (the PNG fallback may differ by an edge pixel across systems)."""
+        import nakama
+        import topic
+        self.cards_slide()
+        self.assertIn("Armada:", self.armar().stdout)
+        first = self.parts(self.draft)
+        self.assertEqual(nakama.save(self.material, hidden=self.hidden)["status"], "created")
+        away = self.tmp / "away"
+        shutil.move(str(self.home), str(away))
+        other = self.tmp / "casa" / ".profe-nakama"
+        old = os.environ.get("PROFE_NAKAMA_HOME")
+        os.environ["PROFE_NAKAMA_HOME"] = str(other)
+        try:
+            found = topic.find(self.material)
+        finally:
+            if old is None:
+                os.environ.pop("PROFE_NAKAMA_HOME")
+            else:
+                os.environ["PROFE_NAKAMA_HOME"] = old
+        self.assertEqual(found["status"], "restored", found)
+        new = Path(found["hidden"])
+        self.assertEqual(sorted(p.name for p in (new / "icons").rglob("*.svg")), ["sun.svg", "wind.svg"])
+        (new / "fonts").mkdir(exist_ok=True)      # part 3-B: the fonts travel too
+        for font in FONTS.glob("*.ttf"):
+            shutil.copy(font, new / "fonts" / font.name)
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(other), "PROFE_NAKAMA_NO_REPORTS": "1",
+               "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9"}
+        run = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data2"), str(new / "presentation" / "armar.py")],
+                             cwd=self.tmp, capture_output=True, text=True, env=env, timeout=300)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        second = self.parts(new / "drafts" / "Unidad de prueba.pptx")
+        self.assertEqual(sorted(second), sorted(first))
+        different = [n for n in first if first[n] != second[n] and not n.startswith("docProps/")]
+        self.assertEqual(different, [])
+
     def test_a_relative_design_file_opens_from_the_work_area_whatever_the_working_folder(self):
         """13.4: ("i", "fondos/papel.png") is read from <hidden>/presentation/, not from the process folder."""
         from PIL import Image

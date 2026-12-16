@@ -497,7 +497,6 @@ class UnsplashKey(unittest.TestCase):
 
 
 
-@unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert not installed")
 class Icons(unittest.TestCase):
     def test_icon_is_embedded_as_svg_with_png_fallback(self):
         import pptx_icons
@@ -511,6 +510,23 @@ class Icons(unittest.TestCase):
         self.assertEqual(pic.name, "Ícono: punto")
         self.assertIn("svgBlip", pic._element.xml)
 
+    def test_an_icon_is_drawn_on_a_computer_without_rsvg_convert_and_without_starting_any_program(self):
+        """The plugin draws the icon itself: no program is started (the launcher's cage refuses them)."""
+        import pptx_icons
+        from pptx import Presentation
+        folder = Path(tempfile.mkdtemp())
+        (folder / "punto.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+                                          'stroke="currentColor"><circle cx="12" cy="12" r="6"/></svg>')
+        pptx_icons.use_icons(folder)
+        prs = Presentation(); slide = prs.slides.add_slide(prs.slide_layouts[6])
+        refuse = AssertionError("a program was started")
+        with unittest.mock.patch.object(subprocess, "run", side_effect=refuse), \
+                unittest.mock.patch.object(subprocess, "Popen", side_effect=refuse), \
+                unittest.mock.patch.object(shutil, "which", return_value=None):
+            pic = pptx_icons.add_icon(slide.shapes, "punto", 100, 100, 48, "0A84FF")
+        self.assertIsNotNone(pic)
+        self.assertIn("svgBlip", pic._element.xml)
+
 
 class IconsWithoutFolder(unittest.TestCase):
     def test_missing_icon_set_is_explained(self):
@@ -521,41 +537,52 @@ class IconsWithoutFolder(unittest.TestCase):
         self.assertIn("use_icon_set", str(ctx.exception))
 
 
-LISTING = {"files": [{"name": f"/outlined/{n}.svg"} for n in ("lightbulb", "lightbulb-fill", "water_drop")]
-           + [{"name": "/rounded/lightbulb.svg"}]}
-MATERIAL = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M200-200h560v-560H200z"/></svg>'
+SHARED_MARK = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>'
 
 
-@unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert not installed")
 class IconSets(unittest.TestCase):
-    """The five fixed sets: names fetched once, each icon fetched once into the shared folder, one set per deck."""
+    """The five fixed sets ship inside the plugin: names and icons come from the packs, never from the network; the job
+    keeps a copy of each icon it uses in its own icons/ folder (group 9 part 3)."""
 
     def setUp(self):
+        import pptx_engine
         import pptx_icons
-        self.ic, self.fetched = pptx_icons, []
-        self.originals = pptx_icons._fetch, pptx_icons.CACHE
-        pptx_icons.CACHE = Path(tempfile.mkdtemp())
-
-        def fetch(url):
-            self.fetched.append(url)
-            return json.dumps(LISTING).encode() if "data.jsdelivr.com" in url else MATERIAL.encode()
-        pptx_icons._fetch = fetch
+        self.ic, self.engine = pptx_icons, pptx_engine
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.old_home = os.environ.get("PROFE_NAKAMA_HOME")
+        os.environ["PROFE_NAKAMA_HOME"] = str(self.tmp / "home")
+        self.saved = pptx_engine.JOB, pptx_icons.CHOSEN, pptx_icons.FOLDER
+        pptx_engine.JOB = None
+        net = unittest.mock.patch("urllib.request.urlopen", side_effect=AssertionError("the network was used"))
+        net.start()
+        self.addCleanup(net.stop)
 
     def tearDown(self):
-        self.ic._fetch, self.ic.CACHE = self.originals
-        self.ic.CHOSEN = None
+        self.engine.JOB, self.ic.CHOSEN, self.ic.FOLDER = self.saved
+        if self.old_home is None:
+            os.environ.pop("PROFE_NAKAMA_HOME", None)
+        else:
+            os.environ["PROFE_NAKAMA_HOME"] = self.old_home
+
+    def job(self):
+        job = self.tmp / "job"
+        job.mkdir(exist_ok=True)
+        (job / "topic.json").write_text("{}")
+        self.engine.JOB = job
+        return job
 
     def test_names_are_searched_by_word_within_the_chosen_style(self):
         self.ic.use_icon_set("material", "contorno")
-        self.assertEqual(self.ic.find("material", "contorno", "bulb"), ["lightbulb"])
-        self.ic.find("material", "contorno", "water")
-        self.assertEqual(sum("data.jsdelivr.com" in u for u in self.fetched), 1)
+        found = self.ic.find("material", "contorno", "bulb")
+        self.assertIn("lightbulb", found)
+        self.assertFalse([n for n in found if n.endswith("-fill")])
+        self.assertIn("water_drop", self.ic.find("material", "contorno", "water"))
+        self.assertIn("lightbulb", self.ic.find("material", "contorno-relleno", "bulb"))
 
-    def test_an_icon_is_fetched_once_coloured_and_tagged_with_its_set(self):
+    def test_an_icon_comes_coloured_and_tagged_with_its_set_without_the_network(self):
         self.ic.use_icon_set("material", "contorno")
         svg = self.ic.svg_bytes("lightbulb", "5B1A2E")
-        self.ic.svg_bytes("lightbulb", "5B1A2E")
-        self.assertEqual(self.fetched, ["https://cdn.jsdelivr.net/npm/@material-symbols/svg-400@0.48.2/outlined/lightbulb.svg"])
         self.assertIn(b'fill="#5B1A2E"', svg)
         self.assertIn(b'data-set="material"', svg)
 
@@ -564,6 +591,13 @@ class IconSets(unittest.TestCase):
             self.ic.use_icon_set("otro", "linea")
         with self.assertRaisesRegex(SystemExit, "Estilo desconocido para lucide"):
             self.ic.use_icon_set("lucide", "relleno")
+
+    def test_a_name_the_set_does_not_have_says_how_to_search_for_one(self):
+        self.ic.use_icon_set("lucide", "linea")
+        with self.assertRaises(ValueError) as ctx:
+            self.ic.svg_bytes("no-existe-este-icono", "000000")
+        self.assertIn("no existe en lucide linea", str(ctx.exception))
+        self.assertIn("pptx_icons.py find lucide linea", str(ctx.exception))
 
     def test_a_deck_mixing_icon_sets_is_reported(self):
         import pptx_checks
@@ -580,6 +614,102 @@ class IconSets(unittest.TestCase):
         self.ic.use_icons(folder)
         self.ic.add_icon(slide.shapes, "punto", 300, 100, 48, "0A84FF")
         self.assertEqual([f[2] for f in pptx_checks.check_icon_set(prs)], ["ícono de otro juego (lucide): la presentación usa material"])
+
+    def test_each_icon_a_job_uses_is_copied_into_its_icons_folder(self):
+        job = self.job()
+        self.ic.use_icon_set("lucide", "linea")
+        svg = self.ic.svg_bytes("flame", "5B1A2E")
+        saved = job / "icons" / "lucide-static@1.66.0" / "linea" / "flame.svg"
+        self.assertEqual(saved.read_bytes(), (Path(__file__).parent / "fixtures" / "showcase-icons" / "lucide" / "flame.svg").read_bytes())
+        self.assertIn(b"#5B1A2E", svg)    # the copy is the original, the colour is applied on use
+        self.assertEqual(sorted(p.name for p in (job / "icons").rglob("*") if p.is_file()), ["flame.svg"])
+
+    def test_the_job_s_own_icon_comes_before_the_pack(self):
+        job = self.job()
+        self.ic.use_icon_set("lucide", "linea")
+        mine = job / "icons" / "lucide-static@1.66.0" / "linea" / "flame.svg"
+        mine.parent.mkdir(parents=True)
+        mine.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" data-mine="1"/></svg>')
+        self.assertIn(b'data-mine="1"', self.ic.svg_bytes("flame", "000000"))
+
+    def test_icons_kept_from_an_earlier_pinned_version_are_used_first(self):
+        job = self.job()
+        self.ic.use_icon_set("lucide", "linea")
+        old = job / "icons" / "lucide-static@0.9.0" / "linea" / "flame.svg"
+        old.parent.mkdir(parents=True)
+        old.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" data-old="1"/></svg>')
+        self.assertIn(b'data-old="1"', self.ic.svg_bytes("flame", "000000"))
+        # an icon the job never had comes from the pack of the pinned version
+        self.assertNotIn(b"data-old", self.ic.svg_bytes("zap", "000000"))
+        self.assertTrue((job / "icons" / "lucide-static@1.66.0" / "linea" / "zap.svg").is_file())
+
+    def test_find_offers_only_icons_the_build_can_open(self):
+        job = self.job()
+        self.ic.use_icon_set("lucide", "linea")
+        old = job / "icons" / "lucide-static@0.9.0" / "linea" / "old-flame.svg"
+        old.parent.mkdir(parents=True)
+        old.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></svg>')
+        found = self.ic.find("lucide", "linea", "flame")
+        self.assertIn("old-flame", found)
+        self.assertIn("flame", found)
+        for style in ("linea",):
+            for name in self.ic.find("lucide", style, "flame", "wind", "zap"):
+                self.ic.visible_bounds(self.ic.svg_bytes(name, "000000"))    # every offered name draws
+        # another topic's icons, and the shared folder, are not offered: the build does not read them
+        other = self.tmp / "home" / "icons" / "lucide-static@1.66.0" / "linea"
+        other.mkdir(parents=True)
+        (other / "only-in-the-shared-folder.svg").write_bytes(SHARED_MARK)
+        self.assertNotIn("only-in-the-shared-folder", self.ic.find("lucide", "linea", "shared"))
+        with self.assertRaises(ValueError):
+            self.ic.svg_bytes("only-in-the-shared-folder", "000000")
+
+    def test_the_shared_folder_of_other_versions_is_no_longer_read(self):
+        shared = self.tmp / "home" / "icons" / "lucide-static@1.66.0" / "linea"
+        shared.mkdir(parents=True)
+        (shared / "flame.svg").write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="1" cy="1" r="1" data-shared="1"/></svg>')
+        self.ic.use_icon_set("lucide", "linea")
+        self.assertNotIn(b"data-shared", self.ic.svg_bytes("flame", "000000"))
+
+    def test_a_job_never_gets_the_name_lists(self):
+        job = self.job()
+        self.ic.use_icon_set("material", "contorno")
+        self.ic.find("material", "contorno", "bulb")
+        self.ic.svg_bytes("lightbulb", "000000")
+        self.assertEqual(sorted(p.name for p in (job / "icons").rglob("*") if p.is_file()), ["lightbulb.svg"])
+
+    def test_a_damaged_pack_or_a_broken_job_icon_leaves_the_slide_without_icons(self):
+        """Icons are complementary (creator, 2026-11-03): a damaged plugin pack or an icon of the job edited by hand
+        and left broken drops the icons, it never stops the deck."""
+        from pptx import Presentation
+        slide = Presentation().slides.add_slide(Presentation().slide_layouts[6])
+        damaged = self.tmp / "packs"
+        damaged.mkdir()
+        good = (self.ic.PACKS / "lucide.pack").read_bytes()
+        (damaged / "lucide.pack").write_bytes(good[:len(good) // 2])     # truncated: the lzma stream breaks
+        cases = {"truncated pack": ("lucide", "linea", "flame", damaged)}
+        job = self.job()
+        broken = job / "icons" / "lucide-static@1.66.0" / "linea" / "flame.svg"
+        broken.parent.mkdir(parents=True)
+        broken.write_bytes(b"<svg xmlns=")                                 # not XML
+        empty = job / "icons" / "lucide-static@1.66.0" / "linea" / "zap.svg"
+        empty.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>')   # draws nothing
+        cases["broken job icon"] = ("lucide", "linea", "flame", self.ic.PACKS)
+        cases["blank job icon"] = ("lucide", "linea", "zap", self.ic.PACKS)
+        for label, (name, style, icon, packs) in cases.items():
+            with self.subTest(label), unittest.mock.patch.object(self.ic, "PACKS", packs), \
+                    unittest.mock.patch.dict(self.ic._PACKS, clear=True), unittest.mock.patch.object(self.ic, "_BOUNDS", {}):
+                if label == "truncated pack":
+                    self.engine.JOB = None
+                else:
+                    self.engine.JOB = job
+                self.ic.use_icon_set(name, style)
+                self.assertIsNone(self.ic.add_icon(slide.shapes, icon, 100, 100, 48, "000000"), label)
+                self.assertFalse(self.ic.drawable([icon], "000000"), label)
+
+    def test_outside_a_job_nothing_is_written(self):
+        self.ic.use_icon_set("lucide", "linea")
+        self.ic.svg_bytes("flame", "000000")
+        self.assertFalse((self.tmp / "home" / "icons").exists())
 
 
 if __name__ == "__main__":

@@ -6,9 +6,10 @@ the material folder carries one visible file, «Nakama.txt», instead of hidden 
 quiero generarle archivos ocultos o copias asquerosas en una carpeta del usuario»). Its first line asks the teacher
 not to delete or change it; below it, one text block holds the job id, its title, when it was saved and a compressed
 copy of what the documents cannot give back: the tracker, the manifest, the topic preferences, book.md, the specs, the
-presentation's design and scripts, image credits and chopper's saved reviews (diagnoses/). Fonts, downloaded images
-and icons are fetched again, and previews, candidates, drafts, approved copies, caches and .bak/.tmp files are
-rebuilt, so they are left out.
+presentation's design and scripts, image credits, chopper's saved reviews (diagnoses/) and the icons the job uses
+(icons/: the job keeps its own copy of each icon, so the material can be rebuilt on another computer, group 9 part 3).
+Fonts and downloaded images are fetched again, and previews, candidates, drafts, approved copies, caches and .bak/.tmp
+files are rebuilt, so they are left out.
 
 Format (UTF-8, «\\n» line ends; a copy saved with «\\r\\n» still reads):
   Este archivo guarda el avance de su material. No lo borre ni lo modifique.
@@ -67,8 +68,11 @@ RECORD = "topic.json"
 BEGIN_PREFS, END_PREFS = "-----BEGIN PROFE-NAKAMA-PREFERENCES-----", "-----END PROFE-NAKAMA-PREFERENCES-----"
 MARKS = {"antología": "antología", "resumen": "resumen", "cuestionarios": "cuestionario", "practicas": "práctica",
          "presentaciones": "presentación", "proyecto": "proyecto", "examen": "examen", "planeamiento": "planeamiento"}
-# Rebuilt or downloaded again whenever needed: never carried.
+# Rebuilt or downloaded again whenever needed: never carried, wherever they are...
 SKIP_DIRS = {"fonts", "icons", "previews", "candidates", "drafts", "approved", "backups", "__pycache__"}
+# ...except these folders of the hidden folder itself (top level only): they are carried, and restore refills the files
+# of them a local folder lacks. A folder of the same name nested elsewhere (presentation/icons) keeps the rule above.
+CARRIED_TOP = {"icons"}
 SKIP_SUFFIXES = {".bak", ".tmp", ".pyc"}
 SYSTEM = {".DS_Store", "Thumbs.db", "desktop.ini"}
 TEXT = {".json", ".md", ".txt", ".csv"}   # inside images/ only the credit indexes travel, never the photos
@@ -88,7 +92,8 @@ def carried(hidden):
         rel = path.relative_to(hidden)
         if not path.is_file() or path.is_symlink() or path.name in SYSTEM or path.name.startswith("~$"):
             continue
-        if any(part in SKIP_DIRS for part in rel.parts[:-1]) or path.suffix.lower() in SKIP_SUFFIXES:
+        inner = rel.parts[1:-1] if rel.parts[0] in CARRIED_TOP else rel.parts[:-1]
+        if any(part in SKIP_DIRS for part in inner) or path.suffix.lower() in SKIP_SUFFIXES:
             continue
         if rel.parts[0] == "images" and path.suffix.lower() not in TEXT:
             continue
@@ -318,6 +323,32 @@ def _safe_name(name):
     return not (p.is_absolute() or ".." in p.parts or "\\" in name or ":" in name or not p.parts)
 
 
+def _acceptable(name, content):
+    """Whether a file of a carried folder may be written back when it is missing."""
+    return True
+
+
+def refill(hidden, files, saved_at):
+    """Writes the files of the CARRIED_TOP folders that the hidden folder lacks, from the files of a Nakama.txt block:
+    never overwriting one, never any other folder (a file deleted on purpose elsewhere stays deleted), with the time the
+    block was saved like every file restore writes."""
+    hidden = Path(hidden)
+    root = hidden.resolve()
+    for name, content in files.items():
+        parts = PurePosixPath(name).parts
+        if len(parts) < 2 or parts[0] not in CARRIED_TOP or not _acceptable(name, content):
+            continue
+        target = hidden / name
+        if target.exists() or target.is_symlink() or root not in target.resolve().parents:
+            continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+            os.utime(target, (saved_at, saved_at))
+        except OSError:
+            continue      # a file where a folder should be, or a folder that cannot be written: that file stays out
+
+
 def restore(folder):
     """Rebuild the topic's hidden folder from «Nakama.txt», keeping its id; a newer local folder always wins."""
     import topic
@@ -341,8 +372,10 @@ def restore(folder):
     out = {"id": head["id"], "topic": head["topic"]}
     if hidden:
         if archive(hidden) == data:
+            refill(hidden, files, head["saved_at"])
             return dict(out, status="kept", hidden=str(hidden))
         if head["saved_at"] <= local_time(hidden):
+            refill(hidden, files, head["saved_at"])
             return dict(out, status="newer", hidden=str(hidden))
         record = json.loads((hidden / RECORD).read_text(encoding="utf-8"))
     else:
