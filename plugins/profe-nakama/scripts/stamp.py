@@ -3,8 +3,10 @@
 Every generated document records which profe-nakama version made it and which kind of document it is, as two
 custom document properties (docProps/custom.xml): «profe-nakama-version» and «profe-nakama-documento», plus the AI
 that made it, «profe-nakama-ia» (claude, codex or gemini; platform.txt at the plugin root). A
-document saved inside a material folder also records its topic id, «profe-nakama-tema», read from the folder's
-«Nakama.txt» (topic.py), so chopper can relink a folder whose «Nakama.txt» was lost. The teacher never sees them in
+document also records the id of its material, «profe-nakama-tema» (`material_id`): `apply` writes it for a document
+saved inside a material folder, and the delivery gate (deliver.py) writes it into every document it delivers there, from
+the folder's «Nakama.txt» or, when that file is gone, from the job's topic.json; so chopper can relink a folder whose
+«Nakama.txt» was lost. The teacher never sees them in
 the page; chopper reads them to tell which documents were made with older rules.
 A document without them was made before the stamp existed, or outside the plugin: its version is unknown.
 
@@ -94,6 +96,28 @@ def topic_id(path):
     return None
 
 
+def material_id(destination, draft=None):
+    """The id of the material a document lands in: that of the «Nakama.txt» (or old marker) of the folder holding
+    `destination`; else, when the draft lies in a job's hidden folder and `destination` lies inside that job's
+    material folder, the id of the job's topic.json (the «Nakama.txt» was deleted halfway through a session). None
+    outside a material (a scratch folder, a tool): a document is never given an id its folder does not have."""
+    found = topic_id(destination)
+    found = found if isinstance(found, str) and found else None   # a hand-edited id that is not text is no id
+    if found or draft is None:
+        return found
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import job_paths
+        hidden = job_paths.hidden(Path(draft).parent)
+        material = job_paths.material(hidden) if hidden else None
+        if material and material.resolve() in Path(destination).resolve().parents:
+            found = json.loads((hidden / job_paths.RECORD).read_text(encoding="utf-8")).get("id")
+            return found if isinstance(found, str) and found else None
+    except (OSError, ValueError, AttributeError):
+        pass   # the id never stops a delivery
+    return None
+
+
 def properties(path):
     """{name: value} of every string custom property of the document (the stamp and anything else written there)."""
     with zipfile.ZipFile(path) as z:
@@ -137,8 +161,9 @@ def write(path, values, drop=lambda name: False):
 def apply(path, document_kind):
     """Write (or update) the stamp, keeping any other custom property the document already has."""
     values = {KEYS["version"]: plugin_version(), KEYS["documento"]: document_kind, KEYS["ia"]: platform()}
-    if topic_id(path):
-        values[KEYS["tema"]] = topic_id(path)
+    found = material_id(path)
+    if found:
+        values[KEYS["tema"]] = found
     write(path, values)
 
 

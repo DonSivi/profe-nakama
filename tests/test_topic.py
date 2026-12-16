@@ -15,6 +15,8 @@ sys.path.insert(0, str(SCRIPTS))
 
 from docx import Document  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import stamp  # noqa: E402
 import topic  # noqa: E402
 
@@ -180,6 +182,116 @@ class TopicLink(unittest.TestCase):
         self.assertEqual(stamp.read(path)["documento"], "antologia")
         self.assertEqual(stamp.read(path)["version"], stamp.plugin_version())
         self.assertIsNone(stamp.read(path)["tema"])
+
+    def named(self, folder, topic_id, subfolder, name):
+        """A stamped document in `folder` that names `topic_id` (the id a delivered document carries)."""
+        path = folder / subfolder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Document().save(path)
+        stamp.apply(path, "practica")
+        stamp.write(path, {stamp.KEYS["tema"]: topic_id})
+        return path
+
+    def lost_nakama(self, folder):
+        (folder / topic.LINK).unlink()
+        moved = folder.parent / (folder.name + " movida")
+        folder.rename(moved)
+        return moved
+
+    def test_a_lost_nakama_relinks_when_every_document_names_one_material(self):
+        first = topic.start(self.folder, TITLE)
+        for n in range(3):
+            self.named(self.folder, first["id"], "practicas", f"P{n}.docx")
+        found = topic.find(self.lost_nakama(self.folder))
+        self.assertEqual((found["status"], found["nakama"], found["hidden"]), ("relinked", "created", first["hidden"]))
+
+    def test_a_foreign_document_stops_the_relink_instead_of_deciding_it(self):
+        first = topic.start(self.folder, TITLE)
+        gone = self.tmp / "Otra"
+        gone.mkdir()
+        second = topic.start(gone, "Redes de computadoras")
+        shutil.rmtree(gone)                     # the second topic is no longer linked: its id would be eligible
+        for n in range(3):
+            self.named(self.folder, first["id"], "practicas", f"P{n}.docx")
+        self.named(self.folder, second["id"], "antología", "ajeno.docx")   # sorts before the others
+        moved = self.lost_nakama(self.folder)
+        found = topic.find(moved)
+        self.assertEqual(found["status"], "unlinked")
+        self.assertTrue(found["stamped"])
+        self.assertFalse((moved / topic.LINK).exists())
+        self.assertEqual(topic.main(["find", str(moved)]), 2)
+
+    def test_a_majority_that_is_still_linked_is_never_replaced_by_a_minority(self):
+        live = topic.start(self.folder, TITLE)           # still linked to its folder
+        gone = self.tmp / "Otra"
+        gone.mkdir()
+        second = topic.start(gone, "Redes de computadoras")
+        shutil.rmtree(gone)
+        copy = self.tmp / "Copia"
+        for n in range(3):
+            self.named(copy, live["id"], "practicas", f"P{n}.docx")
+        self.named(copy, second["id"], "antología", "viejo.docx")
+        found = topic.find(copy)
+        self.assertEqual(found["status"], "unlinked")
+        self.assertTrue(found["stamped"])
+        self.assertFalse((copy / topic.LINK).exists())
+
+    def test_two_materials_named_by_documents_are_not_guessed(self):
+        first = topic.start(self.folder, TITLE)
+        gone = self.tmp / "Otra"
+        gone.mkdir()
+        second = topic.start(gone, "Redes de computadoras")
+        shutil.rmtree(gone)
+        self.named(self.folder, first["id"], "practicas", "uno.docx")
+        self.named(self.folder, second["id"], "antología", "dos.docx")
+        moved = self.lost_nakama(self.folder)
+        found = topic.find(moved)
+        self.assertEqual(found["status"], "unlinked")
+        self.assertTrue(found["stamped"])
+        self.assertFalse((moved / topic.LINK).exists())
+
+    def test_start_adopts_the_one_id_the_documents_name(self):
+        self.named(self.folder, "B", "practicas", "uno.docx")
+        self.named(self.folder, "B", "practicas", "dos.docx")
+        info = topic.start(self.folder, TITLE)
+        self.assertEqual(info["id"], "B")
+        self.assertEqual(topic.read_marker(self.folder)["id"], "B")
+
+    def test_start_makes_a_new_id_when_the_documents_name_several(self):
+        self.named(self.folder, "A", "antología", "uno.docx")
+        self.named(self.folder, "B", "practicas", "dos.docx")
+        self.named(self.folder, "B", "practicas", "tres.docx")
+        info = topic.start(self.folder, TITLE)
+        self.assertNotIn(info["id"], ("A", "B"))
+        self.assertEqual(topic.read_marker(self.folder)["id"], info["id"])
+
+    def test_start_makes_a_new_id_when_the_one_id_has_a_hidden_folder_here(self):
+        first = topic.start(self.folder, TITLE)
+        copy = self.tmp / "Copia"
+        self.named(copy, first["id"], "practicas", "uno.docx")
+        info = topic.start(copy, "Redes de computadoras")
+        self.assertNotEqual(info["id"], first["id"])
+        self.assertEqual(topic.find(self.folder)["hidden"], first["hidden"])
+
+    def test_a_delivered_document_relinks_a_folder_whose_nakama_was_lost(self):
+        # The creator's case: a real practice built in the hidden folder, delivered, then «Nakama.txt» lost.
+        import json as _json
+        import subprocess
+        from test_practice_checks import SPEC
+        first = topic.start(self.folder, TITLE)
+        hidden = Path(first["hidden"])
+        (hidden / "drafts").mkdir()
+        (self.tmp / "spec.json").write_text(_json.dumps(SPEC), encoding="utf-8")
+        draft = hidden / "drafts" / "Práctica 1 RA1 - La soda.docx"
+        run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True)
+        built = run(SCRIPTS / "practice_docx.py", self.tmp / "spec.json", draft)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        dest = self.folder / "practicas" / draft.name
+        done = run(SCRIPTS / "deliver.py", draft, dest, "--kind", "practica")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(stamp.read(dest)["tema"], first["id"])
+        found = topic.find(self.lost_nakama(self.folder))
+        self.assertEqual((found["status"], found["nakama"], found["hidden"]), ("relinked", "created", first["hidden"]))
 
     def test_a_document_copied_from_a_live_topic_does_not_steal_its_link(self):
         first = topic.start(self.folder, TITLE)

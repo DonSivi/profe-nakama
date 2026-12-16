@@ -20,8 +20,9 @@ Usage:
                                                       waiting for its photo is the teacher's, never searched nor counted
                                                       as pending (images/teacher-photos.json)
 Statuses: linked, restored (rebuilt from «Nakama.txt», the job of another computer or newer work done there; same id),
-relinked (recovered from the stamps or the id), unlinked (with «stamped»: whether any document carries a profe-nakama
-stamp); «other» when the folder holds another topic; «invalid» for the home folder (start, relink); «unknown» for an
+relinked (recovered from the stamps, when they all name one topic that is here and free, or from the id), unlinked
+(with «stamped»: whether any document carries a profe-nakama stamp; also when the documents name several topics, or
+one that is still linked or unknown here); «other» when the folder holds another topic; «invalid» for the home folder (start, relink); «unknown» for an
 id with no hidden folder and «taken» for a topic still linked to another folder (relink).
 A linked, restored or relinked answer also says what happened to «Nakama.txt» («nakama»): created (it was missing
 and was written again), updated, kept, or newer.
@@ -222,10 +223,12 @@ def find(folder):
     if known:
         return linked("linked", known, folder)
     found = stamps(folder)
-    for topic_id in stamped_ids(folder, found):
-        hidden = hidden_for(topic_id)
-        if hidden and not still_linked(hidden):   # a document copied from a live topic never steals its link
-            return linked("relinked", hidden, folder)
+    ids = stamped_ids(folder, found)
+    # Only when every document names the same material, and that topic is here and free: a document copied from
+    # another material, or from a live topic, never decides the link; anything else is «unlinked» (luffy asks Engram).
+    hidden = hidden_for(ids[0]) if len(ids) == 1 else None
+    if hidden and not still_linked(hidden):
+        return linked("relinked", hidden, folder)
     return {"status": "unlinked", "folder": str(folder.resolve()), "stamped": bool(found)}
 
 
@@ -246,8 +249,10 @@ def start(folder, title):
         n += 1
         hidden = topics() / f"{base} ({n})"
     hidden.mkdir(parents=True)
-    # Documents whose topic this computer never saw keep their id (S6: rebuilt from what the documents show).
-    topic_id = next((i for i in stamped_ids(folder) if not hidden_for(i)), None) or uuid.uuid4().hex
+    # Documents that all name one topic this computer never saw keep its id (S6: rebuilt from what the documents show);
+    # with several ids, or an id this computer knows, a new one is made.
+    ids = stamped_ids(folder)
+    topic_id = ids[0] if len(ids) == 1 and not hidden_for(ids[0]) else uuid.uuid4().hex
     record = {"id": topic_id, "topic": title, "folder": str(folder.resolve())}
     (hidden / RECORD).write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     state = write_link(folder, hidden, title)

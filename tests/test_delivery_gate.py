@@ -197,5 +197,122 @@ class TeacherEdits(unittest.TestCase):
         self.assertEqual(ownership.read_record(draft), set(list(hashes)[:3]))
 
 
+class MaterialId(unittest.TestCase):
+    """Group 9: every delivered document carries the id of its material, written by the gate (never by the AI)."""
+    setUp, tearDown, practice = Gate.setUp, Gate.tearDown, Gate.practice
+
+    def deliver(self, draft, dest, *extra):
+        return run("deliver.py", draft, dest, "--kind", "practica", *extra, home=self.tmp / "home")
+
+    def job(self, nakama=False):
+        """The material is the job's recorded folder (topic.json in the hidden folder); «Nakama.txt» only when asked."""
+        (self.material / ".profe-nakama").unlink()
+        (self.tmp / "hidden" / "topic.json").write_text(
+            json.dumps({"id": "job1", "topic": "Tema", "folder": str(self.material)}), encoding="utf-8")
+        if nakama:
+            (self.material / ".profe-nakama").write_text(json.dumps({"id": "job1", "title": "Tema"}), encoding="utf-8")
+
+    def test_a_delivered_document_carries_its_materials_id(self):
+        draft = self.practice()
+        self.assertIsNone(stamp.read(draft)["tema"])
+        dest = self.material / "practicas" / draft.name
+        r = self.deliver(draft, dest)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        after, before = stamp.read(dest), stamp.read(draft)
+        self.assertEqual(after["tema"], "t1")
+        self.assertEqual({k: v for k, v in after.items() if k != "tema"}, {k: v for k, v in before.items() if k != "tema"})
+        self.assertEqual(ownership.read_record(dest), set(ownership.units(draft)))   # the record rides in the same write
+        self.assertEqual(stamp.properties(draft).get(stamp.KEYS["tema"]), None)      # the draft's bytes stay as built
+
+    def test_the_id_comes_from_the_job_when_nakama_is_missing(self):
+        draft = self.practice()
+        self.job()
+        dest = self.material / "practicas" / draft.name
+        self.assertEqual(self.deliver(draft, dest).returncode, 0)
+        self.assertEqual(stamp.read(dest)["tema"], "job1")
+
+    def test_an_id_that_is_not_text_never_stops_a_delivery(self):
+        for where in ("job", "marker"):
+            for bad in (123, ["x"], {"a": 1}):
+                draft = self.practice()
+                if (self.material / ".profe-nakama").exists():
+                    (self.material / ".profe-nakama").unlink()
+                record = {"id": bad, "topic": "Tema", "folder": str(self.material)}
+                (self.tmp / "hidden" / "topic.json").write_text(json.dumps(record), encoding="utf-8")
+                if where == "marker":
+                    (self.material / ".profe-nakama").write_text(json.dumps({"id": bad, "title": "Tema"}),
+                                                                 encoding="utf-8")
+                dest = self.material / "practicas" / f"{where}-{type(bad).__name__}-{draft.name}"
+                r = self.deliver(draft, dest)
+                self.assertEqual(r.returncode, 0, f"{where} {bad!r}: {r.stdout}{r.stderr}")
+                self.assertIsNone(stamp.read(dest)["tema"])
+                self.assertEqual(ownership.read_record(dest), set(ownership.units(draft)))
+
+    def test_a_delivery_outside_the_jobs_material_gets_no_id(self):
+        draft = self.practice()
+        self.job()
+        dest = self.tmp / "suelto" / draft.name
+        r = self.deliver(draft, dest)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIsNone(stamp.read(dest)["tema"])
+        self.assertTrue(stamp.read(dest)["version"])
+        self.assertEqual(ownership.read_record(dest), set(ownership.units(draft)))
+
+    def test_the_folders_nakama_wins_over_the_jobs_record(self):
+        draft = self.practice()
+        self.job(nakama=True)
+        (self.material / ".profe-nakama").write_text(json.dumps({"id": "carpeta", "title": "Tema"}), encoding="utf-8")
+        dest = self.material / "practicas" / draft.name
+        self.assertEqual(self.deliver(draft, dest).returncode, 0)
+        self.assertEqual(stamp.read(dest)["tema"], "carpeta")
+
+    def test_a_fix_of_a_document_from_another_material_takes_this_materials_id(self):
+        draft = self.practice()
+        dest = self.material / "practicas" / draft.name
+        self.assertEqual(self.deliver(draft, dest).returncode, 0)
+        stamp.write(dest, {stamp.KEYS["tema"]: "otro", stamp.KEYS["version"]: "0.9.0"})
+        fix = self.drafts / "arreglo.docx"
+        shutil.copy2(dest, fix)
+        r = self.deliver(fix, dest, "--replace")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        after = stamp.read(dest)
+        self.assertEqual((after["tema"], after["version"]), ("t1", "0.9.0"))
+        self.assertEqual(ownership.read_record(dest), set(ownership.units(fix)))
+
+    def test_an_unstamped_document_gets_no_id(self):
+        import deliver
+        draft = self.drafts / "suelto.docx"
+        doc = Document()
+        doc.add_paragraph("Un documento del docente.")
+        doc.save(str(draft))
+        dest = self.material / "practicas" / "suelto.docx"
+        ok, _ = deliver.deliver(draft, dest, "practica", skip_gate=True)
+        self.assertTrue(ok)
+        self.assertEqual(stamp.read(dest), {"version": None, "documento": None, "tema": None, "ia": None})
+
+    def test_a_copy_of_a_delivered_document_is_still_a_good_change_on_top(self):
+        import deliver
+        draft = self.practice()
+        dest = self.material / "practicas" / draft.name
+        self.assertEqual(self.deliver(draft, dest).returncode, 0)
+        copy = self.drafts / "copia.docx"
+        on_top = self.drafts / "encima.docx"
+        shutil.copy2(dest, copy)
+        shutil.copy2(dest, on_top)
+        self.assertEqual(stamp.read(copy)["tema"], "t1")
+        self.assertEqual(deliver._on_top_source(copy, on_top), on_top)
+
+    def test_a_restored_approved_copy_keeps_its_id(self):
+        import approved
+        draft = self.practice()
+        dest = self.material / "practicas" / draft.name
+        self.assertEqual(self.deliver(draft, dest).returncode, 0)
+        topic_folder = self.tmp / "hidden"
+        approved.save(topic_folder, self.material, dest)
+        dest.unlink()
+        self.assertEqual(run("approved.py", "check", "--restore", topic_folder, self.material).returncode, 1)
+        self.assertEqual(stamp.read(dest)["tema"], "t1")
+
+
 if __name__ == "__main__":
     unittest.main()

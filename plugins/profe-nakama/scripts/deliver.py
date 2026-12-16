@@ -34,7 +34,8 @@ before it: a finding about any other unit (approved before, or the teacher's) is
 finding counts only when its page holds a unit this change made; the deck-wide checks (slides per theme, variety…)
 count only the plugin's slides. On a first delivery the whole document is checked. Every delivered document records
 the units the plugin made in its custom properties («profe-nakama-registro», next to the stamp), so the next change
-and chopper's diagnosis know which units are the teacher's.
+and chopper's diagnosis know which units are the teacher's. The same write gives every stamped document the id of its
+material («profe-nakama-tema», stamp.material_id), so a folder whose «Nakama.txt» was lost is recognized by its documents.
 """
 import contextlib
 import io
@@ -150,6 +151,17 @@ def _on_top_source(draft, on_top):
         return draft
 
 
+def _material_id(destination, draft):
+    """{«profe-nakama-tema»: the id of the material the document lands in} for a stamped document; {} for the teacher's
+    own (no stamp) or when the id cannot be found: the id never stops a delivery."""
+    try:
+        import stamp
+        found = stamp.material_id(destination, draft) if stamp.read(destination)["version"] else None
+        return {stamp.KEYS["tema"]: found} if isinstance(found, str) and found else {}   # a hand-edited id is skipped
+    except Exception:
+        return {}
+
+
 def _mark_forced(destination, kind, on_top_applied=False):
     """Mark the delivered document as forced, or clear the mark when no forced preference applies any more. «encima»
     is written only when the change on top really reached the teacher."""
@@ -228,7 +240,7 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     source = _on_top_source(draft, on_top) if on_top is not None else draft
     shutil.copy2(source, destination)
     if readable:
-        ownership.write_record(destination, record)
+        ownership.write_record(destination, record, also=_material_id(destination, draft))
     _mark_forced(destination, kind, on_top_applied=source != draft)
     return True, found
 

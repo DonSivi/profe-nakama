@@ -139,12 +139,14 @@ def read_record(path):
     return {joined[k:k + WIDTH] for k in range(0, len(joined), WIDTH) if len(joined[k:k + WIDTH]) == WIDTH}
 
 
-def write_record(path, hashes):
-    """Write the record (replacing any previous one) into the document's custom properties."""
+def write_record(path, hashes, also=None):
+    """Write the record (replacing any previous one) into the document's custom properties. `also` (a dict of other
+    custom properties, as the material's id) goes into the same write, so a big package is rewritten once."""
     joined = "".join(sorted(set(hashes)))
     size = WIDTH * PER_PROPERTY
     chunks = [joined[k:k + size] for k in range(0, len(joined), size)] or [""]
     values = {(RECORD if n == 1 else f"{RECORD}-{n}"): chunk for n, chunk in enumerate(chunks, 1)}
+    values.update(also or {})
     stamp.write(path, values, drop=lambda name: name == RECORD or name.startswith(RECORD + "-"))
 
 
