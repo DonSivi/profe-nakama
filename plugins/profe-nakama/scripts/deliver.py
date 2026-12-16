@@ -152,14 +152,20 @@ def _on_top_source(draft, on_top):
 
 
 def _material_id(destination, draft):
-    """{«profe-nakama-tema»: the id of the material the document lands in} for a stamped document; {} for the teacher's
-    own (no stamp) or when the id cannot be found: the id never stops a delivery."""
+    """({«profe-nakama-tema»: the id of the material the document lands in}, names to drop) for a stamped document:
+    where no id is found, the id the draft carried (copied from another material) is dropped, since a document never
+    keeps an id its folder does not have. ({}, ()) for the teacher's own (no stamp) or on an error: the id never stops
+    a delivery."""
     try:
         import stamp
-        found = stamp.material_id(destination, draft) if stamp.read(destination)["version"] else None
-        return {stamp.KEYS["tema"]: found} if isinstance(found, str) and found else {}   # a hand-edited id is skipped
+        if not stamp.read(destination)["version"]:
+            return {}, ()
+        found = stamp.material_id(destination, draft)
+        if isinstance(found, str) and found:
+            return {stamp.KEYS["tema"]: found}, ()
+        return {}, (stamp.KEYS["tema"],)   # no id here, or a hand-edited one that is not text
     except Exception:
-        return {}
+        return {}, ()
 
 
 def _mark_forced(destination, kind, on_top_applied=False):
@@ -240,7 +246,8 @@ def deliver(draft, destination, kind, fonts=None, terms=(), images=None, replace
     source = _on_top_source(draft, on_top) if on_top is not None else draft
     shutil.copy2(source, destination)
     if readable:
-        ownership.write_record(destination, record, also=_material_id(destination, draft))
+        also, forget = _material_id(destination, draft)
+        ownership.write_record(destination, record, also=also, forget=forget)
     _mark_forced(destination, kind, on_top_applied=source != draft)
     return True, found
 

@@ -106,7 +106,9 @@ def material_id(destination, draft=None):
     if found or draft is None:
         return found
     try:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
         import job_paths
         hidden = job_paths.hidden(Path(draft).parent)
         material = job_paths.material(hidden) if hidden else None

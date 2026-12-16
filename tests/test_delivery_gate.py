@@ -258,6 +258,22 @@ class MaterialId(unittest.TestCase):
         self.assertTrue(stamp.read(dest)["version"])
         self.assertEqual(ownership.read_record(dest), set(ownership.units(draft)))
 
+    def test_a_foreign_id_the_draft_carries_is_dropped_where_no_id_is_found(self):
+        for where in ("outside", "bad id"):
+            draft = self.practice()
+            stamp.write(draft, {stamp.KEYS["tema"]: "otro"})
+            if where == "outside":
+                dest = self.tmp / "suelto" / draft.name
+            else:
+                (self.material / ".profe-nakama").write_text(json.dumps({"id": 123, "title": "Tema"}), encoding="utf-8")
+                dest = self.material / "practicas" / draft.name
+            r = self.deliver(draft, dest)
+            self.assertEqual(r.returncode, 0, f"{where}: {r.stdout}{r.stderr}")
+            self.assertIsNone(stamp.read(dest)["tema"], where)
+            self.assertTrue(stamp.read(dest)["version"])
+            self.assertEqual(ownership.read_record(dest), set(ownership.units(draft)))
+            self.assertEqual(stamp.read(draft)["tema"], "otro")   # the draft's bytes stay as built
+
     def test_the_folders_nakama_wins_over_the_jobs_record(self):
         draft = self.practice()
         self.job(nakama=True)
