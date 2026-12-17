@@ -201,8 +201,8 @@ def _families_in(fonts):
     found = set()
     folder = Path(fonts)
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
-        if path.suffix.lower() not in (".ttf", ".otf", ".ttc"):
-            continue
+        if path.suffix.lower() not in (".ttf", ".otf", ".ttc") or not _readable_font(path):
+            continue    # a file cut short serves no family either, so the rescue writes it again
         try:
             for index in range(font_files.count(path)):
                 found.add(preview.font_names(path, index)[0])
@@ -235,22 +235,65 @@ def _rescue_fonts_from_the_deck(hidden, fonts, missing):
                 continue    # bytes that are no usable font are not taken
             name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", f"{typeface} {slot}").strip(" .") + ".ttf"
             target = fonts / name
-            if not target.exists():
-                fonts.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(font)
+            if target.exists() and _readable_font(target):
+                continue        # never replacing a whole file; one cut short (a rescue interrupted) is written again
+            fonts.mkdir(parents=True, exist_ok=True)
+            part = target.with_name(target.name + ".tmp")
+            try:
+                part.write_bytes(font)      # whole or nothing: a rescue cut short never leaves half a font behind
+                os.replace(part, target)
+            except OSError:
+                part.unlink(missing_ok=True)
 
 
-def _fonts_of_the_topic(hidden, work, families, title_font, body_font, rescue=True):
+def _readable_font(path):
+    """True when a font file is whole: every table of every face lies inside the file (a copy cut short does not),
+    and every face can be read the way _families_in reads them."""
+    import font_files
+    import preview
+    try:
+        data = Path(path).read_bytes()
+        for base in font_files.offsets(data):
+            if any(off + ln > len(data) for _cs, off, ln in font_files.directory(data, base).values()):
+                return False
+        for index in range(font_files.count(path)):
+            preview.font_names(path, index)
+        return True
+    except (OSError, ValueError, KeyError, IndexError, struct.error):
+        return False
+
+
+def _builds_the_delivered_deck(files):
+    """True when the job's `files` call run with `teacher` (the delivered deck's own build): a design loaded before
+    run then rescues its fonts as run would."""
+    import ast
+    for path in files:
+        try:
+            tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and any(
+                    k.arg == "teacher" and not (isinstance(k.value, ast.Constant) and not k.value.value)
+                    for k in node.keywords):
+                return True
+    return False
+
+
+def _fonts_of_the_topic(hidden, work, families, title_font, body_font, rescue=None):
     """The topic's own fonts folder, with a face for every family the deck's files declare (the four `*_font`
     arguments and `families`). Nakama.txt carries the folder and restore refills it; when a family is still missing the
     delivered deck is the rescue (an older Nakama.txt), only where `rescue` (the delivered deck's own build: a new deck
-    embeds the files its design names, which the rescue does not write); else a plain stop naming the families (way out
-    fontsgone)."""
+    embeds the files its design names, which the rescue does not write; with `rescue` None, as use_design calls it, the
+    job's files tell: a call with `teacher`); else a plain stop naming the families (way out fontsgone)."""
     import job_paths
     fonts = hidden / "fonts"
     declared = [f[0] for f in families if f] + [f for f in (title_font, body_font) if f]
     main = sys.argv[0] if sys.argv and sys.argv[0] and Path(sys.argv[0]).resolve().parent == work.resolve() else None
-    for name in job_paths.declared_families(job_paths.loaded_files(work, main)):
+    files = job_paths.loaded_files(work, main)
+    if rescue is None:
+        rescue = _builds_the_delivered_deck(files)
+    for name in job_paths.declared_families(files):
         if name not in declared:
             declared.append(name)
     declared = list(dict.fromkeys(declared))

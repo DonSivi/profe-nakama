@@ -235,7 +235,10 @@ def from_deck(path):
                     target = targets.get(ref.get(r + "id")) if ref is not None else None
                     if not target:
                         continue
-                    font = from_eot(z.read("ppt/" + target.lstrip("/").removeprefix("ppt/")))
+                    try:
+                        font = from_eot(z.read("ppt/" + target.lstrip("/").removeprefix("ppt/")))
+                    except (KeyError, OSError, zipfile.BadZipFile, struct.error):
+                        continue    # a part the deck lists but no longer holds whole: the other faces still come back
                     if font is not None:
                         found.append((typeface.get("typeface"), slot, font))
             return found

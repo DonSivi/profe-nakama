@@ -172,6 +172,15 @@ class Scan(unittest.TestCase):
         c = self.write("componentes.py", 'SHARED = "Manrope"\n')
         self.assertEqual(self.jp.declared_families([d, s, c]), ["Lexend", "Atkinson", "Manrope"])
 
+    def test_a_constant_named_differently_in_two_files_is_read_where_it_is_used(self):
+        """R3-004: a file's own constant wins; a name two other files bind to different strings declares nothing, so
+        a valid build is never stopped for a family nobody chose."""
+        d = self.write("diseno.py", 'TITLE = "Lexend"\ne.use_design(title_font=TITLE)\n')
+        a = self.write("componentes.py", 'TITLE = "Manrope"\nBODY = "Atkinson"\n')
+        b = self.write("otros.py", 'BODY = "Bricolage"\n')
+        s = self.write("diapositivas/t1.py", 'F = dict(families=[(BODY, "a.ttf")])\n')
+        self.assertEqual(self.jp.declared_families([a, d, b, s]), ["Lexend"])
+
 
 class Approved(unittest.TestCase):
     def setUp(self):

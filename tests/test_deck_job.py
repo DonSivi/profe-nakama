@@ -374,6 +374,46 @@ class DeckJob(unittest.TestCase):
             self.assertIn(data, [p.read_bytes() for p in back], name)
         self.assertEqual(len([p for p in back if p.suffix == ".ttf"]), 4)
 
+    def test_a_font_cut_short_in_the_folder_is_written_again_whole_from_the_deck(self):
+        """R4-001: a rescue cut short (the computer turned off) left half a font; the next build writes it whole."""
+        originals = self.deliver_with_fonts()
+        (self.hidden / "fonts").mkdir()
+        cut = self.hidden / "fonts" / "Atkinson Hyperlegible regular.ttf"
+        whole = originals["AtkinsonHyperlegible-400.ttf"]
+        cut.write_bytes(whole[:len(whole) // 2])
+        run = self.armar(self.EMBED + ", teacher=True, outcome=2")
+        self.assertIn("Armada: Unidad de prueba.pptx", run.stdout, run.stderr)
+        self.assertEqual(cut.read_bytes(), whole)
+        self.assertEqual([p.name for p in (self.hidden / "fonts").iterdir() if not p.name.endswith(".ttf")], [])
+
+    def test_one_embedded_font_missing_from_the_deck_keeps_the_others(self):
+        """R3-003: a deck whose list names a font part it no longer holds still gives back the faces it does hold."""
+        self.deliver_with_fonts()
+        with zipfile.ZipFile(self.teacher) as z:
+            items = [(i, z.read(i.filename)) for i in z.infolist()]
+        dropped = sorted(i.filename for i, _ in items if i.filename.endswith(".fntdata"))[-1]
+        with zipfile.ZipFile(self.teacher, "w", zipfile.ZIP_DEFLATED) as z:
+            for info, data in items:
+                if info.filename != dropped:
+                    z.writestr(info, data)
+        run = self.armar(self.EMBED + ", teacher=True, outcome=2")
+        self.assertIn("Armada: Unidad de prueba.pptx", run.stdout, run.stderr)
+        self.assertEqual(len(list((self.hidden / "fonts").glob("*.ttf"))), 3)
+
+    def test_a_design_loaded_before_run_rescues_only_for_the_delivered_deck(self):
+        """R3-002: armar.py may load the design before run; use_design then rescues only when the job builds the
+        delivered deck (teacher=…), never for a new deck."""
+        self.deliver_with_fonts()
+        new = self.script('import sys\nimport diseno\nimport deck_job\n'
+                          f'sys.exit(deck_job.run("Otra unidad"{self.EMBED}))\n')
+        self.assertNotEqual(new.returncode, 0)
+        self.assertNotIn("Traceback", new.stderr)
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Atkinson Hyperlegible)", new.stderr)
+        self.assertFalse((self.hidden / "fonts").exists() and any((self.hidden / "fonts").iterdir()))
+        delivered = self.script('import sys\nimport diseno\nimport deck_job\n'
+                                f'sys.exit(deck_job.run("Unidad de prueba"{self.EMBED}, teacher=True, outcome=2))\n')
+        self.assertIn("Armada: Unidad de prueba.pptx", delivered.stdout, delivered.stderr)
+
     def test_a_new_deck_never_takes_its_fonts_from_a_delivered_one(self):
         """The rescue is for the delivered deck's own build (teacher=True): a new deck embeds the files its design
         names, which the rescue does not write, so it stops plainly with fontsgone instead of failing on a missing file."""
@@ -459,7 +499,7 @@ class DeckJob(unittest.TestCase):
 
     def test_a_direct_design_gets_its_fonts_from_the_deck_or_stops_with_fontsgone(self):
         """F11.5: pptx_engine.use_design has two outcomes for a job without its fonts: rescued silently from the
-        delivered deck, or the fontsgone stop."""
+        delivered deck when the job builds it (teacher=…), or the fontsgone stop."""
         script = (f'import pptx_engine\npptx_engine.use_design(title_font="{FAMILY}", body_font="{FAMILY}")\n'
                   'import preview\nprint("FAMILIES:", sorted(preview.FAMILIES))\n')
         shutil.rmtree(self.hidden / "fonts")
@@ -470,7 +510,10 @@ class DeckJob(unittest.TestCase):
         for font in FONTS.glob("*.ttf"):
             shutil.copy(font, self.hidden / "fonts" / font.name)
         self.deliver_with_fonts()
-        run = self.script(script)
+        run = self.script(script)                       # a direct design builds a new deck: never rescued (R3-002)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Atkinson Hyperlegible)", run.stderr)
+        run = self.script(script + 'import deck_job\nif False:\n    deck_job.run("Unidad de prueba", teacher=True)\n')
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("FAMILIES: ['Atkinson Hyperlegible']", run.stdout)
 
