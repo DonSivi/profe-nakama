@@ -278,6 +278,7 @@ def visible_bounds(svg):
             report_failure.notice("presentacion", "íconos: una parte de un ícono no se pudo dibujar")
         bb = im.getbbox()
         if bb is None:
+            # invariant: an icon that draws nothing; add_icon and drawable catch it, the slide goes on without icons
             raise ValueError("el ícono no dibuja nada")
         _BOUNDS[svg] = tuple(v / 40.0 for v in bb)
     return _BOUNDS[svg]
