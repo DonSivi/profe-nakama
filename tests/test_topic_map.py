@@ -174,5 +174,20 @@ class TopicMap(unittest.TestCase):
         self.assertIn("Hay más de una presentación en presentaciones/", out)
 
 
+class FontsOfTheMap(unittest.TestCase):
+    def test_a_collection_in_fonts_is_listed_with_the_single_fonts(self):
+        """A job whose fonts are a .ttc (a Mac system collection) is not shown as «Fuentes: ninguna»."""
+        import topic_map
+        tmp = Path(tempfile.mkdtemp(prefix="pn-topic-map-ttc-")).resolve()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        hidden = tmp / "topics" / "Unidad"
+        (hidden / "fonts").mkdir(parents=True)
+        (hidden / "topic.json").write_text(json.dumps({"id": "x", "topic": "Unidad de prueba"}), encoding="utf-8")
+        (hidden / "fonts" / "Athelas.ttc").write_bytes(b"ttcf")
+        (hidden / "fonts" / "Atkinson.ttf").write_bytes(b"font")
+        (hidden / "fonts" / "OFL.txt").write_text("licence", encoding="utf-8")
+        self.assertIn("Fuentes: fonts/ Athelas.ttc, Atkinson.ttf", "\n".join(topic_map.report(hidden)))
+
+
 if __name__ == "__main__":
     unittest.main()

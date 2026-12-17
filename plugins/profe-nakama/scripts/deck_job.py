@@ -33,6 +33,8 @@ import errno
 import json
 import os
 import re
+import string
+import struct
 import sys
 from pathlib import Path, PureWindowsPath
 
@@ -185,20 +187,90 @@ def _machine_paths(work, hidden):
             "fuentes, las fotos, el índice y los créditos del tema.")
 
 
-def _fonts_of_the_topic(hidden, work, families, title_font, body_font):
-    """The topic's own fonts folder; a plain stop naming the families the deck's files declare when it is not here
-    (the fonts do not travel with Nakama.txt yet: part 3 refills it)."""
+def _covers(family, name):
+    """True when a font family serves a typeface name the way preview.font_file matches it: the name is the family or
+    starts with the family and a space («Lexend» serves «Lexend SemiBold»)."""
+    return name == family or name.startswith(family + " ")
+
+
+def _families_in(fonts):
+    """The families of the font files (.ttf, .otf, .ttc faces) of a folder, as preview.use_fonts indexes them; a file
+    that cannot be read has none."""
+    import font_files
+    import preview
+    found = set()
+    folder = Path(fonts)
+    for path in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if path.suffix.lower() not in (".ttf", ".otf", ".ttc"):
+            continue
+        try:
+            for index in range(font_files.count(path)):
+                found.add(preview.font_names(path, index)[0])
+        except (OSError, ValueError, KeyError, IndexError, struct.error):
+            continue    # a damaged file serves no family; the stop below names what is missing
+    return found
+
+
+def _rescue_fonts_from_the_deck(hidden, fonts, missing):
+    """An older Nakama.txt carried no fonts: write into `fonts` the faces the delivered deck embeds for a family the
+    design declares and the folder lacks (a face written whole, uncompressed, with every letter a Spanish text needs,
+    and one a deck may embed), named «<typeface> <slot>.ttf»; never replacing a file. The deck is a rescue and no more:
+    the teacher may have saved it again with another program, so what it does not hold whole is never taken."""
+    import font_census
+    import font_files
+    import job_paths
+    import preview
+    approved = job_paths.approved(hidden)
+    decks = [p for p in (approved.files if approved else []) if p.suffix.lower() == ".pptx"]
+    decks += [p for p in (approved.ambiguous.get("presentaciones", []) if approved else []) if p not in decks]
+    needed = set(map(ord, string.ascii_letters + string.digits + font_census.SPANISH))
+    for deck in decks:
+        for typeface, slot, font in font_files.from_deck(deck):
+            try:
+                family = preview.font_names(Path(typeface), 0, font)[0]
+                if (font_files.refusal(font) or not any(_covers(family, name) for name in missing)
+                        or not _covers(family, typeface) or not needed <= font_census.characters(font)):
+                    continue
+            except (OSError, ValueError, KeyError, IndexError, struct.error):
+                continue    # bytes that are no usable font are not taken
+            name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", f"{typeface} {slot}").strip(" .") + ".ttf"
+            target = fonts / name
+            if not target.exists():
+                fonts.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(font)
+
+
+def _fonts_of_the_topic(hidden, work, families, title_font, body_font, rescue=True):
+    """The topic's own fonts folder, with a face for every family the deck's files declare (the four `*_font`
+    arguments and `families`). Nakama.txt carries the folder and restore refills it; when a family is still missing the
+    delivered deck is the rescue (an older Nakama.txt), only where `rescue` (the delivered deck's own build: a new deck
+    embeds the files its design names, which the rescue does not write); else a plain stop naming the families (way out
+    fontsgone)."""
     import job_paths
     fonts = hidden / "fonts"
-    if not job_paths.has_fonts(fonts):
-        declared = [f[0] for f in families if f] + [f for f in (title_font, body_font) if f]
-        main = sys.argv[0] if sys.argv and sys.argv[0] and Path(sys.argv[0]).resolve().parent == work.resolve() else None
-        for name in job_paths.declared_families(job_paths.loaded_files(work, main)):
-            if name not in declared:
-                declared.append(name)
-        _refuse("La carpeta de fuentes del tema (fonts/) no está en esta computadora: copiá las fuentes del diseño con "
-                f'font_census.py --copy "<familia>" "{fonts}" o descargalas de nuevo, y volvé a armar.'
-                + (f" El diseño usa: {', '.join(dict.fromkeys(declared))}." if declared else ""))
+    declared = [f[0] for f in families if f] + [f for f in (title_font, body_font) if f]
+    main = sys.argv[0] if sys.argv and sys.argv[0] and Path(sys.argv[0]).resolve().parent == work.resolve() else None
+    for name in job_paths.declared_families(job_paths.loaded_files(work, main)):
+        if name not in declared:
+            declared.append(name)
+    declared = list(dict.fromkeys(declared))
+
+    def missing():
+        have = _families_in(fonts)
+        return [name for name in declared if not any(_covers(fam, name) for fam in have)]
+
+    gone = missing()
+    if gone and rescue:
+        _rescue_fonts_from_the_deck(hidden, fonts, gone)
+        gone = missing()
+    if gone or not job_paths.has_fonts(fonts):
+        # way-out: fontsgone
+        _refuse("Faltan en esta computadora las fuentes del diseño" + (f" ({', '.join(gone or declared)})" if gone or declared else "")
+                + " y ni Nakama.txt ni la presentación entregada las traen completas. Copiá las del sistema con "
+                f'font_census.py --copy "<familia>" "{fonts}" si la lista las tiene, descargá de nuevo esa misma familia '
+                "en esa carpeta, o elegí otra familia con los criterios del diseño (workflow.md, fila «The deck's fonts "
+                "(download)») y cambiala en el diseño: las diapositivas ya entregadas conservan la fuente anterior. "
+                "Después volvé a armar.")
     return fonts
 
 
@@ -315,7 +387,7 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
         # Inside a job the program gives the topic's own folders and the deck's files name none of this computer's
         import pptx_engine
         _machine_paths(work, hidden)
-        fonts_dir = _fonts_of_the_topic(hidden, work, families, title_font, body_font)
+        fonts_dir = _fonts_of_the_topic(hidden, work, families, title_font, body_font, rescue=bool(teacher))
         if not preview.FAMILIES:
             import pptx_checks
             pptx_checks.use_fonts(fonts_dir)

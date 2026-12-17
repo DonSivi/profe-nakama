@@ -307,5 +307,35 @@ class HiddenFaces(unittest.TestCase):
         self.assertEqual(preview.DEFAULT_FACE, "Optima")
 
 
+SHOWCASE = ROOT / "tests" / "fixtures" / "showcase-fonts"
+
+
+class EmbeddedFaces(unittest.TestCase):
+    """The faces a delivered deck holds, read back as the rescue of a job whose fonts/ folder is gone (group 9 part 3)."""
+
+    def setUp(self):
+        import presentation_pptx
+        self.font = (SHOWCASE / "AtkinsonHyperlegible-700.ttf").read_bytes()
+        self.eot = presentation_pptx.eot_wrap(self.font)
+
+    def test_an_uncompressed_eot_gives_back_the_font_byte_for_byte(self):
+        self.assertEqual(font_files.from_eot(self.eot), self.font)
+
+    def test_a_compressed_eot_is_not_read(self):
+        flags = struct.unpack("<I", self.eot[12:16])[0] | 0x4
+        self.assertIsNone(font_files.from_eot(self.eot[:12] + struct.pack("<I", flags) + self.eot[16:]))
+
+    def test_an_xor_encrypted_eot_is_undone(self):
+        size = struct.unpack("<I", self.eot[4:8])[0]
+        flags = struct.unpack("<I", self.eot[12:16])[0] | 0x10000000
+        body = bytes(b ^ 0x50 for b in self.eot[-size:])
+        scrambled = self.eot[:12] + struct.pack("<I", flags) + self.eot[16:-size] + body
+        self.assertEqual(font_files.from_eot(scrambled), self.font)
+
+    def test_what_is_not_an_eot_gives_nothing(self):
+        for blob in (b"", b"font", self.eot[:60], self.eot[:-5], b"\0" * 200):
+            self.assertIsNone(font_files.from_eot(blob), len(blob))
+
+
 if __name__ == "__main__":
     unittest.main()

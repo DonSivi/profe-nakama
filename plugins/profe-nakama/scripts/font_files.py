@@ -187,3 +187,57 @@ def refusal(font):
     if not windows_ready(font):
         return "no trae lo que Windows necesita para mostrarla (su tabla de letras y sus nombres para Windows)"
     return None
+
+
+# ------------------------------------------------------------------------- the faces a delivered deck holds (EOT)
+EOT_COMPRESSED, EOT_XOR = 0x4, 0x10000000
+SLOTS = ("regular", "bold", "italic", "boldItalic")
+
+
+def from_eot(blob):
+    """The font inside an Embedded OpenType file (a deck's `.fntdata`), exactly as it was embedded, or None when it
+    cannot be read back whole: compressed (MicroType Express), cut, or not an EOT. The XOR mask some writers apply is
+    undone."""
+    if len(blob) < 82:
+        return None
+    total, size, _version, flags = struct.unpack("<IIII", blob[:16])
+    if struct.unpack("<H", blob[34:36])[0] != 0x504C or flags & EOT_COMPRESSED:
+        return None
+    if not 0 < size <= total <= len(blob):
+        return None
+    font = blob[total - size:total]
+    if flags & EOT_XOR:
+        font = bytes(b ^ 0x50 for b in font)
+    return font if font[:4] in (b"\0\1\0\0", b"true") else None
+
+
+def from_deck(path):
+    """[(typeface, slot, font bytes)] of every face a deck embeds that can be read back whole (from_eot), in the order
+    the deck lists them; [] for a deck that cannot be opened or embeds none."""
+    import zipfile
+    from lxml import etree
+    p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    r = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    try:
+        with zipfile.ZipFile(path) as z:
+            pres = etree.fromstring(z.read("ppt/presentation.xml"), etree.XMLParser(resolve_entities=False,
+                                                                                    no_network=True))
+            rels = etree.fromstring(z.read("ppt/_rels/presentation.xml.rels"),
+                                    etree.XMLParser(resolve_entities=False, no_network=True))
+            targets = {rel.get("Id"): rel.get("Target") for rel in rels}
+            found = []
+            for entry in pres.iter(p + "embeddedFont"):
+                typeface = entry.find(p + "font")
+                if typeface is None or not typeface.get("typeface"):
+                    continue
+                for slot in SLOTS:
+                    ref = entry.find(p + slot)
+                    target = targets.get(ref.get(r + "id")) if ref is not None else None
+                    if not target:
+                        continue
+                    font = from_eot(z.read("ppt/" + target.lstrip("/").removeprefix("ppt/")))
+                    if font is not None:
+                        found.append((typeface.get("typeface"), slot, font))
+            return found
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile, etree.XMLSyntaxError, struct.error):
+        return []

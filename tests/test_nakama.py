@@ -3,6 +3,7 @@
 Creator, nota 92: «me la llevo en un USB, luego llego a la compu de mi casa … profe-nakama debería ser CAPAZ de seguir».
 Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
+import io
 import json
 import os
 import shutil
@@ -25,6 +26,7 @@ import nakama  # noqa: E402
 import stamp  # noqa: E402
 import topic  # noqa: E402
 
+FONTS = ROOT / "tests" / "fixtures" / "showcase-fonts"
 TITLE = "Internet de todo y seguridad de los datos"
 FIRST_LINE = "Este archivo guarda el avance de su material. No lo borre ni lo modifique."
 
@@ -33,6 +35,23 @@ def touch(path, text="x"):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def collection(fonts):
+    """A font collection (.ttc) holding the given standalone fonts: each one's table offsets moved to where it sits in
+    the file."""
+    import struct
+    head = 12 + 4 * len(fonts)
+    out, bases = b"", []
+    for font in fonts:
+        bases.append(head + len(out))
+        num = struct.unpack(">H", font[4:6])[0]
+        moved = bytearray(font)
+        for i in range(num):
+            at = 12 + 16 * i + 8
+            moved[at:at + 4] = struct.pack(">I", struct.unpack(">I", font[at:at + 4])[0] + bases[-1])
+        out += bytes(moved) + b"\0" * (-len(font) % 4)
+    return b"ttcf" + struct.pack(">II", 0x00010000, len(fonts)) + b"".join(struct.pack(">I", b) for b in bases) + out
 
 
 class Base(unittest.TestCase):
@@ -67,7 +86,10 @@ class Base(unittest.TestCase):
         touch(hidden / "diagnoses" / "2026-11-08.md", "Revisión guardada.")
         touch(hidden / "book-images" / "aula.png", "png")
         touch(hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg", "<svg>a</svg>")   # the job's icons travel
-        for skipped in ("fonts/Inter.ttf", "images/foto.jpg", "previews/s1.png", "candidates/c.png",
+        (hidden / "fonts").mkdir()                          # the job's fonts travel, byte for byte (group 9 part 3)
+        for font in sorted(FONTS.glob("*.ttf")):
+            shutil.copy(font, hidden / "fonts" / font.name)
+        for skipped in ("presentation/fonts/x.ttf", "images/foto.jpg", "previews/s1.png", "candidates/c.png",
                         "drafts/Antología.docx", "approved/antología/Antología.docx", "presentacion/__pycache__/d.pyc",
                         "book.md.bak", "tmp.tmp", "presentation/icons/x.svg", "icons/b.svg.bak", "icons/c.tmp"):
             touch(hidden / skipped)
@@ -98,9 +120,10 @@ class SaveAndRestore(Base):
                      "practices/practica-ra1.json", "presentacion/guion-RA1.md", "presentation/contenido.py",
                      "presentation/diapositivas/uno.py", "presentation/diseno.py", "presentation/armar.py",
                      "images/index.json",
-                     "diagnoses/2026-11-08.md", "book-images/aula.png", "icons/lucide-static@1.66.0/linea/a.svg"):
+                     "diagnoses/2026-11-08.md", "book-images/aula.png", "icons/lucide-static@1.66.0/linea/a.svg",
+                     *(f"fonts/{f.name}" for f in sorted(FONTS.glob("*.ttf")))):
             self.assertEqual((new / name).read_bytes(), (hidden / name).read_bytes(), name)
-        for name in ("fonts", "images/foto.jpg", "presentation/icons", "icons/b.svg.bak", "icons/c.tmp", "previews", "candidates", "drafts", "approved",
+        for name in ("presentation/fonts", "images/foto.jpg", "presentation/icons", "icons/b.svg.bak", "icons/c.tmp", "previews", "candidates", "drafts", "approved",
                      "presentacion/__pycache__", "book.md.bak", "tmp.tmp"):
             self.assertFalse((new / name).exists(), name)
         record = json.loads((new / "topic.json").read_text(encoding="utf-8"))
@@ -190,6 +213,26 @@ class SaveAndRestore(Base):
         self.assertEqual(nakama.restore(self.folder)["status"], "newer")
         self.assertEqual(list(outside.rglob("*")), [])
 
+    def test_a_save_before_any_restore_never_drops_the_fonts_and_icons_nakama_carries(self):
+        """The hidden folder lost its fonts/ and icons/, and the work goes on: the save (the Stop hook) writes them back
+        from the Nakama.txt it replaces, so the copy that travels is never lost."""
+        info, hidden = self.job()
+        fonts = sorted(p.name for p in (hidden / "fonts").iterdir())
+        icon = (hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg").read_bytes()
+        saved_at = nakama.read(self.folder)[0]["saved_at"]
+        shutil.rmtree(hidden / "fonts")
+        shutil.rmtree(hidden / "icons")
+        touch(hidden / "tracker.md", "RA2 aprobado.")
+        os.utime(hidden / "tracker.md", (time.time() + 5, time.time() + 5))     # newer work than the block
+        self.assertEqual(nakama.save(self.folder)["status"], "updated")
+        self.assertEqual(sorted(p.name for p in (hidden / "fonts").iterdir()), fonts)
+        self.assertEqual((hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg").read_bytes(), icon)
+        self.assertAlmostEqual((hidden / "fonts" / fonts[0]).stat().st_mtime, saved_at, delta=0.01)
+        carried = zipfile.ZipFile(io.BytesIO(nakama.read(self.folder)[1])).namelist()
+        self.assertEqual(sorted(n[len("fonts/"):] for n in carried if n.startswith("fonts/")), fonts)
+        self.assertIn("icons/lucide-static@1.66.0/linea/a.svg", carried)
+        self.assertIn("RA2 aprobado.", zipfile.ZipFile(io.BytesIO(nakama.read(self.folder)[1])).read("tracker.md").decode())
+
     def test_an_icon_changed_here_is_never_overwritten_by_the_one_in_nakama(self):
         info, hidden = self.job()
         self.home_computer()
@@ -207,6 +250,68 @@ class SaveAndRestore(Base):
         saved_at = nakama.read(self.folder)[0]["saved_at"]
         icon = home_hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg"
         self.assertAlmostEqual(icon.stat().st_mtime, saved_at, delta=0.01)
+
+    def test_a_hidden_folder_copied_without_its_fonts_gets_them_back_and_nothing_else(self):
+        """The creator's goal: a copy of the hidden folder without fonts/ is rebuilt from Nakama.txt, byte for byte,
+        with the time of the others; a font changed here is never overwritten; nothing else is written."""
+        info, hidden = self.job()
+        self.home_computer()
+        home_hidden = Path(topic.find(self.folder)["hidden"])
+        names = sorted(f.name for f in FONTS.glob("*.ttf"))
+        shutil.rmtree(home_hidden / "fonts")                        # copied without fonts/
+        (home_hidden / "presentation" / "diseno.py").unlink()       # a file deleted on purpose stays deleted
+        touch(home_hidden / "tracker.md", "RA2 aprobado en la casa.")
+        os.utime(home_hidden / "tracker.md", (time.time() + 5, time.time() + 5))   # local work is the newer
+        mine = home_hidden / "fonts" / names[0]
+        mine.parent.mkdir()
+        mine.write_bytes(b"my own copy")
+        saved_at = nakama.read(self.folder)[0]["saved_at"]
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")
+        self.assertEqual(mine.read_bytes(), b"my own copy")                         # never an overwrite
+        for name in names[1:]:
+            font = home_hidden / "fonts" / name
+            self.assertEqual(font.read_bytes(), (hidden / "fonts" / name).read_bytes(), name)
+            self.assertAlmostEqual(font.stat().st_mtime, saved_at, delta=0.01)      # the time of the others
+        self.assertFalse((home_hidden / "presentation" / "diseno.py").exists())     # only fonts/ and icons/ refill
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")            # and again: nothing changes
+
+    def test_a_font_that_cannot_be_embedded_is_never_written_on_restore(self):
+        """F11.4: a file of fonts/ that is no font, or one a deck may not embed, stays out of the restored folder, in
+        a whole restore and in the refill of a copied one; the valid fonts and the rest still come back."""
+        import font_files
+        info, hidden = self.job()
+        good = sorted(FONTS.glob("*.ttf"))[0]
+        restricted = bytearray(good.read_bytes())
+        offset = font_files.directory(bytes(restricted))[b"OS/2"][1]
+        restricted[offset + 8:offset + 10] = (2).to_bytes(2, "big")           # fsType 2: embedding forbidden
+        (hidden / "fonts" / "Junk.ttf").write_bytes(b"this is not a font")
+        (hidden / "fonts" / "Restricted.ttf").write_bytes(bytes(restricted))
+        (hidden / "fonts" / "Licence.txt").write_text("OFL", encoding="utf-8")
+        self.assertIn(nakama.save(self.folder)["status"], ("updated", "created"))
+        self.home_computer()
+        new = Path(topic.find(self.folder)["hidden"])
+        written = sorted(p.name for p in (new / "fonts").iterdir())
+        self.assertEqual(written, sorted([f.name for f in FONTS.glob("*.ttf")] + ["Licence.txt"]))
+        self.assertEqual((new / "tracker.md").read_bytes(), (hidden / "tracker.md").read_bytes())
+        shutil.rmtree(new / "fonts")                                            # the refill of a copied folder
+        os.utime(new / "tracker.md", (time.time() + 5, time.time() + 5))
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")
+        self.assertEqual(sorted(p.name for p in (new / "fonts").iterdir()), written)
+
+    def test_a_collection_of_which_no_face_can_be_embedded_is_not_written_but_one_good_face_is_enough(self):
+        import font_files
+        info, hidden = self.job()
+        good = sorted(FONTS.glob("*.ttf"))[0].read_bytes()
+        bad = bytearray(good)
+        offset = font_files.directory(bytes(bad))[b"OS/2"][1]
+        bad[offset + 8:offset + 10] = (2).to_bytes(2, "big")
+        (hidden / "fonts" / "Mixed.ttc").write_bytes(collection([bytes(bad), good]))
+        (hidden / "fonts" / "Closed.ttc").write_bytes(collection([bytes(bad), bytes(bad)]))
+        nakama.save(self.folder)
+        self.home_computer()
+        new = Path(topic.find(self.folder)["hidden"])
+        self.assertEqual((new / "fonts" / "Mixed.ttc").read_bytes(), (hidden / "fonts" / "Mixed.ttc").read_bytes())
+        self.assertFalse((new / "fonts" / "Closed.ttc").exists())
 
     def test_a_damaged_block_never_crashes_and_falls_back_to_the_stamps(self):
         info, hidden = self.job()
@@ -479,6 +584,44 @@ class Travel(unittest.TestCase):
         for font in deck.FONTS.glob("*.ttf"):
             shutil.copy(font, hidden / "fonts" / font.name)
 
+    def test_a_ttc_face_travels_with_its_spec(self):
+        """The deck names its faces by spec («<collection>.ttc#1», armar.py): the same file comes back with the same
+        name, so the first outcome on another computer builds with it."""
+        import test_deck_job as deck
+        a_home = self.tmp / "compA" / "home" / ".profe-nakama"
+        a_material = self.tmp / "compA" / "Material Unidad"
+        a_material.mkdir(parents=True)
+        os.environ["PROFE_NAKAMA_HOME"] = str(a_home)
+        hidden = Path(topic.start(a_material, self.title)["hidden"])
+        work = hidden / "presentation"
+        (hidden / "fonts").mkdir()
+        (hidden / "fonts" / "Atkinson.ttc").write_bytes(collection(
+            [(deck.FONTS / "AtkinsonHyperlegible-400.ttf").read_bytes(),
+             (deck.FONTS / "AtkinsonHyperlegible-700.ttf").read_bytes()]))
+        touch(work / "diseno.py", deck.DESIGN)
+        touch(work / "contenido.py", "SLIDES = [\n" + deck.RA1 + deck.CLOSING + "]\n")
+        for key in ("portada", "s1", "gracias"):
+            touch(work / "diapositivas" / f"{key}.py", deck.TITLE_ONLY)
+        for key in ("t1_uno", "t1_dos"):
+            touch(work / "diapositivas" / f"{key}.py", deck.TEXT)
+        self.assertIn(nakama.save(a_material)["status"], ("created", "updated"))
+        b_home = self.tmp / "compB" / ".profe-nakama"
+        b_material = self.tmp / "compB" / "USB" / "Material Unidad"
+        b_material.parent.mkdir(parents=True)
+        shutil.copytree(a_material, b_material)
+        os.rename(self.tmp / "compA", self.tmp / "compA-gone")
+        os.environ["PROFE_NAKAMA_HOME"] = str(b_home)
+        found = topic.find(b_material)
+        self.assertEqual(found["status"], "restored", found)
+        b_hidden = Path(found["hidden"])
+        self.assertEqual((b_hidden / "fonts" / "Atkinson.ttc").read_bytes(),
+                         (self.tmp / "compA-gone" / "home" / ".profe-nakama" / "topics" / hidden.name / "fonts"
+                          / "Atkinson.ttc").read_bytes())
+        run = self.armar(b_home, b_hidden, ', families=[("Atkinson Hyperlegible", "Atkinson.ttc#0", "Atkinson.ttc#1")]')
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertNotIn("Traceback", run.stdout + run.stderr)
+        self.assertTrue((b_hidden / "drafts" / f"{self.title}.pptx").is_file())
+
     def test_the_hidden_folder_disappears_halfway_through_the_material(self):
         import test_deck_job as deck
         import exam_docx
@@ -538,7 +681,8 @@ class Travel(unittest.TestCase):
             leaks += [f"{name}: {mark}" for mark in gone if mark in text]
         self.assertEqual(leaks, [])
 
-        self.fonts(b_hidden)                                   # part 3: fonts do not travel yet
+        for font in sorted((hidden / "fonts").glob("*")):                 # the fonts travelled with Nakama.txt
+            self.assertEqual((b_hidden / "fonts" / font.name).read_bytes(), font.read_bytes(), font.name)
         touch(b_hidden / "presentation" / "contenido.py", "SLIDES = [\n" + deck.RA1 + deck.RA2 + deck.CLOSING + "]\n")
         b_delivered = b_material / "presentaciones" / f"{self.title}.pptx"
         teacher_bytes = b_delivered.read_bytes()

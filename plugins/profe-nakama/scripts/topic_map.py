@@ -247,7 +247,7 @@ def report(hidden, ra=None, engine=False):
                             if rows else ""))
         else:
             lines.append("Imágenes pendientes: presentacion/pending-images.json no se puede leer")
-    fonts = sorted(p.name for p in (hidden / "fonts").glob("*") if p.suffix.lower() in (".ttf", ".otf"))
+    fonts = sorted(p.name for p in (hidden / "fonts").glob("*") if p.suffix.lower() in (".ttf", ".otf", ".ttc"))
     lines.append(f"Fuentes: fonts/ " + (", ".join(fonts) if fonts else "ninguna"))
     previews = sorted((hidden / "previews").glob("*.png"))
     if previews:

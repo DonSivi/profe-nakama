@@ -163,6 +163,15 @@ class Scan(unittest.TestCase):
                                     'F = dict(families=[("Lexend", "a.ttf", "b.ttf"), ["Manrope", "c.ttf"]])\n')
         self.assertEqual(self.jp.declared_families([f]), ["Lexend", "Atkinson", "Manrope"])
 
+    def test_a_module_level_string_constant_is_resolved_where_it_names_a_font(self):
+        """F11.3: `TITLE = "X"` then `title_font=TITLE` declares X; a constant of another file of the job counts too;
+        a name that is no plain string constant declares nothing."""
+        d = self.write("diseno.py", 'TITLE = "Lexend"\nBODY: str = "Atkinson"\nOTHER = TITLE + "x"\n'
+                                    'e.use_design(title_font=TITLE, body_font=BODY, body_bold_font=OTHER)\n')
+        s = self.write("diapositivas/t1.py", 'F = dict(families=[(SHARED, "a.ttf")])\n')
+        c = self.write("componentes.py", 'SHARED = "Manrope"\n')
+        self.assertEqual(self.jp.declared_families([d, s, c]), ["Lexend", "Atkinson", "Manrope"])
+
 
 class Approved(unittest.TestCase):
     def setUp(self):

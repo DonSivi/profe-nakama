@@ -237,18 +237,28 @@ FONT_ARGUMENTS = ("title_font", "title_bold_font", "body_font", "body_bold_font"
 
 def declared_families(files):
     """The font families the Python `files` already declare (use_design's title_font… and run's `families`), in order,
-    without repeats."""
-    found = []
-
-    def add(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value not in found:
-            found.append(node.value)
-
+    without repeats. A name that is a plain module-level string constant (`TITLE = "X"`, in any of the files) is read
+    as its value."""
+    found, trees, consts = [], [], {}
     for path in files:
         try:
             tree = ast.parse(Path(path).read_text(encoding="utf-8"))
         except (OSError, SyntaxError, UnicodeDecodeError):
             continue
+        trees.append(tree)
+        for node in tree.body:
+            target, value = ((node.targets[0], node.value) if isinstance(node, ast.Assign) and len(node.targets) == 1
+                             else (node.target, node.value) if isinstance(node, ast.AnnAssign) else (None, None))
+            if (isinstance(target, ast.Name) and isinstance(value, ast.Constant) and isinstance(value.value, str)):
+                consts.setdefault(target.id, value.value)
+
+    def add(node):
+        text = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+            else consts.get(node.id) if isinstance(node, ast.Name) else None
+        if text is not None and text not in found:
+            found.append(text)
+
+    for tree in trees:
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue

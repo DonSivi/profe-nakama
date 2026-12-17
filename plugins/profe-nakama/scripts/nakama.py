@@ -6,10 +6,12 @@ the material folder carries one visible file, «Nakama.txt», instead of hidden 
 quiero generarle archivos ocultos o copias asquerosas en una carpeta del usuario»). Its first line asks the teacher
 not to delete or change it; below it, one text block holds the job id, its title, when it was saved and a compressed
 copy of what the documents cannot give back: the tracker, the manifest, the topic preferences, book.md, the specs, the
-presentation's design and scripts, image credits, chopper's saved reviews (diagnoses/) and the icons the job uses
-(icons/: the job keeps its own copy of each icon, so the material can be rebuilt on another computer, group 9 part 3).
-Fonts and downloaded images are fetched again, and previews, candidates, drafts, approved copies, caches and .bak/.tmp
-files are rebuilt, so they are left out.
+presentation's design and scripts, image credits, chopper's saved reviews (diagnoses/), the icons the job uses
+(icons/: the job keeps its own copy of each icon) and the fonts the deck is measured and embedded with (fonts/, byte for
+byte, whatever their weight): so the material can be rebuilt on another computer, or after the hidden folder was lost or
+never copied (group 9 part 3). Downloaded images are fetched again, and previews, candidates, drafts, approved copies,
+caches and .bak/.tmp files are rebuilt, so they are left out. A font restore refuses (not a font, or one a deck may not
+embed: font_files.refusal) is not written.
 
 Format (UTF-8, «\\n» line ends; a copy saved with «\\r\\n» still reads):
   Este archivo guarda el avance de su material. No lo borre ni lo modifique.
@@ -47,6 +49,7 @@ import hashlib
 import io
 import json
 import os
+import struct
 import sys
 import time
 import unicodedata
@@ -72,7 +75,8 @@ MARKS = {"antología": "antología", "resumen": "resumen", "cuestionarios": "cue
 SKIP_DIRS = {"fonts", "icons", "previews", "candidates", "drafts", "approved", "backups", "__pycache__"}
 # ...except these folders of the hidden folder itself (top level only): they are carried, and restore refills the files
 # of them a local folder lacks. A folder of the same name nested elsewhere (presentation/icons) keeps the rule above.
-CARRIED_TOP = {"icons"}
+CARRIED_TOP = {"icons", "fonts"}
+FONT_SUFFIXES = {".ttf", ".otf", ".ttc"}
 SKIP_SUFFIXES = {".bak", ".tmp", ".pyc"}
 SYSTEM = {".DS_Store", "Thumbs.db", "desktop.ini"}
 TEXT = {".json", ".md", ".txt", ".csv"}   # inside images/ only the credit indexes travel, never the photos
@@ -284,13 +288,17 @@ def save(folder, hidden=None):
         identity.clean_specs(hidden)   # no folder of this computer travels in a spec (group 9 part 2a)
     except Exception:
         pass   # a spec that cannot be cleaned stays as it is: the job is saved all the same
-    data = archive(hidden)
     path = folder / NAME
     existed = path.is_file()
     try:
         old = read(folder) if existed else None
     except Damaged:
         old = None
+    if old and old[0]["id"] == record["id"]:
+        # the fonts and icons the hidden folder lost come back from the block this save replaces: a save before any
+        # restore (the Stop hook) never drops the copy that travels
+        refill(hidden, _block_files(old[1]), old[0]["saved_at"])
+    data = archive(hidden)
     saved = time.time()
     if old and old[0]["id"] == record["id"]:
         if old[1] == data:
@@ -323,9 +331,40 @@ def _safe_name(name):
     return not (p.is_absolute() or ".." in p.parts or "\\" in name or ":" in name or not p.parts)
 
 
+def _font_ok(content):
+    """Whether the bytes are a font a deck may use: they parse, at least one face (a collection holds several) passes
+    font_files.refusal, and FreeType, which measures with it, opens it. Never raises."""
+    import font_files
+    try:
+        from PIL import ImageFont
+        for index in range(len(font_files.offsets(content))):
+            face = font_files.face_from(content, index)
+            if font_files.refusal(face) is None:
+                ImageFont.truetype(io.BytesIO(face), 10)
+                return True
+    except (struct.error, ValueError, KeyError, IndexError, OverflowError, OSError):
+        pass       # bytes that are no font: refused like any other font that cannot be used
+    return False
+
+
 def _acceptable(name, content):
-    """Whether a file of a carried folder may be written back when it is missing."""
+    """Whether a file of a carried folder may be written back: a font only when it can be used (F11.4: the file may
+    come from another teacher's Nakama.txt); any other file as it is."""
+    if PurePosixPath(name).parts[0] == "fonts" and PurePosixPath(name).suffix.lower() in FONT_SUFFIXES:
+        return _font_ok(content)
     return True
+
+
+def _block_files(data):
+    """{name: bytes} of a block's archive, {} when it cannot be read or a name is not safe."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        names = z.namelist()
+        if not all(_safe_name(n) for n in names):
+            return {}
+        return {n: z.read(n) for n in names if not n.endswith("/")}
+    except (zipfile.BadZipFile, OSError, ValueError):
+        return {}
 
 
 def refill(hidden, files, saved_at):
@@ -389,7 +428,8 @@ def restore(folder):
     root = hidden.resolve()
     for name, content in files.items():
         target = hidden / name
-        if root not in target.resolve().parents:
+        if root not in target.resolve().parents or (name.split("/")[0] in CARRIED_TOP
+                                                    and not _acceptable(name, content)):
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)

@@ -93,11 +93,11 @@ def use_design(fonts_dir=None, **tokens):
     ignored (group 9 part 2a, 12.7); with no fonts there, it stops plainly as deck_job.run does."""
     job = _job()
     if job is not None:
-        if not chk.preview.FAMILIES and not job_paths.has_fonts(job / "fonts"):
-            import deck_job                  # the same plain stop as deck_job.run, naming the families (R3-001)
+        if not chk.preview.FAMILIES:
+            import deck_job                  # the same rescue and plain stop as deck_job.run, naming the families (R3-001)
             deck_job._fonts_of_the_topic(job, job / "presentation", [], tokens.get("title_font"),
                                          tokens.get("body_font"))
-        fonts_dir = job / "fonts" if job_paths.has_fonts(job / "fonts") and not chk.preview.FAMILIES else None
+        fonts_dir = job / "fonts" if not chk.preview.FAMILIES else None
         tokens["images"] = job / "images"
     for k, v in tokens.items():
         if not hasattr(D, k):

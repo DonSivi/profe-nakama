@@ -341,19 +341,138 @@ class DeckJob(unittest.TestCase):
         self.assertIn("Armada:", named.stdout, named.stderr)
         self.assertNotIn("nombra carpetas", named.stderr)
 
-    def test_the_fonts_folder_missing_stops_plainly_naming_the_families(self):
-        """T11 (12.3): no traceback, and the families the carried files already declare."""
-        for font in (self.hidden / "fonts").glob("*"):
+    EMBED = (', families=[("Atkinson Hyperlegible", "AtkinsonHyperlegible-400.ttf", "AtkinsonHyperlegible-700.ttf", '
+             '"AtkinsonHyperlegible-400i.ttf", "AtkinsonHyperlegible-700i.ttf")]')
+
+    def deliver_with_fonts(self):
+        """RA 1 built with its fonts embedded and handed to the teacher; then the topic's fonts/ folder is gone."""
+        run = self.armar(self.EMBED)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        shutil.copy(self.draft, self.teacher)
+        self.storyboard(RA1, RA2)
+        originals = {f.name: f.read_bytes() for f in (self.hidden / "fonts").glob("Atkinson*.ttf")}
+        shutil.rmtree(self.hidden / "fonts")
+        return originals
+
+    def rewrite_embedded(self, change):
+        """The delivered deck with every embedded font (.fntdata) changed by `change(bytes) -> bytes`."""
+        with zipfile.ZipFile(self.teacher) as z:
+            items = [(i, z.read(i.filename)) for i in z.infolist()]
+        with zipfile.ZipFile(self.teacher, "w", zipfile.ZIP_DEFLATED) as z:
+            for info, data in items:
+                z.writestr(info, change(data) if info.filename.endswith(".fntdata") else data)
+
+    def test_missing_fonts_come_back_from_the_delivered_deck(self):
+        """An old Nakama.txt carried no fonts: the faces the delivered deck embeds come back byte for byte (F5/F7: the
+        spec names of armar.py stay the old ones, and the build with teacher=True does not need them)."""
+        originals = self.deliver_with_fonts()
+        run = self.armar(self.EMBED + ", teacher=True, outcome=2")
+        self.assertIn("Armada: Unidad de prueba.pptx", run.stdout, run.stderr)
+        back = sorted((self.hidden / "fonts").iterdir())
+        self.assertEqual(len(back), 4)
+        for name, data in originals.items():
+            self.assertIn(data, [p.read_bytes() for p in back], name)
+        self.assertEqual(len([p for p in back if p.suffix == ".ttf"]), 4)
+
+    def test_a_new_deck_never_takes_its_fonts_from_a_delivered_one(self):
+        """The rescue is for the delivered deck's own build (teacher=True): a new deck embeds the files its design
+        names, which the rescue does not write, so it stops plainly with fontsgone instead of failing on a missing file."""
+        self.deliver_with_fonts()
+        run = self.armar(self.EMBED, title="Otra unidad")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Atkinson Hyperlegible)", run.stderr)
+        self.assertFalse((self.hidden / "fonts").exists() and any((self.hidden / "fonts").iterdir()))
+
+    def test_a_compressed_or_subset_font_in_the_deck_is_not_taken(self):
+        import font_files
+        import presentation_pptx
+        import struct
+        self.deliver_with_fonts()
+        original = self.teacher.read_bytes()
+
+        def compressed(blob):
+            return blob[:12] + struct.pack("<I", struct.unpack("<I", blob[12:16])[0] | 0x4) + blob[16:]
+
+        def without_enye(blob):
+            font = bytearray(font_files.from_eot(blob))
+            cmap = font_files.directory(bytes(font))[b"cmap"][1]
+            for i in range(struct.unpack(">H", font[cmap + 2:cmap + 4])[0]):
+                plat, enc, off = struct.unpack(">HHI", font[cmap + 4 + 8 * i:cmap + 12 + 8 * i])
+                if (plat, enc) != (3, 1):
+                    continue
+                sub = cmap + off
+                segs = struct.unpack(">H", font[sub + 6:sub + 8])[0] // 2
+                for k in range(segs):
+                    at = sub + 16 + 2 * segs + 2 * k
+                    start, end = struct.unpack(">H", font[at:at + 2])[0], struct.unpack(">H", font[sub + 14 + 2 * k:sub + 16 + 2 * k])[0]
+                    if start <= 0xF1 <= end:
+                        font[at:at + 2] = struct.pack(">H", 0xF2)
+            return presentation_pptx.eot_wrap(bytes(font))
+
+        for label, change in (("compressed", compressed), ("subset", without_enye)):
+            self.teacher.write_bytes(original)
+            self.rewrite_embedded(change)
+            run = self.armar(self.EMBED + ", teacher=True, outcome=2")
+            self.assertNotEqual(run.returncode, 0, label)
+            self.assertIn("Faltan en esta computadora las fuentes del diseño (Atkinson Hyperlegible)", run.stderr, label)
+            self.assertNotIn("Traceback", run.stderr, label)
+            self.assertFalse((self.hidden / "fonts").exists() and any((self.hidden / "fonts").iterdir()), label)
+
+    def test_one_declared_family_missing_is_not_measured_with_another(self):
+        """Check 8: fonts/ holds Atkinson only and the design declares Bricolage too: stopped naming it, never a build
+        measured with Atkinson in silence."""
+        for font in (self.hidden / "fonts").glob("Bricolage*"):
             font.unlink()
+        (self.work / "diseno.py").write_text(DESIGN.replace('title_font="%s"' % FAMILY,
+                                                            'title_font="Bricolage Grotesque"'), encoding="utf-8")
+        run = self.armar()
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Bricolage Grotesque)", run.stderr)
+        self.assertNotIn("Atkinson", run.stderr.split("Faltan en esta computadora")[1].split("Copiá")[0])
+        self.assertFalse(self.draft.exists())
+        shutil.copy(FONTS / "BricolageGrotesque-800.ttf", self.hidden / "fonts")       # the first way out
+        self.assertIn("Armada:", self.armar().stdout)
+
+    def test_fontsgone_way_out(self):
+        """Nothing anywhere holds the fonts: the fixed text names both families and the three ways out; copying the
+        fonts into fonts/ (the first way) builds."""
+        shutil.rmtree(self.hidden / "fonts")
         (self.work / "diseno.py").write_text(DESIGN.replace(FAMILY, "Lexend", 1), encoding="utf-8")
         run = self.armar()
         self.assertNotEqual(run.returncode, 0)
         self.assertNotIn("Traceback", run.stderr)
-        self.assertIn("La carpeta de fuentes del tema (fonts/) no está en esta computadora", run.stderr)
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Lexend, Atkinson Hyperlegible)", run.stderr)
+        self.assertIn("ni Nakama.txt ni la presentación entregada las traen completas", run.stderr)
         self.assertIn("font_census.py --copy", run.stderr)
-        self.assertIn("Lexend", run.stderr)
-        self.assertIn(FAMILY, run.stderr)
+        self.assertIn("descargá de nuevo esa misma familia", run.stderr)
+        self.assertIn("elegí otra familia con los criterios del diseño", run.stderr)
+        self.assertIn("las diapositivas ya entregadas conservan la fuente anterior", run.stderr)
         self.assertFalse(self.draft.exists())
+        (self.hidden / "fonts").mkdir()
+        for font in FONTS.glob("Atkinson*.ttf"):                                          # the fonts it has
+            shutil.copy(font, self.hidden / "fonts" / font.name)
+        run = self.armar()
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Lexend)", run.stderr)   # Lexend still missing
+        (self.work / "diseno.py").write_text(DESIGN, encoding="utf-8")   # the third way alone: another family it has
+        self.assertIn("Armada:", self.armar().stdout)                    # (the first way: one_declared_family_missing)
+
+    def test_a_direct_design_gets_its_fonts_from_the_deck_or_stops_with_fontsgone(self):
+        """F11.5: pptx_engine.use_design has two outcomes for a job without its fonts: rescued silently from the
+        delivered deck, or the fontsgone stop."""
+        script = (f'import pptx_engine\npptx_engine.use_design(title_font="{FAMILY}", body_font="{FAMILY}")\n'
+                  'import preview\nprint("FAMILIES:", sorted(preview.FAMILIES))\n')
+        shutil.rmtree(self.hidden / "fonts")
+        run = self.script(script)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Atkinson Hyperlegible)", run.stderr)
+        (self.hidden / "fonts").mkdir()
+        for font in FONTS.glob("*.ttf"):
+            shutil.copy(font, self.hidden / "fonts" / font.name)
+        self.deliver_with_fonts()
+        run = self.script(script)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("FAMILIES: ['Atkinson Hyperlegible']", run.stdout)
 
     def test_teacher_true_is_the_delivered_deck_and_adds_the_outcome_like_the_path_form(self):
         """T6: the same slides as the path of the teacher's file gave."""
@@ -644,9 +763,7 @@ class DeckJob(unittest.TestCase):
         for name in ("a.png", "b.png"):
             self.assertEqual((new / "presentation" / "fondos" / name).read_bytes(),
                              (self.work / "fondos" / name).read_bytes())
-        (new / "fonts").mkdir(exist_ok=True)
-        for font in FONTS.glob("*.ttf"):
-            shutil.copy(font, new / "fonts" / font.name)
+        self.assertEqual(sorted(p.name for p in (new / "fonts").iterdir()), sorted(p.name for p in FONTS.glob("*.ttf")))
         env = {**os.environ, "PROFE_NAKAMA_HOME": str(other), "PROFE_NAKAMA_NO_REPORTS": "1"}
         run = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data2"), str(new / "presentation" / "armar.py")],
                              cwd=self.tmp, capture_output=True, text=True, env=env, timeout=300)
@@ -786,7 +903,7 @@ class DeckJob(unittest.TestCase):
                   f'pp.build(contenido.SLIDES, builders, "{self.draft}", fonts_dir="{elsewhere}", replace=True)\n')
         run = self.script(script)
         self.assertNotEqual(run.returncode, 0)
-        self.assertIn("La carpeta de fuentes del tema", run.stderr)
+        self.assertIn("Faltan en esta computadora las fuentes del diseño (Atkinson Hyperlegible)", run.stderr)
         self.assertNotIn("Traceback", run.stderr)
         self.assertFalse(self.draft.is_file())
 
@@ -856,9 +973,7 @@ def build(sl, c):
         self.assertEqual(found["status"], "restored", found)
         new = Path(found["hidden"])
         self.assertEqual(sorted(p.name for p in (new / "icons").rglob("*.svg")), ["sun.svg", "wind.svg"])
-        (new / "fonts").mkdir(exist_ok=True)      # part 3-B: the fonts travel too
-        for font in FONTS.glob("*.ttf"):
-            shutil.copy(font, new / "fonts" / font.name)
+        self.assertEqual(sorted(p.name for p in (new / "fonts").iterdir()), sorted(p.name for p in FONTS.glob("*.ttf")))
         env = {**os.environ, "PROFE_NAKAMA_HOME": str(other), "PROFE_NAKAMA_NO_REPORTS": "1",
                "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9"}
         run = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data2"), str(new / "presentation" / "armar.py")],
