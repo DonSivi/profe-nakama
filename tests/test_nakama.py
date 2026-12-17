@@ -83,6 +83,7 @@ class Base(unittest.TestCase):
         touch(hidden / "presentation" / "diseno.py", "DESIGN = {}")
         touch(hidden / "presentation" / "armar.py", "import deck_job")
         touch(hidden / "images" / "index.json", "[]")
+        touch(hidden / "images" / "placed.json", "{}")   # whose picture is whose (group 9 part 4)
         touch(hidden / "diagnoses" / "2026-11-08.md", "Revisión guardada.")
         touch(hidden / "book-images" / "aula.png", "png")
         touch(hidden / "icons" / "lucide-static@1.66.0" / "linea" / "a.svg", "<svg>a</svg>")   # the job's icons travel
@@ -119,7 +120,7 @@ class SaveAndRestore(Base):
         for name in ("tracker.md", "book.md", "manifest.md", "preferences.md", "anthology.json",
                      "practices/practica-ra1.json", "presentacion/guion-RA1.md", "presentation/contenido.py",
                      "presentation/diapositivas/uno.py", "presentation/diseno.py", "presentation/armar.py",
-                     "images/index.json",
+                     "images/index.json", "images/placed.json",
                      "diagnoses/2026-11-08.md", "book-images/aula.png", "icons/lucide-static@1.66.0/linea/a.svg",
                      *(f"fonts/{f.name}" for f in sorted(FONTS.glob("*.ttf")))):
             self.assertEqual((new / name).read_bytes(), (hidden / name).read_bytes(), name)

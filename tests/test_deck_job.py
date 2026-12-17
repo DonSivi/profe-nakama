@@ -64,6 +64,38 @@ def titles(deck):
     return deck_job._titles(deck)
 
 
+def qn_pic():
+    from pptx.oxml.ns import qn
+    return qn("p:pic")
+
+
+def qn_cnvpr():
+    from pptx.oxml.ns import qn
+    return qn("p:cNvPr")
+
+
+def qn_blip():
+    from pptx.oxml.ns import qn
+    return qn("a:blip")
+
+
+def qn_embed():
+    from pptx.oxml.ns import qn
+    return qn("r:embed")
+
+
+def pictures(deck):
+    """{(slide number, picture name): sha256 of its image} for every picture of the deck, inside groups too."""
+    from pptx import Presentation
+    found = {}
+    for n, slide in enumerate(Presentation(str(deck)).slides, 1):
+        for pic in slide.shapes._spTree.iter(qn_pic()):
+            rid = pic.find(".//" + qn_blip()).get(qn_embed())
+            found[(n, pic.find(".//" + qn_cnvpr()).get("name"))] = hashlib.sha256(
+                slide.part.related_part(rid).blob).hexdigest()
+    return found
+
+
 class DeckJob(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="pn-deck-job-")).resolve()
@@ -301,6 +333,153 @@ class DeckJob(unittest.TestCase):
             "archivo": "volcan.jpg", "licencia": "CC BY 4.0", "origen": "commons", "titulo": "File:Volcán.jpg",
             "pagina": "https://commons.wikimedia.org/wiki/File:Volc%C3%A1n.jpg", "autor": "Autor de prueba"}}),
             encoding="utf-8")
+
+    # ------------------------------------------------------------------ whose picture is it (group 9 part 4, Unit 1)
+    PHOTO = '    sl.click(tb, e.photo(sl, sl.sh, "{key}", 900, 300, 300, 200, content=True, alt="Foto"))\n'
+
+    def photo_and_frame(self):
+        """t1_uno shows the photo «volcan» (its file is in images/); t1_dos waits for «lago» (no file yet)."""
+        self.with_photo()
+        for slide, key in (("t1_uno", "volcan"), ("t1_dos", "lago")):
+            (self.work / "diapositivas" / f"{slide}.py").write_text(
+                TEXT.replace("    sl.click(tb)\n", self.PHOTO.format(key=key)), encoding="utf-8")
+
+    def placed(self):
+        path = self.hidden / "images" / "placed.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+    def deliver_draft(self):
+        """The delivery gate's copy into presentaciones/ (deliver.py writes the stamp and the ownership record)."""
+        import deliver
+        with mock.patch.dict(os.environ, {"PROFE_NAKAMA_HOME": str(self.home)}):
+            ok, _ = deliver.deliver(str(self.draft), str(self.teacher), "presentacion", fonts=str(self.hidden / "fonts"),
+                                    skip_gate=True)
+        self.assertTrue(ok)
+
+    def delivered_photo_and_frame(self):
+        self.photo_and_frame()
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.deliver_draft()
+        return self.placed()
+
+    def classify(self, placed):
+        import deck_job
+        return deck_job.frame_pictures(self.teacher, {"t1_uno": 3, "t1_dos": 4}, placed)
+
+    def edit_teacher_deck(self, change):
+        """Open the delivered deck as PowerPoint would, apply `change(slides)` and save it in place."""
+        from pptx import Presentation
+        prs = Presentation(str(self.teacher))
+        change(list(prs.slides))
+        prs.save(str(self.teacher))
+
+    @staticmethod
+    def swap_picture(slide, prefix, colour):
+        """«Cambiar imagen»: the picture keeps its name and place, its image is another one (same format)."""
+        import io
+        from PIL import Image
+        for pic in slide.shapes._spTree.iter(qn_pic()):
+            name = pic.find(".//" + qn_cnvpr()).get("name")
+            if name.startswith(prefix):
+                rid = pic.find(".//" + qn_blip()).get(qn_embed())
+                part = slide.part.related_part(rid)
+                out = io.BytesIO()
+                Image.new("RGB", (640, 480), colour).save(out, "PNG" if part.partname.endswith(".png") else "JPEG")
+                part._blob = out.getvalue()
+                return
+        raise AssertionError(f"no picture named {prefix}")
+
+    def test_the_first_build_writes_the_fingerprints_of_the_pictures_it_placed(self):
+        """S-B: images/placed.json lists, per slide key and photo key, the sha256 of the photo crop under «foto» and of
+        the default image of a waiting frame under «marco»; the delivered copy holds those same pictures; a rebuild
+        adds no duplicate."""
+        placed = self.delivered_photo_and_frame()
+        found = pictures(self.draft)
+        photo, frame = found[(3, "Imagen: volcan")], found[(4, "Marco de imagen pendiente: lago")]
+        self.assertEqual(placed, {"t1_uno": {"volcan": {"foto": [photo], "marco": []}},
+                                  "t1_dos": {"lago": {"foto": [], "marco": [frame]}}})
+        delivered = pictures(self.teacher)
+        self.assertEqual((delivered[(3, "Imagen: volcan")], delivered[(4, "Marco de imagen pendiente: lago")]),
+                         (photo, frame))
+        run = self.armar(', teacher=True, outcome=1, redo=["t1_uno", "t1_dos"]')
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.placed(), placed)
+
+    def test_a_picture_of_the_teacher_is_never_recorded_as_the_plugins(self):
+        """A picture the rebuild carries as the teacher's («Imagen del docente: <key>») never enters placed.json."""
+        self.with_photo()
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace("    sl.click(tb)\n", (
+            '    pic = sl.sh.add_picture(str(e.D.images / "volcan.jpg"), 900 * 9525, 300 * 9525, 300 * 9525, '
+            '200 * 9525)\n    pic.name = "Imagen del docente: volcan"\n    sl.click(tb, pic)\n')), encoding="utf-8")
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertIn((3, "Imagen del docente: volcan"), pictures(self.draft))
+        self.assertIsNone(self.placed())
+
+    def test_the_plugins_pictures_are_told_by_their_fingerprints(self):
+        """A default image is a frame still waiting; the plugin's crop is the plugin's photo."""
+        placed = self.delivered_photo_and_frame()
+        self.assertEqual(self.classify(placed), {("t1_uno", "volcan"): "plugin", ("t1_dos", "lago"): "waiting"})
+
+    def test_a_picture_changed_with_cambiar_imagen_is_the_teachers(self):
+        """A different picture in a waiting frame or in the plugin's photo is the teacher's, even if she kept the name."""
+        placed = self.delivered_photo_and_frame()
+        self.edit_teacher_deck(lambda s: (self.swap_picture(s[2], "Imagen: volcan", "red"),
+                                          self.swap_picture(s[3], "Marco de imagen pendiente: lago", "green")))
+        self.assertEqual(self.classify(placed), {("t1_uno", "volcan"): "teacher", ("t1_dos", "lago"): "teacher"})
+
+    def test_a_job_made_before_the_fingerprints_tells_by_the_names_on_slides_the_teacher_never_touched(self):
+        """No placed.json (an old job): an untouched slide is read by its names; on a slide the teacher changed (here
+        only its text) the picture is hers, so nothing of hers is ever overwritten."""
+        self.delivered_photo_and_frame()
+        self.assertEqual(self.classify(None), {("t1_uno", "volcan"): "plugin", ("t1_dos", "lago"): "waiting"})
+
+        def retext(slides):
+            for sh in slides[2].shapes:
+                if sh.has_text_frame and "párrafo" in sh.text_frame.text:
+                    sh.text_frame.paragraphs[0].runs[0].text += " Cambiado."
+        self.edit_teacher_deck(retext)
+        self.assertEqual(self.classify({}), {("t1_uno", "volcan"): "teacher", ("t1_dos", "lago"): "waiting"})
+
+    def test_fingerprints_that_do_not_match_the_deck_fail_towards_the_teacher(self):
+        """A placed.json that does not match the delivered deck (another job's, damaged) never makes her picture the
+        plugin's: any doubt keeps it."""
+        self.delivered_photo_and_frame()
+        wrong = {"t1_uno": {"volcan": {"foto": ["0" * 64], "marco": []}},
+                 "t1_dos": {"lago": {"foto": [], "marco": ["1" * 64]}}}
+        self.assertEqual(self.classify(wrong), {("t1_uno", "volcan"): "teacher", ("t1_dos", "lago"): "teacher"})
+
+    def test_a_deck_without_the_stamp_is_the_teachers(self):
+        """A deck re-saved by another program loses the stamp: every picture in it is the teacher's."""
+        import stamp
+        placed = self.delivered_photo_and_frame()
+        stamp.write(self.teacher, {}, drop=lambda name: True)
+        self.assertEqual(self.classify(placed), {("t1_uno", "volcan"): "teacher", ("t1_dos", "lago"): "teacher"})
+
+    def test_an_old_frame_filled_as_a_shape_is_the_teachers(self):
+        """An old frame filled with «Formato de forma ▸ Relleno» (a shape with a picture fill) is the teacher's; an old
+        empty frame still waits."""
+        from pptx.oxml import parse_xml
+        placed = self.delivered_photo_and_frame()
+
+        def old_frames(slides):
+            tree = slides[3].shapes._spTree
+            rid = next(tree.iter(qn_blip())).get(qn_embed())
+            for n, (name, fill) in enumerate((("viejo", f'<a:blipFill><a:blip r:embed="{rid}"/><a:stretch>'
+                                                        '<a:fillRect/></a:stretch></a:blipFill>'),
+                                              ("vacio", "<a:noFill/>")), 90):
+                tree.append(parse_xml(
+                    '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                    f'<p:nvSpPr><p:cNvPr id="{n}" name="Marco de imagen pendiente: {name}"/><p:cNvSpPr/><p:nvPr/>'
+                    '</p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm>'
+                    f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{fill}</p:spPr></p:sp>'))
+        self.edit_teacher_deck(old_frames)
+        found = self.classify(placed)
+        self.assertEqual((found[("t1_dos", "viejo")], found[("t1_dos", "vacio")], found[("t1_dos", "lago")]),
+                         ("teacher", "waiting", "waiting"))
 
     def test_no_folder_is_named_and_the_deck_builds_with_the_topics_own(self):
         """T4: fonts, photos, index and credits come from the topic's hidden folder; nothing is written in the files."""

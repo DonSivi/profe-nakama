@@ -40,7 +40,7 @@ Necesita:
 
 - **Una suscripción de pago de Claude** (Pro, Max, Team o Enterprise). Profe Nakama funciona solo en Claude Code, que no está incluido en el plan gratuito. Tampoco funciona en el chat de claude.ai: ahí no puede crear los documentos de Word ni las presentaciones en su computadora.
 - **Claude Code**, en la app de escritorio (pestaña **Code**), en VS Code o en la terminal.
-- **Microsoft Word y PowerPoint** para abrir los documentos.
+- **Microsoft Word y PowerPoint** para abrir y editar los documentos. Es lo único que admite Profe Nakama: Google Docs, Google Slides y otros programas no se usan, porque el plugin no está probado con ellos y al guardar podrían cambiar los documentos.
 - **Conexión a internet la primera vez.** No hace falta instalar nada más a mano, ni siquiera Python: funciona igual en Mac y en Windows.
 
 ### La primera vez
