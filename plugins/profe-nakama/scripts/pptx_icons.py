@@ -24,6 +24,7 @@ Command line:
 import io
 import json
 import lzma
+import os
 import re
 import struct
 import sys
@@ -151,14 +152,15 @@ def _job_icons():
 
 
 def _job_folders(name, style):
-    """The job's folders holding this set's style: the pinned version first, then any other version it already has."""
+    """The job's folders holding this set's style: the pinned version first, then the other versions it already has,
+    the newest first."""
     base = _job_icons()
     if base is None or not base.is_dir():
         return []
     prefix = SETS[name]["package"].replace("/", "+") + "@"
     pinned = _home(name)
     folders = sorted((d for d in base.iterdir() if d.name.startswith(prefix) and (d / style).is_dir()),
-                     key=lambda d: (d.name != pinned, d.name), reverse=False)
+                     key=lambda d: (d.name != pinned, [-int(n) for n in re.findall(r"\d+", d.name[len(prefix):])]))
     return [d / style for d in folders]
 
 
@@ -208,13 +210,24 @@ def _original(st, style, name):
         raise _missing(name, st, style)
     base = _job_icons()
     if base is not None:
-        try:
-            target = base / _home(st) / style / f"{name}.svg"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        except OSError:
-            pass    # the picture is still drawn; the copy that travels is made the next time
+        _keep(base / _home(st) / style / f"{name}.svg", data)
     return data
+
+
+def _keep(target, data):
+    """Writes the job's copy whole or not at all (a temporary file renamed into place): a copy cut short would be read
+    before the pack in every later build. When it cannot be written, the picture is still drawn and the copy that
+    travels is made the next time."""
+    temp = target.with_name(target.name + ".tmp")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp.write_bytes(data)
+        os.replace(temp, target)
+    except OSError:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
 
 
 def _source(name):
@@ -248,15 +261,21 @@ def svg_bytes(name, color, fills=None):
     return etree.tostring(root)
 
 
-def render_png(svg, px, supersample=svg_raster.SUPERSAMPLE):
+def render_png(svg, px, supersample=svg_raster.SUPERSAMPLE, skipped=None):
     """The icon's SVG drawn as a PNG of px x px by the plugin itself (svg_raster)."""
-    return svg_raster.render(svg, px, supersample)
+    return svg_raster.render(svg, px, supersample, skipped)
 
 
 def visible_bounds(svg):
     """Ink bounds of the icon in its 24-unit grid (stroke and anti-aliasing included, alpha > 8 %)."""
     if svg not in _BOUNDS:
-        im = Image.open(io.BytesIO(render_png(svg, 960))).split()[3].point(lambda v: 255 if v > 20 else 0)
+        skipped = []
+        im = Image.open(io.BytesIO(render_png(svg, 960, skipped=skipped))).split()[3].point(lambda v: 255 if v > 20 else 0)
+        if skipped and not _PARTIAL:
+            # the icon is placed by this ink, so a part left out moves it: the creator is told, once per build
+            _PARTIAL.append(skipped[0])
+            import report_failure
+            report_failure.notice("presentacion", "íconos: una parte de un ícono no se pudo dibujar")
         bb = im.getbbox()
         if bb is None:
             raise ValueError("el ícono no dibuja nada")
@@ -265,6 +284,7 @@ def visible_bounds(svg):
 
 
 _FAILED = []   # why icons could not be drawn in this build (reported once)
+_PARTIAL = []  # a part of an icon that could not be drawn in this build (reported once)
 # what a missing or damaged icon raises: an unknown name or no set chosen, a damaged plugin pack (cut lzma stream or
 # index), an icon of the job that is not XML or draws nothing; the slide goes on without icons in every case
 FAILURES = (SystemExit, OSError, ValueError, lzma.LZMAError, struct.error, etree.XMLSyntaxError)

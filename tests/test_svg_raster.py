@@ -70,6 +70,18 @@ class Positions(unittest.TestCase):
         for label, (svg, want) in SMALL.items():
             self.assertBounds(bounds(png_of(svg, 960, supersample=1), 960), want, label)
 
+    def test_with_the_sampling_the_decks_use_every_lucide_fixture_lands_where_rsvg_convert_puts_it(self):
+        for name, want in FIXTURES.items():
+            self.assertBounds(bounds(png_of((LUCIDE / f"{name}.svg").read_bytes(), 960), 960), want, name)
+
+    def test_an_element_it_cannot_draw_is_left_out_and_counted(self):
+        svg = f'<svg {NS} viewBox="0 0 24 24"><path d="M2 2L20 20" stroke="#000" stroke-width="2"/><circle cx="12" cy="12" r="5"/></svg>'
+        skipped = []
+        with unittest.mock.patch.object(svg_raster, "_stroke_polys", side_effect=RuntimeError("cannot")):
+            im = Image.open(io.BytesIO(svg_raster.render(svg, 96, skipped=skipped)))
+        self.assertEqual(len(skipped), 1)
+        self.assertIsNotNone(im.split()[3].getbbox())                       # the circle is still drawn
+
     def test_the_picture_is_square_and_has_the_asked_size(self):
         im = Image.open(io.BytesIO(png_of(SMALL["ring"][0], 96)))
         self.assertEqual((im.size, im.mode), ((96, 96), "RGBA"))

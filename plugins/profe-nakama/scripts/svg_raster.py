@@ -417,9 +417,10 @@ def _blank(px):
     return out.getvalue()
 
 
-def render(svg, px, supersample=SUPERSAMPLE):
+def render(svg, px, supersample=SUPERSAMPLE, skipped=None):
     """PNG bytes of the SVG drawn at px x px, its viewBox fitted to the square (the way rsvg-convert -w -h does).
-    Never raises for what it cannot draw: that is skipped; an SVG that cannot be read gives a blank picture."""
+    Never raises for what it cannot draw: that is skipped (and its tag added to `skipped` when a list is given); an SVG
+    that cannot be read gives a blank picture."""
     px = max(1, int(px))
     try:
         parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False)
@@ -485,7 +486,8 @@ def render(svg, px, supersample=SUPERSAMPLE):
         try:
             walk(el, style, opacity, matrix)
         except Exception:  # noqa: BLE001 - whatever one element throws, the rest is drawn
-            pass    # an element it cannot draw is left out, the rest is drawn
+            if skipped is not None:     # an element it cannot draw is left out, the rest is drawn
+                skipped.append(str(el.tag))
 
     top_style = {"fill": "#000"}
     own = dict(root.attrib)

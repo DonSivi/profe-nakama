@@ -174,6 +174,22 @@ class SaveAndRestore(Base):
         self.assertEqual((home_hidden / "icons").read_text(encoding="utf-8"), "not a folder")   # left as it was
         self.assertEqual((home_hidden / "tracker.md").read_text(encoding="utf-8"), "RA2 aprobado en la casa.")
 
+    def test_refilled_icons_never_land_outside_the_hidden_folder(self):
+        info, hidden = self.job()
+        self.home_computer()
+        home_hidden = Path(topic.find(self.folder)["hidden"])
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outside, True)
+        shutil.rmtree(home_hidden / "icons")
+        try:
+            (home_hidden / "icons").symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("this computer cannot make a symbolic link")
+        touch(home_hidden / "tracker.md", "RA2 aprobado en la casa.")
+        os.utime(home_hidden / "tracker.md", (time.time() + 5, time.time() + 5))   # local work is the newer
+        self.assertEqual(nakama.restore(self.folder)["status"], "newer")
+        self.assertEqual(list(outside.rglob("*")), [])
+
     def test_an_icon_changed_here_is_never_overwritten_by_the_one_in_nakama(self):
         info, hidden = self.job()
         self.home_computer()

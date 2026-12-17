@@ -706,6 +706,44 @@ class IconSets(unittest.TestCase):
                 self.assertIsNone(self.ic.add_icon(slide.shapes, icon, 100, 100, 48, "000000"), label)
                 self.assertFalse(self.ic.drawable([icon], "000000"), label)
 
+    def test_a_copy_cut_short_never_stays_in_the_job(self):
+        """The job's copy is written whole or not at all: a copy cut short (disk full, the build killed) would be read
+        before the pack in every later build, and the icon would never come back."""
+        job = self.job()
+        self.ic.use_icon_set("lucide", "linea")
+        with unittest.mock.patch("os.replace", side_effect=OSError("disk full")):
+            svg = self.ic.svg_bytes("flame", "000000")
+        self.assertIn(b"<svg", svg)                                        # the picture is still drawn
+        folder = job / "icons" / "lucide-static@1.66.0" / "linea"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()) if folder.is_dir() else [], [])   # nothing half-written
+        self.ic.svg_bytes("flame", "000000")
+        self.assertEqual((folder / "flame.svg").read_bytes(), self.ic.pack_file("lucide", "icons/flame.svg"))
+
+    def test_among_older_versions_the_newest_one_is_used(self):
+        job = self.job()
+        self.ic.use_icon_set("lucide", "linea")
+        for version in ("0.8.0", "0.9.0"):
+            old = job / "icons" / f"lucide-static@{version}" / "linea" / "flame.svg"
+            old.parent.mkdir(parents=True)
+            old.write_bytes(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" data-v="{version}"/></svg>'.encode())
+        self.assertIn(b'data-v="0.9.0"', self.ic.svg_bytes("flame", "000000"))
+
+    def test_a_part_of_an_icon_that_cannot_be_drawn_is_reported(self):
+        """The icon is placed by the ink the plugin draws; a part it leaves out moves it, so the creator is told."""
+        import report_failure
+        import svg_raster
+        from pptx import Presentation
+        slide = Presentation().slides.add_slide(Presentation().slide_layouts[6])
+        self.ic.use_icon_set("lucide", "linea")
+        with unittest.mock.patch.object(svg_raster, "_stroke_polys", side_effect=RuntimeError("cannot")), \
+                unittest.mock.patch.object(report_failure, "notice") as notice, \
+                unittest.mock.patch.object(self.ic, "_BOUNDS", {}), unittest.mock.patch.object(self.ic, "_PARTIAL", []):
+            self.ic.add_icon(slide.shapes, "flame", 100, 100, 48, "000000")
+            self.ic.add_icon(slide.shapes, "wind", 200, 100, 48, "000000")
+        self.assertEqual(notice.call_count, 1)                              # once per build
+        self.assertEqual(notice.call_args[0][0], "presentacion")
+        self.assertIn("no se pudo dibujar", notice.call_args[0][1])
+
     def test_outside_a_job_nothing_is_written(self):
         self.ic.use_icon_set("lucide", "linea")
         self.ic.svg_bytes("flame", "000000")
