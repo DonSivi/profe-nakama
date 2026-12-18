@@ -432,6 +432,55 @@ def _merged_images(merged, built, built_path, frames=None):
     return types.SimpleNamespace(images=found)
 
 
+def _carry(teacher, hidden, redo_parts, dropped):
+    """What the delivered deck showed, in memory (nothing is written), on the slides about to be rebuilt: those of
+    `redo_parts` ({part name: slide key}) and those whose visible title is in `dropped` (the old version of a retitled
+    slide, looked up by the photo's key). Returns ({(slide key or None, photo key): Carried}, {slide key or None:
+    [Carried]}) for pptx_engine.CARRY and LOOSE. A picture of hers (a frame she filled, a photo she swapped, a picture
+    she kept from an earlier fix, an old frame she filled as a shape) is kept as hers; the plugin's own photo is kept only
+    as a copy for the computer that lost its file; a frame still waiting is rebuilt as a waiting frame. A picture no name
+    tells (the deck was saved again by a program that drops names) is kept as hers when it fills a frame's place."""
+    import pptx_engine as pe
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+    placed = _read_placed(hidden)
+    parts, shown = _slide_parts(teacher), _titles(teacher)
+    targets = {n: redo_parts[part] if part in redo_parts else None
+               for n, (part, title) in enumerate(zip(parts, shown), 1) if part in redo_parts or title in dropped}
+    slides = list(Presentation(str(teacher)).slides)
+    found, loose = {}, {}
+    for f in _frames(teacher, placed):
+        if f["n"] not in targets:
+            continue
+        kind = ("plugin" if f["verdict"] == "plugin" else "teacher") if f["role"] == "foto" else (
+            "teacher" if f["role"] in ("docente", "relleno") or (f["role"] == "marco" and f["verdict"] == "teacher"
+                                                                  and f["kind"] == "pic") else None)
+        slot = (targets[f["n"]], f["key"])
+        if f["role"] == "marco" and f["kind"] == "grp":
+            continue        # a frame she deleted draws nothing, so it takes no place in the order of the key's frames
+        if kind is None:
+            found.setdefault(slot, []).append(None)      # a frame still waiting keeps its place in that order
+            continue
+        slide = slides[f["n"] - 1]
+        el = next((e for e in slide.shapes._spTree.iter(qn("p:pic"), qn("p:sp"), qn("p:grpSp"))
+                   if int(e.find("./*/" + qn("p:cNvPr")).get("id")) == f["id"]), None)
+        if el is not None and el.tag == qn("p:grpSp"):          # a design's group she filled: the picture inside it
+            el = next((p for p in el.iter(qn("p:pic")) if p.find("./*/" + qn("p:cNvPr")).get("name").startswith(
+                (pe.TEACHER_PICTURE, pe.PENDING, "Imagen: "))), None)
+        carried = pe.carried_from(slide.part, el, kind) if el is not None else None
+        found.setdefault(slot, []).append(carried)
+    named = (pe.TEACHER_PICTURE, pe.PENDING, "Imagen: ", "Ícono: ", "Foto: ")
+    for n, slide_key in targets.items():
+        for pic in slides[n - 1].shapes._spTree.iter(qn("p:pic")):
+            names = [pic.find("./*/" + qn("p:cNvPr")).get("name", "")] + [
+                g.find("./*/" + qn("p:cNvPr")).get("name", "") for g in pic.iterancestors(qn("p:grpSp"))]
+            if not any(name.startswith(named) for name in names):
+                carried = pe.carried_from(slides[n - 1].part, pic, "teacher")
+                if carried is not None:
+                    loose.setdefault(slide_key, []).append(carried)
+    return found, loose
+
+
 def _photo_stage(teacher, draft, hidden, index_path, slides):
     """The photos stage (`redo="pendientes"`): `draft` becomes a byte copy of the delivered deck and each frame that still
     shows the plugin's default image gets the downloaded photo as «Cambiar imagen» would put it (pptx_merge.fill_frames),
@@ -925,14 +974,33 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
             # only this outcome's slides; `draft` is the merged deck
             outcome_draft = hidden / "drafts" / f"{title}-borrador.pptx"
             _, existing, _, _, _ = pm.plan(str(base), sequence)
-            with _net():
-                report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo),
-                                       min_id=max(s.slide_id for s in Presentation(str(teacher)).slides))
+            import pptx_engine as pe
+            if redo or drop_titles:     # the rebuilt slides keep every picture they showed (taken from her deck)
+                carried, loose = _carry(Path(teacher), hidden, {existing[k]["part"]: k for k in redo if k in existing},
+                                        {_clean(t) for t in drop_titles})
+                pe.CARRY.update(carried)
+                pe.LOOSE.update(loose)
+            try:
+                with _net():
+                    report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo),
+                                           min_id=max(s.slide_id for s in Presentation(str(teacher)).slides))
+            finally:
+                pe.CARRY.clear()
+                pe.LOOSE.clear()
             if (hidden / "topic.json").is_file():   # only the slides that enter the merged deck; never the merged deck
                 kept = set(existing) - set(redo)
                 record_placed(hidden, outcome_draft, [None if c["key"] in kept else c["key"] for c in sequence],
                               built.shots)
             print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
+            kept_keys = set(existing) - set(redo)
+            grown = [c for c in sequence if c["key"] not in kept_keys
+                     and any(k == c["key"] for k, _ in dict.fromkeys(built.unplaced))]
+            for c in grown:     # a copy of the delivered photo that cannot fill the frame as it is now
+                merged = _titles(draft)
+                at = merged.index(_clean(c["titulo"])) + 1 if _clean(c["titulo"]) in merged else "?"
+                print(f"Diapositiva {at} («{_clean(c['titulo'])}»): el marco se agrandó o cambió de forma y la foto que tenía no "
+                      "alcanza para llenarlo sin verse borrosa; su archivo no está en esta computadora, así que el marco "
+                      "queda esperando una foto nueva.")
         frames = _frames(draft, _read_placed(hidden))
         if index_path and credits:   # every photo of the merged deck, the earlier outcomes' included (CC BY)
             images = _merged_images(merged=draft, built=built, built_path=outcome_draft, frames=frames)
@@ -990,7 +1058,13 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
         preview.use_fonts(fonts)
         thumbs, made = [], []
         for n in numbers:
-            image = preview.render_slide(deck_slides[n - 1])
+            try:
+                image = preview.render_slide(deck_slides[n - 1])
+            except OSError:
+                # a picture of hers in a format the drawing cannot read (EMF, WMF off Windows): the slide has no preview
+                print(f"Diapositiva {n}: no se pudo dibujar su vista previa porque trae una imagen en un formato que el "
+                      "programa no sabe mostrar; está en la presentación y PowerPoint la muestra.")
+                continue
             image.save(previews / f"diapositiva-{n:02d}.png")
             thumbs.append((n, preview.thumbnail(image)))   # only the small copy, until its sheet is drawn
             if len(thumbs) == preview.SHEET_SLIDES:

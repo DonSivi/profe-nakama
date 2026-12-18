@@ -14,6 +14,8 @@ Canvas: 1280x720 design px (1 px = 9525 EMU = 0.75 pt).
 Effects per step: Sl.click(..., kind="fade"|"zoom"|"float-up"|"wipe-left"). Without an explicit kind, the effect is
 inferred from the shape name (effect_kind), kept for older builders.
 """
+import copy
+import hashlib
 import io
 import itertools
 import random
@@ -31,7 +33,9 @@ from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
+from pptx.parts.image import ImagePart
 from pptx.util import Emu
 
 import job_paths
@@ -1071,6 +1075,223 @@ def _rel_named(slide_el, rid):
     return any(rid in el.attrib.values() for el in slide_el.iter())
 
 
+# ------------------------------------------------------------------ pictures a rebuilt slide keeps (group 9 part 4, Unit 3)
+TEACHER_PICTURE = "Imagen del docente: "   # a picture of hers kept in a rebuilt slide (deck_job._named reads the same name)
+CARRY = {}   # (slide key or None, photo key) -> [Carried or None] in the order of the frames of that key on the slide (a
+#              Carried alone counts as a list of one): what the delivered deck showed there; deck_job sets it around a fix
+LOOSE = {}   # slide key or None -> [Carried]: pictures of a delivered slide no name tells, matched by their rectangle
+SAME_SHAPE = 0.005      # a copy whose proportions are this close to its frame's is not cropped again
+CONTAIN_BEYOND = 0.03   # a picture that cannot be cropped (no pixels to read) is shown whole inside a frame this different
+_GEOMETRY = (qn("a:prstGeom"), qn("a:custGeom"), qn("a:ln"), qn("a:effectLst"), qn("a:effectDag"))
+
+
+class Carried:
+    """A picture of a delivered slide that the rebuilt slide keeps, read in memory from the delivered deck (nothing is
+    written): `kind` «plugin» (the copy of the plugin's photo; used only when the photo's own file is not on this
+    computer) or «teacher» (hers: copied byte for byte); `fill` the picture's p:blipFill (crop, colour effects, vector
+    twin) and `parts` {rId: (bytes, content type, extension)} the images it relates to; `geometry` her outline, line
+    and effects (a p:pic only); `attrs` her alternative text and title; `size` the size she saw it at (design px) and
+    `rect` its place on the slide."""
+
+    def __init__(self, kind, fill, parts, geometry, attrs, size, rect):
+        self.kind, self.fill, self.parts, self.geometry, self.attrs, self.size, self.rect = (
+            kind, fill, parts, geometry, attrs, size, rect)
+
+    @property
+    def main(self):
+        """The rId of the picture's own image, None for a linked picture (it lives in another file)."""
+        return self.fill.find(qn("a:blip")).get(qn("r:embed"))
+
+    @property
+    def crop(self):
+        src = self.fill.find(qn("a:srcRect"))
+        return tuple(int(src.get(k, 0)) / 100000 if src is not None else 0.0 for k in "ltrb")
+
+
+def abs_rect(el):
+    """(x, y, w, h) in design px of a picture or shape on its slide, groups opened; None when it cannot be told."""
+    xfrm = el.find(f"{qn('p:spPr')}/{qn('a:xfrm')}")
+    if xfrm is None or xfrm.find(qn("a:off")) is None or xfrm.find(qn("a:ext")) is None:
+        return None
+    x, y = int(xfrm.find(qn("a:off")).get("x")), int(xfrm.find(qn("a:off")).get("y"))
+    w, h = int(xfrm.find(qn("a:ext")).get("cx")), int(xfrm.find(qn("a:ext")).get("cy"))
+    parent = el.getparent()
+    while parent is not None and parent.tag == qn("p:grpSp"):
+        gx = parent.find(f"{qn('p:grpSpPr')}/{qn('a:xfrm')}")
+        got = None if gx is None else [gx.find(qn(t)) for t in ("a:off", "a:ext", "a:chOff", "a:chExt")]
+        if got is None or None in got or not int(got[3].get("cx")) or not int(got[3].get("cy")):
+            return None
+        sx, sy = int(got[1].get("cx")) / int(got[3].get("cx")), int(got[1].get("cy")) / int(got[3].get("cy"))
+        x = int(got[0].get("x")) + (x - int(got[2].get("x"))) * sx
+        y = int(got[0].get("y")) + (y - int(got[2].get("y"))) * sy
+        w, h = w * sx, h * sy
+        parent = parent.getparent()
+    return x / PX, y / PX, w / PX, h / PX
+
+
+def carried_from(slide_part, el, kind):
+    """The Carried of the picture `el` (a p:pic, or a p:sp filled with a picture) of a slide of the delivered deck, or None
+    when it holds no picture. A linked picture is carried with its link (an external relationship, kept as it is).
+    Hyperlinks, the animation and the picture's place are not carried: the rebuilt slide has its own."""
+    fill = el.find(qn("p:blipFill"))
+    if fill is None:
+        fill = el.find(f"{qn('p:spPr')}/{qn('a:blipFill')}")
+    blip = None if fill is None else fill.find(qn("a:blip"))
+    if blip is None or not (blip.get(qn("r:embed")) or blip.get(qn("r:link"))):
+        return None
+    parts = {}
+    for sub in fill.iter():
+        for attr in (qn("r:embed"), qn("r:link")):
+            rid = sub.get(attr)
+            rel = slide_part.rels.get(rid) if rid else None
+            if rid and rel is None:
+                return None
+            if rid and rel.is_external:       # a linked picture: its link travels as it is, (reltype, address)
+                parts[rid] = (rel.reltype, rel.target_ref)
+            elif rid:
+                target = rel.target_part
+                parts[rid] = (target.blob, target.content_type, str(target.partname).rsplit(".", 1)[-1].lower())
+    fill = copy.deepcopy(fill)
+    if fill.tag != qn("p:blipFill"):          # an old frame she filled as a shape: its fill, as a picture's
+        moved = etree.Element(qn("p:blipFill"))
+        moved.extend(list(fill))
+        fill = moved
+    sp = el.find(qn("p:spPr"))
+    geometry = [copy.deepcopy(c) for c in sp if c.tag in _GEOMETRY] if el.tag == qn("p:pic") else []
+    cnv = el.find(f"./*/{qn('p:cNvPr')}")
+    attrs = {k: cnv.get(k) for k in ("descr", "title") if cnv.get(k) is not None}
+    return Carried(kind, fill, parts, geometry, attrs, displayed_size(el), abs_rect(el))
+
+
+def _image_size(blob):
+    """(width, height) in pixels of an image the program can read, else None (a vector picture, bytes it cannot read)."""
+    try:
+        with Image.open(io.BytesIO(blob)) as im:
+            return im.size
+    except Exception:   # PIL raises a different error for each kind of unreadable bytes; all mean «size unknown»
+        return None
+
+
+def _cover(size, crop, frame):
+    """((l, t, r, b), (visible w, visible h) in px): the crop, as fractions of the whole image, that makes the part of an
+    image of `size` px left visible by `crop` cover a frame of `frame` proportions, trimming the longer side from both
+    ends; the crop is unchanged when the proportions already agree."""
+    pw, ph = size
+    l, t, r, b = crop
+    vw, vh = pw * (1 - l - r), ph * (1 - t - b)
+    want = frame[0] / frame[1]
+    if abs(vw / vh / want - 1) > SAME_SHAPE:
+        if vw / vh > want:
+            cut = (vw - vh * want) / pw
+            l, r, vw = l + cut / 2, r + cut / 2, vh * want
+        else:
+            cut = (vh - vw / want) / ph
+            t, b, vh = t + cut / 2, b + cut / 2, vw / want
+    return (l, t, r, b), (vw, vh)
+
+
+def _set_crop(fill, crop):
+    for old in fill.findall(qn("a:srcRect")):
+        fill.remove(old)
+    if any(v > 1e-6 for v in crop):
+        src = etree.Element(qn("a:srcRect"))
+        for name, v in zip("ltrb", crop):
+            if v > 1e-6:
+                src.set(name, str(int(round(v * 100000))))
+        fill.find(qn("a:blip")).addnext(src)
+
+
+def _image_rel(sl, blob, content_type, ext):
+    """The relationship of `sl`'s slide to a part holding exactly these bytes with this content type (made once per deck):
+    an image part of its own, never converted and never passed through add_picture, so a format python-pptx does not
+    embed (EMF, WMF, a vector twin) is kept as she had it."""
+    pkg = sl.s.part.package
+    made = sl.deck.carried_parts
+    key = (hashlib.sha256(blob).hexdigest(), content_type)
+    if key not in made:
+        made[key] = ImagePart(pkg.next_image_partname(ext), content_type, pkg, blob)
+    return sl.s.part.relate_to(made[key], RT.IMAGE)
+
+
+def _recut(carried, size):
+    """The copy of the plugin's photo that the delivered slide showed, fitted to a frame of `size` design px: its own bytes
+    (never corrected or compressed again) cropped with srcRect to the frame's proportions. (bytes, crop), or None when
+    the copy cannot cover the frame at the gate's own minimum (pptx_checks.MIN_PX_PER_DESIGN_PX) or cannot be read."""
+    blob = carried.parts[carried.main][0] if carried.main else None
+    px = None if blob is None else _image_size(blob)
+    if px is None:
+        return None
+    crop, (vw, vh) = _cover(px, carried.crop, size)
+    if vw / size[0] < chk.MIN_PX_PER_DESIGN_PX or vh / size[1] < chk.MIN_PX_PER_DESIGN_PX:
+        return None
+    return blob, crop
+
+
+def _carry_hers(sl, pic, key, carried, frame):
+    """The frame's picture `pic` shows her picture instead of the default image: her image part, byte for byte with its
+    own content type, her crop, colour effects and vector twin, her outline, line and effects, her alternative text and
+    title; the frame keeps its place, size and animation. Named «Imagen del docente: <key>» so nothing credits or searches
+    it. Her picture is never stretched: it is cropped to the frame's proportions, or, when it has no pixels the program can
+    read (a vector picture), shown whole inside the frame."""
+    cnv = pic.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}")
+    cnv.set("name", f"{TEACHER_PICTURE}{key}")
+    for attr in ("descr", "title"):
+        if attr in carried.attrs:
+            cnv.set(attr, carried.attrs[attr])
+        else:
+            cnv.attrib.pop(attr, None)
+    old = pic.find(qn("p:blipFill"))
+    was = {el.get(a) for el in old.iter() for a in (qn("r:embed"), qn("r:link")) if el.get(a)}
+    fill = copy.deepcopy(carried.fill)
+    for el in fill.iter():
+        for attr in (qn("r:embed"), qn("r:link")):
+            if el.get(attr):
+                entry = carried.parts[el.get(attr)]
+                el.set(attr, sl.s.part.relate_to(entry[1], entry[0], is_external=True) if len(entry) == 2
+                       else _image_rel(sl, *entry))
+    pic.replace(old, fill)
+    if carried.geometry:
+        sp = pic.find(qn("p:spPr"))
+        for el in [c for c in sp if c.tag in _GEOMETRY]:
+            sp.remove(el)
+        at = sp.find(qn("a:xfrm"))
+        for el in reversed(carried.geometry):
+            at.addnext(copy.deepcopy(el))
+    px = _image_size(carried.parts[carried.main][0]) if carried.main else None
+    if px is not None:
+        _set_crop(fill, _cover(px, carried.crop, frame)[0])
+    elif carried.size and abs(carried.size[0] / carried.size[1] / (frame[0] / frame[1]) - 1) > CONTAIN_BEYOND:
+        xfrm = pic.find(f"{qn('p:spPr')}/{qn('a:xfrm')}")
+        off, ext = xfrm.find(qn("a:off")), xfrm.find(qn("a:ext"))
+        w, h = int(ext.get("cx")), int(ext.get("cy"))
+        ratio = carried.size[0] / carried.size[1]
+        nw, nh = (h * ratio, h) if w / h > ratio else (w, w / ratio)
+        off.set("x", str(int(int(off.get("x")) + (w - nw) / 2)))
+        off.set("y", str(int(int(off.get("y")) + (h - nh) / 2)))
+        ext.set("cx", str(int(nw)))
+        ext.set("cy", str(int(nh)))
+    for rid in was:
+        if not _rel_named(sl.s._element, rid):
+            sl.s.part.drop_rel(rid)
+    group = pic.getparent()
+    while group is not None and group.tag == qn("p:grpSp"):     # a design's group is no bank photo to credit
+        gcnv = group.find(f"{qn('p:nvGrpSpPr')}/{qn('p:cNvPr')}")
+        if gcnv.get("name") == f"{PENDING}{key}":
+            gcnv.set("name", f"{TEACHER_PICTURE}{key}")
+        group = group.getparent()
+
+
+def _loose(slide_key, rect):
+    """The Carried of an unnamed picture of the delivered slide whose rectangle is `rect` (within 2 px), taken out of
+    the list so it is kept once; None when there is none."""
+    for lists in (LOOSE.get(slide_key, []), LOOSE.get(None, [])):
+        for item in lists:
+            if item.rect and rect and all(abs(a - b) <= 2 for a, b in zip(item.rect, rect)):
+                lists.remove(item)
+                return item
+    return None
+
+
 def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True,
           content=False):
     """A photo goes alone in its frame's shape, at the box (x, y, w, h): the frame is built first (the design's
@@ -1083,16 +1304,30 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     already written still run). content=True marks a picture that teaches the subject (its parts can be identified in an
     exam: a motherboard, the organs of the body); a decorative picture never carries the mark (creator, 2026-11-24). The
     mark is the picture's title attribute (CONTENT_MARK); PowerPoint removes it, with the alternative text, when the
-    teacher uses «Cambiar imagen». Each photo's shot is recorded in `deck.shots` (see deck_job.record_placed)."""
+    teacher uses «Cambiar imagen». Each photo's shot is recorded in `deck.shots` (see deck_job.record_placed).
+    A slide of a delivered deck that is rebuilt keeps every picture it showed (CARRY, set by deck_job.run from the
+    delivered deck): a picture of hers (a frame she filled, a photo she swapped) is carried byte for byte into the frame,
+    named «Imagen del docente: <key>», and the photo's own file is not used; the plugin's photo comes from its file when
+    the file is on this computer, else the delivered copy is used as it is (cropped to the frame, never corrected twice),
+    and when that copy cannot cover the frame the frame waits (`deck.unplaced`)."""
     global _placing
     key_slide = sl.spec["key"]
     sl.deck.shots[(key_slide, key)] = dict(focus=list(focus), inverted=sl.spec.get("fondo") == "invertido",
                                            alt=alt or D.alt.get(key, key), content=bool(content))
-    exists = (D.images / f"{key}.jpg").exists()
+    seen = sl.deck.seen_photos
+    seen[(key_slide, key)] = nth = seen.get((key_slide, key), 0) + 1
+    carried = None       # the frames of one key on a slide take, in their order, what the frames showed
+    for slot in ((key_slide, key), (None, key)):
+        items = CARRY.get(slot)
+        items = items if isinstance(items, list) else [items]
+        if nth <= len(items) and items[nth - 1] is not None:
+            carried = items[nth - 1]
+            break
+    exists = (D.images / f"{key}.jpg").exists() and not (carried and carried.kind == "teacher")
     holder = group(parent, name) if name else None
     target = holder.shapes if holder is not None else parent
     before = len(sl.deck.images)
-    _placing = (key, target, exists)
+    _placing = (key, target, exists or carried is not None)
     try:
         if D.pending_frame:
             import inspect
@@ -1115,21 +1350,37 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
     if holder is not None and g._element.getparent() is not holder._element:
         holder._element.append(g._element)       # the design drew its frame at slide level: the named group holds it
         holder._element.recalculate_extents()
-    if not exists:
-        if content:   # the mark stays on the frame's picture when the teacher changes the image
+    if carried is None and pics and LOOSE:      # a picture with no name of the delivered slide, in the frame's own place
+        carried = _loose(key_slide, abs_rect(pics[0]))
+    part = sl.s.part
+    if carried is not None and carried.kind == "teacher":
+        for el in pics:
+            _carry_hers(sl, el, key, carried, displayed_size(el) or (w, h))
+        sl.deck.images[before:] = [e for e in sl.deck.images[before:] if e != (sl.n, key, "pendiente")]
+        return holder if holder is not None else g
+    cuts = None            # the picture of each frame's picture: (bytes, crop), from the file or from the delivered copy
+    if exists:
+        cuts = [(crop_cover(key, *(displayed_size(el) or (w, h)), focus).getvalue(), None) for el in pics]
+    elif carried is not None and pics:
+        cuts = [_recut(carried, displayed_size(el) or (w, h)) for el in pics]
+        if None in cuts:
+            sl.deck.unplaced.append((key_slide, key))
+            cuts = None
+    if cuts is None:
+        if content:   # PowerPoint removes the mark with the alternative text when the teacher changes the image
             for el in pics:
                 el.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}").set("title", CONTENT_MARK)
         if len(sl.deck.images) == before:
             sl.deck.images.append((sl.n, key, "pendiente"))
         sl.deck.frames[key] = (w, h)
         return holder if holder is not None else g
-    part = sl.s.part
     placeholders = set()
-    for el in pics:
-        size = displayed_size(el) or (w, h)
-        _, rid = part.get_or_add_image_part(crop_cover(key, size[0], size[1], focus))
+    for el, (blob, crop) in zip(pics, cuts):
+        _, rid = part.get_or_add_image_part(io.BytesIO(blob))
         placeholders.add(el.find(f"{qn('p:blipFill')}/{qn('a:blip')}").get(qn("r:embed")))
         dress_photo(el, key, alt or D.alt.get(key, key), rid, content)
+        if crop is not None:
+            _set_crop(el.find(qn("p:blipFill")), crop)
     for rid in placeholders:
         if not _rel_named(sl.s._element, rid):
             part.drop_rel(rid)
@@ -1275,6 +1526,9 @@ class Deck:
         self.images = []      # (n diapositiva, clave, 'foto'|'pendiente')
         self.shots = {}       # (clave de la diapositiva, clave de la foto) -> la toma: foco, fondo invertido, alt, contenido
         self.frames = {}      # clave pendiente -> (ancho, alto) del marco en px de diseño
+        self.unplaced = []    # (clave de la diapositiva, clave de la foto): la copia de la entrega no cubre el marco nuevo
+        self.seen_photos = {}     # (clave de la diapositiva, clave de la foto) -> cuántas veces se llamó a photo()
+        self.carried_parts = {}   # (sha256, content type) -> the image part a carried picture already made in this deck
         self.records = []
 
     def new_slide(self):
@@ -1418,7 +1672,7 @@ class Sl:
         return any((t.text or "").strip() for t in el.iter(qn("a:t")))
 
     # ------------------------------------------------------------------ construcciones
-    PHOTO = ("Foto", "Marco de imagen pendiente", "Imagen: ")
+    PHOTO = ("Foto", "Marco de imagen pendiente", "Imagen: ", "Imagen del docente: ")
 
     def _is_decor(self, sh):
         """Forma suelta sin texto (vector, conector, resplandor): parte de un elemento, nunca un elemento por sí sola."""

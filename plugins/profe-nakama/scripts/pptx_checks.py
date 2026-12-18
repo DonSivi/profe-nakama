@@ -490,7 +490,7 @@ def check_image_resolution(prs, minimum=MIN_PX_PER_DESIGN_PX):
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         for sh in iter_shapes(slide.shapes):
-            if sh.shape_type != 13 or sh.width < 100 * EMU_PX or sh.name.startswith("Marco de imagen pendiente"):
+            if sh.shape_type != 13 or sh.width < 100 * EMU_PX or sh.name.startswith(("Marco de imagen pendiente", "Imagen del docente")):
                 continue
             try:
                 w, h = Image.open(io.BytesIO(sh.image.blob)).size
@@ -515,7 +515,7 @@ def check_image_sharpness(prs, minimum=4.0):
     out = []
     for idx, slide in enumerate(prs.slides, 1):
         for sh in iter_shapes(slide.shapes):
-            if sh.shape_type != 13 or sh.width < 100 * EMU_PX or sh.name.startswith("Marco de imagen pendiente"):
+            if sh.shape_type != 13 or sh.width < 100 * EMU_PX or sh.name.startswith(("Marco de imagen pendiente", "Imagen del docente")):
                 continue
             try:
                 im = Image.open(io.BytesIO(sh.image.blob)).convert("L")
@@ -1610,9 +1610,10 @@ def check_photo_balance(prs, index, max_run=2):
     out, run, last = [], 0, None
     for idx, slide in enumerate(prs.slides, 1):
         for sh in iter_shapes(slide.shapes):
-            if sh.shape_type != 13 or not sh.name.startswith("Imagen: "):
+            if sh.shape_type != 13 or not sh.name.startswith(("Imagen: ", "Imagen del docente: ")):
                 continue
-            cat = index.get(sh.name[len("Imagen: "):], {}).get("categoria")
+            # her picture in a photo's place (a rebuilt slide keeps it) is still a photo of the deck for the balance
+            cat = index.get(sh.name.split(": ", 1)[1], {}).get("categoria")
             if cat is None:
                 continue
             run = run + 1 if cat == last else 1

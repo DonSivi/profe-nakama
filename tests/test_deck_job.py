@@ -1195,6 +1195,344 @@ e.use_design(pending_frame=adorned)
                          [(3, "lago", 300, 200), (4, "bosque", 300, 200)])
         self.assertTrue(all({"buscar", "palabras"} <= set(r) for r in rows))
 
+    # ------------------------------------------------------------------ rebuilt slides keep every picture (group 9 part 4, Unit 3)
+    FIX = ', teacher=True, outcome=1, redo=["t1_uno"], changed=["t1_uno"]'
+
+    def pic_names(self, deck, n):
+        from pptx import Presentation
+        return [p.find(".//" + qn_cnvpr()).get("name") for p in Presentation(str(deck)).slides[n - 1].shapes._spTree.iter(qn_pic())]
+
+    def delivered_photo(self, key="volcan", args=""):
+        """RA 1 delivered with the photo `key` (its file in images/) on t1_uno; returns the bytes of its picture."""
+        self.add_file(key)
+        self.waiting(t1_uno=(key, args))
+        return self.pic_of(self.teacher, 3, f"Imagen: {key}")[1]
+
+    def lose_file(self, key):
+        """Another computer: Nakama.txt brought images/index.json and placed.json, never the downloaded photo."""
+        (self.hidden / "images" / f"{key}.jpg").unlink()
+
+    def content_types(self, deck):
+        import re
+        return re.findall(r"<(?:Default|Override) [^>]*/>", self.package(deck)["[Content_Types].xml"].decode("utf8"))
+
+    # -- 1 (F1)
+    def test_a_slide_rebuilt_on_another_computer_keeps_the_photo_it_showed(self):
+        before = self.delivered_photo()
+        self.lose_file("volcan")
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(run.stdout.rstrip().splitlines()[-1], "APROBADO", run.stdout)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen: volcan"])
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen: volcan")[1], before)     # the same bytes, the same colours
+        self.assertIn("volcan.jpg", self.credits())
+        self.assertEqual(self.handoff(), [])
+        self.assertEqual(self.placed()["t1_uno"]["volcan"]["foto"].count(hashlib.sha256(before).hexdigest()), 1)
+
+    # -- 2 (previous behaviour)
+    def test_on_the_same_computer_an_untouched_photo_is_rebuilt_from_its_file(self):
+        self.delivered_photo()
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen: volcan"])
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen: volcan")[1], self.expected_crop("volcan", 300, 200))
+
+    # -- 3 (F5)
+    def test_a_photo_she_swapped_is_kept_as_hers_and_never_credited(self):
+        import pptx_checks as chk
+        from pptx import Presentation
+        self.delivered_photo()
+        self.edit_teacher_deck(lambda s: self.change_picture(s[2], "Imagen: volcan", "green"))
+        hers = self.pic_of(self.teacher, 3, "Imagen: volcan")[1]
+        run = self.armar(self.FIX)                                   # her photo's file is still here: it is not used
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen del docente: volcan"])
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen del docente: volcan")[1], hers)
+        self.assertNotIn("volcan.jpg", self.credits())
+        self.assertEqual(self.handoff(), [])
+        found = chk.check_photo_balance(Presentation(str(self.draft)), {"volcan": {"categoria": "mujer"}}, max_run=0)
+        self.assertEqual(len(found), 1)                              # it counts as a photo of the deck
+        self.assertEqual(self.placed()["t1_uno"]["volcan"]["foto"],                     # she is never recorded as the plugin
+                         [hashlib.sha256(self.expected_crop("volcan", 300, 200)).hexdigest()])
+
+    # -- 4 (F5)
+    def test_a_frame_she_filled_keeps_her_picture_in_the_frames_shape_with_its_title_and_alternative_text(self):
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago")
+
+        def fill(slides):
+            self.change_picture(slides[2], "Marco de imagen pendiente: lago", "green")
+            pic = next(p for p in slides[2].shapes._spTree.iter(qn_pic())
+                       if p.find(".//" + qn_cnvpr()).get("name").startswith("Marco de imagen"))
+            pic.find(".//" + qn_cnvpr()).set("descr", "Su foto del lago")
+            pic.find(".//" + qn_cnvpr()).set("title", "Imagen de contenido")
+        self.edit_teacher_deck(fill)
+        old, hers = self.pic_of(self.teacher, 3, "Marco de imagen pendiente: lago")
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen del docente: lago"])
+        pic, blob = self.pic_of(self.draft, 3, "Imagen del docente: lago")
+        self.assertEqual(blob, hers)
+        cnv = pic.find(".//" + qn_cnvpr())
+        self.assertEqual((cnv.get("descr"), cnv.get("title")), ("Su foto del lago", "Imagen de contenido"))
+        geometry = lambda el: [(g.tag, dict(g.attrib), [dict(c.attrib) for c in g.iter()]) for g in el.iter() if g.tag.endswith("prstGeom")]
+        self.assertEqual(geometry(pic), geometry(old))                # the frame's shape
+        self.assertEqual(self.handoff(), [])
+        self.assertNotIn("lago", self.credits())
+
+    # -- 5 (F8)
+    def stripped(self, stamp_too=True):
+        """The delivered deck saved by a program that drops the picture names and the stamp (Google Slides, Keynote)."""
+        import stamp
+
+        def rename(slides):
+            for slide in slides:
+                for pic in slide.shapes._spTree.iter(qn_pic()):
+                    pic.find(".//" + qn_cnvpr()).set("name", "Imagen 7")
+        self.edit_teacher_deck(rename)
+        if stamp_too:
+            stamp.write(self.teacher, {}, drop=lambda name: True)
+
+    def test_a_picture_with_the_frames_rectangle_is_carried_as_hers_when_the_names_are_gone(self):
+        before = self.delivered_photo()
+        self.stripped()
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen del docente: volcan"])
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen del docente: volcan")[1], before)
+        self.assertEqual(self.handoff(), [])
+
+    def test_with_the_names_gone_and_nothing_in_the_frames_place_the_frame_waits_and_is_reported(self):
+        from pptx.util import Emu
+        self.delivered_photo()
+        self.lose_file("volcan")
+        self.stripped(stamp_too=False)      # a deck without the stamp is all hers: its frames are never listed (Unit 1)
+        self.edit_teacher_deck(lambda s: setattr(next(
+            sh for sh in s[2].shapes if sh.shape_type == 13), "left", Emu(100 * 9525)))   # she moved it elsewhere
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Marco de imagen pendiente: volcan"])
+        self.assertEqual([r["clave"] for r in self.handoff()], ["volcan"])
+
+    # -- 6 (F7)
+    def test_a_frame_grown_past_what_the_copy_covers_waits_for_a_new_photo_and_says_why(self):
+        self.delivered_photo()
+        self.lose_file("volcan")
+        (self.work / "diapositivas" / "t1_uno.py").write_text(
+            TEXT.replace("    sl.click(tb)\n", self.SHOT.format(key="volcan", kw="").replace("900, 300, 300, 200", "300, 300, 700, 400")),
+            encoding="utf-8")
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Marco de imagen pendiente: volcan"])
+        row = self.handoff()[0]
+        self.assertEqual((row["clave"], row["ancho"], row["alto"]), ("volcan", 700, 400))
+        self.assertIn("Diapositiva 3 («Una idea clara»): el marco se agrandó", run.stdout)
+        self.assertEqual(run.stdout.count("el marco se agrandó"), 1)
+        self.assertNotIn("volcan", run.stdout)
+
+    # -- 7
+    def test_the_copy_is_embedded_as_it_is_never_corrected_twice_and_a_new_shape_is_a_crop(self):
+        with_fix = DESIGN + "import PIL.ImageOps as _ops\ne.D.color_fix = _ops.invert\n"
+        (self.work / "diseno.py").write_text(with_fix, encoding="utf-8")
+        before = self.delivered_photo()
+        self.assertNotEqual(before, self.expected_crop("volcan", 300, 200, (0.5, 0.5)))   # the design's fix is in it
+        self.lose_file("volcan")
+        for frame, cropped in (("900, 300, 300, 200", False), ("900, 300, 300, 240", True)):
+            (self.work / "diapositivas" / "t1_uno.py").write_text(
+                TEXT.replace("    sl.click(tb)\n", self.SHOT.format(key="volcan", kw="").replace("900, 300, 300, 200", frame)),
+                encoding="utf-8")
+            run = self.armar(self.FIX)
+            self.assertIn("Armada:", run.stdout, run.stderr)
+            pic, blob = self.pic_of(self.draft, 3, "Imagen: volcan")
+            self.assertEqual(blob, before, frame)
+            self.assertEqual(pic.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}srcRect") is not None, cropped)
+
+    # -- 8
+    def carry_as_hers(self, ext, content_type, blob):
+        """The delivered photo replaced, as «Cambiar imagen» would, by a picture of another format; rebuilt; returns the
+        draft's picture and the part it relates to."""
+        from pptx.opc.package import Part
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        from pptx.opc.packuri import PackURI
+        from pptx.parts.image import ImagePart
+
+        def swap(slides):
+            part = slides[2].part
+            image = ImagePart(part.package.next_image_partname(ext), content_type, part.package, blob)
+            rid = part.relate_to(image, RT.IMAGE)
+            pic = next(p for p in slides[2].shapes._spTree.iter(qn_pic()) if p.find(".//" + qn_cnvpr()).get("name") == "Imagen: volcan")
+            pic.find(".//" + qn_blip()).set(qn_embed(), rid)
+        self.edit_teacher_deck(swap)
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        return run
+
+    def test_her_picture_is_copied_byte_for_byte_with_its_own_format(self):
+        import io
+        from PIL import Image
+        self.delivered_photo()
+        original = self.teacher.read_bytes()
+        image = Image.new("RGB", (64, 48), (200, 30, 30))
+        for ext, fmt, ct in (("gif", "GIF", "image/gif"), ("bmp", "BMP", "image/bmp"), ("tiff", "TIFF", "image/tiff")):
+            self.teacher.write_bytes(original)
+            out = io.BytesIO()
+            image.save(out, fmt)
+            self.carry_as_hers(ext, ct, out.getvalue())
+            pic, blob = self.pic_of(self.draft, 3, "Imagen del docente: volcan")
+            self.assertEqual(blob, out.getvalue(), ext)
+            related = [n for n in self.package(self.draft) if n.startswith("ppt/media/") and n.endswith("." + ext)]
+            self.assertEqual(len(related), 1, ext)
+            self.assertTrue(any(ct in c and (f'Extension="{ext}"' in c or related[0] in c) for c in self.content_types(self.draft)), ext)
+
+    def test_a_picture_the_program_cannot_decode_is_copied_as_it_is_and_the_build_goes_on(self):
+        import struct
+        self.delivered_photo()
+        header = struct.pack("<II4i4iIIIIIHHIII2iII", 1, 88, 0, 0, 99, 99, 0, 0, 2646, 2646, 0x464D4520, 0x10000, 108, 2, 1, 0, 0, 0, 0, 0, 1280, 720, 338, 190)
+        emf = header[:88].ljust(88, b"\0") + struct.pack("<IIIII", 14, 20, 0, 16, 20)
+        run = self.carry_as_hers("emf", "image/x-emf", emf)
+        self.assertEqual(run.returncode, 0, run.stderr)       # the preview cannot draw an EMF here: it says so, never a traceback
+        self.assertIn("Diapositiva 3: no se pudo dibujar su vista previa", run.stdout)
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen del docente: volcan")[1], emf)
+        self.assertTrue(any("image/x-emf" in c for c in self.content_types(self.draft)))
+        self.assertEqual(self.handoff(), [])
+
+    def test_a_vector_twin_of_her_picture_is_carried_with_it(self):
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        from pptx.opc.package import Part
+        from pptx.opc.packuri import PackURI
+        from lxml import etree
+        self.delivered_photo()
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>'
+
+        def twin(slides):
+            part = slides[2].part
+            image = Part(PackURI(part.package.next_partname("/ppt/media/image%d.svg")), "image/svg+xml", part.package, svg)
+            rid = part.relate_to(image, RT.IMAGE)
+            blip = next(slides[2].shapes._spTree.iter(qn_blip()))
+            ext = etree.SubElement(etree.SubElement(blip, "{http://schemas.openxmlformats.org/drawingml/2006/main}extLst"),
+                                   "{http://schemas.openxmlformats.org/drawingml/2006/main}ext", uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}")
+            etree.SubElement(ext, "{http://schemas.microsoft.com/office/drawing/2016/SVG/main}svgBlip",
+                             {qn_embed(): rid}, nsmap={"asvg": "http://schemas.microsoft.com/office/drawing/2016/SVG/main"})
+        self.edit_teacher_deck(twin)
+        # her picture: the plugin's photo replaced by another image, so it is hers
+        self.edit_teacher_deck(lambda s: self.change_picture(s[2], "Imagen: volcan", "green"))
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        files = self.package(self.draft)
+        self.assertIn(svg, files.values())
+        self.assertTrue(any("image/svg+xml" in c for c in self.content_types(self.draft)))
+
+    # -- §10 point 1
+    def test_a_retitled_slide_takes_the_photo_of_the_slide_it_replaces(self):
+        before = self.delivered_photo()
+        self.lose_file("volcan")
+        self.storyboard(RA1.replace('"Una idea clara"', '"La idea, retitulada"'))
+        run = self.armar(', teacher=True, outcome=1, redo=["t1_uno"], changed=["t1_uno"], drop_titles=["Una idea clara"]')
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertIn("La idea, retitulada", titles(self.draft))
+        self.assertNotIn("Una idea clara", titles(self.draft))
+        slide = titles(self.draft).index("La idea, retitulada") + 1
+        self.assertEqual(self.pic_of(self.draft, slide, "Imagen: volcan")[1], before)
+
+    # -- §10 points 9 and 10
+    def test_her_picture_keeps_its_place_in_the_order_of_the_slides_pictures_and_its_mark(self):
+        from pptx import Presentation
+        self.add_file("volcan")
+        self.add_file("lago")
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200, content=True, alt="Foto"),\n'
+                              '             e.photo(sl, sl.sh, "lago", 900, 520, 300, 150, content=True, alt="Foto"))\n'),
+            encoding="utf-8")
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.deliver_draft()
+
+        def swap(slides):
+            self.change_picture(slides[2], "Imagen: volcan", "green")
+            pic = next(p for p in slides[2].shapes._spTree.iter(qn_pic()) if p.find(".//" + qn_cnvpr()).get("name") == "Imagen: volcan")
+            pic.find(".//" + qn_cnvpr()).set("title", "Imagen de contenido")
+        self.edit_teacher_deck(swap)
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen del docente: volcan", "Imagen: lago"])
+        import exam_docx
+        shown = exam_docx._deck_pictures(Presentation(str(self.draft)).slides[2])
+        self.assertEqual([p.name for p in shown], ["Imagen del docente: volcan", "Imagen: lago"])
+        self.assertEqual(shown[0]._element.nvPicPr.cNvPr.get("title"), "Imagen de contenido")
+
+    # -- a linked picture of hers is kept as hers, its link intact
+    def test_a_linked_picture_of_hers_keeps_its_link_and_is_never_credited_or_overwritten(self):
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        from pptx import Presentation
+        self.delivered_photo()
+        url = "file:///C:/fotos/mia.jpg"
+
+        def link(slides):
+            part = slides[2].part
+            rid = part.relate_to(url, RT.IMAGE, is_external=True)
+            pic = next(p for p in slides[2].shapes._spTree.iter(qn_pic()) if p.find(".//" + qn_cnvpr()).get("name") == "Imagen: volcan")
+            blip = pic.find(".//" + qn_blip())
+            old = blip.get(qn_embed())
+            del blip.attrib[qn_embed()]
+            blip.set("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}link", rid)
+            part.drop_rel(old)
+        self.edit_teacher_deck(link)
+        run = self.armar(self.FIX)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen del docente: volcan"])
+        slide = Presentation(str(self.draft)).slides[2]
+        pic = next(slide.shapes._spTree.iter(qn_pic()))
+        blip = pic.find(".//" + qn_blip())
+        rid = blip.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}link")
+        self.assertIsNone(blip.get(qn_embed()))
+        self.assertTrue(slide.part.rels[rid].is_external)
+        self.assertEqual(slide.part.rels[rid].target_ref, url)
+        self.assertNotIn("volcan.jpg", self.credits())
+        self.assertEqual(self.handoff(), [])
+
+    # -- the same photo key on two frames of one slide: each frame keeps what it showed
+    def test_two_frames_of_one_key_each_keep_what_they_showed(self):
+        import io
+        from PIL import Image
+        self.add_file("volcan")
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200, content=True, alt="Foto"),\n'
+                              '             e.photo(sl, sl.sh, "volcan", 100, 450, 300, 200, content=True, alt="Foto"))\n'),
+            encoding="utf-8")
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.deliver_draft()
+
+        def swap_first(slides):
+            pic = next(p for p in slides[2].shapes._spTree.iter(qn_pic()) if p.find(".//" + qn_cnvpr()).get("name") == "Imagen: volcan")
+            out = io.BytesIO()
+            Image.new("RGB", (640, 480), "green").save(out, "JPEG")
+            _, rid = slides[2].part.get_or_add_image_part(io.BytesIO(out.getvalue()))
+            pic.find(".//" + qn_blip()).set(qn_embed(), rid)
+        before = [b for _, b in (self.pic_of(self.teacher, 3, "Imagen: volcan"),)]
+        self.edit_teacher_deck(swap_first)
+        from pptx import Presentation
+        slide = Presentation(str(self.teacher)).slides[2]
+        blobs = [slide.part.related_part(p.find(".//" + qn_blip()).get(qn_embed())).blob
+                 for p in slide.shapes._spTree.iter(qn_pic())]
+        self.lose_file("volcan")
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Imagen del docente: volcan", "Imagen: volcan"])
+        slide = Presentation(str(self.draft)).slides[2]
+        got = [slide.part.related_part(p.find(".//" + qn_blip()).get(qn_embed())).blob
+               for p in slide.shapes._spTree.iter(qn_pic())]
+        self.assertEqual(got, blobs)         # her picture in the first frame, the plugin's own copy in the second
+
+    # -- previous behaviour: a frame still waiting is rebuilt as a waiting frame
+    def test_a_frame_still_waiting_is_rebuilt_as_a_waiting_frame(self):
+        self.waiting(t1_uno=("lago", ""))
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), ["Marco de imagen pendiente: lago"])
+        self.assertEqual([r["clave"] for r in self.handoff()], ["lago"])
+
     def test_no_folder_is_named_and_the_deck_builds_with_the_topics_own(self):
         """T4: fonts, photos, index and credits come from the topic's hidden folder; nothing is written in the files."""
         self.with_photo()

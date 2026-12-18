@@ -62,6 +62,30 @@ class ImagesStage(unittest.TestCase):
         self.assertEqual(mg.pending_keys(out, self.seq), set())
 
 
+    def test_a_rebuilt_slide_whose_media_python_pptx_typed_one_by_one_leaves_no_content_type_behind(self):
+        """Group 9 part 4, Unit 3: a vector twin (or any part whose type is not a default) has its own Override; the part
+        goes with the slide that was rebuilt and its Override with it."""
+        from pptx import Presentation
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        from pptx.opc.package import Part
+        from pptx.opc.packuri import PackURI
+        prs = Presentation(str(self.teacher))
+        slide = prs.slides[1]
+        twin = Part(PackURI(slide.part.package.next_partname("/ppt/media/image%d.svg")), "image/svg+xml",
+                    slide.part.package, b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+        slide.part.relate_to(twin, RT.IMAGE)
+        with_svg = self.dir / "con-svg.pptx"
+        prs.save(str(with_svg))
+        with zipfile.ZipFile(with_svg) as z:
+            self.assertIn('PartName="/ppt/media/image', z.read("[Content_Types].xml").decode("utf8"))
+            self.assertTrue(any(n.endswith(".svg") for n in z.namelist()))
+        out = self.dir / "rehecha.pptx"
+        mg.add(with_svg, out, self.seq, self.builders, redo={"plaza"})
+        with zipfile.ZipFile(out) as z:
+            types = z.read("[Content_Types].xml").decode("utf8")
+            self.assertFalse(any(n.endswith(".svg") for n in z.namelist()))
+            self.assertNotIn(".svg", types)
+
     def titles(self, path):
         with zipfile.ZipFile(path) as z:
             return [s["title"] for s in mg.user_layout(z)]

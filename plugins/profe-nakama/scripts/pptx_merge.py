@@ -195,6 +195,8 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
     for s in removed:
         prels = re.sub(rf'<Relationship [^>]*Id="{s["rid"]}"[^>]*/>', "", prels)
         ct = ct.replace(f'<Override PartName="/{s["part"]}" ContentType="{SLIDE_CT}"/>', "")
+    for d in drop:      # a dropped part takes its own content-type override with it (a part python-pptx typed one by one)
+        ct = re.sub(r'<Override [^>]*PartName="/%s"[^>]*/>' % re.escape(d), "", ct)
     for d in drop:
         # invariant: every dropped part had its content type removed a few lines above
         assert f'PartName="/{d}"' not in ct, ("tipo de contenido sin quitar", d)
@@ -232,6 +234,8 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
         def fix(m):
             nonlocal media_n
             typ, target = m.group(1), m.group(2)
+            if 'TargetMode="External"' in m.group(0) and typ.endswith("/image"):
+                return m.group(0)     # a linked picture of hers: its link stays as it is
             if typ.endswith("/slideLayout"):
                 return m.group(0).replace(target, f"../slideLayouts/{blank}")
             if typ.endswith("/image"):
@@ -246,7 +250,7 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
             # invariant: the draft comes from the engine, whose slides relate only to their layout and images
             raise SystemExit(f"Relación no prevista en {sn}: {typ}")
         rels = re.sub(r'<Relationship [^>]*?Type="([^"]+)"[^>]*?Target="([^"]+)"[^>]*/>', fix, rels)
-        for t_ in re.findall(r'Target="([^"]+)"', rels):
+        for t_ in re.findall(r'<Relationship (?![^>]*TargetMode="External")[^>]*?Target="([^"]+)"', rels):
             # invariant: every relation was rewritten just above to the Blank layout or an imageRA part
             assert t_ == f"../slideLayouts/{blank}" or t_.startswith("../media/imageRA"), (sn, t_)
         new_parts[part] = xml
@@ -269,7 +273,12 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
     pres = pres[:lst.start()] + "<p:sldIdLst>" + "".join(order) + "</p:sldIdLst>" + pres[lst.end():]
     prels = prels.replace("</Relationships>", "".join(new_rels) + "</Relationships>")
     ct = ct.replace("</Types>", "".join(new_ct) + "</Types>")
-    media_types = {"svg": "image/svg+xml", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
+    # what the draft's own content types say for the other formats a slide may carry (her picture, kept as it was: gif,
+    # bmp, tiff, emf, wmf), so a format python-pptx does not embed still gets its type here
+    from lxml import etree
+    drafted = {e.get("Extension").lower(): e.get("ContentType") for e in etree.fromstring(zn.read("[Content_Types].xml"))
+               if e.tag.endswith("}Default") and e.get("Extension")}
+    media_types = {**drafted, "svg": "image/svg+xml", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
     for ext in sorted({p.rsplit(".", 1)[1] for p in new_parts if p.startswith("ppt/media/")}):
         if f'Extension="{ext}"' not in ct and ext in media_types:   # the first image of its kind in the deck
             ct = ct.replace("</Types>", f'<Default Extension="{ext}" ContentType="{media_types[ext]}"/></Types>')

@@ -1012,6 +1012,59 @@ class PhotoLook(unittest.TestCase):
         self.assertEqual(orders[0], orders[1])
         self.assertIn("photo", orders[1])
 
+    def hers(self, colour=(10, 200, 30)):
+        """Carried of a picture of hers in a delivered slide (a filled frame): a picture with its own crop and alt text."""
+        import io
+        from PIL import Image
+        from pptx import Presentation
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        buf = io.BytesIO()
+        Image.new("RGB", (640, 480), colour).save(buf, "PNG")
+        pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), 0, 0, m.E(400), m.E(300))
+        pic.crop_left = 0.1
+        pic._element.nvPicPr.cNvPr.set("descr", "Su foto")
+        self.blob = buf.getvalue()
+        return m.carried_from(slide.part, pic._element, "teacher")
+
+    def test_her_picture_enters_in_the_animation_place_of_the_frame_it_fills(self):
+        """A picture of hers kept in a rebuilt slide is animated as the frame it fills was (it is not clicked here: the
+        engine puts a photo in the opening, with the title)."""
+        orders = []
+        for carried in (None, "hers"):
+            def build(sl):
+                m.CARRY.clear()
+                if carried:
+                    m.CARRY[("prueba", "placa")] = self.hers()
+                    self.addCleanup(m.CARRY.clear)
+                a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Primer bloque")], name="Bloque A")
+                m.photo(sl, sl.sh, "placa", 700, 160, 400, 300)
+                b, _ = m.text(sl.sh, 72, 300, 500, [m.body("Segundo bloque")], name="Bloque B")
+                sl.click(a)
+                sl.click(b)
+            _, slide, _ = self.build(build, files=False)
+            ids = {sh.shape_id: sh.name for sh in slide.shapes}
+            order = [ids[int(i)] for i in __import__("re").findall(r'spid="(\d+)"', slide._element.xml)]
+            orders.append([("photo" if n.startswith(("Imagen del docente: ", m.PENDING)) else n) for n in order])
+        self.assertEqual(orders[0], orders[1])
+        self.assertIn("photo", orders[1])
+
+    def test_her_picture_goes_into_the_frame_byte_for_byte_with_her_crop_and_text_and_no_default_image_is_left(self):
+        _, slide, _ = self.build(lambda sl: (m.CARRY.update({("prueba", "placa"): self.hers()}),
+                                             m.photo(sl, sl.sh, "placa", 100, 160, 400, 300))[1], files=True)
+        self.addCleanup(m.CARRY.clear)
+        pic = self.pics(slide)[0]
+        self.assertEqual(self.name(pic), "Imagen del docente: placa")
+        self.assertEqual(pic.find(".//" + m.qn("p:cNvPr")).get("descr"), "Su foto")
+        shape = next(sh for sh in slide.shapes if sh.shape_type == 13)
+        self.assertEqual(shape.image.blob, self.blob)                                      # her bytes, her format
+        self.assertEqual(len(self.images_of(slide)), 1)                                    # no default image left behind
+        self.assertEqual((shape.left, shape.top), (m.E(100), m.E(160)))                    # the frame's place
+        self.assertEqual(self.look(pic), [])
+        # her crop (10 % off the left of a 640x480 picture) is kept and trimmed to the frame's 4:3: 5 % off top and bottom
+        self.assertEqual((round(shape.crop_left, 3), round(shape.crop_right, 3)), (0.1, 0.0))
+        self.assertEqual((round(shape.crop_top, 2), round(shape.crop_bottom, 2)), (0.05, 0.05))
+
     def test_the_arguments_of_older_builders_still_build_and_a_name_makes_a_group(self):
         _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, pad=0, bezel=False, shadow=None))
         self.assertEqual([self.name(p) for p in self.pics(slide)], ["Imagen: placa"])

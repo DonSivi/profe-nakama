@@ -173,6 +173,16 @@ class ImageAndCard(unittest.TestCase):
     def test_a_sharp_photo_passes(self):
         self.assertEqual(c.check_image_sharpness(self.photo((1200, 900))), [])
 
+    def test_her_picture_is_never_judged_for_resolution_or_sharpness(self):
+        """It is hers: the program does not judge what she put in (it keeps the checks for the plugin's own photos)."""
+        for name, expected in (("Imagen: foto", True), ("Imagen del docente: foto", False)):
+            prs = deck()
+            picture(slide(prs), 100, 100, 546, 594, px=(440, 479)).name = name
+            self.assertEqual(bool(c.check_image_resolution(prs)), expected, name)
+            prs = self.photo((150, 112))
+            next(s for s in prs.slides[0].shapes if s.shape_type == 13).name = name
+            self.assertEqual(bool(c.check_image_sharpness(prs)), expected, name)
+
     def test_low_resolution_images_are_reported(self):
         prs = deck()
         picture(slide(prs), 100, 100, 546, 594, px=(440, 479))
@@ -1148,6 +1158,17 @@ class SectionNumber(unittest.TestCase):
 
     def test_a_third_photo_in_a_row_of_the_same_category_is_reported(self):
         self.assertEqual(self.balance("hombre", "mujer", "mujer", "mujer"),
+                         ["3 fotos seguidas de la misma categoría (mujer): máximo 2"])
+
+    def test_a_picture_of_the_teacher_in_a_photos_place_counts_in_the_balance(self):
+        """Group 9 part 4, Unit 3: a rebuilt slide keeps her picture as «Imagen del docente: <key>»; it is still a photo of
+        the deck for the balance (creator, 2026-12-17)."""
+        prs, index = deck(), {}
+        for i, (cat, name) in enumerate((("mujer", "Imagen: a"), ("mujer", "Imagen del docente: b"),
+                                         ("mujer", "Imagen: c"))):
+            picture(slide(prs), 72, 100, 400, 300).name = name
+            index[name.split(": ")[1]] = {"categoria": cat}
+        self.assertEqual([f[2] for f in c.check_photo_balance(prs, index)],
                          ["3 fotos seguidas de la misma categoría (mujer): máximo 2"])
 
     def chips(self, rows, start=72, fill=(200, 60, 60), sl=None, prs=None):
