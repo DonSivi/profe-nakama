@@ -231,5 +231,292 @@ def TITLES(path):
         return [s["title"] for s in mg.user_layout(z)]
 
 
+@unittest.skipUnless((FONTS / "Arial.ttf").exists(), "measured with the macOS Arial files")
+class FillFrames(unittest.TestCase):
+    """group 9 part 4, Unit 2: the images stage puts each photo into its frame as «Cambiar imagen» does and never
+    rebuilds a slide; fill_frames is that swap, at package level, on the draft."""
+
+    def setUp(self):
+        import hashlib
+        import io
+        import re
+        from lxml import etree
+        self.hashlib, self.io, self.re, self.etree = hashlib, io, re, etree
+        self.dir = Path(tempfile.mkdtemp())
+        e.use_design(fonts_dir=FONTS, title_font="Arial", title_bold_font="Arial", body_font="Arial",
+                     body_bold_font="Arial", images=self.dir / "imagenes")
+        self.calls = []
+
+    # -- helpers
+    def make(self, slides, name="d.pptx"):
+        """A deck of the engine: each slide is a list of (key, x, y, w, h, kwargs) frames, with the default image."""
+        deck = e.Deck()
+        for n, frames in enumerate(slides, 1):
+            sl = e.Sl(deck, {"key": f"s{n}", "tipo": "contenido", "ra": 1, "recursos": ["imagen"]}, n)
+            sl.title(f"Diapositiva {n}")
+            made = [e.photo(sl, sl.sh, key, x, y, w, h, **kw) for key, x, y, w, h, kw in frames]
+            for m in made:
+                sl.click(m)
+            sl.finalize(auto=1)
+        path = self.dir / name
+        deck.prs.save(path)
+        return path
+
+    def edit(self, path, **changes):
+        """Rewrite parts of the package: {part: fn(bytes) -> bytes}."""
+        with zipfile.ZipFile(path) as z:
+            items = [(i, z.read(i.filename)) for i in z.infolist()]
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for info, blob in items:
+                z.writestr(info, changes.get(info.filename, lambda b: b)(blob))
+
+    def pictures(self, path, part="ppt/slides/slide1.xml"):
+        """[(id, name, rId, sha256 of its image part)] of the pictures of a slide."""
+        with zipfile.ZipFile(path) as z:
+            root = self.etree.fromstring(z.read(part))
+            rels = {r.get("Id"): r.get("Target") for r in self.etree.fromstring(
+                z.read(part.replace("slides/", "slides/_rels/") + ".rels"))}
+            out = []
+            for pic in root.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}pic"):
+                cnv = next(pic.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr"))
+                blip = next(pic.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}blip"))
+                rid = blip.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+                target = "ppt/" + rels[rid].replace("../", "")
+                out.append((cnv.get("id"), cnv.get("name"), rid, self.hashlib.sha256(z.read(target)).hexdigest()))
+            return out
+
+    def fill(self, path, key, part="ppt/slides/slide1.xml", descr="Una foto", content=False, colour=(30, 90, 150)):
+        found = next(p for p in self.pictures(path, part) if p[1] == f"{e.PENDING}{key}")
+
+        def picture(w, h):
+            self.calls.append((w, h))
+            out = self.io.BytesIO()
+            Image.new("RGB", (max(1, int(w * 2)), max(1, int(h * 2))), colour).save(out, "JPEG")
+            return out.getvalue()
+        return dict(part=part, id=int(found[0]), key=key, sha256=found[3], descr=descr, content=content, picture=picture)
+
+    def parts(self, path):
+        with zipfile.ZipFile(path) as z:
+            return {n: z.read(n) for n in z.namelist()}
+
+    # -- 13
+    def test_only_the_targeted_picture_changes_and_the_rest_of_the_package_stays(self):
+        from pptx import Presentation
+        import pptx_checks
+        path = self.make([[("lago", 100, 160, 400, 200, {}), ("rio", 600, 160, 300, 300, {})]])
+        self.edit(path, **{"ppt/slides/slide1.xml": lambda b: b.replace(
+            b"<p:sld ", b'<p:sld xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+                        b'xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" mc:Ignorable="a14" ', 1)})
+        before = self.parts(path)
+        done, skipped = mg.fill_frames(path, [self.fill(path, "lago", descr="Un lago", content=True)])
+        after = self.parts(path)
+        self.assertEqual(skipped, [])
+        self.assertEqual(len(done), 1)
+        part, pid, key, sha, dw, dh, pw, ph = done[0]
+        self.assertEqual((part, key, round(dw), round(dh)), ("ppt/slides/slide1.xml", "lago", 400, 200))
+        self.assertEqual((pw, ph), (800, 400))
+        self.assertEqual(self.calls, [(400.0, 200.0)])
+        changed = {n for n in after if n in before and after[n] != before[n]}
+        self.assertEqual(changed, {"ppt/slides/slide1.xml", "ppt/slides/_rels/slide1.xml.rels", "[Content_Types].xml"})
+        self.assertEqual([n for n in after if n in before], [n for n in before if n in after])        # order kept
+        xml = after["ppt/slides/slide1.xml"]
+        self.assertTrue(xml.startswith(before["ppt/slides/slide1.xml"].split(b"<p:sld")[0]))   # its own declaration
+        self.assertIn(b'mc:Ignorable="a14"', xml)
+        self.assertIn(b'xmlns:a14=', xml)
+        old, new = self.etree.fromstring(before["ppt/slides/slide1.xml"]), self.etree.fromstring(xml)
+        ns = {"p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+              "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+        pic_old, pic_new = (r.xpath(f"//p:pic[p:nvPicPr/p:cNvPr[@id='{pid}']]", namespaces=ns)[0] for r in (old, new))
+        cnv = pic_new.xpath("p:nvPicPr/p:cNvPr", namespaces=ns)[0]
+        self.assertEqual((cnv.get("name"), cnv.get("descr"), cnv.get("title")), ("Imagen: lago", "Un lago", e.CONTENT_MARK))
+        self.assertEqual(pic_new.xpath("p:spPr", namespaces=ns)[0].xpath("string(a:prstGeom/@prst)", namespaces=ns),
+                         pic_old.xpath("p:spPr", namespaces=ns)[0].xpath("string(a:prstGeom/@prst)", namespaces=ns))
+        for tag in ("a:xfrm", "a:prstGeom"):
+            self.assertEqual(self.etree.tostring(pic_new.xpath(f"p:spPr/{tag}", namespaces=ns)[0]),
+                             self.etree.tostring(pic_old.xpath(f"p:spPr/{tag}", namespaces=ns)[0]))
+        self.assertEqual(pic_new.xpath("count(p:blipFill/a:srcRect)", namespaces=ns), 0)
+        self.assertEqual(pic_new.xpath("count(p:blipFill/a:stretch/a:fillRect)", namespaces=ns), 1)
+        self.assertEqual(self.etree.tostring(old.xpath("//p:timing", namespaces=ns)[0]),
+                         self.etree.tostring(new.xpath("//p:timing", namespaces=ns)[0]))
+        other = [n for n in before if n.startswith("ppt/media/") or n.startswith("ppt/slideLayouts")]
+        self.assertTrue(all(after[n] == before[n] for n in other if n in after and n.startswith("ppt/slideLayouts")))
+        prs = Presentation(path)
+        self.assertEqual(len(prs.slides), 1)
+        pptx_checks.package_ok(path)
+        rio = next(p for p in self.pictures(path) if p[1] == f"{e.PENDING}rio")
+        self.assertEqual(rio[3], next(p for p in self.pictures_of(before) if p[1] == f"{e.PENDING}rio")[3])
+
+    def pictures_of(self, parts):
+        """pictures() for a dict of parts (the deck as it was)."""
+        tmp = self.dir / "was.pptx"
+        with zipfile.ZipFile(tmp, "w") as z:
+            for n, b in parts.items():
+                z.writestr(n, b)
+        return self.pictures(tmp)
+
+    # -- 14
+    def test_a_picture_that_is_not_the_frame_the_fill_names_is_never_changed(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        good = self.fill(path, "lago")
+        before = path.read_bytes()
+        wrong = [dict(good, sha256="0" * 64), dict(good, key="otro"), dict(good, id=good["id"] + 50),
+                 dict(good, part="ppt/slides/slide9.xml")]
+        done, skipped = mg.fill_frames(path, wrong)
+        self.assertEqual(done, [])
+        self.assertEqual([f for f, _ in skipped], wrong)
+        self.assertTrue(all(isinstance(reason, str) and reason for _, reason in skipped))
+        self.assertEqual(path.read_bytes(), before)      # no fill applied: byte for byte
+        self.assertEqual(self.calls, [])
+
+    # -- 15
+    def test_a_default_image_another_frame_still_uses_stays(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {}), ("rio", 600, 400, 400, 200, {})],
+                          [("mar", 100, 160, 400, 200, {})]])
+        shared = {p[3] for p in self.pictures(path) if p[1].startswith(e.PENDING)}
+        self.assertEqual(len(shared), 1)       # one default image part for the three frames
+        before = self.parts(path)
+        done, _ = mg.fill_frames(path, [self.fill(path, "lago")])
+        after = self.parts(path)
+        self.assertEqual(len(done), 1)
+        pics = {p[1]: p[3] for p in self.pictures(path)}
+        self.assertEqual(pics[f"{e.PENDING}rio"], next(iter(shared)))
+        self.assertEqual({p[1]: p[3] for p in self.pictures(path, "ppt/slides/slide2.xml")}[f"{e.PENDING}mar"],
+                         next(iter(shared)))
+        self.assertEqual(after["ppt/slides/slide2.xml"], before["ppt/slides/slide2.xml"])
+        media = [n for n in after if n.startswith("ppt/media/")]
+        targets = set()
+        for n in after:
+            if n.endswith(".rels") and n.startswith("ppt/slides/"):
+                targets |= {"ppt/" + t.decode().replace("../", "") for t in self.re.findall(rb'Target="([^"]+)"', after[n])}
+        self.assertTrue(all(m in targets for m in media), (media, targets))     # no orphan media part
+
+    def test_the_old_default_image_goes_when_nothing_uses_it_any_more(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        old = {n for n in self.parts(path) if n.startswith("ppt/media/")}
+        mg.fill_frames(path, [self.fill(path, "lago")])
+        now = {n for n in self.parts(path) if n.startswith("ppt/media/")}
+        self.assertEqual(len(now), 1)
+        self.assertTrue(next(iter(now)).lower().endswith(".jpg"))
+        self.assertFalse(old & now)                          # the default image is gone
+        self.assertTrue(all("imageRA" in n for n in now))
+
+    # -- 16
+    def test_content_types_get_a_jpg_default_only_when_there_is_none(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        with zipfile.ZipFile(path) as z:
+            had = z.read("[Content_Types].xml").decode()
+        self.edit(path, **{"[Content_Types].xml": lambda b: self.re.sub(
+            rb'<Default Extension="jpe?g"[^>]*/>', b"", b)})
+        mg.fill_frames(path, [self.fill(path, "lago")])
+        types = self.parts(path)["[Content_Types].xml"].decode()
+        self.assertEqual(len(self.re.findall(r'Extension="jpg"', types, self.re.I)), 1)
+        path = self.make([[("lago", 100, 160, 400, 200, {})]], name="d2.pptx")
+        self.edit(path, **{"[Content_Types].xml": lambda b: self.re.sub(
+            rb'<Default Extension="jpe?g"[^>]*/>', b'<Default Extension="JPG" ContentType="image/jpeg"/>', b)})
+        mg.fill_frames(path, [self.fill(path, "lago")])
+        types = self.parts(path)["[Content_Types].xml"].decode()
+        self.assertEqual(len(self.re.findall(r'Extension="jpg"', types, self.re.I)), 1)
+        self.assertNotIn('Extension="jpg"', types)
+
+    # -- 17
+    def test_what_the_teacher_put_on_the_frame_stays_and_a_stale_layer_goes(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        rels = "ppt/slides/_rels/slide1.xml.rels"
+        media = self.re.search(rb'Target="(\.\./media/[^"]+)"', self.parts(path)[rels]).group(1)
+
+        def slide(b):
+            b = b.replace(b'<a:blip r:embed="rId2"/>', (
+                b'<a:blip r:embed="rId2"><a:grayscl/><a:lum bright="10000"/><a:extLst><a:ext uri="{A}">'
+                b'<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId9"/>'
+                b'</a:ext><a:ext uri="{B}"><a14:useLocalDpi xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" '
+                b'val="0"/></a:ext></a:extLst></a:blip>'))
+            b = self.re.sub(rb"(<p:pic>.*?)(</p:spPr>)", lambda m: m.group(1) + (
+                b'<a:ln w="38100"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>'
+                b'<a:effectLst><a:outerShdw blurRad="50800"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>')
+                + m.group(2), b, count=1, flags=self.re.S)
+            return b
+
+        def relsfn(b):
+            return b.replace(b"</Relationships>", (
+                b'<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
+                b'Target="' + media + b'"/><Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/'
+                b'2006/relationships/hyperlink" Target="https://example.org" TargetMode="External"/></Relationships>'))
+        self.edit(path, **{"ppt/slides/slide1.xml": slide, rels: relsfn})
+        with zipfile.ZipFile(path) as z:
+            xml = z.read("ppt/slides/slide1.xml").decode()
+        self.assertIn('r:embed="rId2"', xml)
+        self.edit(path, **{"ppt/slides/slide1.xml": lambda b: self.re.sub(
+            rb'(<p:cNvPr [^>]*name="Marco de imagen pendiente: lago"[^>]*?)/>',
+            rb'\1><a:hlinkClick r:id="rId8"/></p:cNvPr>', b, count=1)})
+        done, skipped = mg.fill_frames(path, [self.fill(path, "lago")])
+        self.assertEqual((len(done), skipped), (1, []), skipped)
+        after = self.parts(path)
+        out = after["ppt/slides/slide1.xml"].decode()
+        self.assertNotIn("svgBlip", out)
+        self.assertNotIn('r:embed="rId9"', out)
+        for kept in ("<a:grayscl", "<a:lum", "useLocalDpi", "<a:ln ", "<a:effectLst", 'r:id="rId8"'):
+            self.assertIn(kept, out)
+        self.assertIn(b'Id="rId8"', after["ppt/slides/_rels/slide1.xml.rels"])          # the hyperlink stays
+        self.assertNotIn(b'Id="rId9"', after["ppt/slides/_rels/slide1.xml.rels"])
+        self.assertTrue(all(n.endswith(".jpg") for n in after if n.startswith("ppt/media/")))
+
+    # -- 18
+    def test_a_group_without_a_child_extent_is_reported_and_a_flipped_group_is_filled(self):
+        for flip, expect_done in ((' chExt0', False), ("flip", True)):
+            path = self.make([[("lago", 100, 160, 400, 200, {"name": "Tarjeta"})]], name=f"g{flip.strip()}.pptx")
+
+            def slide(b):
+                if flip == "flip":
+                    return self.re.sub(rb"(<p:grpSpPr><a:xfrm)", rb'\1 flipH="1"', b, count=1)
+                return self.re.sub(rb'<a:chExt cx="\d+" cy="\d+"/>', b'<a:chExt cx="0" cy="0"/>', b, count=1)
+            self.edit(path, **{"ppt/slides/slide1.xml": slide})
+            before = path.read_bytes()
+            done, skipped = mg.fill_frames(path, [self.fill(path, "lago")])
+            self.assertEqual(len(done), 1 if expect_done else 0, flip)
+            self.assertEqual(len(skipped), 0 if expect_done else 1, flip)
+            if not expect_done:
+                self.assertEqual(path.read_bytes(), before)
+
+    # -- 19
+    def test_a_rotated_frame_is_cropped_to_the_proportions_of_its_extent(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        self.edit(path, **{"ppt/slides/slide1.xml": lambda b: self.re.sub(
+            rb'(<p:pic>.*?<a:xfrm)', rb'\1 rot="5400000"', b, count=1, flags=self.re.S)})
+        done, _ = mg.fill_frames(path, [self.fill(path, "lago")])
+        self.assertEqual((round(done[0][4]), round(done[0][5])), (400, 200))
+        self.assertEqual(self.calls, [(400.0, 200.0)])
+
+    # -- 20
+    def test_the_content_mark_goes_only_where_asked_and_never_over_a_title(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {}), ("rio", 600, 160, 300, 300, {}),
+                           ("mar", 600, 480, 100, 100, {})]])
+        self.edit(path, **{"ppt/slides/slide1.xml": lambda b: b.replace(
+            f'name="{e.PENDING}rio"'.encode(), f'name="{e.PENDING}rio" title="Su título"'.encode())})
+        mg.fill_frames(path, [self.fill(path, "lago", content=True), self.fill(path, "rio", content=True),
+                              self.fill(path, "mar", content=False)])
+        xml = self.parts(path)["ppt/slides/slide1.xml"].decode()
+        titles = {n: t for n, t in self.re.findall(r'name="Imagen: (\w+)"(?: descr="[^"]*")?(?: title="([^"]*)")?', xml)}
+        self.assertEqual(titles, {"lago": e.CONTENT_MARK, "rio": "Su título", "mar": ""})
+
+    # -- 21
+    def test_a_deck_in_the_material_folder_is_refused_and_a_locked_deck_gets_one_plain_line(self):
+        from unittest import mock
+        import topic
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        before = path.read_bytes()
+        with mock.patch.object(topic, "material_folder_of", return_value=Path("material")):
+            with self.assertRaises(SystemExit) as refused:
+                mg.fill_frames(path, [self.fill(path, "lago")])
+        self.assertIn("No se escribe directo en la carpeta del material", str(refused.exception))
+        self.assertEqual(path.read_bytes(), before)
+        with mock.patch("os.replace", side_effect=PermissionError("locked")):
+            with self.assertRaises(SystemExit) as locked:
+                mg.fill_frames(path, [self.fill(path, "lago")])
+        self.assertEqual(str(locked.exception), "No se pudo guardar el borrador de la presentación: está abierto en otro "
+                                                "programa. Ciérrelo y vuelva a correr.")
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse(Path(str(path) + ".tmp").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,9 @@ Use from a job's deck script:
 redo=True replaces every slide of the sequence with its fresh build (the opening slides stay untouched); redo=<set of
 keys> replaces only those, e.g. pending_keys(...) in the images stage, once the photos are in the image folder.
 The deck keeps its version stamp: adding slides is an in-place change (luffy workflow «Version stamp»).
+fill_frames(deck, fills) is the other way a delivered deck changes: it puts a picture into a frame that still shows the
+default image, as «Cambiar imagen» does, and touches nothing else (see its docstring). The images stage will use it
+instead of rebuilding slides; pending_keys, which finds the slides to rebuild, is kept for older work scripts.
 A deck made with an earlier version is changed with its old storyboard as it is (creator, nota 107.6): a slide kept
 byte for byte never has to build with today's rules, and a slide of that deck redone from the old storyboard builds
 without the fields newer rules added («recursos», «ra»). The slides this version adds keep every rule.
@@ -305,3 +308,145 @@ def add(user_path, out_path, slides, builders, draft=None, redo=False):
     earlier = set(existing) if stamp.made_earlier(user_path) else set()
     deck = build_all(slides, builders, len(prefix) + 1, draft, kept=set(existing) - redone, earlier=earlier)
     return merge(user_path, draft, out_path, slides, rebuild=redo), deck
+
+
+IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+
+
+def fill_frames(deck, fills):
+    """Put a picture into each frame that still shows the default image, changing only that picture, as «Cambiar imagen»
+    does, and write `deck` in place (the draft: a byte copy of the delivered deck). Works at package level in the style of
+    merge, never through python-pptx's save: only each changed slide, its .rels and, when the deck had no «jpg» default,
+    [Content_Types].xml change; every other part is copied as it is, in its order.
+
+    Each fill is a dict: `part` (the slide's part, «ppt/slides/slide3.xml»), `id` (the picture's cNvPr id), `key`,
+    `sha256` (the bytes of the default image it was judged on), `descr` (alternative text), `content` (put the content
+    mark) and `picture(w_px, h_px)` (the JPEG bytes for the displayed size). A fill applies only when the slide has a
+    p:pic with that id, named «Marco de imagen pendiente: <key>», whose blip resolves to a part with that sha256 and whose
+    displayed size can be told (pptx_engine.displayed_size); anything else is skipped and nothing changes, so even a wrong
+    classification cannot reach a picture of the teacher's. The picture is dressed by pptx_engine.dress_photo: name, alt
+    text, blip and stretch change; place, size, outline, line, effects, id (the animation), hyperlink and the element's
+    place in the tree stay. The old relationship goes when nothing in the slide names it any more, and a media part no
+    relationship targets after that goes with it; a default image another frame still uses stays.
+
+    Returns (done, skipped): `done` has one (part, id, key, sha256 of the new picture, displayed w, displayed h, picture
+    w px, picture h px) per filled frame; `skipped` one (fill, reason) per fill left alone. A deck where nothing applies is
+    not written. A deck in the material folder is refused (topic.refuse_material_output); a deck that cannot be written
+    because another program has it open stops with one plain line and stays as it was."""
+    import hashlib
+    import io
+    import os
+    from lxml import etree
+    from pptx.oxml.ns import qn
+    from PIL import Image
+    import topic
+    from pptx_engine import PENDING, displayed_size, dress_photo
+    deck = Path(deck)
+    topic.refuse_material_output(deck)
+    with zipfile.ZipFile(deck) as zu:
+        infos = zu.infolist()
+        data = {i.filename: zu.read(i.filename) for i in infos}
+    taken = {n.lower() for n in data}
+    media_n, media = 0, {}                    # one new part per distinct picture of this call
+    done, skipped, parts, old_targets = [], [], {}, set()
+
+    def serialise(original, root):
+        head = re.match(rb"\s*(<\?xml.*?\?>\s*)?", original, re.S).group(0)
+        return head + etree.tostring(root, encoding="UTF-8", xml_declaration=False)
+
+    by_part = {}
+    for fill in fills:
+        by_part.setdefault(fill["part"], []).append(fill)
+    for part, group in by_part.items():
+        rels_name = posixpath.join(posixpath.dirname(part), "_rels", posixpath.basename(part) + ".rels")
+        if part not in data or rels_name not in data:
+            skipped += [(f, "la diapositiva no está en la presentación") for f in group]
+            continue
+        root, rels = etree.fromstring(data[part]), etree.fromstring(data[rels_name])
+        targets = {r.get("Id"): r for r in rels}
+        changed, slide_media = False, {}
+        for fill in group:
+            pic = next((p for p in root.iter(qn("p:pic"))
+                        if p.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}").get("id") == str(fill["id"])), None)
+            cnv = None if pic is None else pic.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}")
+            if pic is None or cnv.get("name") != f"{PENDING}{fill['key']}":
+                skipped.append((fill, "no hay en la diapositiva un marco con ese nombre"))
+                continue
+            blip = pic.find(f"{qn('p:blipFill')}/{qn('a:blip')}")
+            rel = None if blip is None else targets.get(blip.get(qn("r:embed")))
+            old = None if rel is None or rel.get("TargetMode") == "External" else posixpath.normpath(
+                posixpath.join(posixpath.dirname(part), rel.get("Target")))
+            if old is None or old not in data or hashlib.sha256(data[old]).hexdigest() != fill["sha256"]:
+                skipped.append((fill, "la imagen del marco ya no es la imagen por defecto"))
+                continue
+            size = displayed_size(pic)
+            if size is None or size[0] <= 0 or size[1] <= 0:
+                skipped.append((fill, "el marco está dentro de un grupo sin tamaño"))
+                continue
+            blob = fill["picture"](*size)
+            blob = blob if isinstance(blob, bytes) else blob.getvalue()
+            if blob not in media:
+                media_n += 1
+                while f"ppt/media/imagera{media_n}.jpg" in taken:
+                    media_n += 1
+                media[blob] = f"ppt/media/imageRA{media_n}.jpg"
+                taken.add(media[blob].lower())
+                parts[media[blob]] = blob
+            target = media[blob]
+            if target not in slide_media:
+                ids = [int(m) for m in re.findall(r"rId(\d+)", " ".join(targets))]
+                rid = f"rId{max(ids, default=0) + 1}"
+                new = etree.SubElement(rels, "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship",
+                                       Id=rid, Type=IMAGE_REL, Target=posixpath.relpath(target, posixpath.dirname(part)))
+                targets[rid] = new
+                slide_media[target] = rid
+            R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+            was = {v for el in pic.iter() for k, v in el.attrib.items() if k.startswith(R)}   # what the picture related to
+            dress_photo(pic, fill["key"], fill["descr"], slide_media[target], bool(fill.get("content")))
+            with Image.open(io.BytesIO(blob)) as im:
+                px = im.size
+            done.append((part, fill["id"], fill["key"], hashlib.sha256(blob).hexdigest(), size[0], size[1], px[0], px[1]))
+            changed = True
+            for rid in was:      # the default image and any layer dress_photo removed, once nothing names them
+                if rid in targets and rid != slide_media[target] and not any(
+                        rid in el.attrib.values() for el in root.iter()):
+                    gone = targets.pop(rid)
+                    rels.remove(gone)
+                    if gone.get("TargetMode") != "External":
+                        old_targets.add(posixpath.normpath(posixpath.join(posixpath.dirname(part), gone.get("Target"))))
+        if changed:
+            parts[part], parts[rels_name] = serialise(data[part], root), serialise(data[rels_name], rels)
+    if not done:
+        return done, skipped
+    # a media part nothing targets any more goes (only the default images this call replaced)
+    still = set()
+    for name in data:
+        if name.endswith(".rels"):
+            rel_root = etree.fromstring(parts.get(name, data[name]))
+            base = posixpath.dirname(posixpath.dirname(name))
+            still |= {posixpath.normpath(posixpath.join(base, r.get("Target"))) for r in rel_root
+                      if r.get("TargetMode") != "External"}
+    dropped = {t for t in old_targets if t not in still}
+    types = data["[Content_Types].xml"].decode("utf8")
+    if not re.search(r'<Default [^>]*Extension="jpg"', types, re.I):
+        defaults = list(re.finditer(r"<Default [^>]*/>", types))
+        tag = '<Default Extension="jpg" ContentType="image/jpeg"/>'
+        at = defaults[-1].end() if defaults else types.index("</Types>")
+        types = types[:at] + tag + types[at:]
+        parts["[Content_Types].xml"] = types.encode("utf8")
+    tmp = Path(str(deck) + ".tmp")
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+            for info in infos:
+                if info.filename not in dropped:
+                    zo.writestr(info, parts.get(info.filename, data[info.filename]))
+            for name, blob in parts.items():
+                if name not in data:
+                    zo.writestr(name, blob)
+        os.replace(tmp, deck)
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        # invariant: the computer (another program has the draft open), not a document; the deck stays as it was
+        raise SystemExit("No se pudo guardar el borrador de la presentación: está abierto en otro programa. "
+                         "Ciérrelo y vuelva a correr.")
+    return done, skipped

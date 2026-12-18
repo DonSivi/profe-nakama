@@ -16,6 +16,9 @@ at most 255 characters per property, so each one holds 21 hashes written one aft
   the units the change made (not in the delivered document right before it). A unit the teacher edited or added never
   enters. A delivered document stamped without a record (made before the record existed) counts as wholly the
   plugin's; one without a stamp, as wholly the teacher's.
+- A deck changed in place by the photo stage (pptx_merge.fill_frames): a slide the teacher had changed keeps its slide id
+  through the swap, so after_fix leaves it hers (never changed, never in the new record); see after_fix for the rule and
+  its limits (it needs the record; an edit slide_hash cannot see leaves the slide counted as the plugin's).
 Nothing here refuses a document: it only tells which units the checks look at and which ones nothing may rewrite.
 """
 import hashlib
@@ -160,10 +163,35 @@ def plugin_units(path):
     return set(units(path)) if stamp.read(path)["version"] else set()
 
 
+def _slide_units(path):
+    """[(slide id, hash)] of a deck's slides in order: the id PowerPoint keeps for a slide through every edit and move."""
+    from pptx import Presentation
+    return [(s.slide_id, slide_hash(s)) for s in Presentation(str(path)).slides]
+
+
 def after_fix(delivered, draft):
     """(record, changed) for a change in place: `changed` holds the draft's units that were not in the delivered
     document right before the change; `record` the draft's units the plugin made. When the delivered document cannot
-    be read (or does not exist), it is a first delivery: changed is None and every unit is the plugin's."""
+    be read (or does not exist), it is a first delivery: changed is None and every unit is the plugin's.
+
+    One rule for decks (group 9 part 4, Unit 2): a draft slide whose slide id the delivered deck also has, and whose
+    delivered version the plugin did not make (its hash is not in plugin_units), never counts as changed, whatever
+    changed in it. So when the program puts a photo into a frame of a slide the teacher had changed, the slide stays hers:
+    the gate does not check it and the record does not adopt it. A swapped slide the plugin made enters `changed` as
+    always (the gate checks its photo), and so does a rebuilt or added slide, which `merge` gives a new id. The rule needs
+    the record: a deck stamped without one (made before the record existed) counts as wholly the plugin's, and a deck
+    with none at all as the teacher's, so both keep their sets; and when her only edit is one slide_hash cannot see (an
+    animation, the frame's shape, an effect without colour) the slide still hashes as the plugin's. Word documents have
+    no slide ids and keep their sets."""
+    if Path(draft).suffix.lower() == ".pptx" and Path(delivered).is_file() and readable(delivered) \
+            and read_record(delivered) is not None:
+        before = set(units(delivered))
+        was = dict(_slide_units(delivered))
+        mine = plugin_units(delivered)
+        slides = _slide_units(draft)
+        now = {h for _, h in slides}
+        changed = {h for i, h in slides if h not in before and not (i in was and was[i] not in mine)}
+        return (now & mine) | changed, changed
     now = set(units(draft))
     if not Path(delivered).is_file() or not readable(delivered):
         return now, None
