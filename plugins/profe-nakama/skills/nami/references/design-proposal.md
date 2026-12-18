@@ -24,7 +24,7 @@ Publish THREE genuinely different design directions as a page the teacher sees (
    - fonts with a sample and the reason for each, and where each comes from (this computer's system fonts or a download), «Fonts by design» below;
    - backgrounds: the base, the inverted and how they move by kind of slide, with the reason they suit this subject, «Backgrounds by design» below;
    - grid and margins;
-   - icon style and photo treatment;
+   - icon style and photo treatment (the frame's shape, the decoration around it and the colour correction; never a border or a shadow on the photo);
    - chart palette;
    - at least 4 card types, tables, lists, quote, timeline, process, comparison, highlighted callout and chart, all mixed on the sheets with their subtitles («Cards», «Tablas»…) so they can be analysed;
    - motion criterion;

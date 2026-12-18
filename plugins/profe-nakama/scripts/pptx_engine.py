@@ -64,7 +64,7 @@ class Design:
         self.pending = {}                                        # key -> description of a suggested image
         self.searches = {}               # key -> its 3 planned photo searches of 1-2 words, most precise first (images.md)
         self.color_fix = None                                  # optional fn(PIL image) -> image (e.g. cool balance)
-        self.pending_frame = None                                 # optional fn(sl, parent, key, x, y, w, h, desc)
+        self.pending_frame = None                                 # optional fn(sl, parent, key, x, y, w, h, desc[, r])
 
 
 D = Design()
@@ -963,10 +963,16 @@ def cool_correct(im, target=1.08, power=0.7):
     return Image.fromarray(arr.clip(0, 255).astype("uint8"))
 
 
-def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0):
+_DESIGN_FIX = object()
+
+
+def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0, fix=_DESIGN_FIX):
+    """The photo `key` cropped to cover a box of w_px by h_px (twice its size, never enlarged), centred on `focus`, as a
+    JPEG. `fix` is the colour correction applied first: the design's D.color_fix unless another is given (None: none)."""
+    fix = D.color_fix if fix is _DESIGN_FIX else fix
     im = Image.open(D.images / f"{key}.jpg").convert("RGB")
-    if D.color_fix:
-        im = D.color_fix(im)
+    if fix:
+        im = fix(im)
     iw, ih = im.size
     tw, th = int(w_px * scale), int(h_px * scale)
     ar = w_px / h_px
@@ -988,48 +994,148 @@ def crop_cover(key, w_px, h_px, focus=(0.5, 0.5), scale=2.0):
 CONTENT_MARK = "Imagen de contenido"   # the picture's title attribute: it teaches the subject (exam_docx reads it)
 
 
+_placing = None   # (photo key, where its frame is drawn, True when the photo's file exists) while photo() draws a frame
+_PLACEHOLDER = None
+
+
+def _placeholder():
+    """A one-pixel picture that stands in for the default image while a frame is drawn for a photo that exists (the
+    default image is never drawn for it)."""
+    global _PLACEHOLDER
+    if _PLACEHOLDER is None:
+        buf = io.BytesIO()
+        Image.new("RGB", (1, 1), (255, 255, 255)).save(buf, "PNG")
+        _PLACEHOLDER = buf.getvalue()
+    return io.BytesIO(_PLACEHOLDER)
+
+
+def displayed_size(el):
+    """The size (design px) a picture shows at on its slide: its own extent times the scale of every group around it
+    (a group's extent over its child extent). Rotation and flips are ignored: the crop is for the unrotated box. None
+    when it cannot be told (no extent, or a group whose child extent is 0)."""
+    ext = el.find(f"{qn('p:spPr')}/{qn('a:xfrm')}/{qn('a:ext')}")
+    if ext is None:
+        return None
+    w, h = int(ext.get("cx")) / PX, int(ext.get("cy")) / PX
+    parent = el.getparent()
+    while parent is not None and parent.tag == qn("p:grpSp"):
+        xfrm = parent.find(f"{qn('p:grpSpPr')}/{qn('a:xfrm')}")
+        gext = None if xfrm is None else xfrm.find(qn("a:ext"))
+        chext = None if xfrm is None else xfrm.find(qn("a:chExt"))
+        if gext is None or chext is None or not int(chext.get("cx")) or not int(chext.get("cy")):
+            return None
+        w *= int(gext.get("cx")) / int(chext.get("cx"))
+        h *= int(gext.get("cy")) / int(chext.get("cy"))
+        parent = parent.getparent()
+    return w, h
+
+
+def dress_photo(pic, key, descr, rid, content=False):
+    """The one definition of «a photo in its frame»: the frame's picture `pic` (a p:pic) shows the image `rid` of its
+    slide, as the photo `key`. Its name becomes «Imagen: <key>», its alternative text `descr`, and the content mark goes
+    on it only when `content` is true and the frame has no title (a title already there is never touched). The image is
+    stretched to the frame (the crop already has its proportions): no srcRect, and no extension layer of the blip that
+    names another image (a vector twin, a background-removal layer) so none shows over the photo; the blip keeps its own
+    colour effects. The place, size, outline, line and effects, id, animation target and hyperlink are kept. A group
+    named after the waiting frame that encloses it becomes «Foto: <key>» once none of its pictures is still waiting."""
+    cnv = pic.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}")
+    cnv.set("name", f"Imagen: {key}")
+    cnv.set("descr", descr)
+    if content and not cnv.get("title"):
+        cnv.set("title", CONTENT_MARK)
+    fill = pic.find(qn("p:blipFill"))
+    blip = fill.find(qn("a:blip"))
+    blip.set(qn("r:embed"), rid)
+    for lst in blip.findall(qn("a:extLst")):
+        for ext in lst.findall(qn("a:ext")):
+            if any(qn("r:embed") in el.attrib or qn("r:link") in el.attrib for el in ext.iter()):
+                lst.remove(ext)
+        if not len(lst):
+            blip.remove(lst)
+    for el in fill.findall(qn("a:srcRect")) + fill.findall(qn("a:tile")) + fill.findall(qn("a:stretch")):
+        fill.remove(el)
+    stretch = etree.SubElement(fill, qn("a:stretch"))
+    etree.SubElement(stretch, qn("a:fillRect"))
+    waiting = f"{PENDING}{key}"
+    parent = pic.getparent()
+    while parent is not None and parent.tag == qn("p:grpSp"):
+        gcnv = parent.find(f"{qn('p:nvGrpSpPr')}/{qn('p:cNvPr')}")
+        if gcnv.get("name") == waiting and not any(
+                p.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}").get("name") == waiting for p in parent.iter(qn("p:pic"))):
+            gcnv.set("name", f"Foto: {key}")
+        parent = parent.getparent()
+
+
+def _rel_named(slide_el, rid):
+    """True when any attribute of the slide's XML names the relationship `rid`."""
+    return any(rid in el.attrib.values() for el in slide_el.iter())
+
+
 def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", name=None, shadow="card", bezel=True,
           content=False):
-    """Real photo cropped to its rounded frame (bezel in the design's D.photo_frame). Without the image file, a
-    labelled replaceable frame (the design's D.pending_frame, or the neutral pending_frame).
-    content=True marks a picture that teaches the subject (its parts can be identified in an exam: a motherboard, the
-    organs of the body); a decorative picture never carries the mark (creator, 2026-11-24). The mark is the picture's
-    title attribute (CONTENT_MARK), which PowerPoint keeps when the teacher edits the deck."""
-    if not (D.images / f"{key}.jpg").exists():
-        draw = D.pending_frame or pending_frame
-        before = len(sl.deck.images)
-        g = draw(sl, parent, key, x, y, w, h, D.pending.get(key, key))
-        g.name = f"{PENDING}{key}"          # the images stage finds the slides still waiting by this name
+    """A photo goes alone in its frame's shape, at the box (x, y, w, h): the frame is built first (the design's
+    D.pending_frame, or the neutral pending_frame in a rounded outline of `r` px, a square one for r=0, a photo that
+    reaches the slide's edge) and the photo fills it, so a photo and the frame that waits for it have the same shape and
+    place (creator, 2026-12-17: «sin borde ni sombra»). The photo never carries a border or a shadow, whatever the
+    design's frame drew on its picture or group; a design may decorate around it (a block of colour, a strip, shapes that
+    peek). Without the image file the frame stays with the default image, waiting for «Cambiar imagen».
+    `name` puts the frame in a group of that name. `pad`, `shadow` and `bezel` are accepted and do nothing (builders
+    already written still run). content=True marks a picture that teaches the subject (its parts can be identified in an
+    exam: a motherboard, the organs of the body); a decorative picture never carries the mark (creator, 2026-11-24). The
+    mark is the picture's title attribute (CONTENT_MARK); PowerPoint removes it, with the alternative text, when the
+    teacher uses «Cambiar imagen». Each photo's shot is recorded in `deck.shots` (see deck_job.record_placed)."""
+    global _placing
+    key_slide = sl.spec["key"]
+    sl.deck.shots[(key_slide, key)] = dict(focus=list(focus), inverted=sl.spec.get("fondo") == "invertido",
+                                           alt=alt or D.alt.get(key, key), content=bool(content))
+    exists = (D.images / f"{key}.jpg").exists()
+    holder = group(parent, name) if name else None
+    target = holder.shapes if holder is not None else parent
+    before = len(sl.deck.images)
+    _placing = (key, target, exists)
+    try:
+        if D.pending_frame:
+            import inspect
+            params = inspect.signature(D.pending_frame).parameters
+            extra = {"r": r} if "r" in params or any(p.kind == p.VAR_KEYWORD for p in params.values()) else {}
+            g = D.pending_frame(sl, target, key, x, y, w, h, D.pending.get(key, key), **extra)
+        else:
+            g = pending_frame(sl, target, key, x, y, w, h, D.pending.get(key, key), shapes=target, r=r)
+    finally:
+        _placing = None
+    g.name = f"{PENDING}{key}"          # the images stage finds the frames still waiting by this name
+    waiting = f"{PENDING}{key}"
+    pics = [el for el in g._element.iter(qn("p:pic"))
+            if el.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}").get("name") == waiting]
+    for el in pics + ([g._element.find(qn("p:grpSpPr"))] if g._element.tag == qn("p:grpSp") else []):
+        sp = el if el.tag == qn("p:grpSpPr") else el.find(qn("p:spPr"))
+        for tag in ("a:ln", "a:effectLst", "a:effectDag"):     # never a border or a shadow on the photo
+            for old in sp.findall(qn(tag)):
+                sp.remove(old)
+    if holder is not None and g._element.getparent() is not holder._element:
+        holder._element.append(g._element)       # the design drew its frame at slide level: the named group holds it
+        holder._element.recalculate_extents()
+    if not exists:
         if content:   # the mark stays on the frame's picture when the teacher changes the image
-            for pic in [g._element] * (g._element.tag == qn("p:pic")) + list(g._element.iter(qn("p:pic"))):
-                pic.nvPicPr.cNvPr.set("title", CONTENT_MARK)
+            for el in pics:
+                el.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}").set("title", CONTENT_MARK)
         if len(sl.deck.images) == before:
             sl.deck.images.append((sl.n, key, "pendiente"))
         sl.deck.frames[key] = (w, h)
-        return g
-    g = group(parent, name or f"Foto: {key}")
-    gs = g.shapes
-    if bezel:
-        box(gs, x, y, w, h, "round", r=r + pad, fill=D.photo_frame, shadow=shadow, name="Marco de foto")
-        px_, py_, pw, ph = x + pad, y + pad, w - 2 * pad, h - 2 * pad
-        rr = r
-    else:
-        px_, py_, pw, ph, rr = x, y, w, h, r
-    pic = gs.add_picture(crop_cover(key, pw, ph, focus), E(px_), E(py_), E(pw), E(ph))
-    pic.name = f"Imagen: {key}"
-    pic._element.nvPicPr.cNvPr.set("descr", alt or D.alt.get(key, key))
-    if content:
-        pic._element.nvPicPr.cNvPr.set("title", CONTENT_MARK)
-    geom = pic._element.spPr.find(qn("a:prstGeom"))
-    geom.set("prst", "roundRect")
-    av = geom.find(qn("a:avLst"))
-    if av is None:
-        av = etree.SubElement(geom, qn("a:avLst"))
-    for gd in list(av):
-        av.remove(gd)
-    etree.SubElement(av, qn("a:gd"), name="adj", fmla=f"val {int(min(50000, rr / min(pw, ph) * 100000))}")
+        return holder if holder is not None else g
+    part = sl.s.part
+    placeholders = set()
+    for el in pics:
+        size = displayed_size(el) or (w, h)
+        _, rid = part.get_or_add_image_part(crop_cover(key, size[0], size[1], focus))
+        placeholders.add(el.find(f"{qn('p:blipFill')}/{qn('a:blip')}").get(qn("r:embed")))
+        dress_photo(el, key, alt or D.alt.get(key, key), rid, content)
+    for rid in placeholders:
+        if not _rel_named(sl.s._element, rid):
+            part.drop_rel(rid)
+    sl.deck.images[before:] = [e for e in sl.deck.images[before:] if e != (sl.n, key, "pendiente")]
     sl.deck.images.append((sl.n, key, "foto"))
-    return g
+    return holder if holder is not None else g
 
 
 PENDING = "Marco de imagen pendiente: "
@@ -1108,14 +1214,19 @@ def filler_image(w, h, dark_slide):
     return buf
 
 
-def picture_slot(sl, key, x, y, w, h, desc, geom="roundRect", adj=None, line=None):
+def picture_slot(sl, key, x, y, w, h, desc, geom="roundRect", adj=None, line=None, shapes=None):
     """A picture where an image is missing: the default image (filler_image), in the design's outline, with its own
     animation step like any element (creator, 2026-11-03/04: «que al cargar la imagen tenga la forma de la figura
     donde debe ir incrustada y con las animaciones y orden establecido»). The teacher changes it with «Cambiar imagen ›
     Desde un archivo»: PowerPoint keeps its place, size, outline and animation. `geom` is a preset outline
-    («roundRect», «round2SameRect» for an arch…); `line` the design's frame, if it has one (never a frame of its own);
-    `desc` goes in its alternative text."""
-    pic = sl.s.shapes.add_picture(filler_image(w, h, is_dark(D.background)), E(x), E(y), E(w), E(h))
+    («roundRect», «round2SameRect» for an arch, «snip1Rect» for a diagonal cut, «round1Rect» for one round corner…) with
+    its `adj` values; `desc` goes in its alternative text. `shapes` is where to draw it (a group's shapes; by default
+    where photo() is drawing the frame, else the slide). `line` is accepted and ignored: the picture never carries a
+    border or a shadow (creator, 2026-12-17); a design decorates around it with other shapes."""
+    if shapes is None:
+        shapes = _placing[1] if _placing and _placing[0] == key else sl.s.shapes
+    image = _placeholder() if _placing and _placing[0] == key and _placing[2] else filler_image(w, h, is_dark(D.background))
+    pic = shapes.add_picture(image, E(x), E(y), E(w), E(h))
     pic.name = f"{PENDING}{key}"
     pic._element.nvPicPr.cNvPr.set("descr", desc)
     prst = pic._element.spPr.find(qn("a:prstGeom"))
@@ -1125,17 +1236,20 @@ def picture_slot(sl, key, x, y, w, h, desc, geom="roundRect", adj=None, line=Non
         av = etree.SubElement(prst, qn("a:avLst"))
     for n, v in (adj or {}).items():
         etree.SubElement(av, qn("a:gd"), name=n, fmla=f"val {v}")
-    if line:
-        pic._element.spPr.append(etree.fromstring(line_xml(line)))
     sl.deck.images.append((sl.n, key, "pendiente"))
     return pic
 
 
-def pending_frame(sl, parent, key, x, y, w, h, desc):
-    """Neutral pending frame: the default image in a rounded outline (picture_slot). A design may draw its own
-    by setting D.pending_frame with this same signature; it builds the clickable part with picture_slot and may add
-    decoration around it."""
-    return picture_slot(sl, key, x, y, w, h, desc)
+def pending_frame(sl, parent, key, x, y, w, h, desc, shapes=None, r=20):
+    """Neutral pending frame: the default image in a rounded outline (picture_slot) whose corner is `r` px on any
+    frame (a fixed radius, not PowerPoint's default that grows with the frame); r=0 gives square corners. A design may
+    draw its own by setting D.pending_frame with the signature fn(sl, parent, key, x, y, w, h, desc[, r]): `r` (the
+    corner radius in px, 0 for square) is passed only when the signature has it, so older designs keep working; it builds the
+    clickable part with picture_slot (any PowerPoint preset outline) and may add decoration around it. `shapes` and `r`
+    are the ones photo() passes."""
+    if r == 0:
+        return picture_slot(sl, key, x, y, w, h, desc, geom="rect", shapes=shapes)
+    return picture_slot(sl, key, x, y, w, h, desc, adj={"adj": int(min(50000, r / min(w, h) * 100000))}, shapes=shapes)
 
 
 # ------------------------------------------------------------------ slide scaffolding
@@ -1159,6 +1273,7 @@ class Deck:
             cSld.remove(bg)
         cSld.insert(0, background_xml(self.prs.slide_master.part, D.background))
         self.images = []      # (n diapositiva, clave, 'foto'|'pendiente')
+        self.shots = {}       # (clave de la diapositiva, clave de la foto) -> la toma: foco, fondo invertido, alt, contenido
         self.frames = {}      # clave pendiente -> (ancho, alto) del marco en px de diseño
         self.records = []
 
@@ -1303,7 +1418,7 @@ class Sl:
         return any((t.text or "").strip() for t in el.iter(qn("a:t")))
 
     # ------------------------------------------------------------------ construcciones
-    PHOTO = ("Foto", "Marco de imagen pendiente")
+    PHOTO = ("Foto", "Marco de imagen pendiente", "Imagen: ")
 
     def _is_decor(self, sh):
         """Forma suelta sin texto (vector, conector, resplandor): parte de un elemento, nunca un elemento por sí sola."""

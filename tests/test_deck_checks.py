@@ -127,6 +127,36 @@ class ImageAndCard(unittest.TestCase):
         box(sl, "Fondo barra", 72, 124, 600, 500)
         self.assertEqual(c.check_image_card(prs), [])
 
+    def beside_a_card(self, holder, card_h=240):
+        """A 360x240 photo at (700, 200), alone or with a holder, and a text card at its left."""
+        prs = deck()
+        sl = slide(prs)
+        if holder == "bezel":    # a photo delivered with the old bezel: its picture sits 7 px inside the box
+            box(sl, "Marco de foto", 700, 200, 360, 240)
+            picture(sl, 707, 207, 346, 226)
+        elif holder == "card":   # a wide card behind the photo, with room for more than the photo
+            box(sl, "Fondo foto", 600, 100, 640, 480)
+            picture(sl, 700, 200, 360, 240)
+        else:
+            picture(sl, 700, 200, 360, 240)
+        box(sl, "Tarjeta de texto", 72, 200, 480, card_h)
+        return prs
+
+    def test_a_photo_on_a_wide_card_is_its_own_frame_and_is_compared_with_the_card_beside_it(self):
+        self.assertEqual(c.check_image_card(self.beside_a_card("card")), [])
+        self.assertTrue(c.check_image_card(self.beside_a_card("card", card_h=300)))
+
+    def test_a_photo_with_the_old_bezel_still_has_the_bezel_as_its_frame(self):
+        prs = self.beside_a_card("bezel")
+        pic = next(s for s in prs.slides[0].shapes if s.shape_type == 13)
+        self.assertEqual(c._frame_of(prs.slides[0], pic).name, "Marco de foto")
+        self.assertEqual(c.check_image_card(prs), [])
+
+    def test_the_image_beside_a_card_check_gives_the_same_verdict_with_and_without_the_bezel(self):
+        for card_h in (240, 300):
+            self.assertEqual(bool(c.check_image_card(self.beside_a_card("bezel", card_h))),
+                             bool(c.check_image_card(self.beside_a_card("bare", card_h))), card_h)
+
     def photo(self, made_from):
         import numpy as np
         detail = Image.fromarray(np.random.default_rng(1).integers(0, 255, (made_from[1], made_from[0], 3), dtype=np.uint8))

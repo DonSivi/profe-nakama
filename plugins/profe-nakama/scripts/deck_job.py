@@ -88,13 +88,18 @@ def pending_rows(deck, pending):
     import pptx_engine as pe
     from pptx import Presentation
     rows = []
-    for n, slide in enumerate(Presentation(str(deck)).slides, 1):
-        for sh in slide.shapes:
+
+    def walk(shapes, n):
+        for sh in shapes:
             if sh.name.startswith(pe.PENDING):
                 key = sh.name[len(pe.PENDING):]
                 rows.append(dict(diapositiva=n, clave=key, buscar=(pending or {}).get(key, key),
                                  palabras=list(pe.D.searches.get(key, [])),
                                  ancho=round(sh.width / 9525), alto=round(sh.height / 9525)))
+            elif sh.shape_type == pe.MSO_SHAPE_TYPE.GROUP:   # a frame a builder put in a group of its own
+                walk(sh.shapes, n)
+    for n, slide in enumerate(Presentation(str(deck)).slides, 1):
+        walk(slide.shapes, n)
     return rows
 
 
@@ -102,25 +107,53 @@ PLACED = "placed.json"   # images/placed.json: the fingerprints of the pictures 
 TEACHER_PICTURE = "Imagen del docente: "
 
 
-def _slot_pictures(slide):
+def _pixel_print(blob):
+    """The fingerprint of what a picture shows: the sha256 of its width, height and decoded RGB pixels, so a program that
+    re-encodes a PNG without changing its pixels leaves it recognised. None when the bytes are not an image."""
+    import hashlib
+    import io
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(blob)) as im:
+            rgb = im.convert("RGB")
+            return hashlib.sha256(f"{rgb.width}x{rgb.height}:".encode() + rgb.tobytes()).hexdigest()
+    except Exception:   # an unreadable picture has no fingerprint, never a failure
+        return None
+
+
+def _slot_pictures(slide, pixels=False):
     """[(photo key, role, [sha256 of each picture])] for the slide's photos and frames, found by the names the engine
     gives them. Roles: «foto» (the plugin's photo, `Imagen: <key>`), «marco» (a frame waiting for its photo,
     PENDING<key>: its default image, or no picture at all for an old empty frame), «docente» (a picture carried as
-    the teacher's) and «relleno» (an old frame the teacher filled as a shape with «Formato de forma ▸ Relleno»)."""
+    the teacher's) and «relleno» (an old frame the teacher filled as a shape with «Formato de forma ▸ Relleno»).
+    With `pixels=True` each item also carries, last, the pixel fingerprint of each picture (`_pixel_print`), decoded only for
+    the frames' default images (role «marco»; None for the rest)."""
     import hashlib
     import pptx_engine as pe
     from pptx.oxml.ns import qn
 
-    def hashes(el):
-        out = []
-        for blip in el.iter(qn("a:blip")):
-            try:
-                out.append(hashlib.sha256(slide.part.related_part(blip.get(qn("r:embed"))).blob).hexdigest())
-            except (KeyError, AttributeError, TypeError):
-                out.append(None)   # a linked or broken picture: unknown bytes, never the plugin's
-        return out
+    def hashes(el, only=None, decode=False):
+        """(sha256 of each picture, pixel fingerprint of each) of the pictures in `el`; of those named `only` when given
+        (a design's group holds decoration pictures too, which are never the frame's)."""
+        out, prints = [], []
+        for pic in el.iter(qn("p:pic")):
+            if only is not None and pic.find("./*/" + qn("p:cNvPr")).get("name") != only:
+                continue
+            for blip in pic.iter(qn("a:blip")):
+                try:
+                    blob = slide.part.related_part(blip.get(qn("r:embed"))).blob
+                    out.append(hashlib.sha256(blob).hexdigest())
+                    prints.append(_pixel_print(blob) if decode else None)
+                except (KeyError, AttributeError, TypeError):
+                    out.append(None)   # a linked or broken picture: unknown bytes, never the plugin's
+                    prints.append(None)
+        return out, prints
 
     found = []
+
+    def add(key, role, el=None, only=None):
+        hashed, prints = hashes(el, only, pixels and role == "marco") if el is not None else ([], [])
+        found.append((key, role, hashed, prints) if pixels else (key, role, hashed))
 
     def walk(parent):
         for el in parent:
@@ -130,22 +163,32 @@ def _slot_pictures(slide):
                 key = name[len(pe.PENDING):]
                 if el.tag == qn("p:sp"):
                     filled = el.find(qn("p:spPr") + "/" + qn("a:blipFill")) is not None
-                    found.append((key, "relleno" if filled else "marco", []))
+                    add(key, "relleno" if filled else "marco")
                 else:
-                    found.append((key, "marco", hashes(el)))
+                    add(key, "marco", el, name)
             elif name.startswith("Imagen: ") and el.tag == qn("p:pic"):
-                found.append((name[len("Imagen: "):], "foto", hashes(el)))
+                add(name[len("Imagen: "):], "foto", el)
             elif name.startswith(TEACHER_PICTURE):
-                found.append((name[len(TEACHER_PICTURE):], "docente", hashes(el)))
+                add(name[len(TEACHER_PICTURE):], "docente", el)
             elif el.tag == qn("p:grpSp"):
                 walk(el)
     walk(slide.shapes._spTree)
     return found
 
 
+def _valid_shot(toma):
+    return (isinstance(toma, dict) and isinstance(toma.get("foco"), list) and len(toma["foco"]) == 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in toma["foco"])
+            and isinstance(toma.get("invertida"), bool) and isinstance(toma.get("alt"), str)
+            and isinstance(toma.get("contenido"), bool))
+
+
 def _read_placed(hidden):
-    """images/placed.json as {slide key: {photo key: {"foto": [...], "marco": [...]}}}; {} when missing or damaged
-    (every picture is then judged by the slide-level record, which errs towards the teacher)."""
+    """images/placed.json as {slide key: {photo key: {"foto": [...], "marco": [...]}}}, each slot with its
+    «marco_pixeles» (the pixel fingerprints of the default images) and «toma» (the photo's shot: «foco» [x, y],
+    «invertida», «alt», «contenido») when it has them; {} when missing or damaged (every picture is then judged by the
+    slide-level record, which errs towards the teacher). A «marco_pixeles» or «toma» that is damaged is ignored for its
+    slot alone, never making the whole file unreadable."""
     try:
         placed = json.loads((Path(hidden) / "images" / PLACED).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -154,33 +197,67 @@ def _read_placed(hidden):
         isinstance(slots, dict) and all(isinstance(slot, dict) and all(
             isinstance(slot.get(role, []), list) for role in ("foto", "marco")) for slot in slots.values())
         for slots in placed.values())
-    return placed if ok else {}
+    if not ok:
+        return {}
+    for slots in placed.values():
+        for slot in slots.values():
+            if not (isinstance(slot.get("marco_pixeles", []), list)
+                    and all(isinstance(h, str) for h in slot.get("marco_pixeles", []))):
+                del slot["marco_pixeles"]
+            if "toma" in slot and not _valid_shot(slot["toma"]):
+                del slot["toma"]
+    return placed
 
 
-def record_placed(hidden, deck, keys):
-    """Add to images/placed.json the fingerprints of the photos and waiting frames the engine just built into `deck`,
-    whose slides are `keys` in order (None for a slide not to record: one the merge keeps from the teacher's deck).
-    Additive: older fingerprints stay, so a picture of an earlier build is still known."""
-    from pptx import Presentation
+def _add_placed(hidden, additions):
+    """Add `additions` ({slide key: {photo key: {"foto": [...], "marco": [...], "marco_pixeles": [...], "toma": {...}}}})
+    to images/placed.json: the lists are additive (older fingerprints stay, so a picture of an earlier build is still
+    known), a «toma» replaces the earlier one. Written whole through a temporary file, only when something changed."""
     placed = _read_placed(hidden)
     changed = False
-    for key, slide in zip(keys, Presentation(str(deck)).slides):
-        if key is None:
-            continue
-        for photo, role, hashes in _slot_pictures(slide):
-            if role not in ("foto", "marco"):
-                continue
+    for key, slots in additions.items():
+        for photo, new in slots.items():
             slot = placed.setdefault(key, {}).setdefault(photo, {"foto": [], "marco": []})
-            for h in hashes:
-                if h and h not in slot.setdefault(role, []):
-                    slot[role].append(h)
-                    changed = True
+            for role in ("foto", "marco", "marco_pixeles"):
+                for h in new.get(role, []):
+                    if h and h not in slot.setdefault(role, []):
+                        slot[role].append(h)
+                        changed = True
+            if "toma" in new and slot.get("toma") != new["toma"]:
+                slot["toma"] = new["toma"]
+                changed = True
     if changed:
         path = Path(hidden) / "images" / PLACED
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(PLACED + ".tmp")
         tmp.write_text(json.dumps(placed, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
         os.replace(tmp, path)
+
+
+def record_placed(hidden, deck, keys, shots=None):
+    """Add to images/placed.json what the engine just built into `deck`, whose slides are `keys` in order (None for a
+    slide not to record: one the merge keeps from the teacher's deck): the fingerprints of its photos (`foto`) and
+    waiting frames (`marco`, with the `marco_pixeles` of their default images, which survive a program that re-encodes
+    the PNG), and each photo's shot (`toma`, from `shots`: the built deck's `.shots`, {(slide key, photo key): {focus,
+    inverted, alt, content}}). Additive: older fingerprints stay."""
+    from pptx import Presentation
+    additions = {}
+    for key, slide in zip(keys, Presentation(str(deck)).slides):
+        if key is None:
+            continue
+        for photo, role, hashes, prints in _slot_pictures(slide, pixels=True):
+            if role not in ("foto", "marco"):
+                continue
+            slot = additions.setdefault(key, {}).setdefault(photo, {})
+            slot.setdefault(role, []).extend(hashes)
+            if role == "marco":
+                slot.setdefault("marco_pixeles", []).extend(prints)
+        for (slide_key, photo), shot in (shots or {}).items():
+            if slide_key == key:
+                additions.setdefault(key, {}).setdefault(photo, {})["toma"] = dict(
+                    foco=list(shot["focus"]), invertida=bool(shot["inverted"]), alt=shot["alt"],
+                    contenido=bool(shot["content"]))
+    _add_placed(hidden, additions)
 
 
 def _whose(role, hashes, known, stamped, untouched):
@@ -230,7 +307,8 @@ def frame_pictures(deck, slide_keys, placed):
 
 def _merged_images(merged, built, built_path):
     """The photos and pending frames of the whole merged deck, as write_credits reads them (`.images`: [(slide, key,
-    kind)]): found by the names the engine gives them («Foto: <key>», PENDING<key>); a photo of the outcome just
+    kind)]): found by the names the engine gives them («Imagen: <key>» alone or «Foto: <key>» as a group of an older
+    version, PENDING<key>), groups a builder named opened; a photo of the outcome just
     built that carries a name of its own keeps its place by its slide's title."""
     import types
     import pptx_engine as pe
@@ -243,6 +321,8 @@ def _merged_images(merged, built, built_path):
         for sh in shapes:
             if sh.name.startswith("Foto: "):
                 found.append((n, sh.name[len("Foto: "):], "foto"))
+            elif sh.name.startswith("Imagen: ") and sh.shape_type == pe.MSO_SHAPE_TYPE.PICTURE:
+                found.append((n, sh.name[len("Imagen: "):], "foto"))   # a photo alone in its frame
             elif sh.name.startswith(pe.PENDING):
                 found.append((n, sh.name[len(pe.PENDING):], "pendiente"))
             elif sh.shape_type == pe.MSO_SHAPE_TYPE.GROUP:
@@ -637,7 +717,7 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
             report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo))
         if (hidden / "topic.json").is_file():   # only the slides that enter the merged deck; never the merged deck
             kept = set(existing) - set(redo)
-            record_placed(hidden, outcome_draft, [None if c["key"] in kept else c["key"] for c in sequence])
+            record_placed(hidden, outcome_draft, [None if c["key"] in kept else c["key"] for c in sequence], built.shots)
         print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
         if index_path and credits:   # every photo of the merged deck, the earlier outcomes' included (CC BY)
             images = _merged_images(merged=draft, built=built, built_path=outcome_draft)
@@ -648,11 +728,11 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                     "corregí con teacher=True y outcome=<RA>.")
         before = None
         with _net():
-            pp.build(slides, builders, draft, families=families, fonts_dir=fonts, title_font=title_font,
+            built = pp.build(slides, builders, draft, families=families, fonts_dir=fonts, title_font=title_font,
                      body_font=body_font, index_path=index_path, credits=credits, approximate=approximate,
                      reasons=reasons, pending=pending, replace=True)
         if (hidden / "topic.json").is_file():
-            record_placed(hidden, draft, [c["key"] for c in slides])
+            record_placed(hidden, draft, [c["key"] for c in slides], built.shots)
     deck_slides = list(Presentation(str(draft)).slides)
     titles = _titles(draft)
     wanted = {_clean(c["titulo"]) for c in slides if c["key"] in set(changed)}

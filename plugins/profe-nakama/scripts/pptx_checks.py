@@ -444,8 +444,17 @@ def check_stray_dots(prs, max_px=24, near_px=30):
     return out
 
 
+HOLDER_AREA = 1.3   # a shape that holds a photo is its frame only up to this many times the photo's area
+
+
 def _frame_of(slide, pic):
-    holders = [s for s in iter_shapes(slide.shapes) if s.shape_type == 1 and s is not pic and _inside(bbox(s), bbox(pic))]
+    """The shape that frames a picture: the smallest autoshape that contains it, but only when the picture fills it,
+    leaving a thin margin (the bezel of photos delivered before 2026-12-17: a 360x240 box holding its picture 7 px
+    inside). A card or panel with room for text or other shapes around the photo is never its frame, and then the
+    picture is its own frame. 1.3 times the picture's area is only where the line falls between those two cases (every
+    old bezel around a photo wider than 150 px, the size check_image_card looks at, is under 1.25), not a rule to tune."""
+    holders = [s for s in iter_shapes(slide.shapes) if s.shape_type == 1 and s is not pic and _inside(bbox(s), bbox(pic))
+               and s.width * s.height <= HOLDER_AREA * pic.width * pic.height]
     return min(holders, key=lambda s: s.width * s.height) if holders else pic
 
 

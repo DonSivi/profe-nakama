@@ -390,6 +390,109 @@ class DeckJob(unittest.TestCase):
                 return
         raise AssertionError(f"no picture named {prefix}")
 
+    @staticmethod
+    def fingerprints(placed):
+        """placed.json as Unit 1 wrote it: the byte fingerprints only (Unit 2 adds the pixel fingerprint and the shot)."""
+        return {k: {p: {r: v[r] for r in ("foto", "marco")} for p, v in slots.items()} for k, slots in placed.items()}
+
+    def test_the_build_records_each_frame_with_its_pixels_and_each_photo_with_its_shot(self):
+        """Unit 2: next to the byte fingerprints, placed.json holds the pixel fingerprint of each waiting frame's default
+        image (so a PowerPoint that re-encodes the PNG still leaves it recognised) and each photo's shot (focus,
+        inverted slide, alternative text, content mark), the inverted slide's included. A built photo is no pending frame."""
+        import io
+        import deck_job
+        from PIL import Image
+        placed = self.delivered_photo_and_frame()
+        found = pictures(self.draft)
+        photo, frame = found[(3, "Imagen: volcan")], found[(4, "Marco de imagen pendiente: lago")]
+        self.assertEqual(placed["t1_uno"]["volcan"]["toma"],
+                         {"foco": [0.5, 0.5], "invertida": False, "alt": "Foto", "contenido": True})
+        self.assertEqual(placed["t1_dos"]["lago"]["toma"],
+                         {"foco": [0.5, 0.5], "invertida": True, "alt": "Foto", "contenido": True})
+        self.assertNotIn("marco_pixeles", placed["t1_uno"]["volcan"])
+        self.assertEqual(placed["t1_uno"]["volcan"]["foto"], [photo])
+        self.assertEqual(placed["t1_dos"]["lago"]["marco"], [frame])
+        from pptx import Presentation
+        pic = next(p for p in Presentation(str(self.draft)).slides[3].shapes._spTree.iter(qn_pic()))
+        blob = Presentation(str(self.draft)).slides[3].part.related_part(pic.find(".//" + qn_blip()).get(qn_embed())).blob
+        self.assertEqual(placed["t1_dos"]["lago"]["marco_pixeles"], [deck_job._pixel_print(blob)])
+        again = io.BytesIO()
+        Image.open(io.BytesIO(blob)).save(again, "PNG", optimize=True, compress_level=1)
+        self.assertEqual(deck_job._pixel_print(again.getvalue()), deck_job._pixel_print(blob))   # same pixels, same print
+        other = Image.open(io.BytesIO(blob)).convert("RGB")
+        other.putpixel((3, 3), (1, 2, 3))
+        again = io.BytesIO()
+        other.save(again, "PNG")
+        self.assertNotEqual(deck_job._pixel_print(again.getvalue()), deck_job._pixel_print(blob))
+        rows = json.loads((self.hidden / "presentacion" / "pending-images.json").read_text(encoding="utf-8"))
+        self.assertEqual([r["clave"] for r in rows], ["lago"])      # the built photo gives no pending row
+        credits = (self.hidden / "presentacion" / "image-credits.md").read_text(encoding="utf-8")
+        self.assertIn("| 3 | `imagenes/volcan.jpg`", credits)
+        self.assertNotIn("«volcan»", credits)         # a built photo is no pending credit line
+        self.assertIn("| 4 | «lago» |", credits)
+
+    def test_a_shot_records_the_focus_and_is_replaced_on_a_new_build(self):
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200, focus=(0.2, 0.7), '
+            'alt="Un volcán"))\n'), encoding="utf-8")
+        self.with_photo()
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.placed()["t1_uno"]["volcan"]["toma"],
+                         {"foco": [0.2, 0.7], "invertida": False, "alt": "Un volcán", "contenido": False})
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200, focus=(0.4, 0.4)))\n'),
+            encoding="utf-8")
+        run = self.armar(', changed=["t1_uno"]')
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        toma = self.placed()["t1_uno"]["volcan"]["toma"]
+        self.assertEqual((toma["foco"], toma["alt"]), ([0.4, 0.4], "volcan"))
+
+    def test_the_credits_and_the_handoff_find_a_bare_photo_and_a_frame_inside_a_named_group(self):
+        """A photo is a bare «Imagen: <key>» (or inside the group a builder named); a waiting frame the builder named
+        sits in that group: the credits still list the photo and the handoff the frame."""
+        import types
+        import deck_job
+        self.with_photo()
+        for slide, key in (("t1_uno", "volcan"), ("t1_dos", "lago")):
+            (self.work / "diapositivas" / f"{slide}.py").write_text(TEXT.replace(
+                "    sl.click(tb)\n", f'    sl.click(tb, e.photo(sl, sl.sh, "{key}", 900, 300, 300, 200, name="Tarjeta"))\n'),
+                encoding="utf-8")
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        rows = json.loads((self.hidden / "presentacion" / "pending-images.json").read_text(encoding="utf-8"))
+        self.assertEqual([(r["diapositiva"], r["clave"]) for r in rows], [(4, "lago")])
+        self.assertIn("| 3 | `imagenes/volcan.jpg`",
+                      (self.hidden / "presentacion" / "image-credits.md").read_text(encoding="utf-8"))
+        self.deliver_draft()
+        found = deck_job._merged_images(self.teacher, types.SimpleNamespace(images=[]), self.draft).images
+        self.assertEqual(sorted(found), [(3, "volcan", "foto"), (4, "lago", "pendiente")])
+
+    def test_the_pixel_fingerprint_is_computed_only_for_waiting_frames(self):
+        import deck_job
+        self.delivered_photo_and_frame()
+        seen = []
+        real = deck_job._pixel_print
+        with mock.patch.object(deck_job, "_pixel_print", side_effect=lambda blob: seen.append(blob) or real(blob)):
+            deck_job.record_placed(self.hidden, self.draft, [None, None, "t1_uno", "t1_dos", None], {})
+        self.assertEqual(len(seen), 1)      # the frame's default image; the photo's crop is never decoded
+        photo = [p for p in deck_job._slot_pictures(__import__("pptx").Presentation(str(self.draft)).slides[2],
+                                                    pixels=True) if p[1] == "foto"][0]
+        self.assertEqual(photo[3], [None])
+
+    def test_one_damaged_slot_of_placed_json_never_makes_the_other_slots_unreadable(self):
+        import deck_job
+        good = {"foto": ["a" * 64], "marco": [], "marco_pixeles": ["b" * 64],
+                "toma": {"foco": [0.5, 0.5], "invertida": False, "alt": "x", "contenido": False}}
+        (self.hidden / "images").mkdir(exist_ok=True)
+        (self.hidden / "images" / "placed.json").write_text(json.dumps({
+            "a": {"uno": dict(good)},
+            "b": {"dos": {"foto": [], "marco": ["c" * 64], "marco_pixeles": "roto", "toma": {"foco": "roto"}}}}),
+            encoding="utf-8")
+        read = deck_job._read_placed(self.hidden)
+        self.assertEqual(read["a"]["uno"], good)
+        self.assertEqual(read["b"]["dos"], {"foto": [], "marco": ["c" * 64]})
+
     def test_the_first_build_writes_the_fingerprints_of_the_pictures_it_placed(self):
         """S-B: images/placed.json lists, per slide key and photo key, the sha256 of the photo crop under «foto» and of
         the default image of a waiting frame under «marco»; the delivered copy holds those same pictures; a rebuild
@@ -397,8 +500,8 @@ class DeckJob(unittest.TestCase):
         placed = self.delivered_photo_and_frame()
         found = pictures(self.draft)
         photo, frame = found[(3, "Imagen: volcan")], found[(4, "Marco de imagen pendiente: lago")]
-        self.assertEqual(placed, {"t1_uno": {"volcan": {"foto": [photo], "marco": []}},
-                                  "t1_dos": {"lago": {"foto": [], "marco": [frame]}}})
+        self.assertEqual(self.fingerprints(placed), {"t1_uno": {"volcan": {"foto": [photo], "marco": []}},
+                                                     "t1_dos": {"lago": {"foto": [], "marco": [frame]}}})
         delivered = pictures(self.teacher)
         self.assertEqual((delivered[(3, "Imagen: volcan")], delivered[(4, "Marco de imagen pendiente: lago")]),
                          (photo, frame))

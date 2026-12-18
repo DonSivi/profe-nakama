@@ -871,5 +871,212 @@ class ContentMark(unittest.TestCase):
         self.assertEqual(sorted(marks, key=str), [m.CONTENT_MARK, None])
 
 
+class PhotoLook(unittest.TestCase):
+    """creator, 2026-12-17 (group 9 part 4, Unit 2): «sin borde ni sombra», every photo goes alone in its frame's shape,
+    the frame is built first and the photo fills it; a design may decorate freely around the photo."""
+
+    def setUp(self):
+        Design.setUp(self)
+        from PIL import Image
+        self.files = m.D.images = Path(tempfile.mkdtemp())
+        for key in ("placa", "adorno"):
+            Image.new("RGB", (1600, 1000), (90, 120, 160)).save(self.files / f"{key}.jpg")
+        self.addCleanup(m.use_design, pending_frame=None)
+
+    def build(self, fn, files=True, background=None):
+        from pptx import Presentation
+        m.D.images = self.files if files else Path(tempfile.mkdtemp())
+        deck = m.Deck()
+        sl = m.Sl(deck, {"key": "prueba", "tipo": "contenido", "ra": 1, "recursos": ["imagen"]}, 1)
+        sl.title("Una diapositiva con foto")
+        out = fn(sl)
+        sl.finalize(auto=1)
+        path = Path(tempfile.mkdtemp()) / "d.pptx"
+        deck.prs.save(path)
+        return deck, Presentation(path).slides[0], out
+
+    @staticmethod
+    def pics(slide):
+        return [el for el in slide._element.iter(m.qn("p:pic"))]
+
+    @staticmethod
+    def name(el):
+        return el.find(".//" + m.qn("p:cNvPr")).get("name")
+
+    @staticmethod
+    def look(pic):
+        """Everything of a picture that would draw a border or a shadow."""
+        sp = pic.find(m.qn("p:spPr"))
+        return [c.tag for c in sp if c.tag in (m.qn("a:ln"), m.qn("a:effectLst"), m.qn("a:effectDag"))]
+
+    def images_of(self, slide):
+        return [r for r in slide.part.rels.values() if r.reltype.endswith("/image")]
+
+    SHADOW = ('<a:effectLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:outerShdw blurRad="50800" '
+              'dist="38100"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>')
+
+    def test_a_photo_is_one_picture_in_its_box_without_bezel_border_or_shadow(self):
+        import io
+        from PIL import Image
+        _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, content=True, alt="La placa"))
+        pics = self.pics(slide)
+        self.assertEqual([self.name(p) for p in pics], ["Imagen: placa"])
+        self.assertNotIn("Marco de foto", [sh.name for sh in slide.shapes])
+        pic = next(sh for sh in slide.shapes if sh.shape_type == 13)
+        self.assertEqual((pic.left, pic.top, pic.width, pic.height), tuple(m.E(v) for v in (100, 160, 400, 300)))
+        cnv = pics[0].find(".//" + m.qn("p:cNvPr"))
+        self.assertEqual((cnv.get("descr"), cnv.get("title")), ("La placa", m.CONTENT_MARK))
+        self.assertEqual(self.look(pics[0]), [])
+        self.assertEqual(Image.open(io.BytesIO(pic.image.blob)).size, (800, 600))     # the box's proportions, twice
+        self.assertEqual(len(self.images_of(slide)), 1)       # no default image and no placeholder left behind
+
+    def test_the_waiting_frame_and_the_photo_of_the_same_call_have_the_same_shape_and_place(self):
+        seen = []
+        for files in (False, True):
+            _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300), files=files)
+            pic = self.pics(slide)[0]
+            tree = list(pic.getparent())
+            geom = pic.find(".//" + m.qn("a:prstGeom"))
+            seen.append((pic.tag, geom.get("prst"), [(g.get("name"), g.get("fmla")) for g in geom.iter(m.qn("a:gd"))],
+                         [(o.tag, dict(o.attrib)) for o in pic.find(".//" + m.qn("a:xfrm"))],
+                         tree.index(pic)))
+        self.assertEqual(seen[0], seen[1])
+
+    def design_frame(self):
+        def frame(sl, parent, key, x, y, w, h, desc):
+            g = m.group(sl.s.shapes, "Adorno")
+            m.box(g.shapes, x - 30, y - 30, w + 60, h + 60, "rect", fill="C8102E", name="Bloque de color")
+            pic = m.picture_slot(sl, key, x, y, w, h, desc, geom="round2SameRect", adj={"adj1": 16667, "adj2": 0},
+                                 line=("FF0000", 3), shapes=g.shapes)
+            pic._element.spPr.append(m.etree.fromstring(self.SHADOW))
+            g._element.grpSpPr.append(m.etree.fromstring(self.SHADOW))
+            return g
+        m.use_design(pending_frame=frame)
+
+    def test_a_design_frame_keeps_its_shape_and_decoration_but_its_photo_has_no_line_or_shadow(self):
+        self.design_frame()
+        for files in (True, False):
+            _, slide, g = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300), files=files)
+            group = next(sh for sh in slide.shapes if sh.shape_type == 6)
+            self.assertEqual(group.name, "Foto: placa" if files else f"{m.PENDING}placa")
+            block = next(sh for sh in group.shapes if sh.name == "Bloque de color")
+            self.assertIn('val="C8102E"', block._element.xml)                       # decoration keeps its look
+            self.assertEqual([c.tag for c in group._element.grpSpPr if c.tag == m.qn("a:effectLst")], [])
+            pic = self.pics(slide)[0]
+            self.assertEqual(pic.find(".//" + m.qn("a:prstGeom")).get("prst"), "round2SameRect")
+            self.assertEqual(self.look(pic), [])
+            self.assertEqual(self.name(pic), "Imagen: placa" if files else f"{m.PENDING}placa")
+
+    def test_corners_are_a_fixed_radius_in_pixels_and_square_when_the_slide_asks(self):
+        for files in (False, True):
+            for size, r in (((200, 150), None), ((640, 720), None), ((640, 720), 0),
+                                    ((400, 400), 12)):
+                def build(sl):
+                    return (m.photo(sl, sl.sh, "placa", 50, 160, size[0], size[1]) if r is None
+                            else m.photo(sl, sl.sh, "placa", 50, 160, size[0], size[1], r=r))
+                _, slide, _ = self.build(build, files=files)
+                geom = self.pics(slide)[0].find(".//" + m.qn("a:prstGeom"))
+                if r == 0:
+                    self.assertEqual(geom.get("prst"), "rect")
+                    continue
+                self.assertEqual(geom.get("prst"), "roundRect")
+                radius = 20 if r is None else r
+                adj = int(next(g for g in geom.iter(m.qn("a:gd"))).get("fmla").split()[1])
+                self.assertEqual(adj, int(min(50000, radius / min(size) * 100000)))
+
+    def test_the_parent_is_honoured_by_the_photo_and_by_the_waiting_frame(self):
+        for files in (False, True):
+            def build(sl):
+                g = m.group(sl.s.shapes, "Tarjeta")
+                m.photo(sl, g.shapes, "placa", 100, 160, 400, 300)
+                return g
+            _, slide, _ = self.build(build, files=files)
+            group = next(sh for sh in slide.shapes if sh.shape_type == 6)
+            inside = [sh for sh in group.shapes if sh.shape_type == 13]
+            self.assertEqual(len(inside), 1)
+            self.assertEqual(len([sh for sh in slide.shapes if sh.shape_type == 13]), 0)
+
+    def test_the_photo_enters_in_the_animation_place_of_its_waiting_frame(self):
+        orders = []
+        for files in (False, True):
+            def build(sl):
+                a, _ = m.text(sl.sh, 72, 200, 500, [m.body("Primer bloque")], name="Bloque A")
+                frame = m.photo(sl, sl.sh, "placa", 700, 160, 400, 300)
+                sl.click(a)
+                sl.click(frame)
+            _, slide, _ = self.build(build, files=files)
+            xml = slide._element.xml
+            ids = {sh.shape_id: sh.name for sh in slide.shapes}
+            order = [ids[int(i)] for i in __import__("re").findall(r'spid="(\d+)"', xml)]
+            orders.append([("photo" if n.startswith(("Imagen: ", m.PENDING)) else n) for n in order])
+        self.assertEqual(orders[0], orders[1])
+        self.assertIn("photo", orders[1])
+
+    def test_the_arguments_of_older_builders_still_build_and_a_name_makes_a_group(self):
+        _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, pad=0, bezel=False, shadow=None))
+        self.assertEqual([self.name(p) for p in self.pics(slide)], ["Imagen: placa"])
+        _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, name="X"))
+        group = next(sh for sh in slide.shapes if sh.shape_type == 6)
+        self.assertEqual(group.name, "X")
+        self.assertEqual([sh.name for sh in group.shapes], ["Imagen: placa"])
+        self.assertEqual(self.look(self.pics(slide)[0]), [])
+
+    def test_the_mark_goes_only_on_the_pictures_of_the_frame_never_on_a_decoration_picture(self):
+        def frame(sl, parent, key, x, y, w, h, desc):
+            g = m.group(sl.s.shapes, "Adorno")
+            deco = g.shapes.add_picture(str(self.files / "adorno.jpg"), m.E(x - 20), m.E(y - 20), m.E(40), m.E(40))
+            deco.name = "Detalle"
+            m.picture_slot(sl, key, x, y, w, h, desc, shapes=g.shapes)
+            return g
+        m.use_design(pending_frame=frame)
+        for files in (False, True):
+            _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, content=True),
+                                     files=files)
+            marks = {self.name(p): p.find(".//" + m.qn("p:cNvPr")).get("title") for p in self.pics(slide)}
+            self.assertEqual(marks, {"Detalle": None,
+                                     ("Imagen: placa" if files else f"{m.PENDING}placa"): m.CONTENT_MARK})
+
+    def test_the_exam_reads_the_same_pictures_in_the_same_order(self):
+        import exam_docx
+        def build(sl):
+            m.photo(sl, sl.sh, "placa", 72, 160, 500, 400, content=True)
+            m.photo(sl, sl.sh, "adorno", 700, 160, 400, 400)
+        _, slide, _ = self.build(build)
+        pics = exam_docx._deck_pictures(slide)
+        self.assertEqual([(sh.name, sh._element.nvPicPr.cNvPr.get("title")) for sh in pics],
+                         [("Imagen: placa", m.CONTENT_MARK), ("Imagen: adorno", None)])
+
+
+    def test_a_name_is_kept_when_the_design_draws_its_group_at_slide_level(self):
+        """The group a builder names holds the design's own group too, with and without the photo's file."""
+        def frame(sl, parent, key, x, y, w, h, desc):
+            g = m.group(sl.s.shapes, "Adorno")
+            m.box(g.shapes, x - 30, y - 30, w + 60, h + 60, "rect", fill="C8102E", name="Bloque")
+            m.picture_slot(sl, key, x, y, w, h, desc, shapes=g.shapes)
+            return g
+        m.use_design(pending_frame=frame)
+        for files in (True, False):
+            _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, name="X"), files=files)
+            self.assertEqual([sh.name for sh in slide.shapes], ["Título", "X"], files)
+            holder = next(sh for sh in slide.shapes if sh.name == "X")
+            inner = [sh.name for sh in holder.shapes]
+            self.assertEqual(inner, ["Foto: placa" if files else f"{m.PENDING}placa"], files)
+            self.assertEqual(len(self.pics(slide)), 1)
+
+    def test_a_design_frame_that_delegates_to_the_neutral_one_gets_square_corners_for_r_0(self):
+        def delegating(sl, parent, key, x, y, w, h, desc, r=20):
+            return m.pending_frame(sl, parent, key, x, y, w, h, desc, r=r)
+
+        def older(sl, parent, key, x, y, w, h, desc):      # an older design: no r in its signature
+            return m.pending_frame(sl, parent, key, x, y, w, h, desc)
+        for files in (False, True):
+            for fn, r, expect in ((delegating, 0, "rect"), (delegating, None, "roundRect"), (older, 0, "roundRect")):
+                m.use_design(pending_frame=fn)
+                _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300) if r is None
+                                         else m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, r=r), files=files)
+                geom = self.pics(slide)[0].find(".//" + m.qn("a:prstGeom"))
+                self.assertEqual(geom.get("prst"), expect, (files, fn.__name__, r))
+
+
 if __name__ == "__main__":
     unittest.main()
