@@ -9,8 +9,10 @@ copy of what the documents cannot give back: the tracker, the manifest, the topi
 presentation's design and scripts, image credits, chopper's saved reviews (diagnoses/), the icons the job uses
 (icons/: the job keeps its own copy of each icon) and the fonts the deck is measured and embedded with (fonts/, byte for
 byte, whatever their weight): so the material can be rebuilt on another computer, or after the hidden folder was lost or
-never copied (group 9 part 3). Downloaded images are fetched again, and previews, candidates, drafts, approved copies,
-caches and .bak/.tmp files are rebuilt, so they are left out. A font restore refuses (not a font, or one a deck may not
+never copied (group 9 part 3). Downloaded photos are not carried: they travel inside the delivered deck, and images/
+carries only the credit index, the teacher's marks and placed.json (the fingerprints of the pictures the plugin
+placed, so another computer tells them from the teacher's); a photo whose file is missing is searched again. Previews,
+candidates, drafts, approved copies, caches and .bak/.tmp files are rebuilt, so they are left out. A font restore refuses (not a font, or one a deck may not
 embed: font_files.refusal) is not written.
 
 Format (UTF-8, «\\n» line ends; a copy saved with «\\r\\n» still reads):

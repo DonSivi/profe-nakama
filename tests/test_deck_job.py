@@ -255,6 +255,21 @@ class DeckJob(unittest.TestCase):
         self.assertIn("Armada:", run.stdout, run.stderr)
         self.assertIn("| 3 | `imagenes/volcan.jpg`", credits.read_text(encoding="utf-8"))
 
+    def test_the_credits_say_how_to_fill_a_waiting_frame_and_where_the_photos_travel(self):
+        images = self.hidden / "images"     # credits are written from the photo index; «lago» has no photo: it waits
+        images.mkdir()
+        (images / "index.json").write_text("{}", encoding="utf-8")
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
+            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "lago", 900, 300, 300, 200))\n'),
+            encoding="utf-8")
+        self.armar()
+        credits = (self.hidden / "presentacion" / "image-credits.md").read_text(encoding="utf-8")
+        self.assertIn("Cambiar imagen", credits)          # today's frame: the default image, replaced in place
+        self.assertIn("la foto sugerida está descrita en la tabla de abajo", credits)   # the slide shows no description
+        self.assertNotIn("borde azul discontinuo", credits)
+        self.assertNotIn("Formato de forma", credits)
+        self.assertIn("Las fotos viajan dentro de la presentación", credits)
+
     def test_a_slide_paused_and_redone_at_once_is_refused_by_name(self):
         run = self.armar(', paused=["t1_uno"], changed=["t1_uno"]')
         self.assertIn("t1_uno está en paused y también en redo o changed", run.stderr)

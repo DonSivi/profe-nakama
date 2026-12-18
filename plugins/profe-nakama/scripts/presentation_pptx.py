@@ -147,8 +147,8 @@ def write_credits(deck, index_path, output, approximate=None, reasons=None, pend
     pend = [(n, k) for n, k, kind in deck.images if kind == "pendiente"]
     rows = ["# Créditos de imágenes de la presentación (solo docente)", "",
             "Las fotos proceden de Unsplash (Unsplash License: uso libre con crédito recomendado) y de Wikimedia Commons / Openverse (CC0, dominio público, CC BY, CC BY-SA). "
-            "CC BY y CC BY-SA exigen atribución: esta lista es esa atribución. Los archivos están en la carpeta de imágenes del trabajo "
-            "(originales reducidos a 2000 px) y la presentación lleva copias recortadas. Se evitó mostrar rostros reconocibles.", "",
+            "CC BY y CC BY-SA exigen atribución: esta lista es esa atribución. Las fotos viajan dentro de la presentación; los originales "
+            "descargados (reducidos a 2000 px) quedan solo en la computadora que los descargó. Se evitó mostrar rostros reconocibles.", "",
             "## Imágenes usadas", "", "| Diapositiva | Archivo | Fuente | Autoría | Licencia | Observación |", "|---|---|---|---|---|---|"]
     for n, k in sorted(real):
         m = index[k]
@@ -164,8 +164,9 @@ def write_credits(deck, index_path, output, approximate=None, reasons=None, pend
             author = m['autor'].replace('|', '/')
         rows.append(f"| {n} | `imagenes/{m['archivo']}` | {source} | {author} | {lic} | {approximate.get(k, 'Coincide con el guion.')} |")
     rows += ["", "## Marcos de imagen pendientes (sin imagen libre adecuada)", "",
-             "Cada marco es un recuadro editable de borde azul discontinuo con el rótulo «Imagen sugerida: …». "
-             "Para reemplazarlo: clic en el marco, *Formato de forma ▸ Relleno ▸ Imagen o textura ▸ Insertar*, y elija un archivo de proporción similar.", "",
+             "Cada marco muestra una imagen de muestra de Profe Nakama; la foto sugerida está descrita en la tabla de abajo. "
+             "Para poner su foto: clic derecho en el marco, *Cambiar imagen ▸ Desde un archivo*, y elija un archivo de proporción similar; "
+             "la foto conserva el lugar, la forma y la animación del marco.", "",
              "| Diapositiva | Imagen sugerida | Motivo |", "|---|---|---|"]
     for n, k in sorted(pend):
         rows.append(f"| {n} | «{pending.get(k, k)}» | {reasons.get(k, 'Sin imagen libre adecuada.')} |")
