@@ -264,8 +264,16 @@ class Search(unittest.TestCase):
         il.search("local", self.folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         (self.folder / "index.json").write_text(json.dumps({"local": {"archivo": "local.jpg"}}))
+        (self.folder / "local.jpg").write_bytes(b"jpg")
         with self.assertRaisesRegex(SystemExit, "«local» ya tiene su foto: la búsqueda terminó"):
             il.search("local", self.folder)
+        self.assertEqual(self.calls, [("shop owner", "openverse")])
+
+    def test_a_photo_whose_file_stayed_on_another_computer_is_searched_again(self):
+        # Nakama.txt carries images/index.json but never the photos: on the other computer the photo can be found again
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "index.json").write_text(json.dumps({"local": {"archivo": "local.jpg"}}))
+        il.search("local", self.folder)
         self.assertEqual(self.calls, [("shop owner", "openverse")])
 
     def test_a_frame_the_teacher_fills_is_never_searched(self):

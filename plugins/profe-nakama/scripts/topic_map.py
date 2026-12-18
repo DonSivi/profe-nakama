@@ -221,7 +221,10 @@ def report(hidden, ra=None, engine=False):
     if index.is_file():
         try:
             photos = json.loads(index.read_text(encoding="utf-8"))
-            lines.append(f"Imágenes: images/index.json, {len(photos)} fotos")
+            # Nakama.txt carries the credits, never the photos: a credit without its file is searched again
+            missing = sorted(k for k in photos if isinstance(k, str) and not (index.parent / f"{k}.jpg").is_file())
+            lines.append(f"Imágenes: images/index.json, {len(photos)} fotos" + (
+                f"; {len(missing)} sin su archivo en images/ (se busca de nuevo): {', '.join(missing)}" if missing else ""))
         except (OSError, ValueError, TypeError):
             lines.append("Imágenes: images/index.json no se puede leer")
     pending = hidden / "presentacion" / "pending-images.json"

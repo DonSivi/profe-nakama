@@ -105,6 +105,19 @@ class TopicMap(unittest.TestCase):
         self.assertIn("Marcos que pone el docente («No, las busco yo»): 1: local (diap. 5)", out)
         self.assertIn("Imágenes pendientes: presentacion/pending-images.json, 1: plaza (diap. 3)", out)
 
+    def test_photos_are_counted_by_their_credits_and_a_missing_file_is_named(self):
+        images = self.hidden / "images"
+        images.mkdir()
+        (images / "index.json").write_text(json.dumps({"plaza": {"archivo": "plaza.jpg"},
+                                                       "local": {"archivo": "local.jpg"}}), encoding="utf-8")
+        (images / "plaza.jpg").write_bytes(b"jpg")
+        (images / "local.jpg").write_bytes(b"jpg")
+        self.assertIn("Imágenes: images/index.json, 2 fotos\n", self.map() + "\n")
+        # Nakama.txt carries the credits, never the photos: a photo without its file is searched again (images.md)
+        (images / "local.jpg").unlink()
+        self.assertIn("Imágenes: images/index.json, 2 fotos; 1 sin su archivo en images/ (se busca de nuevo): local",
+                      self.map())
+
     def test_one_outcome_only(self):
         out = self.map(2)
         self.assertIn("t2_uno", out)

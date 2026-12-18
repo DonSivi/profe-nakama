@@ -360,7 +360,8 @@ def search(key, folder):
     if key in _keys(folder / "teacher-photos.json"):
         # invariant: the teacher chose «No, las busco yo» for this frame (nota 54); nothing is searched, no document is refused
         raise SystemExit(f"«{key}» la pone el docente («No, las busco yo»): no se busca.")
-    if key in _keys(folder / "index.json"):
+    if key in _keys(folder / "index.json") and (folder / f"{key}.jpg").is_file():
+        # a credit entry without its photo (Nakama.txt carries index.json, never the photos) is searched again below
         # invariant: a photo that serves ends its search (creator, L103); the crew goes on with the next photo, no document is refused
         raise SystemExit(f"«{key}» ya tiene su foto: la búsqueda terminó; seguí con la próxima foto.")
     options = planned(folder, key)
