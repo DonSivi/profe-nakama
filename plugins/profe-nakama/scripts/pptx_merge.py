@@ -14,7 +14,7 @@
 Use from a job's deck script:
     add(<teacher's pptx>, <output pptx>, slides, builders, draft=<draft pptx>, redo=False)
 redo=True replaces every slide of the sequence with its fresh build (the opening slides stay untouched); redo=<set of
-keys> replaces only those, e.g. pending_keys(...) in the images stage, once the photos are in the image folder.
+keys> replaces only those, e.g. the slides of a fix.
 The deck keeps its version stamp: adding slides is an in-place change (luffy workflow «Version stamp»).
 fill_frames(deck, fills) is the other way a delivered deck changes: it puts a picture into a frame that still shows the
 default image, as «Cambiar imagen» does, and touches nothing else (see its docstring). The images stage will use it
@@ -163,7 +163,7 @@ def plan(user_path, sequence):
     return prefix, existing, removed, closing, teacher
 
 
-def merge(user_path, new_path, out_path, slides, rebuild=False):
+def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
     """Write out_path: the teacher's deck without learning-outcome slides, with the new sequence in order."""
     user_path, out_path = Path(user_path).resolve(), Path(out_path).resolve()
     # invariant: the crew writes the merged deck to the draft, never over the teacher's deck; a wrong call
@@ -212,7 +212,8 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
     used_media = set(n for n in kept if n.startswith("ppt/media/"))
     media_n = 1
     next_rid = max(int(x) for x in re.findall(r'Id="rId(\d+)"', zu.read("ppt/_rels/presentation.xml.rels").decode("utf8"))) + 1
-    next_id = max(int(x) for x in re.findall(r'<p:sldId id="(\d+)"', pres)) + 1
+    # a new slide never takes an id the teacher's delivered deck used, even one of a slide that left (min_id)
+    next_id = max([min_id] + [int(x) for x in re.findall(r'<p:sldId id="(\d+)"', pres)]) + 1
     src_slides = sorted((n for n in zn.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
     # invariant: the draft is built from the same slide list just above, one slide per entry
     assert len(src_slides) == len(slides)
@@ -291,14 +292,15 @@ def merge(user_path, new_path, out_path, slides, rebuild=False):
 
 
 def pending_keys(user_path, slides):
-    """Keys of the sequence's slides that still show a pending image frame in the teacher's deck: the only slides
-    the images stage rebuilds (one the teacher already changed has no pending frame left)."""
+    """Keys of the sequence's slides that still show a pending image frame in the teacher's deck, found by name. Kept
+    for older work scripts: the photos stage no longer uses it (deck_job puts each photo into its frame with fill_frames
+    and never rebuilds a slide, whatever the slide's title or place and whatever she changed)."""
     _, existing, _, _, _ = plan(user_path, slides)
     with zipfile.ZipFile(user_path) as zu:
         return {k for k, s in existing.items() if f'name="{PENDING}' in zu.read(s["part"]).decode("utf8")}
 
 
-def add(user_path, out_path, slides, builders, draft=None, redo=False):
+def add(user_path, out_path, slides, builders, draft=None, redo=False, min_id=0):
     """Build the sequence into `draft` and merge it into a copy of the teacher's deck; returns the merge report and
     the draft deck (its .images feed the credits)."""
     draft = draft or str(Path(out_path).with_suffix("")) + "-borrador.pptx"
@@ -307,10 +309,18 @@ def add(user_path, out_path, slides, builders, draft=None, redo=False):
     import stamp
     earlier = set(existing) if stamp.made_earlier(user_path) else set()
     deck = build_all(slides, builders, len(prefix) + 1, draft, kept=set(existing) - redone, earlier=earlier)
-    return merge(user_path, draft, out_path, slides, rebuild=redo), deck
+    return merge(user_path, draft, out_path, slides, rebuild=redo, min_id=min_id), deck
 
 
 IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+
+
+def _resolve(part, target):
+    """The package name a relationship `target` of `part` names, as the zip lists it («ppt/media/image1.png»): a relative
+    target from the part's folder, an absolute one («/ppt/media/image1.png») from the package's root."""
+    if target.startswith("/"):
+        return posixpath.normpath(target.lstrip("/"))
+    return posixpath.normpath(posixpath.join(posixpath.dirname(part), target))
 
 
 def fill_frames(deck, fills):
@@ -366,16 +376,17 @@ def fill_frames(deck, fills):
         targets = {r.get("Id"): r for r in rels}
         changed, slide_media = False, {}
         for fill in group:
+            # the picture with this id AND this name: a picture of hers that repeats the id, or one without a
+            # description of itself (a malformed element), never hides the frame nor stops the swap
             pic = next((p for p in root.iter(qn("p:pic"))
-                        if p.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}").get("id") == str(fill["id"])), None)
-            cnv = None if pic is None else pic.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}")
-            if pic is None or cnv.get("name") != f"{PENDING}{fill['key']}":
+                        if (c := p.find(f"{qn('p:nvPicPr')}/{qn('p:cNvPr')}")) is not None
+                        and c.get("id") == str(fill["id"]) and c.get("name") == f"{PENDING}{fill['key']}"), None)
+            if pic is None:
                 skipped.append((fill, "no hay en la diapositiva un marco con ese nombre"))
                 continue
             blip = pic.find(f"{qn('p:blipFill')}/{qn('a:blip')}")
             rel = None if blip is None else targets.get(blip.get(qn("r:embed")))
-            old = None if rel is None or rel.get("TargetMode") == "External" else posixpath.normpath(
-                posixpath.join(posixpath.dirname(part), rel.get("Target")))
+            old = None if rel is None or rel.get("TargetMode") == "External" else _resolve(part, rel.get("Target"))
             if old is None or old not in data or hashlib.sha256(data[old]).hexdigest() != fill["sha256"]:
                 skipped.append((fill, "la imagen del marco ya no es la imagen por defecto"))
                 continue
@@ -413,7 +424,7 @@ def fill_frames(deck, fills):
                     gone = targets.pop(rid)
                     rels.remove(gone)
                     if gone.get("TargetMode") != "External":
-                        old_targets.add(posixpath.normpath(posixpath.join(posixpath.dirname(part), gone.get("Target"))))
+                        old_targets.add(_resolve(part, gone.get("Target")))
         if changed:
             parts[part], parts[rels_name] = serialise(data[part], root), serialise(data[rels_name], rels)
     if not done:
@@ -423,16 +434,18 @@ def fill_frames(deck, fills):
     for name in data:
         if name.endswith(".rels"):
             rel_root = etree.fromstring(parts.get(name, data[name]))
-            base = posixpath.dirname(posixpath.dirname(name))
-            still |= {posixpath.normpath(posixpath.join(base, r.get("Target"))) for r in rel_root
-                      if r.get("TargetMode") != "External"}
+            owner = posixpath.join(posixpath.dirname(posixpath.dirname(name)), "x")   # a part of the folder this .rels serves
+            still |= {_resolve(owner, r.get("Target")) for r in rel_root if r.get("TargetMode") != "External"}
     dropped = {t for t in old_targets if t not in still}
     types = data["[Content_Types].xml"].decode("utf8")
+    for gone in dropped:      # a part that goes takes its content-type override with it
+        types = re.sub(r'<Override [^>]*PartName="/%s"[^>]*/>' % re.escape(gone), "", types, flags=re.I)
     if not re.search(r'<Default [^>]*Extension="jpg"', types, re.I):
         defaults = list(re.finditer(r"<Default [^>]*/>", types))
         tag = '<Default Extension="jpg" ContentType="image/jpeg"/>'
         at = defaults[-1].end() if defaults else types.index("</Types>")
         types = types[:at] + tag + types[at:]
+    if types != data["[Content_Types].xml"].decode("utf8"):
         parts["[Content_Types].xml"] = types.encode("utf8")
     tmp = Path(str(deck) + ".tmp")
     try:
@@ -444,9 +457,14 @@ def fill_frames(deck, fills):
                 if name not in data:
                     zo.writestr(name, blob)
         os.replace(tmp, deck)
-    except PermissionError:
+    except BaseException as exc:
         tmp.unlink(missing_ok=True)
-        # invariant: the computer (another program has the draft open), not a document; the deck stays as it was
-        raise SystemExit("No se pudo guardar el borrador de la presentación: está abierto en otro programa. "
-                         "Ciérrelo y vuelva a correr.")
+        if not isinstance(exc, OSError):
+            raise
+        # invariant: the computer (another program has the draft open, a full disk), not a document; the deck stays as it was
+        raise SystemExit(
+            "No se pudo guardar el borrador de la presentación: está abierto en otro programa. Ciérrelo y vuelva a "
+            "correr." if isinstance(exc, PermissionError) else
+            "No se pudo guardar el borrador de la presentación: el disco está lleno o la carpeta no deja escribir. "
+            "Libere espacio o revise la carpeta y vuelva a correr.")
     return done, skipped

@@ -9,8 +9,9 @@ slide files) and diapositivas/ (one file per slide).
 The deck's files travel inside Nakama.txt to other computers (group 9 part 2a), so they never name a folder or a file of
 this computer. Inside a job (a topic.json beside the work area) run() gives the topic's own fonts (<hidden>/fonts),
 photo folder (<hidden>/images), photo index and credits, ignoring any it is given; `teacher=True` is the delivered deck
-and `redo="pendientes"` the slides still waiting for their photo. Before building, the code is scanned for a folder or a
-file of this computer (way out jobpath), and a file it opens that is not here stops with its name (way out deckfile).
+and `redo="pendientes"` the photos stage: each frame that still shows the default image, on any slide, gets its
+downloaded photo in place (_photo_stage), without rebuilding a slide. Before building, the code is scanned for a folder or
+a file of this computer (way out jobpath), and a file it opens that is not here stops with its name (way out deckfile).
 After the slides' code is loaded, the design files of presentation/ are kept within 2 MB by the program itself
 (design_images.fit): it says what it shrank, and stops only for a background that cannot travel or be opened (way out
 deckimage) or when not even JPEG quality 75 fits (way out deckweight); `heavy_backgrounds=True` is the teacher having
@@ -83,23 +84,23 @@ def _span(numbers):
     return ", ".join(parts)
 
 
-def pending_rows(deck, pending):
-    """The images stage handoff (images.md): every pending frame left in the deck, with what to look for and its size."""
+def pending_rows(deck, pending, frames=None):
+    """The images stage handoff (images.md): one row per (slide, photo key) that still has a frame showing the plugin's
+    default image, whichever slide it is on and whatever the teacher did to the slide around it; what to look for and the
+    size of its picture as shown (groups opened, so a design's frame is one row, never the block of colour around it).
+    A frame she filled or deleted, an old dashed frame and one whose size cannot be told give no row. `frames` is
+    `_frames` of the deck; without it the deck is read as a fresh build."""
     import pptx_engine as pe
-    from pptx import Presentation
-    rows = []
-
-    def walk(shapes, n):
-        for sh in shapes:
-            if sh.name.startswith(pe.PENDING):
-                key = sh.name[len(pe.PENDING):]
-                rows.append(dict(diapositiva=n, clave=key, buscar=(pending or {}).get(key, key),
-                                 palabras=list(pe.D.searches.get(key, [])),
-                                 ancho=round(sh.width / 9525), alto=round(sh.height / 9525)))
-            elif sh.shape_type == pe.MSO_SHAPE_TYPE.GROUP:   # a frame a builder put in a group of its own
-                walk(sh.shapes, n)
-    for n, slide in enumerate(Presentation(str(deck)).slides, 1):
-        walk(slide.shapes, n)
+    frames = _frames(deck, {}, fresh=True) if frames is None else frames
+    rows, seen = [], set()
+    for f in frames:
+        if (f["role"] != "marco" or f["verdict"] != "waiting" or f["kind"] != "pic" or not f["size"]
+                or min(f["size"]) <= 0 or (f["n"], f["key"]) in seen):
+            continue
+        seen.add((f["n"], f["key"]))
+        rows.append(dict(diapositiva=f["n"], clave=f["key"], buscar=(pending or {}).get(f["key"], f["key"]),
+                         palabras=list(pe.D.searches.get(f["key"], [])),
+                         ancho=round(f["size"][0]), alto=round(f["size"][1])))
     return rows
 
 
@@ -121,39 +122,35 @@ def _pixel_print(blob):
         return None
 
 
-def _slot_pictures(slide, pixels=False):
-    """[(photo key, role, [sha256 of each picture])] for the slide's photos and frames, found by the names the engine
-    gives them. Roles: «foto» (the plugin's photo, `Imagen: <key>`), «marco» (a frame waiting for its photo,
-    PENDING<key>: its default image, or no picture at all for an old empty frame), «docente» (a picture carried as
-    the teacher's) and «relleno» (an old frame the teacher filled as a shape with «Formato de forma ▸ Relleno»).
-    With `pixels=True` each item also carries, last, the pixel fingerprint of each picture (`_pixel_print`), decoded only for
-    the frames' default images (role «marco»; None for the rest)."""
+def _blobs(slide, el, only=None, decode=False):
+    """(sha256 of each picture, pixel fingerprint of each) of the pictures in `el`; of those named `only` when given (a
+    design's group holds decoration pictures too, which are never the frame's). A linked or broken picture has no bytes:
+    None, never the plugin's."""
     import hashlib
+    from pptx.oxml.ns import qn
+    out, prints = [], []
+    for pic in el.iter(qn("p:pic")):
+        if only is not None and pic.find("./*/" + qn("p:cNvPr")).get("name") != only:
+            continue
+        for blip in pic.iter(qn("a:blip")):
+            try:
+                blob = slide.part.related_part(blip.get(qn("r:embed"))).blob
+                out.append(hashlib.sha256(blob).hexdigest())
+                prints.append(_pixel_print(blob) if decode else None)
+            except (KeyError, AttributeError, TypeError):
+                out.append(None)
+                prints.append(None)
+    return out, prints
+
+
+def _named(slide):
+    """(photo key, role, element, picture name) for every element of the slide the engine's names mark, groups opened.
+    Roles: «foto» (the plugin's photo, `Imagen: <key>`), «marco» (a frame waiting for its photo, PENDING<key>: its default
+    image, or no picture at all for an old empty frame; `picture name` is the name of the pictures that are its own),
+    «docente» (a picture carried as the teacher's) and «relleno» (an old frame the teacher filled as a shape with
+    «Formato de forma ▸ Relleno»)."""
     import pptx_engine as pe
     from pptx.oxml.ns import qn
-
-    def hashes(el, only=None, decode=False):
-        """(sha256 of each picture, pixel fingerprint of each) of the pictures in `el`; of those named `only` when given
-        (a design's group holds decoration pictures too, which are never the frame's)."""
-        out, prints = [], []
-        for pic in el.iter(qn("p:pic")):
-            if only is not None and pic.find("./*/" + qn("p:cNvPr")).get("name") != only:
-                continue
-            for blip in pic.iter(qn("a:blip")):
-                try:
-                    blob = slide.part.related_part(blip.get(qn("r:embed"))).blob
-                    out.append(hashlib.sha256(blob).hexdigest())
-                    prints.append(_pixel_print(blob) if decode else None)
-                except (KeyError, AttributeError, TypeError):
-                    out.append(None)   # a linked or broken picture: unknown bytes, never the plugin's
-                    prints.append(None)
-        return out, prints
-
-    found = []
-
-    def add(key, role, el=None, only=None):
-        hashed, prints = hashes(el, only, pixels and role == "marco") if el is not None else ([], [])
-        found.append((key, role, hashed, prints) if pixels else (key, role, hashed))
 
     def walk(parent):
         for el in parent:
@@ -163,16 +160,27 @@ def _slot_pictures(slide, pixels=False):
                 key = name[len(pe.PENDING):]
                 if el.tag == qn("p:sp"):
                     filled = el.find(qn("p:spPr") + "/" + qn("a:blipFill")) is not None
-                    add(key, "relleno" if filled else "marco")
+                    yield key, "relleno" if filled else "marco", el, None
                 else:
-                    add(key, "marco", el, name)
+                    yield key, "marco", el, name
             elif name.startswith("Imagen: ") and el.tag == qn("p:pic"):
-                add(name[len("Imagen: "):], "foto", el)
+                yield name[len("Imagen: "):], "foto", el, None
             elif name.startswith(TEACHER_PICTURE):
-                add(name[len(TEACHER_PICTURE):], "docente", el)
+                yield name[len(TEACHER_PICTURE):], "docente", el, None
             elif el.tag == qn("p:grpSp"):
-                walk(el)
-    walk(slide.shapes._spTree)
+                yield from walk(el)
+    yield from walk(slide.shapes._spTree)
+
+
+def _slot_pictures(slide, pixels=False):
+    """[(photo key, role, [sha256 of each picture])] for the slide's photos and frames, found by the names the engine
+    gives them (`_named`). With `pixels=True` each item also carries, last, the pixel fingerprint of each picture
+    (`_pixel_print`), decoded only for the frames' default images (role «marco»; None for the rest)."""
+    from pptx.oxml.ns import qn
+    found = []
+    for key, role, el, only in _named(slide):
+        hashed, prints = ([], []) if el.tag == qn("p:sp") else _blobs(slide, el, only, pixels and role == "marco")
+        found.append((key, role, hashed, prints) if pixels else (key, role, hashed))
     return found
 
 
@@ -260,56 +268,136 @@ def record_placed(hidden, deck, keys, shots=None):
     _add_placed(hidden, additions)
 
 
-def _whose(role, hashes, known, stamped, untouched):
+def _whose(role, hashes, known, stamped, untouched, prints=None):
+    """«waiting» (the plugin's default image in a frame), «plugin» (its photo) or «teacher» for one picture. `known` is
+    what placed.json holds for its photo key (None when nothing); `prints` (a function giving the pixel fingerprints of
+    the pictures) is asked only when the bytes of a frame's image are not the recorded ones. The roles never mix: a
+    frame is waiting only with a default image the plugin recorded, a photo is the plugin's only with a crop it recorded."""
     if not stamped or role in ("docente", "relleno"):
         return "teacher"
     if role == "marco" and not hashes:
         return "waiting"     # an old empty frame: nothing of hers in it
-    if None in hashes:
+    if not hashes or None in hashes:
         return "teacher"
     if known:
-        if all(h in known.get("marco", []) for h in hashes):
-            return "waiting"
-        if all(h in known.get("foto", []) for h in hashes):
-            return "plugin"
-        return "teacher"
+        if role == "marco":
+            if all(h in known.get("marco", []) for h in hashes):
+                return "waiting"
+            pixels = known.get("marco_pixeles", [])
+            if pixels and prints is not None and all(p and p in pixels for p in prints()):
+                return "waiting"
+            return "teacher"
+        return "plugin" if all(h in known.get("foto", []) for h in hashes) else "teacher"
     if not untouched:
         return "teacher"
     return "waiting" if role == "marco" else "plugin"
 
 
+def _slide_parts(deck):
+    """The part name of each slide of the deck, in the order of the deck, as the package names them («ppt/slides/
+    slide3.xml»): python-pptx renames the parts when it loads a deck whose slides were moved, so its names are not the
+    package's."""
+    import posixpath
+    import zipfile
+    from lxml import etree
+    from pptx.oxml.ns import qn
+    with zipfile.ZipFile(deck) as z:
+        order = [s.get(qn("r:id")) for s in etree.fromstring(z.read("ppt/presentation.xml")).iter(qn("p:sldId"))]
+        rels = {r.get("Id"): r.get("Target") for r in etree.fromstring(z.read("ppt/_rels/presentation.xml.rels"))}
+    return [rels[rid].lstrip("/") if rels[rid].startswith("/") else posixpath.normpath(posixpath.join("ppt", rels[rid]))
+            for rid in order]
+
+
+def _slide_title(slide):
+    import pptx_checks as chk
+    shape = chk._title(slide)
+    return _clean(shape.text_frame.text) if shape is not None and shape.has_text_frame else ""
+
+
+def _frames(deck, placed, fresh=False):
+    """Every element of the delivered `deck` that the engine's names mark as a frame or a photo, one entry per picture
+    (a design's group is opened: each of its pictures named after the frame is an entry, and the group itself only when
+    it holds none, because she deleted the picture), in slide order: dicts with `n` (slide number), `part` (the slide's
+    part name), `id` (the picture's cNvPr id), `key`, `role` (see `_named`), `kind` («pic», «sp» for an old dashed
+    frame, «grp» for a frame group whose picture is gone), `sha` (sha256 of its image), `size` (displayed size in design
+    px, or None), `styled` (its spPr carries a line or an effect), `title` (the slide's visible title) and `verdict`
+    («waiting», «plugin», «teacher»; `_whose`, with the fingerprints of placed.json taken per photo key across every
+    slide key, so it does not matter which slide key a delivered slide is). `fresh`: the deck is a build the plugin has
+    just made (no stamp yet), all its own."""
+    import hashlib
+    import ownership
+    import pptx_engine as pe
+    import stamp
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+    stamped = fresh or bool(stamp.read(deck)["version"])
+    own = ownership.plugin_units(deck) if stamped and not fresh else set()
+    union = {}
+    for slots in (placed or {}).values():
+        for photo, slot in slots.items():
+            known = union.setdefault(photo, {"foto": [], "marco": [], "marco_pixeles": []})
+            for role in known:
+                known[role] += [h for h in slot.get(role, []) if h not in known[role]]
+    entries, parts = [], _slide_parts(deck)
+    for n, slide in enumerate(Presentation(str(deck)).slides, 1):
+        untouched = fresh or ownership.slide_hash(slide) in own
+        title = _slide_title(slide)
+        part = parts[n - 1]
+        for key, role, el, only in _named(slide):
+            known = union.get(key)
+            base = dict(n=n, part=part, key=key, role=role, title=title, size=None, styled=False, sha=None)
+            if el.tag == qn("p:sp"):
+                cnv = el.find("./*/" + qn("p:cNvPr"))
+                entries.append(dict(base, kind="sp", id=int(cnv.get("id")),
+                                    verdict=_whose(role, [], known, stamped, untouched)))
+                continue
+            pics = [el] if role != "marco" else [
+                p for p in el.iter(qn("p:pic")) if p.find("./*/" + qn("p:cNvPr")).get("name") == only]
+            if not pics:
+                cnv = el.find("./*/" + qn("p:cNvPr"))
+                entries.append(dict(base, kind="grp", id=int(cnv.get("id")), verdict="teacher"))
+                continue
+            for pic in pics:
+                cnv = pic.find("./*/" + qn("p:cNvPr"))
+                hashes, _ = _blobs(slide, pic)
+                sp = pic.find(qn("p:spPr"))
+                entry = dict(base, kind="pic", id=int(cnv.get("id")), sha=hashes[0] if len(hashes) == 1 else None,
+                             size=pe.displayed_size(pic) if role == "marco" else None,
+                             styled=sp is not None and any(sp.find(qn(t)) is not None
+                                                           for t in ("a:ln", "a:effectLst", "a:effectDag")))
+                entry["verdict"] = _whose(role, hashes, known, stamped, untouched,
+                                          lambda pic=pic: _blobs(slide, pic, None, True)[1])
+                entries.append(entry)
+    return entries
+
+
 def frame_pictures(deck, slide_keys, placed):
     """Whose is each photo and frame of the delivered `deck`: {(slide key, photo key): "waiting" | "plugin" |
     "teacher"}. `slide_keys` maps each slide key to its slide number in the deck; `placed` is images/placed.json.
-    A picture whose bytes the plugin recorded for that slide and photo is the plugin's (its photo, or the default
-    image of a frame still waiting); any other picture there is the teacher's. With nothing recorded for it (a job
-    made before the record), a slide the plugin made and the teacher never touched is read by its names, and on a
-    slide she touched the picture is hers. A deck without the plugin's stamp (re-saved by another program) is all
-    hers. Every doubt keeps the teacher's picture."""
-    import ownership
-    import stamp
-    from pptx import Presentation
+    A picture whose bytes the plugin recorded for that photo (on any slide) is the plugin's (its photo, or the default
+    image of a frame still waiting; a frame also by the pixels of its default image); any other picture there is the
+    teacher's, and so is a frame whose picture she deleted. With nothing recorded for the photo (a job made before the
+    record), a slide the plugin made and the teacher never touched is read by its names, and on a slide she touched the
+    picture is hers. A deck without the plugin's stamp (re-saved by another program) is all hers. Every doubt keeps the
+    teacher's picture."""
     rank = {"waiting": 0, "plugin": 1, "teacher": 2}
-    stamped = bool(stamp.read(deck)["version"])
-    own = ownership.plugin_units(deck) if stamped else set()
-    slides = list(Presentation(str(deck)).slides)
+    keys = {n: k for k, n in slide_keys.items()}
     result = {}
-    for slide_key, n in slide_keys.items():
-        slide = slides[n - 1]
-        untouched = ownership.slide_hash(slide) in own
-        for photo, role, hashes in _slot_pictures(slide):
-            known = (placed or {}).get(slide_key, {}).get(photo)
-            kind = _whose(role, hashes, known, stamped, untouched)
-            if rank[kind] > rank.get(result.get((slide_key, photo)), -1):
-                result[(slide_key, photo)] = kind
+    for f in _frames(deck, placed):
+        if f["n"] in keys:
+            slot = (keys[f["n"]], f["key"])
+            if rank[f["verdict"]] > rank.get(result.get(slot), -1):
+                result[slot] = f["verdict"]
     return result
 
 
-def _merged_images(merged, built, built_path):
+def _merged_images(merged, built, built_path, frames=None):
     """The photos and pending frames of the whole merged deck, as write_credits reads them (`.images`: [(slide, key,
-    kind)]): found by the names the engine gives them («Imagen: <key>» alone or «Foto: <key>» as a group of an older
-    version, PENDING<key>), groups a builder named opened; a photo of the outcome just
-    built that carries a name of its own keeps its place by its slide's title."""
+    kind)]): a photo is found by the names the engine gives it («Imagen: <key>» alone or «Foto: <key>» as a group of an
+    older version), groups a builder named opened, and is credited by its name, never by `frames` (a credit is never lost
+    on a doubt); a frame is pending only when `frames` (`_frames` of the merged deck) says it still waits, so a frame she
+    filled or deleted is never credited. A photo of the outcome just built (`built`, None when nothing was built) that
+    carries a name of its own keeps its place by its slide's title."""
     import types
     import pptx_engine as pe
     from pptx import Presentation
@@ -324,20 +412,136 @@ def _merged_images(merged, built, built_path):
             elif sh.name.startswith("Imagen: ") and sh.shape_type == pe.MSO_SHAPE_TYPE.PICTURE:
                 found.append((n, sh.name[len("Imagen: "):], "foto"))   # a photo alone in its frame
             elif sh.name.startswith(pe.PENDING):
-                found.append((n, sh.name[len(pe.PENDING):], "pendiente"))
+                continue      # a frame: `frames` says whether it still waits
             elif sh.shape_type == pe.MSO_SHAPE_TYPE.GROUP:
                 walk(sh.shapes, n)
     for n, slide in enumerate(Presentation(str(merged)).slides, 1):
         walk(slide.shapes, n)
-    keys = {k for _, k, _ in found}
-    titles = _titles(merged)
-    draft_titles = _titles(built_path)
-    for n, key, kind in built.images:
-        if key not in keys:
-            title = draft_titles[n - 1] if n <= len(draft_titles) else None
-            if title in titles:
-                found.append((titles.index(title) + 1, key, kind))
+    frames = _frames(merged, {}) if frames is None else frames
+    keys = {k for _, k, _ in found} | {f["key"] for f in frames if f["role"] == "marco"}
+    waiting = {(f["n"], f["key"]) for f in frames if f["role"] == "marco" and f["verdict"] == "waiting"}
+    found += [(n, key, "pendiente") for n, key in sorted(waiting)]
+    if built is not None:
+        titles = _titles(merged)
+        draft_titles = _titles(built_path)
+        for n, key, kind in built.images:
+            if key not in keys:
+                title = draft_titles[n - 1] if n <= len(draft_titles) else None
+                if title in titles:
+                    found.append((titles.index(title) + 1, key, kind))
     return types.SimpleNamespace(images=found)
+
+
+def _photo_stage(teacher, draft, hidden, index_path, slides):
+    """The photos stage (`redo="pendientes"`): `draft` becomes a byte copy of the delivered deck and each frame that still
+    shows the plugin's default image gets the downloaded photo as «Cambiar imagen» would put it (pptx_merge.fill_frames),
+    on any slide of the deck: nothing is rebuilt, merged, added, removed or reordered and no builder runs, so her text,
+    layout, the frame's place, size, shape and animation, and any border or shadow she gave it, stay. A frame she filled
+    or deleted is never touched (`_frames` judges each frame by the fingerprints in placed.json, never by its name). Each
+    photo is cropped to the frame's proportions as it stands now, with the shot its build recorded (focus, colour fix of
+    an inverted slide, alternative text, content mark; the centre and the design's base fix when none was recorded).
+    `slides` is contenido.SLIDES. Returns the lines to print (Spanish: slide number and visible title, never a key)."""
+    import shutil
+    import ownership
+    import pptx_checks as chk
+    import pptx_engine as pe
+    import pptx_merge as pm
+    from pptx import Presentation
+    try:
+        shutil.copyfile(teacher, draft)
+    except PermissionError:
+        # invariant: the computer (another program has the draft open), not a document; nothing was changed
+        raise SystemExit("No se pudo guardar el borrador de la presentación: está abierto en otro programa. "
+                         "Ciérrelo y vuelva a correr.") from None
+    placed = _read_placed(hidden)
+    frames = _frames(draft, placed)
+    images = Path(hidden) / "images"
+    index = {}
+    if index_path and Path(index_path).is_file():
+        try:
+            index = json.loads(Path(index_path).read_text(encoding="utf-8"))
+        except ValueError:
+            index = {}
+    order = [c["key"] for c in slides]
+    titles = {c["key"]: _clean(c.get("titulo", "")) for c in slides}
+    fingerprinted = {photo for slots in placed.values() for photo in slots}
+
+    def shot(key, title):
+        """(slide key, shot) of the photo `key` for a frame on a slide with this visible title: the one recorded for the
+        slide of the storyboard whose title it is, else the first in the storyboard's order; (None, None) without one."""
+        found = sorted(((k, slots[key]["toma"]) for k, slots in placed.items() if "toma" in slots.get(key, {})),
+                       key=lambda item: order.index(item[0]) if item[0] in order else len(order))
+        return next((i for i in found if titles.get(i[0]) == title), found[0] if found else (None, None))
+
+    def label(f):
+        return f"Diapositiva {f['n']} («{f['title']}»)"
+
+    def slides_of(items):
+        return ", ".join(f"diapositiva {n} («{t}»)" for n, t in items)
+
+    fills, meta, notes, hers, hers_text = [], {}, [], {}, {}
+    for f in frames:
+        if f["role"] != "marco" or f["kind"] == "grp":
+            continue      # not a frame, or a frame she deleted: nothing to say
+        key, there = f["key"], (images / f"{f['key']}.jpg").is_file()
+        if f["verdict"] == "teacher":
+            (hers if there else hers_text)[(f["n"], key)] = f["title"]
+        elif f["kind"] == "sp":
+            if there:
+                notes.append(f"{label(f)}: el marco es de una versión anterior del plugin; la foto no se puede poner sola.")
+        elif there:
+            if not f["size"] or min(f["size"]) <= 0:
+                notes.append(f"{label(f)}: el marco está dentro de un grupo sin tamaño; la foto no se puede poner sola.")
+            elif key not in index:
+                notes.append(f"{label(f)}: la foto descargada no tiene sus créditos; no se pone.")
+            else:
+                slide_key, toma = shot(key, f["title"])
+                invert = bool(toma and toma["invertida"])
+                fix = (pe.D.inverted or {}).get("color_fix", pe.D.color_fix) if invert else pe.D.color_fix
+                focus = tuple(toma["foco"]) if toma else (0.5, 0.5)
+                fills.append(dict(
+                    part=f["part"], id=f["id"], key=key, sha256=f["sha"],
+                    descr=toma["alt"] if toma else pe.D.alt.get(key, key), content=bool(toma and toma["contenido"]),
+                    picture=lambda w, h, key=key, focus=focus, fix=fix: pe.crop_cover(key, w, h, focus, fix=fix)))
+                meta[(f["part"], f["id"])] = (f, slide_key or "")
+                if toma is None:
+                    notes.append(f"{label(f)}: la foto se puso centrada y con el color del diseño, porque la diapositiva "
+                                 "se hizo con una versión anterior del plugin.")
+                if key not in fingerprinted and f["styled"]:
+                    notes.append(f"{label(f)}: el marco se hizo con una versión anterior del plugin; si trae un borde o "
+                                 "una sombra, quedó como estaba.")
+    lines = []
+    done, skipped = pm.fill_frames(draft, fills) if fills else ([], [])
+    additions = {}
+    for part, pid, key, sha, dw, dh, pw, ph in done:
+        additions.setdefault(meta[(part, pid)][1], {}).setdefault(key, {"foto": []})["foto"].append(sha)
+    if additions:
+        _add_placed(hidden, additions)
+    if done:
+        seen = []
+        for part, pid, *_ in done:
+            f = meta[(part, pid)][0]
+            if (f["n"], f["title"]) not in seen:
+                seen.append((f["n"], f["title"]))
+        lines.append("Fotos puestas en su marco: " + slides_of(sorted(seen)) + ".")
+    if hers:
+        lines.append("Marcos que ya tienen una imagen que no es la del plugin, sin tocar: " + slides_of(sorted(
+            (n, t) for (n, _), t in hers.items())) + ".")
+    if hers_text:
+        count = len(hers_text)
+        lines.append(f"{count} marcos ya tienen una imagen suya." if count > 1 else "1 marco ya tiene una imagen suya.")
+    lines += notes
+    for fill, why in skipped:
+        f = meta[(fill["part"], fill["id"])][0]
+        lines.append(f"{label(f)}: {why}; la foto no se pone.")
+    if done:      # a slide of hers is not checked by the gate: say when the frame outgrew the photo
+        own, scope = ownership.after_fix(teacher, draft)
+        deck_slides = list(Presentation(str(draft)).slides)
+        for part, pid, key, sha, dw, dh, pw, ph in done:
+            f = meta[(part, pid)][0]
+            if pw / dw < chk.MIN_PX_PER_DESIGN_PX and ownership.slide_hash(deck_slides[f["n"] - 1]) not in scope:
+                lines.append(f"{label(f)}: la foto puede verse algo borrosa porque el marco se agrandó después de buscarla.")
+    return lines
 
 
 def without_slides(deck, titles, out):
@@ -626,8 +830,12 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
         if redo != "pendientes":
             _refuse('redo es una lista de claves o "pendientes".')
         if not teacher:
-            _refuse('redo="pendientes" necesita teacher=True y outcome=<RA>: son las diapositivas de ese RA que siguen '
-                    "esperando su foto en la presentación entregada.")
+            _refuse('redo="pendientes" necesita teacher=True y outcome=<RA>: pone las fotos descargadas en los marcos que '
+                    "siguen esperando su foto en la presentación entregada, sin rehacer ninguna diapositiva.")
+        if changed or drop_titles:
+            _refuse('redo="pendientes" no se combina con changed ni con drop_titles: esa etapa solo pone las fotos en sus '
+                    "marcos, no cambia textos ni quita diapositivas. Para corregir una diapositiva usá redo=[claves] en otra "
+                    "corrida.")
         redo, pending_redo = (), True
     else:
         pending_redo = False
@@ -701,8 +909,6 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
         if outside:
             _refuse(f"Solo se rehacen diapositivas del RA {outcome}: {', '.join(outside)} es de otro. Corregí cada "
                     "RA con su propio outcome.")
-        if pending_redo:
-            redo = sorted(pm.pending_keys(str(teacher), sequence))
         base = Path(teacher)
         if drop_titles:
             base = hidden / "drafts" / f"{title}-sin-retituladas.pptx"
@@ -710,17 +916,26 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
             if missing:
                 _refuse(f"La presentación del docente no tiene diapositivas con estos títulos: {'; '.join(missing)}.")
         before = {ownership.slide_hash(s) for s in Presentation(str(base)).slides}
-        # only this outcome's slides; `draft` is the merged deck
-        outcome_draft = hidden / "drafts" / f"{title}-borrador.pptx"
-        _, existing, _, _, _ = pm.plan(str(base), sequence)
-        with _net():
-            report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo))
-        if (hidden / "topic.json").is_file():   # only the slides that enter the merged deck; never the merged deck
-            kept = set(existing) - set(redo)
-            record_placed(hidden, outcome_draft, [None if c["key"] in kept else c["key"] for c in sequence], built.shots)
-        print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
+        built, outcome_draft = None, None
+        if pending_redo:       # the photos go into the frames of her deck; nothing is built or merged
+            with _net():
+                for line in _photo_stage(base, draft, hidden, index_path, contenido.SLIDES):
+                    print(line)
+        else:
+            # only this outcome's slides; `draft` is the merged deck
+            outcome_draft = hidden / "drafts" / f"{title}-borrador.pptx"
+            _, existing, _, _, _ = pm.plan(str(base), sequence)
+            with _net():
+                report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo),
+                                       min_id=max(s.slide_id for s in Presentation(str(teacher)).slides))
+            if (hidden / "topic.json").is_file():   # only the slides that enter the merged deck; never the merged deck
+                kept = set(existing) - set(redo)
+                record_placed(hidden, outcome_draft, [None if c["key"] in kept else c["key"] for c in sequence],
+                              built.shots)
+            print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
+        frames = _frames(draft, _read_placed(hidden))
         if index_path and credits:   # every photo of the merged deck, the earlier outcomes' included (CC BY)
-            images = _merged_images(merged=draft, built=built, built_path=outcome_draft)
+            images = _merged_images(merged=draft, built=built, built_path=outcome_draft, frames=frames)
             pp.write_credits(images, index_path, credits, approximate, reasons, pending)
     else:
         if destination is not None and destination.is_file():
@@ -733,6 +948,7 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                      reasons=reasons, pending=pending, replace=True)
         if (hidden / "topic.json").is_file():
             record_placed(hidden, draft, [c["key"] for c in slides], built.shots)
+        frames = _frames(draft, _read_placed(hidden), fresh=True)
     deck_slides = list(Presentation(str(draft)).slides)
     titles = _titles(draft)
     wanted = {_clean(c["titulo"]) for c in slides if c["key"] in set(changed)}
@@ -745,7 +961,7 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
     else:
         numbers = list(range(1, len(deck_slides) + 1))
     print(f"Armada: {draft.name} ({len(deck_slides)} diapositivas; vista previa: {_span(numbers) or 'ninguna'})")
-    rows = pending_rows(draft, pending)
+    rows = pending_rows(draft, pending, frames)
     handoff = hidden / "presentacion" / "pending-images.json"
     handoff.parent.mkdir(parents=True, exist_ok=True)
     handoff.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf8")

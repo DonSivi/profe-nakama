@@ -584,6 +584,617 @@ class DeckJob(unittest.TestCase):
         self.assertEqual((found[("t1_dos", "viejo")], found[("t1_dos", "vacio")], found[("t1_dos", "lago")]),
                          ("teacher", "waiting", "waiting"))
 
+    # ------------------------------------------------------------------ the photos stage (group 9 part 4, Unit 2)
+    FIXED = Path(__file__).resolve().parent / "fixtures" / "powerpoint-saved"
+    # the storyboards of the PowerPoint-saved fixtures (unit0/make.py, unit0c/make.py): the same keys and titles
+    UNIT0 = '''    {"key": "portada", "tipo": "portada", "titulo": "Unidad de prueba"},
+    {"key": "con_foto", "tipo": "contenido", "ra": 1, "titulo": "Diapositiva con foto", "recursos": ["texto"],
+     "pasos": ["auto"], "texto": "Esta foto la puso el plugin."},
+    {"key": "con_marco", "tipo": "contenido", "ra": 1, "titulo": "Diapositiva con marco", "recursos": ["texto"],
+     "pasos": ["auto"], "texto": "Este marco espera una foto."},
+    {"key": "solo_texto", "tipo": "contenido", "ra": 1, "titulo": "Diapositiva solo con texto",
+     "recursos": ["texto"], "pasos": ["auto"], "texto": "Solo texto."},
+'''
+    UNIT0B = UNIT0.replace('''    {"key": "con_marco", "tipo": "contenido", "ra": 1, "titulo": "Diapositiva con marco", "recursos": ["texto"],
+     "pasos": ["auto"], "texto": "Este marco espera una foto."},
+''', "")
+    UNIT0C = '''    {"key": "portada", "tipo": "portada", "titulo": "Unidad de prueba"},
+    {"key": "clara", "tipo": "contenido", "ra": 1, "titulo": "Diapositiva clara con marco", "recursos": ["texto", "imagen"],
+     "pasos": ["auto"], "texto": "Cambiá solo este texto y guardá."},
+    {"key": "oscura", "tipo": "contenido", "ra": 1, "titulo": "Diapositiva oscura con marco", "fondo": "invertido",
+     "recursos": ["texto", "imagen"], "pasos": ["auto"], "texto": "En esta diapositiva no toques nada."},
+'''
+    SHOT = '    sl.click(tb, e.photo(sl, sl.sh, "{key}", 900, 300, 300, 200, content=True, alt="Foto"{kw}))\n'
+    STAGE = ', teacher=True, outcome=1, redo="pendientes"'
+
+    def add_file(self, key, size=(1600, 1000), row=True):
+        """images/<key>.jpg, a gradient (so a crop shows where it was centred), and its row of the photo index."""
+        import numpy as np
+        from PIL import Image
+        images = self.hidden / "images"
+        images.mkdir(exist_ok=True)
+        w, h = size
+        shade = np.stack([np.broadcast_to(np.linspace(0, 255, w), (h, w)),
+                          np.broadcast_to(np.linspace(0, 255, h)[:, None], (h, w)), np.full((h, w), 90.0)], -1)
+        Image.fromarray(shade.astype("uint8")).save(images / f"{key}.jpg", quality=90)
+        index = images / "index.json"
+        rows = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+        if row:
+            rows[key] = {"archivo": f"{key}.jpg", "licencia": "CC BY 4.0", "origen": "commons", "titulo": f"File:{key}.jpg",
+                         "pagina": f"https://commons.wikimedia.org/wiki/File:{key}.jpg", "autor": "Autor de prueba"}
+        index.write_text(json.dumps(rows), encoding="utf-8")
+
+    def waiting(self, **slides):
+        """Each slide file gets one waiting frame: slides = {slide key: (photo key, extra arguments of photo())}. The
+        deck is built and delivered (so the ownership record exists); returns the fingerprints placed.json holds."""
+        for slide, (key, kw) in slides.items():
+            (self.work / "diapositivas" / f"{slide}.py").write_text(
+                TEXT.replace("    sl.click(tb)\n", self.SHOT.format(key=key, kw=kw)), encoding="utf-8")
+        run = self.armar()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.deliver_draft()
+        return self.placed()
+
+    def stage(self, extra=""):
+        return self.armar(self.STAGE + extra)
+
+    def powerpoint_job(self, name, slides):
+        """The PowerPoint-saved deck `name` (tests/fixtures/powerpoint-saved) as the delivered deck of a job whose
+        storyboard is `slides`, with the fingerprints and shots its build recorded. unit0 and unit0b were saved without
+        an ownership record: it is written as their build would have had it."""
+        import ownership
+        shutil.copy(self.FIXED / f"{name}.pptx", self.teacher)
+        self.storyboard(slides)
+        if name == "unit0c":
+            placed = json.loads((self.FIXED / "unit0c-placed.json").read_text(encoding="utf-8"))
+        else:
+            meta = json.loads((self.FIXED / f"{name}.json").read_text(encoding="utf-8"))
+            placed = meta["placed"]
+            ownership.write_record(self.teacher, meta["slide_hashes"])
+        (self.hidden / "images").mkdir(exist_ok=True)
+        (self.hidden / "images" / "placed.json").write_text(json.dumps(placed), encoding="utf-8")
+
+    @staticmethod
+    def change_picture(slide, prefix, colour):
+        """«Cambiar imagen» as PowerPoint does it: a new image part and a new relationship for that one picture, the
+        name kept, the alternative text and the title wiped (unit 0)."""
+        import io
+        from PIL import Image
+        for pic in slide.shapes._spTree.iter(qn_pic()):
+            cnv = pic.find(".//" + qn_cnvpr())
+            if cnv.get("name").startswith(prefix):
+                blip = pic.find(".//" + qn_blip())
+                old = blip.get(qn_embed())
+                out = io.BytesIO()
+                Image.new("RGB", (640, 480), colour).save(out, "JPEG")
+                _, rid = slide.part.get_or_add_image_part(io.BytesIO(out.getvalue()))
+                blip.set(qn_embed(), rid)
+                slide.part.drop_rel(old)
+                for attr in ("descr", "title"):
+                    cnv.attrib.pop(attr, None)
+                return
+        raise AssertionError(f"no picture named {prefix}")
+
+    @staticmethod
+    def slide_package(deck, n):
+        """(slide xml, its rels) of the n-th slide of the deck, as bytes."""
+        from pptx import Presentation
+        name = str(Presentation(str(deck)).slides[n - 1].part.partname).lstrip("/")
+        with zipfile.ZipFile(deck) as z:
+            return z.read(name), z.read(name.replace("slides/", "slides/_rels/") + ".rels")
+
+    @staticmethod
+    def pic_of(deck, n, prefix):
+        """The p:pic element of slide n whose name starts with `prefix`, and the bytes of its image."""
+        from pptx import Presentation
+        slide = Presentation(str(deck)).slides[n - 1]
+        for pic in slide.shapes._spTree.iter(qn_pic()):
+            if pic.find(".//" + qn_cnvpr()).get("name").startswith(prefix):
+                return pic, slide.part.related_part(pic.find(".//" + qn_blip()).get(qn_embed())).blob
+        raise AssertionError(f"no picture named {prefix} on slide {n}")
+
+    def expected_crop(self, key, w, h, focus=(0.5, 0.5)):
+        """The crop the engine makes for a photo `key` of the job at w by h design px."""
+        import pptx_engine as pe
+        with mock.patch.object(pe.D, "images", self.hidden / "images"):
+            return pe.crop_cover(key, w, h, focus, fix=None).getvalue()
+
+    def package(self, deck):
+        with zipfile.ZipFile(deck) as z:
+            return {n: z.read(n) for n in z.namelist()}
+
+    def handoff(self):
+        return json.loads((self.hidden / "presentacion" / "pending-images.json").read_text(encoding="utf-8"))
+
+    def credits(self):
+        return (self.hidden / "presentacion" / "image-credits.md").read_text(encoding="utf-8")
+
+    def record(self):
+        import ownership
+        return ownership.read_record(self.teacher)
+
+    def replace_with_draft(self):
+        import deliver
+        with mock.patch.dict(os.environ, {"PROFE_NAKAMA_HOME": str(self.home)}):
+            ok, _ = deliver.deliver(str(self.draft), str(self.teacher), "presentacion", fonts=str(self.hidden / "fonts"),
+                                    replace=True, skip_gate=True)
+        self.assertTrue(ok)
+
+    # -- 23
+    def test_a_frame_she_filled_is_never_touched_listed_or_credited(self):
+        self.powerpoint_job("unit0", self.UNIT0)
+        self.add_file("paisaje")
+        for with_file in (True, False):
+            if with_file:
+                self.add_file("lago")
+            else:
+                (self.hidden / "images" / "lago.jpg").unlink()
+            run = self.stage()
+            self.assertIn("Armada:", run.stdout, run.stderr)
+            self.assertEqual(self.package(self.draft), self.package(self.teacher))     # her slides, rels and media as they are
+            self.assertEqual(self.handoff(), [])
+            self.assertNotIn("lago", self.credits())
+            self.assertNotIn("Fotos puestas", run.stdout)
+            if with_file:
+                self.assertEqual(run.stdout.count("diapositiva 3 («Diapositiva con marco»)"), 1, run.stdout)
+                self.assertIn("Marcos que ya tienen una imagen que no es la del plugin, sin tocar", run.stdout)
+            else:
+                self.assertIn("1 marco ya tiene una imagen suya.", run.stdout)
+                self.assertNotIn("Marcos que ya tienen", run.stdout)
+
+    def test_a_frame_she_filled_on_a_built_deck_is_never_touched(self):
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago")
+        self.edit_teacher_deck(lambda s: self.change_picture(s[2], "Marco de imagen pendiente: lago", "green"))
+        before = self.package(self.teacher)
+        run = self.stage()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.package(self.draft), before)
+        self.assertEqual(self.handoff(), [])
+        self.assertNotIn("lago.jpg", self.credits())
+        self.assertIn("diapositiva 3 («Una idea clara»)", run.stdout)
+
+    def test_a_deck_with_no_waiting_frame_comes_back_as_it_was(self):
+        """unit0b: only its text was edited in PowerPoint and its photo is the plugin's own."""
+        self.powerpoint_job("unit0b", self.UNIT0B)
+        self.add_file("paisaje")
+        run = self.stage()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.package(self.draft), self.package(self.teacher))
+        self.assertEqual(self.handoff(), [])
+        self.assertNotIn("Fotos puestas", run.stdout)
+
+    # -- 24
+    def test_her_slide_keeps_her_text_place_and_animation_when_the_photo_goes_in(self):
+        from pptx import Presentation
+        import io
+        from PIL import Image
+        from lxml import etree
+        from pptx.oxml.ns import qn
+        import deck_job
+        import ownership
+        self.powerpoint_job("unit0c", self.UNIT0C)
+        self.add_file("lago")
+        before = self.package(self.teacher)
+        pic_before, _ = self.pic_of(self.teacher, 2, "Marco de imagen pendiente: lago")
+        run = self.stage()
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertIn("Fotos puestas en su marco: diapositiva 2 («Diapositiva clara con marco»).", run.stdout)
+        self.assertEqual(run.stdout.rstrip().splitlines()[-1], "APROBADO", run.stdout)
+        pic, blob = self.pic_of(self.draft, 2, "Imagen: lago")
+        cnv, was = pic.find(".//" + qn_cnvpr()), pic_before.find(".//" + qn_cnvpr())
+        self.assertEqual((cnv.get("id"), cnv.get("descr"), cnv.get("title")), (was.get("id"), "Lago de prueba", "Imagen de contenido"))
+        for tag in ("a:xfrm", "a:prstGeom"):
+            self.assertEqual(etree.tostring(pic.find(".//" + qn(tag))), etree.tostring(pic_before.find(".//" + qn(tag))))
+        size = Image.open(io.BytesIO(blob)).size
+        self.assertAlmostEqual(size[0] / size[1], 360 / 240, delta=0.01)
+        self.assertGreaterEqual(size[0] / 360, 1.5)
+        xml, other = self.slide_package(self.draft, 2)[0], self.slide_package(self.teacher, 2)[0]
+        self.assertIn("Cambiá solo este texto cambios".encode(), xml)
+        self.assertEqual(xml.split(b"<p:timing")[1].split(b"</p:timing>")[0], other.split(b"<p:timing")[1].split(b"</p:timing>")[0])
+        after = self.package(self.draft)
+        for name, data in before.items():     # every other slide, as it was
+            if name.startswith("ppt/slides/") and "slide2" not in name:
+                self.assertEqual(after[name], data, name)
+        self.assertEqual(deck_job._titles(self.draft), deck_job._titles(self.teacher))
+        import exam_docx
+        order = lambda deck: [p._element.find(".//" + qn_cnvpr()).get("id")      # noqa: E731  (the exam counts them in this order)
+                              for p in exam_docx._deck_pictures(Presentation(str(deck)).slides[1])]
+        self.assertEqual(order(self.draft), order(self.teacher))
+        self.replace_with_draft()
+        self.assertNotIn(ownership.slide_hash(Presentation(str(self.teacher)).slides[1]), self.record())   # still hers
+        placed = self.placed()
+        self.assertIn(hashlib.sha256(blob).hexdigest(), placed["clara"]["lago"]["foto"])
+        found = deck_job.frame_pictures(self.teacher, {"clara": 2, "oscura": 3}, placed)
+        self.assertEqual(found[("clara", "lago")], "plugin")
+        self.stage()
+        self.assertEqual([r["clave"] for r in self.handoff()], ["bosque"])
+        self.assertIn("lago.jpg", self.credits())
+        self.assertEqual(self.package(self.draft), self.package(self.teacher))      # a second run changes nothing
+
+    def test_her_frame_moved_and_resized_gets_a_crop_of_its_new_proportions(self):
+        import io
+        from PIL import Image
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago")
+
+        def move(slides):
+            for sh in slides[2].shapes:
+                if sh.name.startswith("Marco de imagen pendiente"):
+                    sh.left, sh.top, sh.width, sh.height = 100 * 9525, 500 * 9525, 400 * 9525, 200 * 9525
+                elif sh.has_text_frame and "párrafo" in sh.text_frame.text:
+                    sh.text_frame.paragraphs[0].runs[0].text += " Cambiado."
+        self.edit_teacher_deck(move)
+        was, _ = self.pic_of(self.teacher, 3, "Marco de imagen pendiente: lago")
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 3 («Una idea clara»).", run.stdout)
+        pic, blob = self.pic_of(self.draft, 3, "Imagen: lago")
+        self.assertEqual(pic.find(".//" + qn_cnvpr()).get("id"), was.find(".//" + qn_cnvpr()).get("id"))
+        self.assertEqual(pic.find(".//{*}xfrm").find("{*}off").attrib, was.find(".//{*}xfrm").find("{*}off").attrib)
+        size = Image.open(io.BytesIO(blob)).size
+        self.assertAlmostEqual(size[0] / size[1], 2.0, delta=0.01)
+        self.assertIn(b"Cambiado.", self.slide_package(self.draft, 3)[0])
+        self.assertEqual(run.stdout.rstrip().splitlines()[-1], "APROBADO", run.stdout)
+
+    # -- 25
+    def test_an_edit_the_hash_cannot_see_is_kept_and_the_slide_counts_as_the_plugins(self):
+        from pptx import Presentation
+        import ownership
+        self.waiting(t1_uno=("lago", ""), t1_dos=("bosque", ""))
+        self.add_file("lago")
+        self.add_file("bosque")
+
+        def edit(slides):
+            tree = slides[2].shapes._spTree
+            next(tree.iter(qn_pic())).find(".//{*}prstGeom").set("prst", "snip1Rect")
+            timing = slides[3]._element.find("{*}timing")
+            slides[3]._element.remove(timing)
+        self.edit_teacher_deck(edit)
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco", run.stdout, run.stderr)
+        pic, _ = self.pic_of(self.draft, 3, "Imagen: lago")
+        self.assertEqual(pic.find(".//{*}prstGeom").get("prst"), "snip1Rect")
+        self.assertIsNone(Presentation(str(self.draft)).slides[3]._element.find("{*}timing"))
+        self.replace_with_draft()
+        record = self.record()
+        self.assertTrue(all(ownership.slide_hash(s) in record for s in list(Presentation(str(self.teacher)).slides)[2:4]))
+
+    # -- 26
+    def test_a_slide_she_never_touched_gets_its_photo_in_place_and_is_checked(self):
+        from pptx import Presentation
+        import ownership
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago")
+        ids = [s.slide_id for s in Presentation(str(self.teacher)).slides]
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 3 («Una idea clara»).", run.stdout)
+        slides = Presentation(str(self.draft)).slides
+        self.assertEqual([s.slide_id for s in slides], ids)
+        own, scope = ownership.after_fix(self.teacher, self.draft)
+        new = ownership.slide_hash(slides[2])
+        self.assertIn(new, scope)
+        self.assertIn("lago.jpg", self.credits())
+        self.replace_with_draft()
+        self.assertIn(new, self.record())
+
+    # -- 27
+    def test_on_another_computer_a_placed_photo_is_left_and_the_waiting_frame_is_filled_with_its_shot(self):
+        self.with_photo()
+        placed = self.waiting(t1_uno=("volcan", ""), t1_dos=("lago", ", focus=(0.2, 0.7)"))
+        self.assertIn("lago", placed["t1_dos"])
+        _, volcan = self.pic_of(self.teacher, 3, "Imagen: volcan")
+        (self.hidden / "images" / "volcan.jpg").unlink()
+        self.add_file("lago")
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 4", run.stdout, run.stderr)
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen: volcan")[1], volcan)
+        self.assertEqual(self.pic_of(self.draft, 4, "Imagen: lago")[1], self.expected_crop("lago", 300, 200, (0.2, 0.7)))
+
+    # -- 28
+    def test_a_frame_is_found_by_the_frame_never_by_the_slide_title_or_place(self):
+        from pptx import Presentation
+        extra = ('    {"key": "t1_tres", "tipo": "contenido", "ra": 1, "titulo": "Una idea clara", "recursos": ["texto"],\n'
+                 '     "pasos": ["auto"], "texto": "Una copia de la primera."},\n')
+        self.storyboard(RA1 + extra)
+        (self.work / "diapositivas" / "t1_tres.py").write_text(TEXT, encoding="utf-8")
+        self.waiting(t1_uno=("lago", ""), t1_dos=("bosque", ""), t1_tres=("lago", ""))
+        self.add_file("lago")
+        self.add_file("bosque")
+
+        def edit(slides):
+            for sh in slides[3].shapes:
+                if sh.name.startswith("Título"):
+                    sh.text_frame.paragraphs[0].runs[0].text = "Retitulada por la docente"
+        self.edit_teacher_deck(edit)
+        prs = Presentation(str(self.teacher))
+        lst = prs.slides._sldIdLst
+        last = lst[4]            # the copy of t1_uno goes before the first slide of the outcome
+        lst.remove(last)
+        lst.insert(0, last)
+        prs.save(str(self.teacher))
+        count = len(Presentation(str(self.teacher)).slides)
+        run = self.stage()
+        self.assertEqual(len(Presentation(str(self.draft)).slides), count)
+        self.assertEqual(run.stdout.count("Fotos puestas en su marco"), 1, run.stdout)
+        names = [sorted(n for n in (sh.name for sh in s.shapes) if n.startswith(("Imagen: ", "Marco de imagen")))
+                 for s in Presentation(str(self.draft)).slides]
+        self.assertEqual([x for x in names if x], [["Imagen: lago"], ["Imagen: lago"], ["Imagen: bosque"]])
+
+    # -- 29
+    def test_an_old_job_without_fingerprints_fills_what_is_untouched_and_keeps_what_is_hers(self):
+        from pptx.oxml import parse_xml
+        extra = ('    {"key": "t1_tres", "tipo": "contenido", "ra": 1, "titulo": "Una tercera idea", "recursos": ["texto"],\n'
+                 '     "pasos": ["auto"], "texto": "Otro párrafo de prueba."},\n')
+        self.storyboard(RA1 + extra)
+        (self.work / "diapositivas" / "t1_tres.py").write_text(TEXT, encoding="utf-8")
+        self.waiting(t1_uno=("lago", ""), t1_dos=("bosque", ""), t1_tres=("rio", ""))
+        (self.hidden / "images" / "placed.json").unlink()
+        for key in ("lago", "bosque", "rio"):
+            self.add_file(key)
+
+        def edit(slides):
+            pic = next(slides[3].shapes._spTree.iter(qn_pic()))
+            sp = pic.find("{*}spPr")
+            sp.append(parse_xml('<a:ln xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" w="19050">'
+                                '<a:prstDash val="dash"/></a:ln>'))     # a line with no colour: the slide's hash cannot see it
+            for sh in slides[4].shapes:
+                if sh.has_text_frame and "párrafo" in sh.text_frame.text:
+                    sh.text_frame.paragraphs[0].runs[0].text += " Cambiado."
+        self.edit_teacher_deck(edit)
+        run = self.stage()
+        out = run.stdout
+        self.assertIn("Fotos puestas en su marco: diapositiva 3 («Una idea clara»), diapositiva 4", out, run.stderr)
+        self.assertIn("Diapositiva 3 («Una idea clara»): la foto se puso centrada y con el color del diseño, porque la "
+                      "diapositiva se hizo con una versión anterior del plugin.", out)
+        self.assertIn("Diapositiva 4 («Otra idea clara»): el marco se hizo con una versión anterior del plugin; si trae un "
+                      "borde o una sombra, quedó como estaba.", out)
+        self.assertIn("diapositiva 5 («Una tercera idea»)", out.split("sin tocar")[1])
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen: lago")[1], self.expected_crop("lago", 300, 200))
+        pic, _ = self.pic_of(self.draft, 4, "Imagen: bosque")
+        self.assertIsNotNone(pic.find(".//{*}ln"))
+        self.pic_of(self.draft, 5, "Marco de imagen pendiente: rio")
+
+    # -- 30
+    def test_a_default_image_saved_again_with_the_same_pixels_is_still_a_waiting_frame(self):
+        import io
+        from PIL import Image
+        self.waiting(t1_uno=("lago", ""), t1_dos=("bosque", ""))
+        self.add_file("lago")
+        self.add_file("bosque")
+
+        def reencode(slides):
+            for slide, change in ((slides[2], False), (slides[3], True)):
+                for pic in slide.shapes._spTree.iter(qn_pic()):
+                    part = slide.part.related_part(pic.find(".//" + qn_blip()).get(qn_embed()))
+                    im = Image.open(io.BytesIO(part.blob)).convert("RGB")
+                    if change:
+                        im.putpixel((3, 3), (1, 2, 3))
+                    out = io.BytesIO()
+                    im.save(out, "PNG", compress_level=1)
+                    part._blob = out.getvalue()
+        self.edit_teacher_deck(reencode)
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 3 («Una idea clara»).", run.stdout, run.stderr)
+        self.pic_of(self.draft, 3, "Imagen: lago")
+        self.pic_of(self.draft, 4, "Marco de imagen pendiente: bosque")
+        self.assertIn("diapositiva 4 («Otra idea clara»)", run.stdout.split("sin tocar")[1])
+
+    # -- 31
+    def test_a_picture_of_hers_named_like_a_photo_is_left_and_only_the_waiting_frame_is_filled(self):
+        self.with_photo()
+        placed = self.waiting(t1_uno=("volcan", ""), t1_dos=("lago", ""))
+        self.add_file("lago")
+        self.edit_teacher_deck(lambda s: self.change_picture(s[2], "Imagen: volcan", "red"))
+        _, hers = self.pic_of(self.teacher, 3, "Imagen: volcan")
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 4", run.stdout, run.stderr)
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen: volcan")[1], hers)
+        now = self.placed()
+        self.assertEqual(now["t1_uno"], placed["t1_uno"])
+        self.assertEqual(len(now["t1_dos"]["lago"]["foto"]), 1)
+        self.assertIn("volcan.jpg", self.credits())
+
+    # -- 32
+    DESIGN_FRAME = DESIGN + '''
+
+def adorned(sl, parent, key, x, y, w, h, desc):
+    g = e.group(sl.s.shapes, "Adorno")
+    e.box(g.shapes, x - 20, y - 20, w + 40, h + 40, "rect", fill="C2410C", name="Bloque de color")
+    e.picture_slot(sl, key, x, y, w, h, desc, geom="round1Rect", shapes=g.shapes)
+    return g
+
+
+e.use_design(pending_frame=adorned)
+'''
+
+    def test_a_design_group_is_one_frame_and_becomes_a_photo_when_it_is_filled(self):
+        from pptx import Presentation
+        (self.work / "diseno.py").write_text(self.DESIGN_FRAME, encoding="utf-8")
+        self.waiting(t1_uno=("lago", ""))
+        self.assertEqual([(r["diapositiva"], r["clave"]) for r in self.handoff()], [(3, "lago")])
+        self.add_file("lago")
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 3", run.stdout, run.stderr)
+        group = next(sh for sh in Presentation(str(self.draft)).slides[2].shapes if sh.shape_type == 6)
+        self.assertEqual(group.name, "Foto: lago")
+        self.assertEqual([sh.name for sh in group.shapes], ["Bloque de color", "Imagen: lago"])
+        self.assertEqual(self.handoff(), [])
+        self.assertNotIn(self.PENDING_NAME, self.slide_package(self.draft, 3)[0].decode())
+
+    PENDING_NAME = "Marco de imagen pendiente"
+
+    # -- 33
+    def test_a_frame_she_deleted_gives_nothing_to_fill_no_row_and_no_line(self):
+        from pptx import Presentation
+        (self.work / "diseno.py").write_text(self.DESIGN_FRAME, encoding="utf-8")
+        self.waiting(t1_uno=("lago", ""), t1_dos=("bosque", ""))
+        self.add_file("lago")
+        self.add_file("bosque")
+
+        def delete(slides):
+            groups = [sh for s in (slides[2], slides[3]) for sh in s.shapes if sh.shape_type == 6]
+            groups[0]._element.getparent().remove(groups[0]._element)       # the whole frame
+            pic = next(groups[1]._element.iter(qn_pic()))
+            pic.getparent().remove(pic)                                      # only the picture of the group
+        self.edit_teacher_deck(delete)
+        before = self.package(self.teacher)
+        run = self.stage()
+        self.assertEqual(self.package(self.draft), before)
+        self.assertEqual(self.handoff(), [])
+        for text in ("Fotos puestas", "ya tienen", "ya tiene", "versión anterior", "sin tocar"):
+            self.assertNotIn(text, run.stdout)
+
+    # -- 34
+    def test_a_downloaded_photo_without_credits_is_not_placed(self):
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago", row=False)
+        self.add_file("paisaje")      # the index exists but has no row for lago
+        before = self.package(self.teacher)
+        run = self.stage()
+        self.assertEqual(self.package(self.draft), before)
+        self.assertIn("Diapositiva 3 («Una idea clara»): la foto descargada no tiene sus créditos; no se pone.", run.stdout)
+
+    # -- 35
+    def test_an_old_dashed_frame_is_not_filled_and_says_so(self):
+        from pptx.oxml import parse_xml
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago")
+
+        def old(slides):
+            pic = next(slides[2].shapes._spTree.iter(qn_pic()))
+            tree = pic.getparent()
+            pid = pic.find(".//" + qn_cnvpr()).get("id")
+            tree.remove(pic)
+            tree.append(parse_xml(
+                '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                '<p:nvSpPr><p:cNvPr id="%s" name="Marco de imagen pendiente: lago"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+                '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm>'
+                '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr></p:sp>' % pid))
+        self.edit_teacher_deck(old)
+        run = self.stage()
+        self.assertEqual(self.handoff(), [])
+        self.assertIn("Diapositiva 3 («Una idea clara»): el marco es de una versión anterior del plugin; la foto no se "
+                      "puede poner sola.", run.stdout)
+        self.assertNotIn("Fotos puestas", run.stdout)
+
+    # -- 36
+    def test_a_key_on_two_slides_takes_the_shot_of_its_own_slide(self):
+        self.waiting(t1_uno=("lago", ", focus=(0.1, 0.1)"), t1_dos=("lago", ", focus=(0.9, 0.9)"))
+        self.add_file("lago")
+        run = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 3 («Una idea clara»), diapositiva 4", run.stdout, run.stderr)
+        first, second = (self.pic_of(self.draft, n, "Imagen: lago")[1] for n in (3, 4))
+        self.assertEqual(first, self.expected_crop("lago", 300, 200, (0.1, 0.1)))
+        self.assertEqual(second, self.expected_crop("lago", 300, 200, (0.9, 0.9)))
+
+    # -- 37
+    def test_the_stage_refuses_a_text_change_or_a_dropped_slide_without_a_traceback(self):
+        for extra in (', changed=["t1_uno"]', ', drop_titles=["Una idea clara"]'):
+            run = self.armar(self.STAGE + extra)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn("no se combina con changed ni con drop_titles", run.stderr)
+            self.assertNotIn("Traceback", run.stderr)
+
+    def test_a_photo_too_small_for_her_enlarged_frame_says_so_on_her_slide_only(self):
+        self.waiting(t1_uno=("lago", ""), t1_dos=("bosque", ""))
+        self.add_file("lago", size=(200, 130))
+        self.add_file("bosque", size=(200, 130))
+
+        def enlarge_and_retext(slides):
+            for sh in slides[2].shapes:
+                if sh.name.startswith("Marco de imagen pendiente"):
+                    sh.width, sh.height = 600 * 9525, 400 * 9525
+            for sh in slides[2].shapes:
+                if sh.has_text_frame and "párrafo" in sh.text_frame.text:
+                    sh.text_frame.paragraphs[0].runs[0].text += " Cambiado."
+        self.edit_teacher_deck(enlarge_and_retext)
+        run = self.stage()
+        blur = "la foto puede verse algo borrosa porque el marco se agrandó después de buscarla."
+        self.assertIn(f"Diapositiva 3 («Una idea clara»): {blur}", run.stdout, run.stderr)    # hers: the gate does not look
+        self.assertNotIn("Diapositiva 4 («Otra idea clara»): " + blur, run.stdout)            # the plugin's: the gate does
+
+    def test_an_inverted_slide_takes_the_colour_fix_of_the_inverted_design(self):
+        brighten, darken = "lambda im: im.point(lambda v: min(255, v + 40))", "lambda im: im.point(lambda v: max(0, v - 40))"
+        (self.work / "diseno.py").write_text(DESIGN.replace(
+            'inverted={"background": "1F2933", "ink": "FFFFFF", "soft_ink": "E4E7EB"})',
+            'inverted={"background": "1F2933", "ink": "FFFFFF", "soft_ink": "E4E7EB", "color_fix": %s},\n'
+            '             color_fix=%s)' % (darken, brighten)), encoding="utf-8")
+        self.waiting(t1_uno=("lago", ""), t1_dos=("bosque", ""))
+        self.add_file("lago")
+        self.add_file("bosque")
+        self.stage()
+        import pptx_engine as pe
+        with mock.patch.object(pe.D, "images", self.hidden / "images"):
+            light = pe.crop_cover("lago", 300, 200, fix=eval(brighten)).getvalue()
+            dark = pe.crop_cover("bosque", 300, 200, fix=eval(darken)).getvalue()
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen: lago")[1], light)
+        self.assertEqual(self.pic_of(self.draft, 4, "Imagen: bosque")[1], dark)
+
+    def test_a_rebuilt_slide_never_takes_the_id_of_a_slide_that_left_the_deck(self):
+        """She edited the last slide of the outcome, then the storyboard retitles it: the old slide leaves and the rebuilt
+        one must not reuse its id, or it would look like hers (not checked, not in the record)."""
+        import ownership
+        from pptx import Presentation
+        self.deliver_first_outcome()
+        run = self.armar(", teacher=True, outcome=2")
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.replace_with_draft()
+
+        def edit(slides):
+            for sh in slides[-2].shapes:
+                if sh.has_text_frame and "párrafo" in sh.text_frame.text:
+                    sh.text_frame.paragraphs[0].runs[0].text += " Editado por la docente."
+        self.edit_teacher_deck(edit)
+        was = {s.slide_id for s in Presentation(str(self.teacher)).slides}
+        self.storyboard(RA1, RA2.replace('"Idea del segundo RA"', '"Idea retitulada"'))
+        run = self.armar(', teacher=True, outcome=2, redo=["t2_uno"], changed=["t2_uno"], '
+                         'drop_titles=["Idea del segundo RA"]')
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        draft = Presentation(str(self.draft))
+        new = next(s for s in draft.slides if "retitulada" in " ".join(
+            sh.text_frame.text for sh in s.shapes if sh.has_text_frame))
+        self.assertNotIn(new.slide_id, was)
+        own, scope = ownership.after_fix(self.teacher, self.draft)
+        self.assertIn(ownership.slide_hash(new), scope)
+        self.assertIn(ownership.slide_hash(new), own)
+
+    def test_a_locked_draft_stops_the_stage_with_one_plain_line(self):
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago")
+        (self.work / "armar.py").write_text(
+            'import sys\nimport shutil\nfrom unittest import mock\nimport deck_job\n'
+            'with mock.patch.object(shutil, "copyfile", side_effect=PermissionError("locked")):\n'
+            f'    sys.exit(deck_job.run("Unidad de prueba"{self.STAGE}))\n', encoding="utf-8")
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        run = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(self.work / "armar.py")],
+                             cwd=self.tmp, capture_output=True, text=True, env=env, timeout=300)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("No se pudo guardar el borrador de la presentación: está abierto en otro programa.", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+
+    # -- 38
+    def test_the_stage_never_calls_the_slide_finder_of_the_old_stage(self):
+        import ast
+        tree = ast.parse((SCRIPTS / "deck_job.py").read_text(encoding="utf-8"))
+        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and (
+            getattr(n.func, "attr", None) == "pending_keys" or getattr(n.func, "id", None) == "pending_keys")]
+        self.assertEqual(calls, [])
+
+    # -- 39
+    def test_the_handoff_has_one_row_per_waiting_frame_with_the_size_of_its_picture(self):
+        """A design's frame is a group with a block of colour around the picture: one row, the picture's size (the old
+        handoff gave the group's); a frame inside a group a builder named is found too."""
+        (self.work / "diseno.py").write_text(self.DESIGN_FRAME, encoding="utf-8")
+        for slide, key, kw in (("t1_uno", "lago", ""), ("t1_dos", "bosque", ', name="Tarjeta"')):
+            (self.work / "diapositivas" / f"{slide}.py").write_text(
+                TEXT.replace("    sl.click(tb)\n", self.SHOT.format(key=key, kw=kw)), encoding="utf-8")
+        self.armar()
+        rows = self.handoff()
+        self.assertEqual([(r["diapositiva"], r["clave"], r["ancho"], r["alto"]) for r in rows],
+                         [(3, "lago", 300, 200), (4, "bosque", 300, 200)])
+        self.assertTrue(all({"buscar", "palabras"} <= set(r) for r in rows))
+
     def test_no_folder_is_named_and_the_deck_builds_with_the_topics_own(self):
         """T4: fonts, photos, index and credits come from the topic's hidden folder; nothing is written in the files."""
         self.with_photo()
@@ -839,30 +1450,6 @@ class DeckJob(unittest.TestCase):
         self.assertIn("Mi presentación.pptx", run.stderr)
         self.assertIn("Otra.pptx", run.stderr)
         self.assertNotIn("Traceback", run.stderr)
-
-    def test_redo_pendientes_rebuilds_the_slides_still_waiting_for_their_photo(self):
-        """T7: the same slides as redo=<keys of the pending frames>."""
-        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT.replace(
-            "    sl.click(tb)\n", '    sl.click(tb, e.photo(sl, sl.sh, "volcan", 900, 300, 300, 200))\n'),
-            encoding="utf-8")
-        (self.work / "diseno.py").write_text(
-            DESIGN.replace('"E4E7EB"})', '"E4E7EB"}, pending={"volcan": "Un volcán activo"})'), encoding="utf-8")
-        self.deliver_first_outcome()
-        self.with_photo()
-        import ownership
-        from pptx import Presentation
-
-        def hashes():
-            return [ownership.slide_hash(s) for s in Presentation(str(self.draft)).slides]
-        plain = self.armar(', teacher=True, outcome=1')
-        without = hashes()
-        pending = self.armar(', teacher=True, outcome=1, redo="pendientes"')
-        by_pending = hashes()
-        listed = self.armar(', teacher=True, outcome=1, redo=["t1_uno"]')
-        self.assertIn("Armada:", pending.stdout, pending.stderr)
-        self.assertEqual(by_pending, hashes())
-        self.assertNotEqual(by_pending, without)
-        self.assertEqual(pending.stdout.splitlines()[0], listed.stdout.splitlines()[0])
 
     def test_redo_pendientes_without_the_teachers_deck_is_refused(self):
         run = self.armar(', redo="pendientes"')

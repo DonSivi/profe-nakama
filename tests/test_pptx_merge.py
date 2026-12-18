@@ -46,7 +46,8 @@ class ImagesStage(unittest.TestCase):
 
     def test_the_handoff_lists_each_pending_frame_with_what_to_look_for_and_its_size(self):
         rows = pp.write_pending(self.deck, self.dir / "pendientes.json", {"plaza": "plaza de un pueblo con árboles"})
-        self.assertEqual(rows, [dict(diapositiva=2, clave="plaza", buscar="plaza de un pueblo con árboles", ancho=500, alto=400)])
+        self.assertEqual(rows, [dict(diapositiva=2, clave="plaza", buscar="plaza de un pueblo con árboles", palabras=[],
+                                     ancho=500, alto=400)])
         self.assertEqual(json.loads((self.dir / "pendientes.json").read_text()), rows)
 
     def test_only_the_slides_still_waiting_are_rebuilt_with_their_photo(self):
@@ -338,8 +339,14 @@ class FillFrames(unittest.TestCase):
         self.assertEqual(pic_new.xpath("count(p:blipFill/a:stretch/a:fillRect)", namespaces=ns), 1)
         self.assertEqual(self.etree.tostring(old.xpath("//p:timing", namespaces=ns)[0]),
                          self.etree.tostring(new.xpath("//p:timing", namespaces=ns)[0]))
-        other = [n for n in before if n.startswith("ppt/media/") or n.startswith("ppt/slideLayouts")]
-        self.assertTrue(all(after[n] == before[n] for n in other if n in after and n.startswith("ppt/slideLayouts")))
+        layouts = [n for n in before if n.startswith("ppt/slideLayouts")]
+        self.assertTrue(layouts and all(after[n] == before[n] for n in layouts))
+        old_default = next(n for n in before if n.startswith("ppt/media/") and self.hashlib.sha256(
+            before[n]).hexdigest() == next(p[3] for p in self.pictures_of(before) if p[1] == f"{e.PENDING}lago"))
+        for name in (n for n in before if n.startswith("ppt/media/") and n != old_default):
+            self.assertEqual(after[name], before[name], name)                # every other media part, as it was
+        self.assertEqual({n for n in after if n.startswith("ppt/media/")} - {n for n in before}, {
+            n for n in after if n.startswith("ppt/media/imageRA")})        # the only new one is the swapped photo
         prs = Presentation(path)
         self.assertEqual(len(prs.slides), 1)
         pptx_checks.package_ok(path)
@@ -514,6 +521,68 @@ class FillFrames(unittest.TestCase):
                 mg.fill_frames(path, [self.fill(path, "lago")])
         self.assertEqual(str(locked.exception), "No se pudo guardar el borrador de la presentación: está abierto en otro "
                                                 "programa. Ciérrelo y vuelva a correr.")
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse(Path(str(path) + ".tmp").exists())
+
+
+    # -- review of commit 2 (R4-001, R3-001, R3-003)
+    def test_any_error_while_writing_leaves_the_deck_as_it_was_with_one_plain_line(self):
+        import errno
+        from unittest import mock
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        before = path.read_bytes()
+        plain = "No se pudo guardar el borrador de la presentación: "
+        for patched in (mock.patch("os.replace", side_effect=OSError(errno.ENOSPC, "No space left on device")),
+                        mock.patch.object(zipfile.ZipFile, "writestr", side_effect=OSError(errno.ENOSPC, "No space left"))):
+            with patched:
+                with self.assertRaises(SystemExit) as stopped:
+                    mg.fill_frames(path, [self.fill(path, "lago")])
+            self.assertTrue(str(stopped.exception).startswith(plain), str(stopped.exception))
+            self.assertNotIn("Traceback", str(stopped.exception))
+            self.assertEqual(path.read_bytes(), before)
+            self.assertFalse(Path(str(path) + ".tmp").exists())
+
+    def test_a_dropped_media_part_leaves_no_content_type_override_behind(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        old = next(n for n in self.parts(path) if n.startswith("ppt/media/"))
+        self.edit(path, **{"[Content_Types].xml": lambda b: b.replace(
+            b"</Types>", f'<Override PartName="/{old}" ContentType="image/png"/></Types>'.encode())})
+        mg.fill_frames(path, [self.fill(path, "lago")])
+        after = self.parts(path)
+        self.assertNotIn(old, after)
+        self.assertNotIn(old.encode(), after["[Content_Types].xml"])
+        self.assertIn(b"imageRA", after["[Content_Types].xml"] + b"imageRA")        # the new part is typed by its default
+
+    def test_a_shared_default_image_named_by_an_absolute_target_stays(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})], [("mar", 100, 160, 400, 200, {})]])
+        shared = next(n for n in self.parts(path) if n.startswith("ppt/media/"))
+        self.edit(path, **{"ppt/slides/_rels/slide2.xml.rels": lambda b: b.replace(
+            f"../media/{shared.split('/')[-1]}".encode(), f"/{shared}".encode())})
+        mg.fill_frames(path, [self.fill(path, "lago")])
+        self.assertIn(shared, self.parts(path))
+
+    def test_a_malformed_picture_or_a_repeated_id_never_hides_the_frame(self):
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        fill = self.fill(path, "lago")
+        ns = ('xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+              'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+              'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
+        ahead = (f'<p:pic {ns}><p:blipFill/><p:spPr/></p:pic>'                                       # no nvPicPr at all
+                 f'<p:pic {ns}><p:nvPicPr><p:cNvPr id="{fill["id"]}" name="Dibujo de la docente"/><p:cNvPicPr/><p:nvPr/>'
+                 '</p:nvPicPr><p:blipFill><a:blip r:embed="rId99"/></p:blipFill><p:spPr/></p:pic>')  # her id repeated
+        self.edit(path, **{"ppt/slides/slide1.xml": lambda b: b.replace(b"<p:grpSpPr/>", b"<p:grpSpPr/>" + ahead.encode(), 1)})
+        self.assertIn(b"Dibujo de la docente", self.parts(path)["ppt/slides/slide1.xml"])
+        done, skipped = mg.fill_frames(path, [fill])
+        self.assertEqual((len(done), skipped), (1, []))
+
+
+    def test_the_temporary_file_goes_whatever_the_error_and_a_foreign_error_is_raised_again(self):
+        from unittest import mock
+        path = self.make([[("lago", 100, 160, 400, 200, {})]])
+        before = path.read_bytes()
+        with mock.patch.object(zipfile.ZipFile, "writestr", side_effect=ValueError("boom")):
+            with self.assertRaises(ValueError):
+                mg.fill_frames(path, [self.fill(path, "lago")])
         self.assertEqual(path.read_bytes(), before)
         self.assertFalse(Path(str(path) + ".tmp").exists())
 

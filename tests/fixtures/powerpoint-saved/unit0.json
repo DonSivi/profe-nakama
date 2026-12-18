@@ -1,0 +1,55 @@
+{
+ "keys": [
+  "portada",
+  "con_foto",
+  "con_marco",
+  "solo_texto",
+  "gracias"
+ ],
+ "placed": {
+  "con_foto": {
+   "paisaje": {
+    "foto": [
+     "0974360e975acb3c48eafedce4aa1c04699bf247b3bb0ebc37d41cb8b99313f1"
+    ],
+    "marco": [],
+    "toma": {
+     "alt": "Paisaje de prueba",
+     "contenido": true,
+     "foco": [
+      0.5,
+      0.5
+     ],
+     "invertida": false
+    }
+   }
+  },
+  "con_marco": {
+   "lago": {
+    "foto": [],
+    "marco": [
+     "a81f7f47045eba49b3a4a49cc1b9bf5b34133b304623eced20f84070cc7992d0"
+    ],
+    "marco_pixeles": [
+     "af675a1fa8c50637a9cf4bad74914777f051f453d71efb3eb7ead1074f072a0a"
+    ],
+    "toma": {
+     "alt": "Lago de prueba",
+     "contenido": true,
+     "foco": [
+      0.5,
+      0.5
+     ],
+     "invertida": false
+    }
+   }
+  }
+ },
+ "slide_hashes": [
+  "8e3fb0f10058",
+  "fee110a8072a",
+  "d1d54896e4e8",
+  "25c142c4063f",
+  "f8e98f83278d"
+ ]
+}

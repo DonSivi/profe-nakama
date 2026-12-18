@@ -1,0 +1,42 @@
+{
+ "clara": {
+  "lago": {
+   "foto": [],
+   "marco": [
+    "a81f7f47045eba49b3a4a49cc1b9bf5b34133b304623eced20f84070cc7992d0"
+   ],
+   "marco_pixeles": [
+    "af675a1fa8c50637a9cf4bad74914777f051f453d71efb3eb7ead1074f072a0a"
+   ],
+   "toma": {
+    "alt": "Lago de prueba",
+    "contenido": true,
+    "foco": [
+     0.5,
+     0.5
+    ],
+    "invertida": false
+   }
+  }
+ },
+ "oscura": {
+  "bosque": {
+   "foto": [],
+   "marco": [
+    "d674f3e3bf6023bf208eb6e4348ea8b452a6752d34054eea4703f6c90f847035"
+   ],
+   "marco_pixeles": [
+    "8103587558b7ad54e0d1f57e6843a076b81f819b0f9a012acca7550669f0a0ba"
+   ],
+   "toma": {
+    "alt": "Bosque de prueba",
+    "contenido": true,
+    "foco": [
+     0.5,
+     0.5
+    ],
+    "invertida": true
+   }
+  }
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "keys": [
+  "portada",
+  "con_foto",
+  "solo_texto",
+  "gracias"
+ ],
+ "placed": {
+  "con_foto": {
+   "paisaje": {
+    "foto": [
+     "0974360e975acb3c48eafedce4aa1c04699bf247b3bb0ebc37d41cb8b99313f1"
+    ],
+    "marco": [],
+    "toma": {
+     "alt": "Paisaje de prueba",
+     "contenido": true,
+     "foco": [
+      0.5,
+      0.5
+     ],
+     "invertida": false
+    }
+   }
+  }
+ },
+ "slide_hashes": [
+  "8e3fb0f10058",
+  "9ea2d5f7f516",
+  "d278e418bfb9",
+  "f8e98f83278d"
+ ]
+}
