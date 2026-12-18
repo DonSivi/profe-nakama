@@ -272,14 +272,16 @@ def _whose(role, hashes, known, stamped, untouched, prints=None):
     """«waiting» (the plugin's default image in a frame), «plugin» (its photo) or «teacher» for one picture. `known` is
     what placed.json holds for its photo key (None when nothing); `prints` (a function giving the pixel fingerprints of
     the pictures) is asked only when the bytes of a frame's image are not the recorded ones. The roles never mix: a
-    frame is waiting only with a default image the plugin recorded, a photo is the plugin's only with a crop it recorded."""
+    frame is waiting only with a default image the plugin recorded, a photo is the plugin's only with a crop it recorded.
+    A record that holds no frame fingerprint (an old job: only the photo its stage put in a draft) says nothing about a
+    frame, which is judged as on an old job, by whether its slide is untouched."""
     if not stamped or role in ("docente", "relleno"):
         return "teacher"
     if role == "marco" and not hashes:
         return "waiting"     # an old empty frame: nothing of hers in it
     if not hashes or None in hashes:
         return "teacher"
-    if known:
+    if known and (role != "marco" or known.get("marco") or known.get("marco_pixeles")):
         if role == "marco":
             if all(h in known.get("marco", []) for h in hashes):
                 return "waiting"
@@ -314,7 +316,7 @@ def _slide_title(slide):
     return _clean(shape.text_frame.text) if shape is not None and shape.has_text_frame else ""
 
 
-def _frames(deck, placed, fresh=False):
+def _frames(deck, placed, fresh=False, built_after=None):
     """Every element of the delivered `deck` that the engine's names mark as a frame or a photo, one entry per picture
     (a design's group is opened: each of its pictures named after the frame is an entry, and the group itself only when
     it holds none, because she deleted the picture), in slide order: dicts with `n` (slide number), `part` (the slide's
@@ -323,7 +325,9 @@ def _frames(deck, placed, fresh=False):
     px, or None), `styled` (its spPr carries a line or an effect), `title` (the slide's visible title) and `verdict`
     («waiting», «plugin», «teacher»; `_whose`, with the fingerprints of placed.json taken per photo key across every
     slide key, so it does not matter which slide key a delivered slide is). `fresh`: the deck is a build the plugin has
-    just made (no stamp yet), all its own."""
+    just made (no stamp yet), all its own. `built_after`: the slides whose id is above it were built in this run (pptx_merge
+    gives them ids above every slide of her deck), so they are the plugin's and untouched even in a deck without the
+    stamp."""
     import hashlib
     import ownership
     import pptx_engine as pe
@@ -340,7 +344,9 @@ def _frames(deck, placed, fresh=False):
                 known[role] += [h for h in slot.get(role, []) if h not in known[role]]
     entries, parts = [], _slide_parts(deck)
     for n, slide in enumerate(Presentation(str(deck)).slides, 1):
-        untouched = fresh or ownership.slide_hash(slide) in own
+        built = built_after is not None and slide.slide_id > built_after
+        mine = stamped or built
+        untouched = fresh or built or ownership.slide_hash(slide) in own
         title = _slide_title(slide)
         part = parts[n - 1]
         for key, role, el, only in _named(slide):
@@ -349,7 +355,7 @@ def _frames(deck, placed, fresh=False):
             if el.tag == qn("p:sp"):
                 cnv = el.find("./*/" + qn("p:cNvPr"))
                 entries.append(dict(base, kind="sp", id=int(cnv.get("id")),
-                                    verdict=_whose(role, [], known, stamped, untouched)))
+                                    verdict=_whose(role, [], known, mine, untouched)))
                 continue
             pics = [el] if role != "marco" else [
                 p for p in el.iter(qn("p:pic")) if p.find("./*/" + qn("p:cNvPr")).get("name") == only]
@@ -365,7 +371,7 @@ def _frames(deck, placed, fresh=False):
                              size=pe.displayed_size(pic) if role == "marco" else None,
                              styled=sp is not None and any(sp.find(qn(t)) is not None
                                                            for t in ("a:ln", "a:effectLst", "a:effectDag")))
-                entry["verdict"] = _whose(role, hashes, known, stamped, untouched,
+                entry["verdict"] = _whose(role, hashes, known, mine, untouched,
                                           lambda pic=pic: _blobs(slide, pic, None, True)[1])
                 entries.append(entry)
     return entries
@@ -980,10 +986,11 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                                         {_clean(t) for t in drop_titles})
                 pe.CARRY.update(carried)
                 pe.LOOSE.update(loose)
+            min_id = max(s.slide_id for s in Presentation(str(teacher)).slides)
             try:
                 with _net():
                     report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo),
-                                           min_id=max(s.slide_id for s in Presentation(str(teacher)).slides))
+                                           min_id=min_id)
             finally:
                 pe.CARRY.clear()
                 pe.LOOSE.clear()
@@ -1001,7 +1008,7 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                 print(f"Diapositiva {at} («{_clean(c['titulo'])}»): el marco se agrandó o cambió de forma y la foto que tenía no "
                       "alcanza para llenarlo sin verse borrosa; su archivo no está en esta computadora, así que el marco "
                       "queda esperando una foto nueva.")
-        frames = _frames(draft, _read_placed(hidden))
+        frames = _frames(draft, _read_placed(hidden), built_after=None if pending_redo else min_id)
         if index_path and credits:   # every photo of the merged deck, the earlier outcomes' included (CC BY)
             images = _merged_images(merged=draft, built=built, built_path=outcome_draft, frames=frames)
             pp.write_credits(images, index_path, credits, approximate, reasons, pending)

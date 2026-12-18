@@ -969,6 +969,30 @@ class DeckJob(unittest.TestCase):
         self.assertIsNotNone(pic.find(".//{*}ln"))
         self.pic_of(self.draft, 5, "Marco de imagen pendiente: rio")
 
+    def test_an_old_job_can_run_the_photos_stage_again_before_delivering(self):
+        """Review R1-001/R3-001: the first run records the photo it put in the draft; the delivered deck still shows
+        the default image, so a second run (the gate refused the draft) fills the frame again."""
+        self.waiting(t1_uno=("lago", ""))
+        (self.hidden / "images" / "placed.json").unlink()
+        self.add_file("lago")
+        first = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 3", first.stdout, first.stderr)
+        again = self.stage()
+        self.assertIn("Fotos puestas en su marco: diapositiva 3", again.stdout, again.stderr)
+        self.assertEqual(self.pic_of(self.draft, 3, "Imagen: lago")[1], self.expected_crop("lago", 300, 200))
+
+    def test_an_outcome_added_to_a_deck_without_the_stamp_hands_over_its_own_waiting_frames(self):
+        """Review R3-002/R4-001: the slides built in this run are the plugin's even when the delivered deck lost its
+        stamp; their waiting frames go to the images handoff."""
+        import stamp
+        (self.work / "diapositivas" / "t2_uno.py").write_text(
+            TEXT.replace("    sl.click(tb)\n", self.SHOT.format(key="rio", kw="")), encoding="utf-8")
+        self.deliver_first_outcome()
+        stamp.write(self.teacher, {}, drop=lambda name: True)
+        run = self.armar(', teacher=True, outcome=2')
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual([r["clave"] for r in self.handoff()], ["rio"])
+
     # -- 30
     def test_a_default_image_saved_again_with_the_same_pixels_is_still_a_waiting_frame(self):
         import io
