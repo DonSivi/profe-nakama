@@ -1012,7 +1012,7 @@ class PhotoLook(unittest.TestCase):
         self.assertEqual(orders[0], orders[1])
         self.assertIn("photo", orders[1])
 
-    def hers(self, colour=(10, 200, 30)):
+    def hers(self, colour=(10, 200, 30), crop=(0.1, 0.0)):
         """Carried of a picture of hers in a delivered slide (a filled frame): a picture with its own crop and alt text."""
         import io
         from PIL import Image
@@ -1022,7 +1022,7 @@ class PhotoLook(unittest.TestCase):
         buf = io.BytesIO()
         Image.new("RGB", (640, 480), colour).save(buf, "PNG")
         pic = slide.shapes.add_picture(io.BytesIO(buf.getvalue()), 0, 0, m.E(400), m.E(300))
-        pic.crop_left = 0.1
+        pic.crop_left, pic.crop_right = crop
         pic._element.nvPicPr.cNvPr.set("descr", "Su foto")
         self.blob = buf.getvalue()
         return m.carried_from(slide.part, pic._element, "teacher")
@@ -1064,6 +1064,17 @@ class PhotoLook(unittest.TestCase):
         # her crop (10 % off the left of a 640x480 picture) is kept and trimmed to the frame's 4:3: 5 % off top and bottom
         self.assertEqual((round(shape.crop_left, 3), round(shape.crop_right, 3)), (0.1, 0.0))
         self.assertEqual((round(shape.crop_top, 2), round(shape.crop_bottom, 2)), (0.05, 0.05))
+
+    def test_her_picture_fitted_whole_in_its_frame_keeps_its_margins_and_is_never_stretched(self):
+        """Review R3-001/R4-001: «Recortar › Ajustar» fits a 4:3 picture whole in a 16:9 frame with negative margins
+        (a sixth of its width on each side); the rebuilt slide keeps them, so the picture is not drawn wider."""
+        edge = -1 / 6
+        _, slide, _ = self.build(lambda sl: (m.CARRY.update({("prueba", "placa"): self.hers(crop=(edge, edge))}),
+                                             m.photo(sl, sl.sh, "placa", 100, 160, 400, 225))[1], files=True)
+        self.addCleanup(m.CARRY.clear)
+        shape = next(sh for sh in slide.shapes if sh.shape_type == 13)
+        self.assertEqual((round(shape.crop_left, 3), round(shape.crop_right, 3)), (round(edge, 3), round(edge, 3)))
+        self.assertEqual((round(shape.crop_top, 3), round(shape.crop_bottom, 3)), (0.0, 0.0))
 
     def test_the_arguments_of_older_builders_still_build_and_a_name_makes_a_group(self):
         _, slide, _ = self.build(lambda sl: m.photo(sl, sl.sh, "placa", 100, 160, 400, 300, pad=0, bezel=False, shadow=None))

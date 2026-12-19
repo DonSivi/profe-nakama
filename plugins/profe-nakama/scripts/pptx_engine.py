@@ -1191,12 +1191,14 @@ def _cover(size, crop, frame):
 
 
 def _set_crop(fill, crop):
+    """The picture's srcRect from (l, t, r, b), fractions of the image; a negative one (PowerPoint's «Recortar ›
+    Ajustar», a picture fitted whole inside its frame) is a margin and is kept, so the picture is never stretched."""
     for old in fill.findall(qn("a:srcRect")):
         fill.remove(old)
-    if any(v > 1e-6 for v in crop):
+    if any(abs(v) > 1e-6 for v in crop):
         src = etree.Element(qn("a:srcRect"))
         for name, v in zip("ltrb", crop):
-            if v > 1e-6:
+            if abs(v) > 1e-6:
                 src.set(name, str(int(round(v * 100000))))
         fill.find(qn("a:blip")).addnext(src)
 
