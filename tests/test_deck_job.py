@@ -1353,6 +1353,73 @@ e.use_design(pending_frame=adorned)
         self.assertEqual(self.pic_names(self.draft, 3), ["Marco de imagen pendiente: volcan"])
         self.assertEqual([r["clave"] for r in self.handoff()], ["volcan"])
 
+    # -- review advisories (R1-001, R3-002 / R4-002, R1-002 / R3-004 / R4-005, R4-002)
+    def test_an_unnamed_picture_with_the_bytes_of_the_plugins_photo_is_the_plugins_and_stays_credited(self):
+        self.delivered_photo()
+        self.stripped(stamp_too=False)       # the program dropped the picture names and kept the stamp
+        for lost in (False, True):
+            if lost:
+                self.lose_file("volcan")     # the copy the delivered deck holds is what is carried
+            run = self.armar(self.FIX)
+            self.assertIn("Armada:", run.stdout, run.stderr)
+            self.assertEqual(self.pic_names(self.draft, 3), ["Imagen: volcan"], lost)
+            self.assertIn("volcan", self.credits(), lost)
+            self.assertNotIn("no se pudo conservar", run.stdout)
+
+    def test_a_picture_she_put_on_a_slide_that_the_rebuild_cannot_keep_is_reported_never_dropped_silently(self):
+        import io
+        from PIL import Image
+        from pptx.util import Emu
+        self.delivered_photo()
+        out = io.BytesIO()
+        Image.new("RGB", (80, 60), "green").save(out, "PNG")
+        self.edit_teacher_deck(lambda s: s[2].shapes.add_picture(
+            io.BytesIO(out.getvalue()), Emu(40 * 9525), Emu(500 * 9525), Emu(160 * 9525), Emu(120 * 9525)))
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        line = "Diapositiva 3 («Una idea clara»): una imagen que usted había puesto en esta diapositiva no se pudo conservar"
+        self.assertEqual(run.stdout.count(line), 1, run.stdout)
+        self.assertIn("copia entregada anterior", run.stdout)
+
+    def test_her_picture_in_a_frame_the_fix_removed_is_reported_never_dropped_silently(self):
+        self.delivered_photo()
+        self.edit_teacher_deck(lambda s: self.change_picture(s[2], "Imagen: volcan", "green"))     # hers now
+        (self.work / "diapositivas" / "t1_uno.py").write_text(TEXT, encoding="utf-8")            # the fix removed the frame
+        run = self.armar(self.FIX)
+        self.assertIn("Armada:", run.stdout, run.stderr)
+        self.assertEqual(self.pic_names(self.draft, 3), [])
+        self.assertEqual(run.stdout.count("Diapositiva 3 («Una idea clara»): una imagen que usted había puesto"), 1,
+                         run.stdout)
+
+    def preview_script(self, error):
+        return ('import sys\nfrom unittest import mock\nimport deck_job\nimport preview\n'
+                f'with mock.patch.object(preview, "render_slide", side_effect={error}):\n'
+                '    sys.exit(deck_job.run("Unidad de prueba"))\n')
+
+    def test_any_other_error_while_drawing_a_preview_surfaces_and_is_never_blamed_on_an_image(self):
+        for message in ("cannot open resource", "image file is truncated (3 bytes not processed)"):
+            run = self.script(self.preview_script(f'OSError("{message}")'))
+            self.assertNotIn("no se pudo dibujar su vista previa", run.stdout, message)
+            self.assertIn(f"OSError: {message}", run.stderr)
+
+    def test_a_full_disk_while_copying_the_draft_stops_the_stage_with_one_plain_line_and_leaves_no_partial_draft(self):
+        self.waiting(t1_uno=("lago", ""))
+        self.add_file("lago")
+        before = digest(self.draft)
+        (self.work / "armar.py").write_text(
+            'import sys\nimport shutil\nfrom pathlib import Path\nfrom unittest import mock\nimport deck_job\n'
+            'def copy(src, dst):\n    Path(dst).write_bytes(b"partial")\n    raise OSError(28, "No space left on device")\n'
+            'with mock.patch.object(shutil, "copyfile", side_effect=copy):\n'
+            f'    sys.exit(deck_job.run("Unidad de prueba"{self.STAGE}))\n', encoding="utf-8")
+        env = {**os.environ, "PROFE_NAKAMA_HOME": str(self.home), "PROFE_NAKAMA_NO_REPORTS": "1"}
+        run = subprocess.run([sys.executable, str(RUN), str(self.tmp / "data"), str(self.work / "armar.py")],
+                             cwd=self.tmp, capture_output=True, text=True, env=env, timeout=300)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("No se pudo guardar el borrador de la presentación: el disco está lleno o la carpeta no deja "
+                      "escribir. Libere espacio o revise la carpeta y vuelva a correr.", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertEqual(digest(self.draft), before)         # the earlier draft is not left truncated
+
     # -- 6 (F7)
     def test_a_frame_grown_past_what_the_copy_covers_waits_for_a_new_photo_and_says_why(self):
         self.delivered_photo()

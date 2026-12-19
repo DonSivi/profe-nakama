@@ -445,8 +445,12 @@ def _carry(teacher, hidden, redo_parts, dropped):
     [Carried]}) for pptx_engine.CARRY and LOOSE. A picture of hers (a frame she filled, a photo she swapped, a picture
     she kept from an earlier fix, an old frame she filled as a shape) is kept as hers; the plugin's own photo is kept only
     as a copy for the computer that lost its file; a frame still waiting is rebuilt as a waiting frame. A picture no name
-    tells (the deck was saved again by a program that drops names) is kept as hers when it fills a frame's place."""
+    tells (the deck was saved again by a program that drops names) is kept as hers when it fills a frame's place, unless
+    its bytes are a photo placed.json records for the plugin (in a deck with the plugin's stamp): that is the plugin's.
+    Each Carried knows its slide of the delivered deck (`at`: number and visible title), for _unkept."""
+    import hashlib
     import pptx_engine as pe
+    import stamp
     from pptx import Presentation
     from pptx.oxml.ns import qn
     placed = _read_placed(hidden)
@@ -455,6 +459,12 @@ def _carry(teacher, hidden, redo_parts, dropped):
                for n, (part, title) in enumerate(zip(parts, shown), 1) if part in redo_parts or title in dropped}
     slides = list(Presentation(str(teacher)).slides)
     found, loose = {}, {}
+    stamped = bool(stamp.read(teacher)["version"])
+    recorded = {}      # sha256 of a photo the plugin placed -> the photo keys it was placed for (placed.json)
+    for slots in placed.values():
+        for photo, slot in slots.items():
+            for sha in slot.get("foto", []):
+                recorded.setdefault(sha, set()).add(photo)
     for f in _frames(teacher, placed):
         if f["n"] not in targets:
             continue
@@ -474,6 +484,8 @@ def _carry(teacher, hidden, redo_parts, dropped):
             el = next((p for p in el.iter(qn("p:pic")) if p.find("./*/" + qn("p:cNvPr")).get("name").startswith(
                 (pe.TEACHER_PICTURE, pe.PENDING, "Imagen: "))), None)
         carried = pe.carried_from(slide.part, el, kind) if el is not None else None
+        if carried is not None:
+            carried.at = (f["n"], shown[f["n"] - 1])
         found.setdefault(slot, []).append(carried)
     named = (pe.TEACHER_PICTURE, pe.PENDING, "Imagen: ", "Ícono: ", "Foto: ")
     for n, slide_key in targets.items():
@@ -483,8 +495,60 @@ def _carry(teacher, hidden, redo_parts, dropped):
             if not any(name.startswith(named) for name in names):
                 carried = pe.carried_from(slides[n - 1].part, pic, "teacher")
                 if carried is not None:
+                    carried.at = (n, shown[n - 1])
+                    entry = carried.parts.get(carried.main) if carried.main else None
+                    keys = recorded.get(hashlib.sha256(entry[0]).hexdigest(), set()) if entry and len(entry) > 2 else set()
+                    if stamped and keys:      # the plugin's own photo, its names lost: still its photo, credited as such
+                        carried.kind, carried.photo_keys = "plugin", frozenset(keys)
                     loose.setdefault(slide_key, []).append(carried)
     return found, loose
+
+
+def _undecodable_picture(slide):
+    """True when a picture of the slide is in a format the drawing cannot read: Pillow does not know it (EMF, WMF off
+    Windows, an unknown format), which is not the same as an image that is damaged (truncated) or any other failure."""
+    import io
+    from PIL import Image, UnidentifiedImageError
+    from pptx.oxml.ns import qn
+    for blip in slide._element.iter(qn("a:blip")):
+        rid = blip.get(qn("r:embed"))
+        try:
+            blob = slide.part.related_part(rid).blob if rid else None
+        except KeyError:
+            blob = None
+        if blob is None:
+            continue
+        try:
+            with Image.open(io.BytesIO(blob)) as image:
+                image.load()
+        except UnidentifiedImageError:
+            return True
+        except OSError as exc:
+            if "cannot find loader" in str(exc):      # Pillow knows the format's name but has no reader for it (WMF)
+                return True
+        except Exception:      # any other way an image fails is not a format the drawing does not know
+            pass
+    return False
+
+
+def _unkept(carry, loose):
+    """The lines to print (Spanish) for the pictures of hers that the rebuilt slides did not use (`carry`, `loose`: the
+    engine's CARRY and LOOSE after the build): a frame whose key was changed or removed by the fix, a picture she added
+    outside any frame that no rebuilt frame took. One line per slide of the delivered deck, with its number and visible
+    title, so no picture of hers is ever lost without a word."""
+    lost = {}
+    for items in list(carry.values()) + list(loose.values()):
+        for item in items if isinstance(items, list) else [items]:
+            if item is not None and item.kind == "teacher" and not item.used and item.at:
+                lost[item.at] = lost.get(item.at, 0) + 1
+    lines = []
+    for (n, title), count in sorted(lost.items()):
+        what = ("una imagen que usted había puesto en esta diapositiva no se pudo conservar en la versión nueva; puede "
+                "volver a ponerla" if count == 1 else
+                f"{count} imágenes que usted había puesto en esta diapositiva no se pudieron conservar en la versión "
+                "nueva; puede volver a ponerlas")
+        lines.append(f"Diapositiva {n} («{title}»): {what} desde la copia entregada anterior.")
+    return lines
 
 
 def _photo_stage(teacher, draft, hidden, index_path, slides):
@@ -502,12 +566,19 @@ def _photo_stage(teacher, draft, hidden, index_path, slides):
     import pptx_engine as pe
     import pptx_merge as pm
     from pptx import Presentation
+    tmp = Path(str(draft) + ".tmp")
     try:
-        shutil.copyfile(teacher, draft)
-    except PermissionError:
-        # invariant: the computer (another program has the draft open), not a document; nothing was changed
-        raise SystemExit("No se pudo guardar el borrador de la presentación: está abierto en otro programa. "
-                         "Ciérrelo y vuelva a correr.") from None
+        shutil.copyfile(teacher, tmp)
+        os.replace(tmp, draft)
+    except OSError as exc:
+        # the copy is written aside, so a failed one never leaves the draft truncated (a work script never deletes: the
+        # half-written .tmp is overwritten by the next run and kuma cleans it)
+        # invariant: the computer (another program has the draft open, a full disk), not a document; nothing was changed
+        raise SystemExit(
+            "No se pudo guardar el borrador de la presentación: está abierto en otro programa. Ciérrelo y vuelva a "
+            "correr." if isinstance(exc, PermissionError) else
+            "No se pudo guardar el borrador de la presentación: el disco está lleno o la carpeta no deja escribir. "
+            "Libere espacio o revise la carpeta y vuelva a correr.") from None
     placed = _read_placed(hidden)
     frames = _frames(draft, placed)
     images = Path(hidden) / "images"
@@ -987,10 +1058,12 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                 pe.CARRY.update(carried)
                 pe.LOOSE.update(loose)
             min_id = max(s.slide_id for s in Presentation(str(teacher)).slides)
+            unkept = []
             try:
                 with _net():
                     report, built = pm.add(str(base), str(draft), sequence, builders, draft=str(outcome_draft), redo=set(redo),
                                            min_id=min_id)
+                unkept = _unkept(pe.CARRY, pe.LOOSE)
             finally:
                 pe.CARRY.clear()
                 pe.LOOSE.clear()
@@ -999,6 +1072,8 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
                 record_placed(hidden, outcome_draft, [None if c["key"] in kept else c["key"] for c in sequence],
                               built.shots)
             print(report)   # the teacher's package keeps her embedded fonts, as with pptx_merge.add alone
+            for line in unkept:     # a picture of hers the rebuilt slide could not keep
+                print(line)
             kept_keys = set(existing) - set(redo)
             grown = [c for c in sequence if c["key"] not in kept_keys
                      and any(k == c["key"] for k, _ in dict.fromkeys(built.unplaced))]
@@ -1068,7 +1143,10 @@ def run(title, families=(), fonts_dir=None, title_font=None, body_font=None, ind
             try:
                 image = preview.render_slide(deck_slides[n - 1])
             except OSError:
-                # a picture of hers in a format the drawing cannot read (EMF, WMF off Windows): the slide has no preview
+                # a picture of hers in a format the drawing cannot read (EMF, WMF off Windows): the slide has no preview.
+                # Any other error (a font that cannot be opened, a truncated image) is not that case and surfaces.
+                if not _undecodable_picture(deck_slides[n - 1]):
+                    raise
                 print(f"Diapositiva {n}: no se pudo dibujar su vista previa porque trae una imagen en un formato que el "
                       "programa no sabe mostrar; está en la presentación y PowerPoint la muestra.")
                 continue

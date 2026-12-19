@@ -1089,9 +1089,13 @@ class Carried:
     """A picture of a delivered slide that the rebuilt slide keeps, read in memory from the delivered deck (nothing is
     written): `kind` «plugin» (the copy of the plugin's photo; used only when the photo's own file is not on this
     computer) or «teacher» (hers: copied byte for byte); `fill` the picture's p:blipFill (crop, colour effects, vector
-    twin) and `parts` {rId: (bytes, content type, extension)} the images it relates to; `geometry` her outline, line
+    twin) and `parts` {rId: (bytes, content type, extension, relationship type)} the images it relates to; `geometry` her outline, line
     and effects (a p:pic only); `attrs` her alternative text and title; `size` the size she saw it at (design px) and
     `rect` its place on the slide."""
+
+    at = None                  # (number, visible title) of its slide in the delivered deck (set by deck_job._carry)
+    used = False               # a rebuilt frame took it (photo() sets it), so deck_job reports the pictures nobody took
+    photo_keys = frozenset()   # an unnamed copy of the plugin's photo: the photo keys placed.json records its bytes for
 
     def __init__(self, kind, fill, parts, geometry, attrs, size, rect):
         self.kind, self.fill, self.parts, self.geometry, self.attrs, self.size, self.rect = (
@@ -1150,7 +1154,7 @@ def carried_from(slide_part, el, kind):
                 parts[rid] = (rel.reltype, rel.target_ref)
             elif rid:
                 target = rel.target_part
-                parts[rid] = (target.blob, target.content_type, str(target.partname).rsplit(".", 1)[-1].lower())
+                parts[rid] = (target.blob, target.content_type, str(target.partname).rsplit(".", 1)[-1].lower(), rel.reltype)
     fill = copy.deepcopy(fill)
     if fill.tag != qn("p:blipFill"):          # an old frame she filled as a shape: its fill, as a picture's
         moved = etree.Element(qn("p:blipFill"))
@@ -1203,16 +1207,17 @@ def _set_crop(fill, crop):
         fill.find(qn("a:blip")).addnext(src)
 
 
-def _image_rel(sl, blob, content_type, ext):
+def _image_rel(sl, blob, content_type, ext, reltype=RT.IMAGE):
     """The relationship of `sl`'s slide to a part holding exactly these bytes with this content type (made once per deck):
     an image part of its own, never converted and never passed through add_picture, so a format python-pptx does not
-    embed (EMF, WMF, a vector twin) is kept as she had it."""
+    embed (EMF, WMF, a vector twin, the HD Photo layer of an artistic effect) is kept as she had it, related with the
+    relationship type it had in her deck (`reltype`)."""
     pkg = sl.s.part.package
     made = sl.deck.carried_parts
     key = (hashlib.sha256(blob).hexdigest(), content_type)
     if key not in made:
         made[key] = ImagePart(pkg.next_image_partname(ext), content_type, pkg, blob)
-    return sl.s.part.relate_to(made[key], RT.IMAGE)
+    return sl.s.part.relate_to(made[key], reltype)
 
 
 def _recut(carried, size):
@@ -1283,11 +1288,14 @@ def _carry_hers(sl, pic, key, carried, frame):
         group = group.getparent()
 
 
-def _loose(slide_key, rect):
+def _loose(slide_key, rect, key=None):
     """The Carried of an unnamed picture of the delivered slide whose rectangle is `rect` (within 2 px), taken out of
-    the list so it is kept once; None when there is none."""
+    the list so it is kept once; None when there is none. A copy of the plugin's photo (kind «plugin») fits only a frame
+    of the photo it was placed for."""
     for lists in (LOOSE.get(slide_key, []), LOOSE.get(None, [])):
         for item in lists:
+            if item.kind == "plugin" and key not in item.photo_keys:
+                continue
             if item.rect and rect and all(abs(a - b) <= 2 for a, b in zip(item.rect, rect)):
                 lists.remove(item)
                 return item
@@ -1353,9 +1361,10 @@ def photo(sl, parent, key, x, y, w, h, r=20, pad=7, focus=(0.5, 0.5), alt="", na
         holder._element.append(g._element)       # the design drew its frame at slide level: the named group holds it
         holder._element.recalculate_extents()
     if carried is None and pics and LOOSE:      # a picture with no name of the delivered slide, in the frame's own place
-        carried = _loose(key_slide, abs_rect(pics[0]))
+        carried = _loose(key_slide, abs_rect(pics[0]), key)
     part = sl.s.part
     if carried is not None and carried.kind == "teacher":
+        carried.used = bool(pics)
         for el in pics:
             _carry_hers(sl, el, key, carried, displayed_size(el) or (w, h))
         sl.deck.images[before:] = [e for e in sl.deck.images[before:] if e != (sl.n, key, "pendiente")]

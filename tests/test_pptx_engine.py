@@ -1065,6 +1065,42 @@ class PhotoLook(unittest.TestCase):
         self.assertEqual((round(shape.crop_left, 3), round(shape.crop_right, 3)), (0.1, 0.0))
         self.assertEqual((round(shape.crop_top, 2), round(shape.crop_bottom, 2)), (0.05, 0.05))
 
+    def test_the_hd_photo_layer_of_her_picture_is_related_again_with_its_own_relationship_type(self):
+        """Review R3-003 / R4-003: a picture with PowerPoint's artistic effects or background removal holds an a14:imgLayer
+        that points to a .wdp part through Microsoft's hdphoto relationship; it is not an «image» relationship."""
+        import io
+        from lxml import etree
+        from pptx import Presentation
+        from pptx.opc.package import Part
+        from pptx.opc.packuri import PackURI
+        hdphoto = "http://schemas.microsoft.com/office/2007/relationships/hdphoto"
+        a14 = "http://schemas.microsoft.com/office/drawing/2010/main"
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        pic = slide.shapes.add_picture(io.BytesIO(self.png()), 0, 0, m.E(400), m.E(300))
+        layer = Part(PackURI("/ppt/media/hdphoto1.wdp"), "image/vnd.ms-photo", slide.part.package, b"wdp-layer-bytes")
+        rid = slide.part.relate_to(layer, hdphoto)
+        blip = pic._element.find(".//" + m.qn("a:blip"))
+        ext = etree.SubElement(etree.SubElement(blip, m.qn("a:extLst")), m.qn("a:ext"), uri="{BEBA8EAE-BF5A-486C-A8C5-ECC9F3942E4B}")
+        etree.SubElement(etree.SubElement(ext, f"{{{a14}}}imgProps", nsmap={"a14": a14}), f"{{{a14}}}imgLayer",
+                         {m.qn("r:embed"): rid})
+        carried = m.carried_from(slide.part, pic._element, "teacher")
+        self.assertEqual(carried.parts[rid][3], hdphoto)             # read from the delivered deck with its own type
+        _, rebuilt, _ = self.build(lambda sl: (m.CARRY.update({("prueba", "placa"): carried}),
+                                               m.photo(sl, sl.sh, "placa", 100, 160, 400, 300))[1], files=True)
+        self.addCleanup(m.CARRY.clear)
+        related = {r.reltype: r.target_part.blob for r in rebuilt.part.rels.values() if not r.is_external}
+        self.assertEqual(related.get(hdphoto), b"wdp-layer-bytes")
+        self.assertEqual(len([r for r in rebuilt.part.rels.values() if r.reltype == hdphoto]), 1)
+        self.assertNotIn(b"wdp-layer-bytes", [r.target_part.blob for r in self.images_of(rebuilt)])
+
+    def png(self):
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (640, 480), (10, 200, 30)).save(buf, "PNG")
+        return buf.getvalue()
+
     def test_her_picture_fitted_whole_in_its_frame_keeps_its_margins_and_is_never_stretched(self):
         """Review R3-001/R4-001: «Recortar › Ajustar» fits a 4:3 picture whole in a 16:9 frame with negative margins
         (a sixth of its width on each side); the rebuilt slide keeps them, so the picture is not drawn wider."""

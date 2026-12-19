@@ -212,6 +212,7 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
     kept = set(names) - drop
     next_slide = max(int(m) for m in re.findall(r"ppt/slides/slide(\d+)\.xml", " ".join(names))) + 1
     used_media = set(n for n in kept if n.startswith("ppt/media/"))
+    media_from = {}      # new media part -> the draft part it was read from (its content type)
     media_n = 1
     next_rid = max(int(x) for x in re.findall(r'Id="rId(\d+)"', zu.read("ppt/_rels/presentation.xml.rels").decode("utf8"))) + 1
     # a new slide never takes an id the teacher's delivered deck used, even one of a slide that left (min_id)
@@ -238,7 +239,7 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
                 return m.group(0)     # a linked picture of hers: its link stays as it is
             if typ.endswith("/slideLayout"):
                 return m.group(0).replace(target, f"../slideLayouts/{blank}")
-            if typ.endswith("/image"):
+            if typ.endswith(("/image", "/hdphoto")):     # the HD Photo layer of her picture's effects is media too
                 src = "ppt/" + target.replace("../", "")
                 ext = src.rsplit(".", 1)[1]
                 while f"ppt/media/imageRA{media_n}.{ext}" in used_media:
@@ -246,6 +247,7 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
                 dst = f"ppt/media/imageRA{media_n}.{ext}"
                 used_media.add(dst)
                 new_parts[dst] = zn.read(src)
+                media_from[dst] = src
                 return m.group(0).replace(target, f"../media/imageRA{media_n}.{ext}")
             # invariant: the draft comes from the engine, whose slides relate only to their layout and images
             raise SystemExit(f"Relación no prevista en {sn}: {typ}")
@@ -276,8 +278,15 @@ def merge(user_path, new_path, out_path, slides, rebuild=False, min_id=0):
     # what the draft's own content types say for the other formats a slide may carry (her picture, kept as it was: gif,
     # bmp, tiff, emf, wmf), so a format python-pptx does not embed still gets its type here
     from lxml import etree
-    drafted = {e.get("Extension").lower(): e.get("ContentType") for e in etree.fromstring(zn.read("[Content_Types].xml"))
+    declared = etree.fromstring(zn.read("[Content_Types].xml"))
+    drafted = {e.get("Extension").lower(): e.get("ContentType") for e in declared
                if e.tag.endswith("}Default") and e.get("Extension")}
+    # python-pptx types an extension outside its own table (webp) with an Override on the part, not a Default: the type of
+    # each media part that enters this deck is taken from the Override of the draft part it came from
+    overrides = {e.get("PartName"): e.get("ContentType") for e in declared if e.tag.endswith("}Override")}
+    for dst, src in media_from.items():
+        if "/" + src in overrides:
+            drafted.setdefault(dst.rsplit(".", 1)[1].lower(), overrides["/" + src])
     media_types = {**drafted, "svg": "image/svg+xml", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
     for ext in sorted({p.rsplit(".", 1)[1] for p in new_parts if p.startswith("ppt/media/")}):
         if f'Extension="{ext}"' not in ct and ext in media_types:   # the first image of its kind in the deck

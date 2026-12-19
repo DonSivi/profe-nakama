@@ -4,6 +4,7 @@ pending frames, then only the slides still waiting are rebuilt with their photos
 Run: PROFE_NAKAMA_NO_REPORTS=1 <the plugin's Python> -m unittest discover -s tests
 """
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -85,6 +86,68 @@ class ImagesStage(unittest.TestCase):
             types = z.read("[Content_Types].xml").decode("utf8")
             self.assertFalse(any(n.endswith(".svg") for n in z.namelist()))
             self.assertNotIn(".svg", types)
+
+    HDPHOTO = "http://schemas.microsoft.com/office/2007/relationships/hdphoto"
+
+    def hers(self, ext="png", content_type="image/png", layer=False):
+        """The Carried of a picture of hers: its own image in the given format and, with `layer`, an a14:imgLayer pointing
+        to an HD Photo (.wdp) part through Microsoft's hdphoto relationship (artistic effects, background removal)."""
+        import io
+        from lxml import etree
+        from pptx import Presentation
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        from pptx.opc.package import Part
+        from pptx.opc.packuri import PackURI
+        from pptx.parts.image import ImagePart
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        out, png = io.BytesIO(), io.BytesIO()
+        Image.new("RGB", (640, 480), (10, 200, 30)).save(out, ext.upper())
+        Image.new("RGB", (640, 480), (10, 200, 30)).save(png, "PNG")
+        pic = slide.shapes.add_picture(io.BytesIO(png.getvalue()), 0, 0, e.E(400), e.E(300))
+        blip = pic._element.find(".//" + e.qn("a:blip"))
+        image = ImagePart(PackURI(f"/ppt/media/image9.{ext}"), content_type, slide.part.package, out.getvalue())
+        blip.set(e.qn("r:embed"), slide.part.relate_to(image, RT.IMAGE))
+        if layer:
+            a14 = "http://schemas.microsoft.com/office/drawing/2010/main"
+            wdp = Part(PackURI("/ppt/media/hdphoto1.wdp"), "image/vnd.ms-photo", slide.part.package, b"wdp-layer-bytes")
+            ext_ = etree.SubElement(etree.SubElement(blip, e.qn("a:extLst")), e.qn("a:ext"),
+                                    uri="{BEBA8EAE-BF5A-486C-A8C5-ECC9F3942E4B}")
+            etree.SubElement(etree.SubElement(ext_, f"{{{a14}}}imgProps", nsmap={"a14": a14}), f"{{{a14}}}imgLayer",
+                             {e.qn("r:embed"): slide.part.relate_to(wdp, self.HDPHOTO)})
+        return e.carried_from(slide.part, pic._element, "teacher"), out.getvalue()
+
+    def rebuilt_with(self, carried):
+        e.CARRY[("plaza", "plaza")] = carried
+        self.addCleanup(e.CARRY.clear)
+        out = self.dir / "rehecha-con-suya.pptx"
+        mg.add(self.teacher, out, self.seq, self.builders, redo={"plaza"})
+        with zipfile.ZipFile(out) as z:
+            return {n: z.read(n) for n in z.namelist()}
+
+    def test_the_hd_photo_layer_of_her_picture_enters_the_merged_deck_with_its_relationship(self):
+        """Review R3-003 / R4-003, the merge side: the relationship to the HD Photo layer is not an image relationship, and
+        the merge takes it in with the rest of the slide's media instead of refusing the slide."""
+        carried, _ = self.hers(layer=True)
+        package = self.rebuilt_with(carried)
+        slide = next(n for n in package if n.startswith("ppt/slides/_rels/") and b"hdphoto" in package[n])
+        rels = package[slide].decode("utf8")
+        target = re.search(r'Type="' + re.escape(self.HDPHOTO) + r'"[^>]*Target="\.\./media/(imageRA\d+\.wdp)"', rels) or \
+            re.search(r'Target="\.\./media/(imageRA\d+\.wdp)"[^>]*Type="' + re.escape(self.HDPHOTO) + '"', rels)
+        self.assertIsNotNone(target, rels)
+        self.assertEqual(package["ppt/media/" + target.group(1)], b"wdp-layer-bytes")
+        self.assertIn(b'ContentType="image/vnd.ms-photo"', package["[Content_Types].xml"])
+
+    def test_a_carried_picture_in_a_format_python_pptx_types_with_an_override_gets_its_content_type_in_the_merge(self):
+        """Review R4-004: python-pptx writes an Override (not a Default) for an extension outside its own table, such as
+        webp; the merge takes the draft's Override for the media part that enters the deck."""
+        carried, blob = self.hers("webp", "image/webp")
+        package = self.rebuilt_with(carried)
+        media = [n for n in package if n.startswith("ppt/media/imageRA") and n.endswith(".webp")]
+        self.assertEqual([package[n] for n in media], [blob])
+        types = package["[Content_Types].xml"].decode("utf8")
+        self.assertRegex(types, r'<(Default Extension="webp"|Override PartName="/' + re.escape(media[0]) +
+                         r'") ContentType="image/webp"')
 
     def titles(self, path):
         with zipfile.ZipFile(path) as z:
@@ -569,13 +632,13 @@ class FillFrames(unittest.TestCase):
     def test_a_dropped_media_part_leaves_no_content_type_override_behind(self):
         path = self.make([[("lago", 100, 160, 400, 200, {})]])
         old = next(n for n in self.parts(path) if n.startswith("ppt/media/"))
-        self.edit(path, **{"[Content_Types].xml": lambda b: b.replace(
+        self.edit(path, **{"[Content_Types].xml": lambda b: self.re.sub(rb'<Default Extension="jpe?g"[^>]*/>', b"", b).replace(
             b"</Types>", f'<Override PartName="/{old}" ContentType="image/png"/></Types>'.encode())})
         mg.fill_frames(path, [self.fill(path, "lago")])
         after = self.parts(path)
         self.assertNotIn(old, after)
         self.assertNotIn(old.encode(), after["[Content_Types].xml"])
-        self.assertIn(b"imageRA", after["[Content_Types].xml"] + b"imageRA")        # the new part is typed by its default
+        self.assertRegex(after["[Content_Types].xml"].decode(), r'<Default Extension="jpe?g" ContentType="image/jpeg"')
 
     def test_a_shared_default_image_named_by_an_absolute_target_stays(self):
         path = self.make([[("lago", 100, 160, 400, 200, {})], [("mar", 100, 160, 400, 200, {})]])
